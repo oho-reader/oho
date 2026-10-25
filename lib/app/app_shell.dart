@@ -1,0 +1,71 @@
+import 'package:flutter/material.dart';
+
+import '../discover/pages/category_page.dart';
+import '../discover/pages/explore_page.dart';
+import '../discover/pages/home_page.dart';
+import '../discover/pages/search_page.dart';
+import '../downloads/pages/downloads_page.dart';
+import '../library/pages/favorites_page.dart';
+import '../library/pages/history_page.dart';
+import '../library/pages/read_later_page.dart';
+import '../local/pages/local_comics_page.dart';
+import '../preferences/pages/preferences_page.dart';
+import '../sources/pages/sources_page.dart';
+import 'app_tab.dart';
+
+class AppShell extends StatefulWidget {
+  const AppShell({super.key});
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  static const _tabs = [
+    AppTab.home,
+    AppTab.favorites,
+    AppTab.explore,
+    AppTab.category,
+  ];
+  AppTab _selectedTab = AppTab.home;
+
+  void _openPage(Widget page) {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  }
+
+  void _openHomeDestination(HomeDestination destination) {
+    final page = switch (destination) {
+      HomeDestination.search => const SearchPage(),
+      HomeDestination.history => const HistoryPage(),
+      HomeDestination.readLater => const ReadLaterPage(),
+      HomeDestination.downloads => const DownloadsPage(),
+      HomeDestination.localComics => const LocalComicsPage(),
+      HomeDestination.preferences => PreferencesPage(
+        onOpenSources: () => _openPage(const SourcesPage()),
+      ),
+    };
+    _openPage(page);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(_selectedTab.label)),
+      body: switch (_selectedTab) {
+        AppTab.home => HomePage(onOpen: _openHomeDestination),
+        AppTab.favorites => const FavoritesPage(),
+        AppTab.explore => const ExplorePage(),
+        AppTab.category => const CategoryPage(),
+      },
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tabs.indexOf(_selectedTab),
+        onDestinationSelected: (index) =>
+            setState(() => _selectedTab = _tabs[index]),
+        destinations: [
+          for (final tab in _tabs)
+            NavigationDestination(icon: Icon(tab.icon), label: tab.label),
+        ],
+      ),
+    );
+  }
+}

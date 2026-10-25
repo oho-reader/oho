@@ -1,0 +1,88 @@
+import 'package:flutter/material.dart';
+
+import '../loading/chapter_cache.dart';
+
+/// Displays a retained image synchronously. Requests and decoded image ownership
+/// live in ChapterCache, so removing this widget never discards loaded content.
+class PageImage extends StatelessWidget {
+  const PageImage({
+    super.key,
+    required this.cache,
+    required this.index,
+    required this.continuous,
+    required this.placeholderHeight,
+  });
+
+  final ChapterCache cache;
+  final int index;
+  final bool continuous;
+  final double placeholderHeight;
+
+  Widget _placeholder(Widget child) => SizedBox(
+    height: continuous ? placeholderHeight : double.infinity,
+    width: double.infinity,
+    child: Center(child: child),
+  );
+
+  Widget _error(Object error) => _placeholder(
+    Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.broken_image_outlined,
+            color: Colors.white70,
+            size: 40,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '第 ${index + 1} 页加载失败',
+            style: const TextStyle(color: Colors.white),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '$error',
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Colors.white60),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 12),
+          FilledButton.tonal(
+            onPressed: () => cache.retry(index),
+            child: const Text('重试'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    cache.load(index);
+    final slot = cache[index];
+    return ListenableBuilder(
+      listenable: slot,
+      builder: (context, child) {
+        final image = slot.image;
+        if (image == null) {
+          return slot.error != null
+              ? _error(slot.error!)
+              : _placeholder(const CircularProgressIndicator());
+        }
+        final pixels = RawImage(image: image, fit: BoxFit.contain);
+        return Semantics(
+          label: '第 ${index + 1} 页',
+          image: true,
+          child: continuous
+              ? AspectRatio(
+                  aspectRatio: image.width / image.height,
+                  child: pixels,
+                )
+              : SizedBox.expand(child: pixels),
+        );
+      },
+    );
+  }
+}
