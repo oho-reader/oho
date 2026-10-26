@@ -10,11 +10,15 @@ import '../library/pages/history_page.dart';
 import '../library/pages/read_later_page.dart';
 import '../local/pages/local_comics_page.dart';
 import '../preferences/pages/preferences_page.dart';
+import '../preferences/reader/preferences.dart';
+import '../preferences/reader/settings_page.dart';
 import '../sources/pages/sources_page.dart';
 import 'app_tab.dart';
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key});
+  const AppShell({super.key, required this.preferences});
+
+  final ReaderPreferences preferences;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -39,9 +43,13 @@ class _AppShellState extends State<AppShell> {
       HomeDestination.history => const HistoryPage(),
       HomeDestination.readLater => const ReadLaterPage(),
       HomeDestination.downloads => const DownloadsPage(),
-      HomeDestination.localComics => const LocalComicsPage(),
+      HomeDestination.localComics => LocalComicsPage(
+        preferences: widget.preferences,
+      ),
       HomeDestination.preferences => PreferencesPage(
         onOpenSources: () => _openPage(const SourcesPage()),
+        onOpenReaderSettings: () =>
+            _openPage(ReaderSettingsPage(preferences: widget.preferences)),
       ),
     };
     _openPage(page);

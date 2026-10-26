@@ -1,51 +1,48 @@
 import 'package:flutter/material.dart';
 
 import '../content/reading_chapter.dart';
+import '../preferences/reader/preferences.dart';
+import '../preferences/reader/settings_page.dart';
 import 'controls/toolbar.dart';
 import 'loading/chapter_loader.dart';
 import 'navigation/chapter_view.dart';
-import 'navigation/mode.dart';
 
-/// Composes the reading surface and controls for one temporary session.
+/// Composes a temporary reading session with application-wide preferences.
 class ReaderPage extends StatefulWidget {
   const ReaderPage({
     super.key,
     required this.chapter,
+    required this.preferences,
     this.preloadAll = false,
-    this.preloadPages = 3,
   });
 
   final ReadingChapter chapter;
+  final ReaderPreferences preferences;
   final bool preloadAll;
-  final int preloadPages;
 
   @override
   State<ReaderPage> createState() => _ReaderPageState();
 }
 
 class _ReaderPageState extends State<ReaderPage> {
-  ReadingMode _mode = ReadingMode.leftToRight;
   int _index = 0;
   bool _controlsVisible = true;
-  late int _ahead;
-
-  @override
-  void initState() {
-    super.initState();
-    _ahead = widget.preloadPages;
-  }
 
   @override
   void didUpdateWidget(ReaderPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.chapter != widget.chapter) {
       _index = 0;
-      _mode = ReadingMode.leftToRight;
       _controlsVisible = true;
-      _ahead = widget.preloadPages;
-    } else if (oldWidget.preloadPages != widget.preloadPages) {
-      _ahead = widget.preloadPages;
     }
+  }
+
+  void _openSettings() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ReaderSettingsPage(preferences: widget.preferences),
+      ),
+    );
   }
 
   @override
@@ -57,43 +54,47 @@ class _ReaderPageState extends State<ReaderPage> {
         body: const Center(child: Text('本章没有可读取的图片')),
       );
     }
-    return ChapterLoader(
-      chapter: chapter,
-      eager: widget.preloadAll,
-      ahead: _ahead,
-      index: _index,
-      builder: (context, cache) => Scaffold(
-        backgroundColor: Colors.black,
-        body: Stack(
-          children: [
-            Positioned.fill(
-              child: SafeArea(
-                child: ChapterView(
-                  cache: cache,
-                  mode: _mode,
-                  pageIndex: _index,
-                  onPageChanged: (index) => setState(() => _index = index),
-                  onToggleControls: () =>
-                      setState(() => _controlsVisible = !_controlsVisible),
+    return ListenableBuilder(
+      listenable: widget.preferences,
+      builder: (context, _) {
+        final settings = widget.preferences.settings;
+        return ChapterLoader(
+          chapter: chapter,
+          eager: widget.preloadAll,
+          ahead: settings.preloadPages,
+          index: _index,
+          builder: (context, cache) => Scaffold(
+            backgroundColor: Colors.black,
+            body: Stack(
+              children: [
+                Positioned.fill(
+                  child: SafeArea(
+                    child: ChapterView(
+                      cache: cache,
+                      mode: settings.mode,
+                      pageIndex: _index,
+                      onPageChanged: (index) => setState(() => _index = index),
+                      onToggleControls: () =>
+                          setState(() => _controlsVisible = !_controlsVisible),
+                    ),
+                  ),
                 ),
-              ),
+                if (_controlsVisible)
+                  Positioned.fill(
+                    child: Toolbar(
+                      title: chapter.title,
+                      pageIndex: _index,
+                      pageCount: chapter.pageCount,
+                      mode: settings.mode,
+                      onOpenSettings: _openSettings,
+                      onSeek: (index) => setState(() => _index = index),
+                    ),
+                  ),
+              ],
             ),
-            if (_controlsVisible)
-              Positioned.fill(
-                child: Toolbar(
-                  title: chapter.title,
-                  pageIndex: _index,
-                  pageCount: chapter.pageCount,
-                  mode: _mode,
-                  onModeChanged: (mode) => setState(() => _mode = mode),
-                  onSeek: (index) => setState(() => _index = index),
-                  preloadPages: widget.preloadAll ? null : _ahead,
-                  onPreloadChanged: (count) => setState(() => _ahead = count),
-                ),
-              ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

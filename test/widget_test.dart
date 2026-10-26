@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/oho_app.dart';
+import 'package:oho/preferences/reader/settings.dart';
+
+import 'support/reader_preferences.dart';
 
 void main() {
   testWidgets('Four content tabs follow the default order', (tester) async {
-    await tester.pumpWidget(const OhoApp());
+    await tester.pumpWidget(
+      OhoApp(preferences: await createReaderPreferences()),
+    );
     expect(find.byType(TextField), findsOneWidget);
     expect(
       tester
@@ -26,7 +31,9 @@ void main() {
   });
 
   testWidgets('Home entries open their corresponding pages', (tester) async {
-    await tester.pumpWidget(const OhoApp());
+    await tester.pumpWidget(
+      OhoApp(preferences: await createReaderPreferences()),
+    );
 
     final entries = [
       (finder: find.byType(TextField), page: '搜索页面'),
@@ -60,13 +67,58 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Global reader settings are accessible without opening a comic', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final preferences = await createReaderPreferences();
+    await tester.pumpWidget(OhoApp(preferences: preferences));
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('阅读器设置'));
+    await tester.pumpAndSettle();
+    final modeButton = find.byType(DropdownButton<ReadingMode>);
+    final modeRect = tester.getRect(modeButton);
+    expect(modeRect.right, 304);
+    expect(modeRect.width, lessThan(144));
+    expect(modeRect.center.dy, tester.getRect(find.text('阅读模式')).center.dy);
+    expect(
+      tester.widget<DropdownButton<ReadingMode>>(modeButton).isExpanded,
+      isFalse,
+    );
+    await tester.tap(modeButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('从右到左').last);
+    await tester.pumpAndSettle();
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    expect(slider.min, 0);
+    expect(slider.max, 10);
+    expect(slider.divisions, 10);
+    slider.onChanged!(7);
+    await tester.pumpAndSettle();
+    expect(preferences.settings.mode, ReadingMode.rightToLeft);
+    expect(preferences.settings.preloadPages, 7);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('阅读器设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('从右到左'), findsOneWidget);
+    expect(find.text('7 页'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Home fits a narrow mobile screen', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const OhoApp());
+    await tester.pumpWidget(
+      OhoApp(preferences: await createReaderPreferences()),
+    );
     expect(find.byTooltip('设置'), findsOneWidget);
     expect(find.byTooltip('插件'), findsNothing);
     await tester.ensureVisible(find.text('本地漫画'));

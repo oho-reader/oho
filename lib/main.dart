@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
-import 'app/oho_app.dart';
+import 'app/bootstrap.dart';
 
-void main() => runApp(const OhoApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const AppBootstrap());
+}

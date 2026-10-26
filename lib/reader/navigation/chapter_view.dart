@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
+import '../../preferences/reader/settings.dart';
 import '../loading/chapter_cache.dart';
 import '../viewport/page_image.dart';
 import '../viewport/zoom_view.dart';
-import 'mode.dart';
 
 /// Owns page positioning and gestures for all reading modes.
 ///

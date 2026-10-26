@@ -5,8 +5,13 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/content/reading_chapter.dart';
+import 'package:oho/preferences/reader/preferences.dart';
+import 'package:oho/preferences/reader/settings.dart';
+import 'package:oho/preferences/reader/settings_page.dart';
 import 'package:oho/reader/reader_page.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+
+import '../support/reader_preferences.dart';
 
 late Uint8List _png;
 
@@ -37,7 +42,11 @@ Future<void> open(
   FakeChapter chapter, {
   bool preloadAll = false,
   int preloadPages = 3,
+  ReaderPreferences? preferences,
 }) async {
+  preferences ??= await createReaderPreferences(
+    settings: ReaderSettings(preloadPages: preloadPages),
+  );
   tester.view.physicalSize = const Size(360, 640);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -47,7 +56,7 @@ Future<void> open(
       home: ReaderPage(
         chapter: chapter,
         preloadAll: preloadAll,
-        preloadPages: preloadPages,
+        preferences: preferences,
       ),
     ),
   );
@@ -66,6 +75,30 @@ Future<void> tapReader(WidgetTester tester, Offset position) async {
   await tester.tapAt(position);
   // A single tap waits for the double-tap recognizer to time out.
   await tester.pump(const Duration(milliseconds: 350));
+  await tester.pumpAndSettle();
+}
+
+Future<void> openSettings(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('阅读器设置'));
+  await tester.pumpAndSettle();
+  expect(find.byType(ReaderSettingsPage), findsOneWidget);
+}
+
+Future<void> setMode(WidgetTester tester, String mode) async {
+  await openSettings(tester);
+  await tester.tap(find.byType(DropdownButton<ReadingMode>));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(mode).last);
+  await tester.pumpAndSettle();
+  await tester.pageBack();
+  await tester.pumpAndSettle();
+}
+
+Future<void> setPreloadPages(WidgetTester tester, int count) async {
+  await openSettings(tester);
+  tester.widget<Slider>(find.byType(Slider)).onChanged!(count.toDouble());
+  await tester.pumpAndSettle();
+  await tester.pageBack();
   await tester.pumpAndSettle();
 }
 
@@ -100,8 +133,7 @@ void main() {
     await tester.drag(find.byType(PageView), const Offset(-240, 0));
     await tester.pumpAndSettle();
     expect(find.text('3 / 4'), findsOneWidget);
-    await tester.tap(find.text('从右到左'));
-    await tester.pumpAndSettle();
+    await setMode(tester, '从右到左');
     expect(find.text('3 / 4'), findsOneWidget);
     await tapReader(tester, const Offset(30, 300));
     expect(find.text('4 / 4'), findsOneWidget);
@@ -119,8 +151,7 @@ void main() {
       await open(tester, FakeChapter());
       await tester.pumpAndSettle();
       await tapReader(tester, const Offset(330, 300));
-      await tester.tap(find.text('连续滚动'));
-      await tester.pumpAndSettle();
+      await setMode(tester, '连续滚动');
       expect(find.text('2 / 4'), findsOneWidget);
       expect(find.byType(ScrollablePositionedList), findsOneWidget);
       await tester.drag(
@@ -132,8 +163,7 @@ void main() {
       tester.widget<Slider>(find.byType(Slider)).onChanged!(0);
       await tester.pumpAndSettle();
       expect(find.text('1 / 4'), findsOneWidget);
-      await tester.tap(find.text('从左到右'));
-      await tester.pumpAndSettle();
+      await setMode(tester, '从左到右');
       expect(find.text('1 / 4'), findsOneWidget);
       await tapReader(tester, const Offset(180, 300));
       expect(find.text('测试章节'), findsNothing);
@@ -149,8 +179,7 @@ void main() {
       await open(tester, FakeChapter());
       await tester.pumpAndSettle();
       for (final mode in ['从左到右', '从右到左', '连续滚动']) {
-        await tester.tap(find.text(mode));
-        await tester.pumpAndSettle();
+        await setMode(tester, mode);
         await doubleTapReader(tester);
         final viewer = tester.widget<InteractiveViewer>(
           find.byType(InteractiveViewer),
@@ -178,8 +207,7 @@ void main() {
     await open(tester, FakeChapter());
     await tester.pumpAndSettle();
     for (final mode in ['从左到右', '从右到左', '连续滚动']) {
-      await tester.tap(find.text(mode));
-      await tester.pumpAndSettle();
+      await setMode(tester, mode);
       final first = await tester.startGesture(
         const Offset(150, 260),
         pointer: 1,
@@ -269,8 +297,7 @@ void main() {
       await tester.pumpAndSettle();
     }
     for (final mode in ['连续滚动', '从右到左', '从左到右']) {
-      await tester.tap(find.text(mode));
-      await tester.pumpAndSettle();
+      await setMode(tester, mode);
       for (final index in [0, 3, 1, 2, 0]) {
         tester.widget<Slider>(find.byType(Slider)).onChanged!(index.toDouble());
         await tester.pumpAndSettle();
@@ -304,12 +331,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(PageView), findsOneWidget);
       expect(chapter.attempts.length, 8);
-      expect(find.byTooltip('预加载页数'), findsNothing);
+      expect(find.byType(SegmentedButton<ReadingMode>), findsNothing);
+      await setPreloadPages(tester, 1);
+      expect(chapter.attempts.length, 8);
       PaintingBinding.instance.imageCache.clear();
       PaintingBinding.instance.imageCache.clearLiveImages();
       for (final mode in ['连续滚动', '从右到左', '从左到右']) {
-        await tester.tap(find.text(mode));
-        await tester.pumpAndSettle();
+        await setMode(tester, mode);
         for (final index in [7, 0, 5, 2]) {
           tester.widget<Slider>(find.byType(Slider)).onChanged!(
             index.toDouble(),
@@ -324,17 +352,61 @@ void main() {
     },
   );
 
-  testWidgets('prefetch count can be changed from the toolbar', (tester) async {
+  testWidgets('Toolbar opens shared settings to change prefetch count', (
+    tester,
+  ) async {
     final chapter = FakeChapter(pageCount: 8);
     await open(tester, chapter, preloadPages: 0);
     await tester.pumpAndSettle();
     expect(chapter.attempts.keys.toSet(), {0});
-    await tester.tap(find.byTooltip('预加载页数'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('预加载 3 页'));
-    await tester.pumpAndSettle();
+    expect(find.byType(PopupMenuButton<int>), findsNothing);
+    await setPreloadPages(tester, 3);
     expect(chapter.attempts.keys.toSet(), {0, 1, 2, 3});
     expect(chapter.attempts.values, everyElement(1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Reader and global settings share choices across chapters', (
+    tester,
+  ) async {
+    final preferences = await createReaderPreferences(
+      settings: const ReaderSettings(
+        mode: ReadingMode.rightToLeft,
+        preloadPages: 0,
+      ),
+    );
+    await open(tester, FakeChapter(), preferences: preferences);
+    await tester.pumpAndSettle();
+    expect(tester.widget<PageView>(find.byType(PageView)).reverse, isTrue);
+    await setMode(tester, '连续滚动');
+    await setPreloadPages(tester, 5);
+    await openSettings(tester);
+    expect(
+      tester
+          .widget<ReaderSettingsPage>(find.byType(ReaderSettingsPage))
+          .preferences,
+      same(preferences),
+    );
+    expect(find.text('连续滚动'), findsOneWidget);
+    expect(find.text('5 页'), findsOneWidget);
+    await tester.tap(find.byType(DropdownButton<ReadingMode>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('从右到左').last);
+    await tester.pumpAndSettle();
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(1);
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(tester.widget<PageView>(find.byType(PageView)).reverse, isTrue);
+    expect(preferences.settings.preloadPages, 1);
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(2);
+    await tester.pumpAndSettle();
+    await open(tester, FakeChapter(), preferences: preferences);
+    await tester.pumpAndSettle();
+    expect(find.text('1 / 4'), findsOneWidget);
+    expect(tester.widget<PageView>(find.byType(PageView)).reverse, isTrue);
+    expect(preferences.settings.mode, ReadingMode.rightToLeft);
+    expect(preferences.settings.preloadPages, 1);
     expect(tester.takeException(), isNull);
   });
 
@@ -347,8 +419,7 @@ void main() {
     expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
     await tapReader(tester, const Offset(300, 300));
     expect(find.text('1 / 1'), findsOneWidget);
-    await tester.tap(find.text('连续滚动'));
-    await tester.pumpAndSettle();
+    await setMode(tester, '连续滚动');
     expect(tester.takeException(), isNull);
   });
 }

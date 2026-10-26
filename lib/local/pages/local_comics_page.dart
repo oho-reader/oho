@@ -1,11 +1,14 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../../preferences/reader/preferences.dart';
 import '../../reader/reader_page.dart';
 import '../archive/zip_chapter.dart';
 
 class LocalComicsPage extends StatefulWidget {
-  const LocalComicsPage({super.key});
+  const LocalComicsPage({super.key, required this.preferences});
+
+  final ReaderPreferences preferences;
 
   @override
   State<LocalComicsPage> createState() => _LocalComicsPageState();
@@ -36,7 +39,11 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
       if (!mounted) return;
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (_) => ReaderPage(chapter: chapter, preloadAll: true),
+          builder: (_) => ReaderPage(
+            chapter: chapter,
+            preferences: widget.preferences,
+            preloadAll: true,
+          ),
         ),
       );
     } catch (error) {
@@ -65,7 +72,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
               const Text('阅读器测试', style: TextStyle(fontSize: 22)),
               const SizedBox(height: 12),
               const Text(
-                '选择 ZIP / CBZ 即可阅读，一个压缩包视为一章。\n仅临时打开，不保存文件、进度或设置。',
+                '选择 ZIP / CBZ 即可阅读，一个压缩包视为一章。\n仅临时打开，不保存文件或进度。阅读器设置全局保存。',
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
