@@ -5,11 +5,15 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/database/app_database.dart';
+import 'package:oho/content/reading_position.dart';
+import 'package:oho/library/favorites/store.dart';
+import 'package:oho/library/history/store.dart';
 import 'package:oho/local/pages/local_comics_page.dart';
 import 'package:oho/local/storage/store.dart';
 import 'package:oho/preferences/reader/preferences.dart';
 import 'package:oho/reader/reader_page.dart';
 import 'package:oho/reader/navigation/chapter_view.dart';
+import 'package:oho/widgets/comic_list.dart';
 
 import '../../support/local_archive.dart';
 import '../../support/reader_preferences.dart';
@@ -59,7 +63,9 @@ void main() {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
-      if (find.byType(CircularProgressIndicator).evaluate().isEmpty &&
+      if (attempt > 10 &&
+          find.byType(CircularProgressIndicator).evaluate().isEmpty &&
+          find.text('添加中…').evaluate().isEmpty &&
           !tester.binding.hasScheduledFrame) {
         break;
       }
@@ -121,11 +127,11 @@ void main() {
       expect(find.text('已选 0'), findsOneWidget);
       expect(
         tester
-            .widget<IconButton>(
-              find.widgetWithIcon(IconButton, Icons.delete_outline),
+            .widget<PopupMenuButton<String>>(
+              find.byType(PopupMenuButton<String>),
             )
-            .onPressed,
-        isNull,
+            .enabled,
+        isFalse,
       );
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
@@ -136,13 +142,17 @@ void main() {
       await tester.tap(find.byTooltip('全选'));
       await tester.pumpAndSettle();
       expect(find.text('已选 3'), findsOneWidget);
-      await tester.tap(find.byTooltip('删除'));
+      await tester.tap(find.byTooltip('操作'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
       expect(find.text('删除 3 本漫画？'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(find.text('已选 3'), findsOneWidget);
-      await tester.tap(find.byTooltip('删除'));
+      await tester.tap(find.byTooltip('操作'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(TextButton, '删除'));
       await settle(tester);
@@ -154,6 +164,75 @@ void main() {
       await settle(tester);
     },
   );
+
+  testWidgets('Local list shares progress badges and batch favorites', (
+    tester,
+  ) async {
+    final favorites = FavoritesStore(database);
+    final history = HistoryStore(database);
+    final liveStore = LocalComicStore(database, directory, history: history);
+    late LocalComic third;
+    late int listId;
+    await tester.runAsync(() async {
+      third = (await liveStore.list()).first;
+      listId = await favorites.createList('Reading');
+      await favorites.add(
+        [FavoriteItem(ComicIdentity.local(third.id), third.title)],
+        {listId},
+      );
+      await history.save(
+        comic: ComicIdentity.local(third.id),
+        chapterId: 'main',
+        title: third.title,
+        pageCount: 1,
+        position: const ReadingPosition(pageIndex: 0),
+      );
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalComicsPage(
+          preferences: preferences,
+          store: liveStore,
+          favorites: favorites,
+        ),
+      ),
+    );
+    await settle(tester);
+    expect(find.text('1/1'), findsOneWidget);
+    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    expect(find.textContaining('第1章'), findsNothing);
+    await tester.longPress(find.text('second'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加到收藏'));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Reading'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '添加'));
+    await settle(tester);
+    expect(
+      (await tester.runAsync(favorites.load))!.inList(listId),
+      hasLength(2),
+    );
+    expect(find.text('已选 1'), findsNothing);
+    expect(
+      tester
+          .widget<ComicListPage>(find.byType(ComicListPage))
+          .entries
+          .where((entry) => entry.isFavorite),
+      hasLength(2),
+    );
+    expect(find.byIcon(Icons.favorite), findsNWidgets(2));
+    expect(
+      await tester.runAsync(
+        () => liveStore.chapter(third).pageFile(0).exists(),
+      ),
+      isTrue,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  });
 
   testWidgets(
     'A normal tap opens the persisted chapter without saving progress',

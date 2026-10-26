@@ -6,6 +6,7 @@ import '../discover/pages/home_page.dart';
 import '../discover/pages/search_page.dart';
 import '../downloads/pages/downloads_page.dart';
 import '../library/history/store.dart';
+import '../library/favorites/store.dart';
 import '../library/pages/favorites_page.dart';
 import '../library/pages/history_page.dart';
 import '../library/pages/read_later_page.dart';
@@ -23,11 +24,13 @@ class AppShell extends StatefulWidget {
     required this.preferences,
     this.localComics,
     this.history,
+    this.favorites,
   });
 
   final ReaderPreferences preferences;
   final LocalComicStore? localComics;
   final HistoryStore? history;
+  final FavoritesStore? favorites;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -53,12 +56,14 @@ class _AppShellState extends State<AppShell> {
         preferences: widget.preferences,
         history: widget.history ?? widget.localComics?.history,
         localComics: widget.localComics,
+        favorites: widget.favorites,
       ),
       HomeDestination.readLater => const ReadLaterPage(),
       HomeDestination.downloads => const DownloadsPage(),
       HomeDestination.localComics => LocalComicsPage(
         preferences: widget.preferences,
         store: widget.localComics,
+        favorites: widget.favorites,
       ),
       HomeDestination.preferences => PreferencesPage(
         onOpenSources: () => _openPage(const SourcesPage()),
@@ -72,10 +77,17 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(_selectedTab.label)),
+      appBar: _selectedTab == AppTab.favorites
+          ? null
+          : AppBar(title: Text(_selectedTab.label)),
       body: switch (_selectedTab) {
         AppTab.home => HomePage(onOpen: _openHomeDestination),
-        AppTab.favorites => const FavoritesPage(),
+        AppTab.favorites => FavoritesPage(
+          preferences: widget.preferences,
+          store: widget.favorites,
+          history: widget.history ?? widget.localComics?.history,
+          localComics: widget.localComics,
+        ),
         AppTab.explore => const ExplorePage(),
         AppTab.category => const CategoryPage(),
       },

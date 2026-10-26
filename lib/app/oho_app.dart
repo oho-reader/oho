@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../library/history/store.dart';
+import '../library/favorites/store.dart';
 import '../local/storage/store.dart';
 import '../preferences/reader/preferences.dart';
 import 'app_shell.dart';
@@ -11,11 +12,13 @@ class OhoApp extends StatefulWidget {
     required this.preferences,
     this.localComics,
     this.history,
+    this.favorites,
   });
 
   final ReaderPreferences preferences;
   final LocalComicStore? localComics;
   final HistoryStore? history;
+  final FavoritesStore? favorites;
 
   @override
   State<OhoApp> createState() => _OhoAppState();
@@ -65,6 +68,7 @@ class _OhoAppState extends State<OhoApp> {
         preferences: widget.preferences,
         localComics: widget.localComics,
         history: widget.history,
+        favorites: widget.favorites,
       ),
     );
   }

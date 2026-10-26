@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../content/reading_position.dart';
+
 class ComicCover extends StatelessWidget {
   const ComicCover({super.key, this.image});
 
@@ -31,6 +33,8 @@ class ComicListEntry {
     required this.onOpen,
     this.coverLabel,
     this.footer,
+    this.identity,
+    this.isFavorite = false,
   });
 
   final String id;
@@ -39,6 +43,8 @@ class ComicListEntry {
   final VoidCallback onOpen;
   final String? coverLabel;
   final Widget? footer;
+  final ComicIdentity? identity;
+  final bool isFavorite;
 }
 
 /// One list layout and selection interaction for local comics and history.
@@ -58,6 +64,9 @@ class ComicListPage extends StatefulWidget {
     this.onRetry,
     this.actions = const [],
     this.busyMessage,
+    this.onAddToFavorites,
+    this.confirmDelete = true,
+    this.drawer,
   });
 
   final String title;
@@ -71,6 +80,9 @@ class ComicListPage extends StatefulWidget {
   final VoidCallback? onRetry;
   final List<Widget> actions;
   final String? busyMessage;
+  final Future<bool> Function(Set<String>)? onAddToFavorites;
+  final bool confirmDelete;
+  final Widget? drawer;
 
   @override
   State<ComicListPage> createState() => _ComicListPageState();
@@ -80,6 +92,28 @@ class _ComicListPageState extends State<ComicListPage> {
   final _selected = <String>{};
   bool _selecting = false;
   bool _deleting = false;
+  bool _adding = false;
+
+  Future<void> _addToFavorites() async {
+    final ids = Set<String>.of(_selected);
+    if (ids.isEmpty) return;
+    setState(() => _adding = true);
+    try {
+      final added = await widget.onAddToFavorites!(ids);
+      if (added && mounted) {
+        _exitSelection();
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('已添加到收藏')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('添加失败：$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _adding = false);
+    }
+  }
 
   @override
   void didUpdateWidget(ComicListPage oldWidget) {
@@ -99,23 +133,25 @@ class _ComicListPageState extends State<ComicListPage> {
   Future<void> _delete() async {
     final ids = Set<String>.of(_selected);
     if (ids.isEmpty) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(widget.deleteTitle(ids.length)),
-        content: Text(widget.deleteMessage),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('删除'),
-          ),
-        ],
-      ),
-    );
+    final confirmed = !widget.confirmDelete
+        ? true
+        : await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text(widget.deleteTitle(ids.length)),
+              content: Text(widget.deleteMessage),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('取消'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('删除'),
+                ),
+              ],
+            ),
+          );
     if (confirmed != true || !mounted) return;
     setState(() => _deleting = true);
     try {
@@ -160,11 +196,22 @@ class _ComicListPageState extends State<ComicListPage> {
       }),
       icon: const Icon(Icons.flip_to_back),
     ),
-    IconButton(
-      tooltip: '删除',
-      visualDensity: VisualDensity.compact,
-      onPressed: _selected.isEmpty ? null : _delete,
-      icon: const Icon(Icons.delete_outline),
+    PopupMenuButton<String>(
+      tooltip: '操作',
+      enabled: _selected.isNotEmpty,
+      icon: const Icon(Icons.more_vert),
+      onSelected: (action) {
+        if (action == 'delete') {
+          _delete();
+        } else {
+          _addToFavorites();
+        }
+      },
+      itemBuilder: (_) => [
+        const PopupMenuItem(value: 'delete', child: Text('删除')),
+        if (widget.onAddToFavorites != null)
+          const PopupMenuItem(value: 'favorite', child: Text('添加到收藏')),
+      ],
     ),
   ];
 
@@ -218,7 +265,7 @@ class _ComicListPageState extends State<ComicListPage> {
                     child: Stack(
                       children: [
                         entry.cover,
-                        if (entry.coverLabel != null)
+                        if (entry.isFavorite || entry.coverLabel != null)
                           Positioned(
                             top: 0,
                             left: 0,
@@ -233,13 +280,30 @@ class _ComicListPageState extends State<ComicListPage> {
                                   bottomRight: Radius.circular(6),
                                 ),
                               ),
-                              child: Text(
-                                entry.coverLabel!,
-                                style: Theme.of(context).textTheme.labelMedium
-                                    ?.copyWith(
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (entry.isFavorite)
+                                    const Icon(
+                                      Icons.favorite,
+                                      size: 16,
                                       color: Colors.white,
-                                      fontWeight: FontWeight.bold,
                                     ),
+                                  if (entry.isFavorite &&
+                                      entry.coverLabel != null)
+                                    const SizedBox(width: 4),
+                                  if (entry.coverLabel != null)
+                                    Text(
+                                      entry.coverLabel!,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelMedium
+                                          ?.copyWith(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                    ),
+                                ],
                               ),
                             ),
                           ),
@@ -295,8 +359,10 @@ class _ComicListPageState extends State<ComicListPage> {
       child: Stack(
         children: [
           AbsorbPointer(
-            absorbing: busy != null,
+            absorbing: busy != null || _adding,
             child: Scaffold(
+              drawer: _selecting ? null : widget.drawer,
+              drawerEnableOpenDragGesture: false,
               appBar: AppBar(
                 leading: _selecting
                     ? IconButton(

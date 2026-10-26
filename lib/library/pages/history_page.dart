@@ -6,6 +6,8 @@ import '../../preferences/reader/preferences.dart';
 import '../../reader/navigation/reading_navigation.dart';
 import '../../widgets/comic_list.dart';
 import '../history/store.dart';
+import '../favorites/store.dart';
+import '../widgets/library_view.dart';
 
 class HistoryPage extends StatefulWidget {
   const HistoryPage({
@@ -13,11 +15,13 @@ class HistoryPage extends StatefulWidget {
     required this.preferences,
     this.history,
     this.localComics,
+    this.favorites,
   });
 
   final ReaderPreferences preferences;
   final HistoryStore? history;
   final LocalComicStore? localComics;
+  final FavoritesStore? favorites;
 
   @override
   State<HistoryPage> createState() => _HistoryPageState();
@@ -68,23 +72,24 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<LocalComic>>(
-    future: _comics,
-    builder: (context, comics) => StreamBuilder<List<HistoryEntry>>(
-      stream: _history,
-      initialData: widget.history == null ? const [] : null,
-      builder: (context, snapshot) {
-        final entries = snapshot.data ?? [];
-        final localById = {
-          for (final comic in comics.data ?? <LocalComic>[]) comic.id: comic,
-        };
-        final error = comics.error ?? snapshot.error;
-        return ComicListPage(
-          title: '历史',
-          entries: [
+  Widget build(BuildContext context) => LibraryView(
+    favorites: widget.favorites,
+    builder: (context, metadata) => FutureBuilder<List<LocalComic>>(
+      future: _comics,
+      builder: (context, comics) => StreamBuilder<List<HistoryEntry>>(
+        stream: _history,
+        initialData: widget.history == null ? const [] : null,
+        builder: (context, snapshot) {
+          final entries = snapshot.data ?? [];
+          final localById = {
+            for (final comic in comics.data ?? <LocalComic>[]) comic.id: comic,
+          };
+          final error = comics.error ?? snapshot.error ?? metadata.error;
+          final listEntries = [
             for (final entry in entries)
               ComicListEntry(
                 id: entry.identity.key,
+                identity: entry.identity,
                 title: entry.title,
                 cover: ComicCover(
                   image:
@@ -104,24 +109,31 @@ class _HistoryPageState extends State<HistoryPage> {
                   entry.source == 'local' ? localById[entry.comicId] : null,
                 ),
               ),
-          ],
-          loading:
-              comics.connectionState != ConnectionState.done ||
-              !snapshot.hasData && error == null,
-          error: error == null ? null : '无法加载历史：$error',
-          onRetry: () => setState(_load),
-          emptyText: '暂无阅读历史',
-          onDelete: (ids) async {
-            await widget.history?.delete(
-              entries
-                  .where((entry) => ids.contains(entry.identity.key))
-                  .map((entry) => entry.identity),
-            );
-          },
-          deleteTitle: (count) => '删除 $count 条历史？',
-          deleteMessage: '将同时清除所选漫画的阅读进度，此操作不可撤销。漫画文件不受影响。',
-        );
-      },
+          ];
+          return ComicListPage(
+            title: '历史',
+            entries: metadata.decorate(listEntries),
+            onAddToFavorites: metadata.addAction(context, listEntries),
+            loading:
+                error == null &&
+                (comics.connectionState != ConnectionState.done ||
+                    !snapshot.hasData ||
+                    metadata.loading),
+            error: error == null ? null : '无法加载历史：$error',
+            onRetry: () => setState(_load),
+            emptyText: '暂无阅读历史',
+            onDelete: (ids) async {
+              await widget.history?.delete(
+                entries
+                    .where((entry) => ids.contains(entry.identity.key))
+                    .map((entry) => entry.identity),
+              );
+            },
+            deleteTitle: (count) => '删除 $count 条历史？',
+            deleteMessage: '将同时清除所选漫画的阅读进度，此操作不可撤销。漫画文件不受影响。',
+          );
+        },
+      ),
     ),
   );
 }
@@ -136,15 +148,6 @@ class _HistoryFooter extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.end,
     children: [
-      Expanded(
-        child: Text(
-          entry.completed ? '已读完' : '第 ${entry.pageIndex + 1} 页',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ),
-      const SizedBox(width: 6),
       Container(
         constraints: const BoxConstraints(maxWidth: 72),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -159,6 +162,16 @@ class _HistoryFooter extends StatelessWidget {
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
             color: Theme.of(context).colorScheme.onPrimaryContainer,
           ),
+        ),
+      ),
+      const SizedBox(width: 6),
+      Expanded(
+        child: Text(
+          '${entry.chapterId == 'main' ? '第1章' : entry.chapterId}-第${entry.pageIndex + 1}页${entry.completed ? ' · 已读完' : ''}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.right,
+          style: Theme.of(context).textTheme.bodySmall,
         ),
       ),
     ],

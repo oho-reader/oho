@@ -114,7 +114,7 @@ void main() {
       await settle(tester);
       expect((await record(tester))!.pageIndex, 2);
       expect(find.text('Local'), findsNothing);
-      expect(find.text('3/4'), findsNothing);
+      expect(find.text('3/4'), findsOneWidget);
       expect(find.text('第 3 页'), findsNothing);
       await tester.tap(find.text('comic'));
       await settle(tester);
@@ -125,17 +125,17 @@ void main() {
       await settle(tester);
       await tester.tap(find.text('历史'));
       await settle(tester);
-      expect(find.text('第 3 页'), findsOneWidget);
+      expect(find.text('第1章-第3页'), findsOneWidget);
       expect(find.text('3/4'), findsOneWidget);
       expect(find.text('Local'), findsOneWidget);
       final cover = tester.getRect(find.byType(Image));
       expect(tester.getTopLeft(find.text('comic')).dy, cover.top);
       expect(tester.getTopLeft(find.text('3/4')).dx, cover.left + 6);
       expect(tester.getTopLeft(find.text('3/4')).dy, cover.top + 3);
-      expect(tester.getBottomLeft(find.text('第 3 页')).dy, cover.bottom);
+      expect(tester.getBottomRight(find.text('第1章-第3页')).dy, cover.bottom);
       expect(
-        tester.getTopLeft(find.text('Local')).dx,
-        greaterThan(tester.getTopRight(find.text('第 3 页')).dx),
+        tester.getTopRight(find.text('Local')).dx,
+        lessThan(tester.getTopLeft(find.text('第1章-第3页')).dx),
       );
       await tester.tap(find.text('comic'));
       await settle(tester);
@@ -152,10 +152,12 @@ void main() {
       await settle(tester);
       await tester.longPress(find.text('comic'));
       await tester.pumpAndSettle();
-      for (final action in ['全选', '全不选', '反选', '删除']) {
+      for (final action in ['全选', '全不选', '反选', '操作']) {
         expect(find.byTooltip(action), findsOneWidget);
       }
-      await tester.tap(find.byTooltip('删除'));
+      await tester.tap(find.byTooltip('操作'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
       expect(find.textContaining('同时清除所选漫画的阅读进度'), findsOneWidget);
       await tester.tap(find.widgetWithText(TextButton, '删除'));
@@ -178,7 +180,9 @@ void main() {
       await settle(tester);
       await tester.longPress(find.text('comic'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('删除'));
+      await tester.tap(find.byTooltip('操作'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(TextButton, '删除'));
       await settle(tester);

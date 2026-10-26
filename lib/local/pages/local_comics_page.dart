@@ -3,16 +3,24 @@ import 'package:flutter/material.dart';
 
 import '../../content/reading_position.dart';
 import '../../database/app_database.dart';
+import '../../library/favorites/store.dart';
+import '../../library/widgets/library_view.dart';
 import '../../preferences/reader/preferences.dart';
 import '../../reader/navigation/reading_navigation.dart';
 import '../../widgets/comic_list.dart';
 import '../storage/store.dart';
 
 class LocalComicsPage extends StatefulWidget {
-  const LocalComicsPage({super.key, required this.preferences, this.store});
+  const LocalComicsPage({
+    super.key,
+    required this.preferences,
+    this.store,
+    this.favorites,
+  });
 
   final ReaderPreferences preferences;
   final LocalComicStore? store;
+  final FavoritesStore? favorites;
 
   @override
   State<LocalComicsPage> createState() => _LocalComicsPageState();
@@ -107,33 +115,44 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
   }
 
   @override
-  Widget build(BuildContext context) => ComicListPage(
-    title: '本地漫画',
-    entries: [
-      for (final comic in _comics)
-        ComicListEntry(
-          id: comic.id,
-          title: comic.title,
-          cover: ComicCover(
-            image: FileImage(widget.store!.chapter(comic).pageFile(0)),
+  Widget build(BuildContext context) => LibraryView(
+    favorites: widget.favorites,
+    history: widget.store?.history,
+    builder: (context, metadata) {
+      final entries = [
+        for (final comic in _comics)
+          ComicListEntry(
+            id: comic.id,
+            identity: ComicIdentity.local(comic.id),
+            title: comic.title,
+            cover: ComicCover(
+              image: FileImage(widget.store!.chapter(comic).pageFile(0)),
+            ),
+            onOpen: () => _open(comic),
           ),
-          onOpen: () => _open(comic),
-        ),
-    ],
-    loading: _loading,
-    error: _loadError,
-    onRetry: _load,
-    emptyText: '暂无本地漫画',
-    busyMessage: _busyMessage,
-    onDelete: _delete,
-    deleteTitle: (count) => '删除 $count 本漫画？',
-    deleteMessage: '将删除应用内的漫画文件、历史和阅读进度，此操作不可撤销。原始压缩包不受影响。',
-    actions: [
-      IconButton(
-        tooltip: '导入漫画',
-        onPressed: widget.store == null || _loading ? null : _import,
-        icon: const Icon(Icons.add),
-      ),
-    ],
+      ];
+      return ComicListPage(
+        title: '本地漫画',
+        entries: metadata.decorate(entries),
+        onAddToFavorites: metadata.addAction(context, entries),
+        loading: _loading || metadata.loading && metadata.error == null,
+        error:
+            _loadError ??
+            (metadata.error == null ? null : '无法加载收藏或进度：${metadata.error}'),
+        onRetry: _load,
+        emptyText: '暂无本地漫画',
+        busyMessage: _busyMessage,
+        onDelete: _delete,
+        deleteTitle: (count) => '删除 $count 本漫画？',
+        deleteMessage: '将删除应用内的漫画文件、历史和阅读进度，此操作不可撤销。原始压缩包不受影响。',
+        actions: [
+          IconButton(
+            tooltip: '导入漫画',
+            onPressed: widget.store == null || _loading ? null : _import,
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      );
+    },
   );
 }

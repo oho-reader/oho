@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../database/app_database.dart';
 import '../library/history/store.dart';
+import '../library/favorites/store.dart';
 import '../local/storage/store.dart';
 import '../preferences/reader/preferences.dart';
 import '../preferences/reader/store.dart';
@@ -27,6 +28,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
   ReaderPreferences? _preferences;
   LocalComicStore? _localComics;
   HistoryStore? _history;
+  FavoritesStore? _favorites;
 
   @override
   void initState() {
@@ -58,6 +60,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
       _preferences = preferences;
       _localComics = localComics;
       _history = history;
+      _favorites = FavoritesStore(database);
       return preferences;
     } catch (error, stack) {
       await database.close();
@@ -89,6 +92,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
             preferences: snapshot.requireData,
             localComics: _localComics,
             history: _history,
+            favorites: _favorites,
           );
         }
         return MaterialApp(

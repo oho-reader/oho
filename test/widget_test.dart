@@ -21,7 +21,10 @@ void main() {
     for (final name in ['Favorites', 'Explore', 'Category']) {
       await tester.tap(find.widgetWithText(NavigationDestination, name));
       await tester.pumpAndSettle();
-      expect(find.text('$name页面'), findsOneWidget);
+      expect(
+        find.text(name == 'Favorites' ? '暂无收藏' : '$name页面'),
+        findsOneWidget,
+      );
       expect(find.byTooltip('设置'), findsNothing);
     }
     await tester.tap(find.widgetWithText(NavigationDestination, 'Home'));
