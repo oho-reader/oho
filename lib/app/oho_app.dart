@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../local/storage/store.dart';
 import '../preferences/reader/preferences.dart';
 import 'app_shell.dart';
 
 class OhoApp extends StatefulWidget {
-  const OhoApp({super.key, required this.preferences});
+  const OhoApp({super.key, required this.preferences, this.localComics});
 
   final ReaderPreferences preferences;
+  final LocalComicStore? localComics;
 
   @override
   State<OhoApp> createState() => _OhoAppState();
@@ -52,7 +54,10 @@ class _OhoAppState extends State<OhoApp> {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       scaffoldMessengerKey: _messenger,
-      home: AppShell(preferences: widget.preferences),
+      home: AppShell(
+        preferences: widget.preferences,
+        localComics: widget.localComics,
+      ),
     );
   }
 }

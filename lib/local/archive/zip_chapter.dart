@@ -1,93 +1,122 @@
+import 'dart:io';
+
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 import '../../content/reading_chapter.dart';
 
-/// A temporary chapter of root-level images. Directories and their contents
-/// are ignored. Nothing is extracted to disk or persisted.
+/// A persisted single-chapter comic. Only requested pages are read into memory.
 class ZipChapter implements ReadingChapter {
-  ZipChapter._(this.title, this._pages);
+  const ZipChapter({
+    required this.title,
+    required this.directory,
+    required this.pageCount,
+  });
 
-  static const maxArchiveBytes = 256 * 1024 * 1024;
-  static const _maxImageBytes = 64 * 1024 * 1024;
-  static const _extensions = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'};
+  static const maxPages = 10000;
+  static const maxImageBytes = 64 * 1024 * 1024;
+  static const maxExtractedBytes = 2 * 1024 * 1024 * 1024;
+  static const _extensions = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'};
 
   @override
   final String title;
-  final List<_ZipPage> _pages;
+  final String directory;
+  @override
+  final int pageCount;
 
-  static Future<ZipChapter> open(String name, Uint8List bytes) {
-    return compute(_decode, (name, bytes));
-  }
-
-  static ZipChapter _decode((String, Uint8List) input) {
-    final (name, bytes) = input;
-    if (!RegExp(r'\.(zip|cbz)$', caseSensitive: false).hasMatch(name)) {
-      throw const FormatException('请选择 ZIP 或 CBZ 文件');
-    }
-    if (bytes.length > maxArchiveBytes) {
-      throw const FormatException('测试入口暂不支持超过 256 MB 的压缩包');
-    }
-    final Archive archive;
-    try {
-      archive = ZipDecoder().decodeBytes(bytes);
-    } catch (error) {
-      throw FormatException('无法打开压缩包，文件可能已损坏或加密：$error');
-    }
-    final images = archive.files.where((file) {
-      final path = file.name.replaceAll('\\', '/');
-      final dot = path.lastIndexOf('.');
-      return file.isFile &&
-          !file.isSymbolicLink &&
-          !path.contains('/') &&
-          dot >= 0 &&
-          _extensions.contains(path.substring(dot + 1).toLowerCase());
-    }).toList()..sort((a, b) => _naturalCompare(a.name, b.name));
-    if (images.isEmpty) {
-      throw const FormatException('压缩包根目录中没有可读取的图片（JPG、PNG、WebP、GIF、BMP）');
-    }
-    // Extract and verify once during opening, not while the user is paging.
-    // On mobile this runs in the same worker as ZIP parsing. The compressed
-    // archive is then released; the chapter retains only page bytes/errors.
-    return ZipChapter._(name, [for (final image in images) _extract(image)]);
+  File pageFile(int index) {
+    RangeError.checkValueInInterval(index, 0, pageCount - 1, 'index');
+    return File(p.join(directory, '$index.page'));
   }
 
   @override
-  int get pageCount => _pages.length;
+  Future<Uint8List> readPage(int index) async => pageFile(index).readAsBytes();
 
-  @override
-  Future<Uint8List> readPage(int index) async {
-    RangeError.checkValidIndex(index, _pages);
-    final page = _pages[index];
-    if (page.error != null) throw page.error!;
-    return page.bytes!;
-  }
+  /// Extracts in a worker, returning only the page count, not the image bytes.
+  static Future<int> extract(String source, String destination) =>
+      compute(_extract, (source, destination));
 
-  static _ZipPage _extract(ArchiveFile image) {
+  static int _extract((String, String) input) {
+    final (source, destination) = input;
+    final stream = InputFileStream(source);
     try {
-      if (image.size > _maxImageBytes) {
-        throw const FormatException('单张图片超过 64 MB，无法在测试阅读器中加载');
+      // Read headers directly: ZipDecoder would decompress symbolic links
+      // before the caller has an opportunity to enforce size limits.
+      final zip = ZipDirectory()..read(stream);
+      if (zip.fileHeaders.length > maxPages * 2) {
+        throw const FormatException('压缩包条目过多，最多支持 20000 个条目');
       }
-      final bytes = image.rawContent?.getStream().toUint8List();
-      if (bytes == null || bytes.isEmpty) {
-        throw FormatException('图片为空：${image.name}');
+      final images = <ZipFileHeader>[];
+      var total = 0;
+      for (final header in zip.fileHeaders) {
+        if (header.generalPurposeBitFlag & 1 != 0 ||
+            (header.file?.flags ?? 0) & 1 != 0) {
+          throw const FormatException('暂不支持加密的压缩包');
+        }
+        final name = header.filename.replaceAll('\\', '/');
+        final mode = (header.externalFileAttributes >> 16) & 0xf000;
+        if (name.endsWith('/') || mode == 0xa000 || mode == 0x4000) {
+          continue;
+        }
+        if (!_extensions.contains(p.posix.extension(name).toLowerCase())) {
+          continue;
+        }
+        if (name.startsWith('/') ||
+            name.contains('\u0000') ||
+            name.split('/').contains('..') ||
+            RegExp(r'^[a-zA-Z]:').hasMatch(name)) {
+          throw const FormatException('压缩包包含不安全的图片路径');
+        }
+        final size = header.uncompressedSize;
+        if (size <= 0 || size > maxImageBytes) {
+          throw FormatException('图片为空或超过 64 MB：$name');
+        }
+        total += size;
+        if (total > maxExtractedBytes) {
+          throw const FormatException('图片解压总量超过 2 GB');
+        }
+        images.add(header);
+        if (images.length > maxPages) {
+          throw const FormatException('图片数量超过 10000 张');
+        }
       }
-      if (bytes.length != image.size ||
-          (image.crc32 != null && getCrc32(bytes) != image.crc32)) {
-        throw FormatException('图片数据损坏：${image.name}');
+      if (images.isEmpty) {
+        throw const FormatException('压缩包中没有可读取的图片');
       }
-      return _ZipPage(bytes, null);
+      images.sort(
+        (a, b) => _naturalCompare(
+          a.filename.replaceAll('\\', '/'),
+          b.filename.replaceAll('\\', '/'),
+        ),
+      );
+      for (var index = 0; index < images.length; index++) {
+        final header = images[index];
+        final file = header.file;
+        if (file == null || file.uncompressedSize != header.uncompressedSize) {
+          throw FormatException('图片数据损坏：${header.filename}');
+        }
+        // archive bounds actual decompression by uncompressedSize. At most
+        // one image (64 MB) is held here; no archive paths are used on disk.
+        final bytes = file.getStream().toUint8List();
+        if (bytes.length != header.uncompressedSize ||
+            getCrc32(bytes) != header.crc32) {
+          throw FormatException('图片数据损坏：${header.filename}');
+        }
+        File(p.join(destination, '$index.page'))
+            .writeAsBytesSync(bytes, flush: true);
+      }
+      return images.length;
+    } on FileSystemException {
+      rethrow;
+    } on FormatException {
+      rethrow;
     } catch (error) {
-      return _ZipPage(null, FormatException('无法读取 ${image.name}：$error'));
+      throw FormatException('无法解压，文件可能已损坏或格式不受支持：$error');
+    } finally {
+      stream.closeSync();
     }
   }
-}
-
-class _ZipPage {
-  const _ZipPage(this.bytes, this.error);
-
-  final Uint8List? bytes;
-  final FormatException? error;
 }
 
 int _naturalCompare(String a, String b) {

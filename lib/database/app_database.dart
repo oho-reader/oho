@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../local/storage/tables.dart';
+
 part 'app_database.g.dart';
 
 /// Shared connection; business modules own their tables and database operations.
-@DriftDatabase(tables: [])
+@DriftDatabase(tables: [LocalComics])
 class AppDatabase extends _$AppDatabase {
   AppDatabase()
     : super(
@@ -29,7 +31,18 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  // Development policy: reset old schemas instead of maintaining migrations.
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (migrator, from, to) async {
+      for (final entity in allSchemaEntities.toList().reversed) {
+        await migrator.drop(entity);
+      }
+      await migrator.createAll();
+    },
+  );
 
   /// Forces the lazy connection open, surfacing startup failures immediately.
   Future<void> open() async {

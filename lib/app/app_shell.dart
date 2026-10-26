@@ -9,6 +9,7 @@ import '../library/pages/favorites_page.dart';
 import '../library/pages/history_page.dart';
 import '../library/pages/read_later_page.dart';
 import '../local/pages/local_comics_page.dart';
+import '../local/storage/store.dart';
 import '../preferences/pages/preferences_page.dart';
 import '../preferences/reader/preferences.dart';
 import '../preferences/reader/settings_page.dart';
@@ -16,9 +17,10 @@ import '../sources/pages/sources_page.dart';
 import 'app_tab.dart';
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.preferences});
+  const AppShell({super.key, required this.preferences, this.localComics});
 
   final ReaderPreferences preferences;
+  final LocalComicStore? localComics;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -45,6 +47,7 @@ class _AppShellState extends State<AppShell> {
       HomeDestination.downloads => const DownloadsPage(),
       HomeDestination.localComics => LocalComicsPage(
         preferences: widget.preferences,
+        store: widget.localComics,
       ),
       HomeDestination.preferences => PreferencesPage(
         onOpenSources: () => _openPage(const SourcesPage()),

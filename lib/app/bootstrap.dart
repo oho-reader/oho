@@ -1,8 +1,13 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../database/app_database.dart';
+import '../local/storage/store.dart';
 import '../preferences/reader/preferences.dart';
 import '../preferences/reader/store.dart';
 import 'oho_app.dart';
@@ -19,6 +24,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
   late Future<ReaderPreferences> _initialization;
   AppDatabase? _database;
   ReaderPreferences? _preferences;
+  LocalComicStore? _localComics;
 
   @override
   void initState() {
@@ -30,6 +36,15 @@ class _AppBootstrapState extends State<AppBootstrap> {
     final database = AppDatabase();
     try {
       await database.open();
+      LocalComicStore? localComics;
+      if (!kIsWeb) {
+        final support = await getApplicationSupportDirectory();
+        localComics = LocalComicStore(
+          database,
+          Directory(p.join(support.path, 'local_comics')),
+        );
+        await localComics.initialize();
+      }
       final preferences = await ReaderPreferences.load(ReaderSettingsStore());
       if (!mounted) {
         preferences.dispose();
@@ -37,6 +52,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
       }
       _database = database;
       _preferences = preferences;
+      _localComics = localComics;
       return preferences;
     } catch (error, stack) {
       await database.close();
@@ -63,7 +79,12 @@ class _AppBootstrapState extends State<AppBootstrap> {
     return FutureBuilder<ReaderPreferences>(
       future: _initialization,
       builder: (context, snapshot) {
-        if (snapshot.hasData) return OhoApp(preferences: snapshot.requireData);
+        if (snapshot.hasData) {
+          return OhoApp(
+            preferences: snapshot.requireData,
+            localComics: _localComics,
+          );
+        }
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           home: Scaffold(

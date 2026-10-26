@@ -40,7 +40,7 @@ void main() {
       (finder: find.text('历史'), page: '历史页面'),
       (finder: find.text('稍后阅读'), page: '稍后阅读页面'),
       (finder: find.text('下载'), page: '下载页面'),
-      (finder: find.text('本地漫画'), page: '阅读器测试'),
+      (finder: find.text('本地漫画'), page: '暂无本地漫画'),
     ];
     for (final entry in entries) {
       await tester.ensureVisible(entry.finder);
@@ -124,7 +124,8 @@ void main() {
     await tester.ensureVisible(find.text('本地漫画'));
     await tester.tap(find.text('本地漫画'));
     await tester.pumpAndSettle();
-    expect(find.text('选择 ZIP / CBZ'), findsOneWidget);
+    expect(find.byTooltip('导入漫画'), findsOneWidget);
+    expect(find.text('暂无本地漫画'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
