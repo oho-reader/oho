@@ -26,7 +26,7 @@ void main() {
       expect(
         (await database.customSelect('PRAGMA user_version').getSingle())
             .read<int>('user_version'),
-        2,
+        database.schemaVersion,
       );
     } finally {
       await database.close();
@@ -66,7 +66,7 @@ void main() {
         expect(
           (await reopened.customSelect('PRAGMA user_version').getSingle())
               .read<int>('user_version'),
-          2,
+          reopened.schemaVersion,
         );
       } finally {
         await reopened.close();

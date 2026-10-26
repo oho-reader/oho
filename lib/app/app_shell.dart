@@ -5,6 +5,7 @@ import '../discover/pages/explore_page.dart';
 import '../discover/pages/home_page.dart';
 import '../discover/pages/search_page.dart';
 import '../downloads/pages/downloads_page.dart';
+import '../library/history/store.dart';
 import '../library/pages/favorites_page.dart';
 import '../library/pages/history_page.dart';
 import '../library/pages/read_later_page.dart';
@@ -17,10 +18,16 @@ import '../sources/pages/sources_page.dart';
 import 'app_tab.dart';
 
 class AppShell extends StatefulWidget {
-  const AppShell({super.key, required this.preferences, this.localComics});
+  const AppShell({
+    super.key,
+    required this.preferences,
+    this.localComics,
+    this.history,
+  });
 
   final ReaderPreferences preferences;
   final LocalComicStore? localComics;
+  final HistoryStore? history;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -42,7 +49,11 @@ class _AppShellState extends State<AppShell> {
   void _openHomeDestination(HomeDestination destination) {
     final page = switch (destination) {
       HomeDestination.search => const SearchPage(),
-      HomeDestination.history => const HistoryPage(),
+      HomeDestination.history => HistoryPage(
+        preferences: widget.preferences,
+        history: widget.history ?? widget.localComics?.history,
+        localComics: widget.localComics,
+      ),
       HomeDestination.readLater => const ReadLaterPage(),
       HomeDestination.downloads => const DownloadsPage(),
       HomeDestination.localComics => LocalComicsPage(

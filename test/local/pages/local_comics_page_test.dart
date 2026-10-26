@@ -97,7 +97,9 @@ void main() {
     'Selection actions, system back, confirmation and batch deletion',
     (tester) async {
       await open(tester);
-      expect(find.text('local'), findsNothing);
+      expect(find.text('Local'), findsNothing);
+      expect(find.text('未读'), findsNothing);
+      expect(find.text('0/1'), findsNothing);
       expect(
         tester.getTopLeft(find.text('third')).dy,
         tester.getTopLeft(find.byType(Image).first).dy,

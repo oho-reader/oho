@@ -11,12 +11,14 @@ class PageImage extends StatelessWidget {
     required this.index,
     required this.continuous,
     required this.placeholderHeight,
+    this.onDisplayed,
   });
 
   final ChapterCache cache;
   final int index;
   final bool continuous;
   final double placeholderHeight;
+  final VoidCallback? onDisplayed;
 
   Widget _placeholder(Widget child) => SizedBox(
     height: continuous ? placeholderHeight : double.infinity,
@@ -70,6 +72,11 @@ class PageImage extends StatelessWidget {
           return slot.error != null
               ? _error(slot.error!)
               : _placeholder(const CircularProgressIndicator());
+        }
+        if (onDisplayed != null) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (context.mounted) onDisplayed!();
+          });
         }
         final pixels = RawImage(image: image, fit: BoxFit.contain);
         return Semantics(

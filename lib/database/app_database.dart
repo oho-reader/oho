@@ -3,12 +3,13 @@ import 'dart:async';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import '../library/history/tables.dart';
 import '../local/storage/tables.dart';
 
 part 'app_database.g.dart';
 
 /// Shared connection; business modules own their tables and database operations.
-@DriftDatabase(tables: [LocalComics])
+@DriftDatabase(tables: [LocalComics, ReadingHistory])
 class AppDatabase extends _$AppDatabase {
   AppDatabase()
     : super(
@@ -31,7 +32,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(super.executor);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   // Development policy: reset old schemas instead of maintaining migrations.
   @override

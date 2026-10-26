@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
+import '../../content/reading_position.dart';
 import '../../preferences/reader/settings.dart';
 import '../loading/chapter_cache.dart';
 import '../viewport/page_image.dart';
@@ -19,6 +20,8 @@ class ChapterView extends StatefulWidget {
     required this.pageIndex,
     required this.onPageChanged,
     required this.onToggleControls,
+    this.pageOffset = 0,
+    this.onPositionChanged,
   });
 
   final ChapterCache cache;
@@ -26,6 +29,8 @@ class ChapterView extends StatefulWidget {
   final int pageIndex;
   final ValueChanged<int> onPageChanged;
   final VoidCallback onToggleControls;
+  final double pageOffset;
+  final ValueChanged<ReadingPosition>? onPositionChanged;
 
   @override
   State<ChapterView> createState() => _ChapterViewState();
@@ -36,6 +41,9 @@ class _ChapterViewState extends State<ChapterView> {
   late PageController _pages;
   final _items = ItemScrollController();
   final _positions = ItemPositionsListener.create();
+  final _scrollOffset = ScrollOffsetController();
+  double _pendingOffset = 0;
+  bool _restoring = false;
   int _revision = 0;
   bool _locked = false;
 
@@ -44,6 +52,9 @@ class _ChapterViewState extends State<ChapterView> {
     super.initState();
     _index = widget.pageIndex;
     _pages = PageController(initialPage: _index);
+    _pendingOffset = widget.mode == ReadingMode.continuous
+        ? widget.pageOffset
+        : 0;
     _positions.itemPositions.addListener(_onScroll);
   }
 
@@ -52,9 +63,13 @@ class _ChapterViewState extends State<ChapterView> {
     super.didUpdateWidget(oldWidget);
     if (widget.cache != oldWidget.cache || widget.mode != oldWidget.mode) {
       _index = widget.pageIndex;
+      _pendingOffset = widget.mode == ReadingMode.continuous
+          ? widget.pageOffset
+          : 0;
       _reset();
     } else if (widget.pageIndex != _index) {
       _index = widget.pageIndex;
+      _pendingOffset = 0;
       if (_locked) {
         _reset();
       } else {
@@ -70,6 +85,7 @@ class _ChapterViewState extends State<ChapterView> {
     final oldPages = _pages;
     _pages = PageController(initialPage: _index);
     _locked = false;
+    _restoring = false;
     _revision++;
     // The previous PageView detaches at the end of the current frame.
     WidgetsBinding.instance.addPostFrameCallback((_) => oldPages.dispose());
@@ -81,16 +97,91 @@ class _ChapterViewState extends State<ChapterView> {
     } else if (_pages.hasClients) {
       _pages.jumpToPage(_index);
     }
+    _reportPosition();
   }
 
   void _reportPage(int index) {
     if (index == _index) return;
     _index = index;
     widget.onPageChanged(index);
+    if (widget.mode != ReadingMode.continuous) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reportPosition();
+      });
+    }
+  }
+
+  void _reportPosition() {
+    if (_pendingOffset > 0 ||
+        _restoring ||
+        widget.cache[_index].image == null) {
+      return;
+    }
+    var offset = 0.0;
+    var completed = _index == widget.cache.pageCount - 1;
+    if (widget.mode == ReadingMode.continuous) {
+      final current = _positions.itemPositions.value.where(
+        (item) => item.index == _index,
+      );
+      if (current.isEmpty) return;
+      final item = current.first;
+      final extent = item.itemTrailingEdge - item.itemLeadingEdge;
+      if (extent <= 0) return;
+      offset = (-item.itemLeadingEdge / extent).clamp(0.0, 1.0);
+      completed = _positions.itemPositions.value.any(
+        (visible) =>
+            visible.index == widget.cache.pageCount - 1 &&
+            visible.itemLeadingEdge < 1 &&
+            visible.itemTrailingEdge > 0 &&
+            visible.itemTrailingEdge <= 1.001 &&
+            widget.cache[visible.index].image != null,
+      );
+    }
+    widget.onPositionChanged?.call(
+      ReadingPosition(
+        pageIndex: _index,
+        pageOffset: offset,
+        completed: completed,
+      ),
+    );
+  }
+
+  void _onDisplayed(int index, double width) {
+    if (!mounted) return;
+    if (index != _index) {
+      if (widget.mode == ReadingMode.continuous) _onScroll();
+      return;
+    }
+    if (_pendingOffset <= 0) {
+      _reportPosition();
+      return;
+    }
+    if (_restoring || !_items.isAttached) return;
+    final image = widget.cache[index].image;
+    if (image == null) return;
+    _restoring = true;
+    final revision = _revision;
+    final pixels = _pendingOffset * width * image.height / image.width;
+    _scrollOffset
+        .animateScroll(
+          offset: pixels,
+          duration: const Duration(milliseconds: 1),
+        )
+        .then((_) {
+          if (!mounted || revision != _revision) return;
+          _pendingOffset = 0;
+          _restoring = false;
+          _onScroll();
+        });
   }
 
   void _onScroll() {
-    if (!mounted || widget.mode != ReadingMode.continuous) return;
+    if (!mounted ||
+        widget.mode != ReadingMode.continuous ||
+        _pendingOffset > 0 ||
+        _restoring) {
+      return;
+    }
     final visible = _positions.itemPositions.value.where(
       (item) => item.itemTrailingEdge > 0.001 && item.itemLeadingEdge < 1,
     );
@@ -99,6 +190,7 @@ class _ChapterViewState extends State<ChapterView> {
       (a, b) => a.itemLeadingEdge < b.itemLeadingEdge ? a : b,
     );
     _reportPage(top.index);
+    _reportPosition();
   }
 
   void _onTap(double fraction) {
@@ -138,6 +230,7 @@ class _ChapterViewState extends State<ChapterView> {
           index: index,
           continuous: continuous,
           placeholderHeight: constraints.maxHeight * 0.7,
+          onDisplayed: () => _onDisplayed(index, constraints.maxWidth),
         );
         return ZoomView(
           key: ValueKey(_revision),
@@ -151,6 +244,7 @@ class _ChapterViewState extends State<ChapterView> {
                   itemBuilder: image,
                   initialScrollIndex: _index,
                   itemScrollController: _items,
+                  scrollOffsetController: _scrollOffset,
                   itemPositionsListener: _positions,
                   padding: EdgeInsets.zero,
                   addAutomaticKeepAlives: false,

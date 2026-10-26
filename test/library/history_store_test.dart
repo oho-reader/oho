@@ -1,0 +1,66 @@
+import 'dart:io';
+
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oho/content/reading_position.dart';
+import 'package:oho/database/app_database.dart';
+import 'package:oho/library/history/store.dart';
+
+void main() {
+  test(
+    'History deduplicates comics, orders recent reads, and owns progress',
+    () async {
+      final database = AppDatabase.withExecutor(NativeDatabase.memory());
+      addTearDown(database.close);
+      final history = HistoryStore(database);
+      const first = ComicIdentity.local('one');
+      const second = ComicIdentity('source', 'one');
+      Future<void> save(ComicIdentity comic, int page) => history.save(
+        comic: comic,
+        chapterId: 'chapter',
+        title: comic.source,
+        pageCount: 5,
+        position: ReadingPosition(pageIndex: page, pageOffset: 0.25),
+      );
+      await save(first, 0);
+      await save(second, 1);
+      await save(first, 3);
+      final entries = await history.watch().first;
+      expect(entries, hasLength(2));
+      expect(entries.first.identity.key, first.key);
+      expect((await history.find(first))!.position.pageIndex, 3);
+      expect((await history.find(first))!.position.pageOffset, 0.25);
+      await history.delete([first]);
+      expect(await history.find(first), isNull);
+      expect((await history.find(second))!.pageIndex, 1);
+      await expectLater(save(second, 5), throwsArgumentError);
+    },
+  );
+
+  test('Progress survives database close and reopening', () async {
+    final directory = await Directory.systemTemp.createTemp('oho_history_');
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File('${directory.path}/history.sqlite');
+    const comic = ComicIdentity.local('persisted');
+    final database = AppDatabase.withExecutor(NativeDatabase(file));
+    await HistoryStore(database).save(
+      comic: comic,
+      chapterId: 'last-chapter',
+      title: 'Persisted comic',
+      pageCount: 8,
+      position: const ReadingPosition(
+        pageIndex: 7,
+        pageOffset: 0.6,
+        completed: true,
+      ),
+    );
+    await database.close();
+    final reopened = AppDatabase.withExecutor(NativeDatabase(file));
+    addTearDown(reopened.close);
+    final entry = (await HistoryStore(reopened).find(comic))!;
+    expect(entry.chapterId, 'last-chapter');
+    expect(entry.pageIndex, 7);
+    expect(entry.pageOffset, 0.6);
+    expect(entry.completed, isTrue);
+  });
+}

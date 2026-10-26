@@ -1,0 +1,329 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oho/app/oho_app.dart';
+import 'package:oho/content/reading_position.dart';
+import 'package:oho/database/app_database.dart';
+import 'package:oho/library/history/store.dart';
+import 'package:oho/local/storage/store.dart';
+import 'package:oho/preferences/reader/preferences.dart';
+import 'package:oho/preferences/reader/settings.dart';
+import 'package:oho/reader/navigation/chapter_view.dart';
+import 'package:oho/reader/navigation/reading_navigation.dart';
+import 'package:oho/reader/reader_page.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+
+import '../support/local_archive.dart';
+import '../support/reader_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory directory;
+  late AppDatabase database;
+  late HistoryStore history;
+  late LocalComicStore store;
+  late LocalComic comic;
+  late ReaderPreferences preferences;
+  late List<int> png;
+  late List<int> squarePng;
+
+  setUpAll(() async {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawColor(Colors.white, BlendMode.src);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(20, 160);
+    png = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer
+        .asUint8List();
+    image.dispose();
+    final square = await picture.toImage(20, 20);
+    squarePng = (await square.toByteData(format: ui.ImageByteFormat.png))!
+        .buffer
+        .asUint8List();
+    square.dispose();
+    picture.dispose();
+  });
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('oho_history_flow_');
+    database = AppDatabase.withExecutor(NativeDatabase.memory());
+    history = HistoryStore(database);
+    store = LocalComicStore(database, directory, history: history);
+    await store.initialize();
+    comic = await store.importArchive(
+      'comic.cbz',
+      Stream.value(
+        comicZip({for (var index = 0; index < 4; index++) '$index.png': png}),
+      ),
+    );
+    preferences = await createReaderPreferences();
+  });
+
+  tearDown(() async {
+    await database.close();
+    await directory.delete(recursive: true);
+  });
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var attempt = 0; attempt < 60; attempt++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+      if (find.byType(CircularProgressIndicator).evaluate().isEmpty &&
+          !tester.binding.hasScheduledFrame &&
+          attempt > 20) {
+        break;
+      }
+    }
+    await tester.pumpAndSettle();
+  }
+
+  Future<HistoryEntry?> record(WidgetTester tester) =>
+      tester.runAsync<HistoryEntry?>(
+        () => history.find(ComicIdentity.local(comic.id)),
+      );
+
+  Future<void> start(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      OhoApp(preferences: preferences, localComics: store, history: history),
+    );
+    await tester.ensureVisible(find.text('本地漫画'));
+    await tester.tap(find.text('本地漫画'));
+    await settle(tester);
+  }
+
+  testWidgets(
+    'All list entry points resume; deleting history resets progress without deleting files',
+    (tester) async {
+      await start(tester);
+      expect(await record(tester), isNull);
+      await tester.tap(find.text('comic'));
+      await settle(tester);
+      expect((await record(tester))!.pageIndex, 0);
+      tester.widget<Slider>(find.byType(Slider)).onChanged!(2);
+      await tester.pump();
+      // Exit before the debounce expires: disposal must flush the latest position.
+      await tester.pageBack();
+      await settle(tester);
+      expect((await record(tester))!.pageIndex, 2);
+      expect(find.text('Local'), findsNothing);
+      expect(find.text('3/4'), findsNothing);
+      expect(find.text('第 3 页'), findsNothing);
+      await tester.tap(find.text('comic'));
+      await settle(tester);
+      expect(find.text('3 / 4'), findsOneWidget);
+      await tester.pageBack();
+      await settle(tester);
+      await tester.pageBack();
+      await settle(tester);
+      await tester.tap(find.text('历史'));
+      await settle(tester);
+      expect(find.text('第 3 页'), findsOneWidget);
+      expect(find.text('3/4'), findsOneWidget);
+      expect(find.text('Local'), findsOneWidget);
+      final cover = tester.getRect(find.byType(Image));
+      expect(tester.getTopLeft(find.text('comic')).dy, cover.top);
+      expect(tester.getTopLeft(find.text('3/4')).dx, cover.left + 6);
+      expect(tester.getTopLeft(find.text('3/4')).dy, cover.top + 3);
+      expect(tester.getBottomLeft(find.text('第 3 页')).dy, cover.bottom);
+      expect(
+        tester.getTopLeft(find.text('Local')).dx,
+        greaterThan(tester.getTopRight(find.text('第 3 页')).dx),
+      );
+      await tester.tap(find.text('comic'));
+      await settle(tester);
+      expect(find.text('3 / 4'), findsOneWidget);
+      tester.widget<Slider>(find.byType(Slider)).onChanged!(3);
+      await settle(tester);
+      await tester.pageBack();
+      await settle(tester);
+      expect(find.textContaining('已读完'), findsOneWidget);
+      await tester.tap(find.text('comic'));
+      await settle(tester);
+      expect(find.text('4 / 4'), findsOneWidget);
+      await tester.pageBack();
+      await settle(tester);
+      await tester.longPress(find.text('comic'));
+      await tester.pumpAndSettle();
+      for (final action in ['全选', '全不选', '反选', '删除']) {
+        expect(find.byTooltip(action), findsOneWidget);
+      }
+      await tester.tap(find.byTooltip('删除'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('同时清除所选漫画的阅读进度'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, '删除'));
+      await settle(tester);
+      expect(find.text('暂无阅读历史'), findsOneWidget);
+      expect(await record(tester), isNull);
+      expect(
+        await tester.runAsync(() => store.chapter(comic).pageFile(0).exists()),
+        isTrue,
+      );
+      await tester.pageBack();
+      await settle(tester);
+      await tester.ensureVisible(find.text('本地漫画'));
+      await tester.tap(find.text('本地漫画'));
+      await settle(tester);
+      await tester.tap(find.text('comic'));
+      await settle(tester);
+      expect(find.text('1 / 4'), findsOneWidget);
+      await tester.pageBack();
+      await settle(tester);
+      await tester.longPress(find.text('comic'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('删除'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '删除'));
+      await settle(tester);
+      expect(find.text('暂无本地漫画'), findsOneWidget);
+      expect(await record(tester), isNull);
+      expect(
+        await tester.runAsync(() => store.chapter(comic).pageFile(0).exists()),
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+    },
+  );
+
+  testWidgets('Continuous long-image position survives closing and reopening', (
+    tester,
+  ) async {
+    preferences = await createReaderPreferences(
+      settings: const ReaderSettings(mode: ReadingMode.continuous),
+    );
+    await start(tester);
+    await tester.tap(find.text('comic'));
+    await settle(tester);
+    await tester.drag(
+      find.byType(ScrollablePositionedList),
+      const Offset(0, -900),
+    );
+    await settle(tester);
+    final before = (await record(tester))!;
+    expect(before.pageIndex, 0);
+    expect(before.pageOffset, greaterThan(0.2));
+    await tester.pageBack();
+    await settle(tester);
+    await tester.tap(find.text('comic'));
+    await settle(tester);
+    final after = (await record(tester))!;
+    expect(after.pageIndex, before.pageIndex);
+    expect(after.pageOffset, closeTo(before.pageOffset, 0.01));
+    final view = tester.widget<ChapterView>(find.byType(ChapterView));
+    expect(view.pageOffset, closeTo(before.pageOffset, 0.01));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  });
+
+  testWidgets(
+    'Continuous completion includes a short last page below the current page',
+    (tester) async {
+      comic = (await tester.runAsync(
+        () => store.importArchive(
+          'short.cbz',
+          Stream.value(
+            comicZip({
+              for (var index = 0; index < 4; index++) '$index.png': squarePng,
+            }),
+          ),
+        ),
+      ))!;
+      preferences = await createReaderPreferences(
+        settings: const ReaderSettings(mode: ReadingMode.continuous),
+      );
+      await start(tester);
+      await tester.tap(find.text('short'));
+      await settle(tester);
+      await tester.drag(
+        find.byType(ScrollablePositionedList),
+        const Offset(0, -1200),
+      );
+      await settle(tester);
+      final before = (await record(tester))!;
+      expect(before.pageIndex, lessThan(3));
+      expect(before.completed, isTrue);
+      await tester.pageBack();
+      await settle(tester);
+      await tester.tap(find.text('short'));
+      await settle(tester);
+      final after = (await record(tester))!;
+      expect(after.pageIndex, before.pageIndex);
+      expect(after.pageOffset, closeTo(before.pageOffset, 0.01));
+      expect(after.completed, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+    },
+  );
+
+  testWidgets(
+    'Failed visible image does not create history from preloaded neighbors',
+    (tester) async {
+      await tester.runAsync(() => store.chapter(comic).pageFile(0).delete());
+      await start(tester);
+      await tester.tap(find.text('comic'));
+      await settle(tester);
+      expect(find.text('第 1 页加载失败'), findsOneWidget);
+      expect(await record(tester), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+    },
+  );
+
+  testWidgets(
+    'Explicit chapter selection overrides the saved chapter and position',
+    (tester) async {
+      await tester.runAsync(
+        () => history.save(
+          comic: ComicIdentity.local(comic.id),
+          chapterId: 'old',
+          title: 'comic',
+          pageCount: 4,
+          position: const ReadingPosition(pageIndex: 2),
+        ),
+      );
+      String? loaded;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  ReadingNavigation(
+                    preferences: preferences,
+                    history: history,
+                  ).open(
+                    context,
+                    comic: ComicIdentity.local(comic.id),
+                    firstChapterId: 'first',
+                    explicitChapterId: 'chosen',
+                    loadChapter: (id) {
+                      loaded = id;
+                      return store.chapter(comic);
+                    },
+                  ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await settle(tester);
+      expect(loaded, 'chosen');
+      expect(find.text('1 / 4'), findsOneWidget);
+      expect((await record(tester))!.chapterId, 'chosen');
+      expect((await record(tester))!.pageIndex, 0);
+      expect(find.byType(ReaderPage), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+    },
+  );
+}

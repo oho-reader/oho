@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../database/app_database.dart';
+import '../library/history/store.dart';
 import '../local/storage/store.dart';
 import '../preferences/reader/preferences.dart';
 import '../preferences/reader/store.dart';
@@ -25,6 +26,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
   AppDatabase? _database;
   ReaderPreferences? _preferences;
   LocalComicStore? _localComics;
+  HistoryStore? _history;
 
   @override
   void initState() {
@@ -36,12 +38,14 @@ class _AppBootstrapState extends State<AppBootstrap> {
     final database = AppDatabase();
     try {
       await database.open();
+      final history = HistoryStore(database);
       LocalComicStore? localComics;
       if (!kIsWeb) {
         final support = await getApplicationSupportDirectory();
         localComics = LocalComicStore(
           database,
           Directory(p.join(support.path, 'local_comics')),
+          history: history,
         );
         await localComics.initialize();
       }
@@ -53,6 +57,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
       _database = database;
       _preferences = preferences;
       _localComics = localComics;
+      _history = history;
       return preferences;
     } catch (error, stack) {
       await database.close();
@@ -83,6 +88,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
           return OhoApp(
             preferences: snapshot.requireData,
             localComics: _localComics,
+            history: _history,
           );
         }
         return MaterialApp(

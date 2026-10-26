@@ -7,7 +7,8 @@ enum ReadingMode {
   final String label;
 }
 
-/// Global reader choices. Position, zoom and controls are session state.
+/// Global reader choices. Reading position belongs to library history;
+/// zoom and controls remain temporary session state.
 class ReaderSettings {
   const ReaderSettings({
     this.mode = ReadingMode.leftToRight,

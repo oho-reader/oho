@@ -4,13 +4,17 @@ import 'dart:math';
 import 'package:drift/drift.dart';
 import 'package:path/path.dart' as p;
 
+import '../../content/reading_position.dart';
 import '../../database/app_database.dart';
+import '../../library/history/store.dart';
 import '../archive/zip_chapter.dart';
 
 /// Owns local comic metadata, private files, and interrupted-operation cleanup.
 /// The application initializes one store before exposing it to pages.
 class LocalComicStore {
-  LocalComicStore(this._database, this._directory);
+  LocalComicStore(this._database, this._directory, {this.history});
+
+  final HistoryStore? history;
 
   static const maxArchiveBytes = 2 * 1024 * 1024 * 1024;
 
@@ -112,6 +116,9 @@ class LocalComicStore {
       _database.localComics,
     )..where((table) => table.id.isIn(ids))).get();
     await _database.transaction(() async {
+      await history?.delete(
+        comics.map((comic) => ComicIdentity.local(comic.id)),
+      );
       await (_database.delete(
         _database.localComics,
       )..where((table) => table.id.isIn(ids))).go();
