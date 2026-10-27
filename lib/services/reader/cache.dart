@@ -123,7 +123,7 @@ class ReaderCache extends ChangeNotifier {
         slot._changed();
         notifyListeners();
         // Yield between batches so preparing a whole chapter does not starve
-        // progress frames, particularly when running Flutter on the web.
+        // progress frames.
         Timer.run(_drain);
       }
     }

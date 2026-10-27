@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -35,16 +34,13 @@ class AppDependencies {
     try {
       await database.open();
       final history = History(HistoryRepository(database));
-      LocalCatalog? local;
-      if (!kIsWeb) {
-        final support = await getApplicationSupportDirectory();
-        local = LocalCatalog(
-          LocalCatalogRepository(database),
-          Directory(p.join(support.path, 'local_comics')),
-          history: history,
-        );
-        await local.initialize();
-      }
+      final support = await getApplicationSupportDirectory();
+      final local = LocalCatalog(
+        LocalCatalogRepository(database),
+        Directory(p.join(support.path, 'local_comics')),
+        history: history,
+      );
+      await local.initialize();
       final readerSettings = await ReaderSettingsModel.load();
       return AppDependencies._(
         database,
