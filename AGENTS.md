@@ -1,15 +1,22 @@
 # Oho
 
-## Modules
+## 架构
 
-Source code under `lib/`.
+```text
+lib/
+├── app/                          # 启动、依赖组装、导航与应用壳
+├── ui/
+│   ├── shared/                   # 复用的 Widget
+│   └── <feature>/
+│       ├── <feature>_page.dart    # 布局、交互与渲染
+│       └── <feature>_controller.dart # 按需存在；通过 Riverpod 管理展示状态、订阅数据与协调操作
+├── models/                       # 按业务概念组织数据类型、getter、查询与业务操作，作为上层访问数据库的入口
+├── database/                     # schema、初始化、统一迁移与事务；应用共享一个由依赖注入提供的 DB 实例
+├── services/
+│   └── <service>/                # 封装独立能力，即使只有一个文件也保留子目录
+└── utils/                        # 无业务归属、无状态、无外部资源生命周期的通用 helper
+```
 
-- `app/`：应用启动、依赖组装、导航与应用壳。
-- `ui/`：页面、Widget、展示状态、交互与渲染。
-- `content/`：共用漫画身份、章节与阅读位置契约，保持纯 Dart。
-- `library/`：收藏、分组、阅读历史与进度。
-- `local/`：本地目录、导入与删除流程。
-- `reader/`：阅读会话、续读与进度保存。
-- `preferences/`：设置模型、默认值与应用共享状态。
-- `database/`：共享数据库连接、schema、查询、写入与事务。
-- `io/`：文件、归档与偏好读写。
+## 规则
+
+- 目前是开发阶段，不做向后兼容，更新后旧数据失效

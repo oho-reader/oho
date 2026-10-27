@@ -14,6 +14,13 @@ class LocalCatalogRepository {
           ]))
           .get();
 
+  Stream<List<LocalComic>> watch() =>
+      (_database.select(_database.localComics)..orderBy([
+            (t) => OrderingTerm.desc(t.importedAt),
+            (t) => OrderingTerm.desc(t.rowId),
+          ]))
+          .watch();
+
   Future<List<LocalComic>> findAll(Set<String> ids) => (_database.select(
     _database.localComics,
   )..where((t) => t.id.isIn(ids))).get();

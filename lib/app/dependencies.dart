@@ -8,25 +8,23 @@ import '../database/database.dart';
 import '../database/repositories/favorites.dart';
 import '../database/repositories/history.dart';
 import '../database/repositories/local.dart';
-import '../io/files/comics.dart';
-import '../io/preferences/reader.dart';
-import '../library/favorites.dart';
-import '../library/history.dart';
-import '../local/catalog.dart';
-import '../preferences/reader.dart';
+import '../models/favorites.dart';
+import '../models/history.dart';
+import '../models/comics.dart';
+import '../models/reader.dart';
 
 /// Application-owned dependencies, all using the same SQLite connection.
 class AppDependencies {
   AppDependencies._(
-    this._database,
-    this.preferences,
+    this.database,
+    this.readerSettings,
     this.localComics,
     this.history,
     this.favorites,
   );
 
-  final AppDatabase _database;
-  final ReaderPreferences preferences;
+  final AppDatabase database;
+  final ReaderSettingsModel readerSettings;
   final LocalCatalog? localComics;
   final History history;
   final Favorites favorites;
@@ -42,15 +40,15 @@ class AppDependencies {
         final support = await getApplicationSupportDirectory();
         local = LocalCatalog(
           LocalCatalogRepository(database),
-          ComicStorage(Directory(p.join(support.path, 'local_comics'))),
+          Directory(p.join(support.path, 'local_comics')),
           history: history,
         );
         await local.initialize();
       }
-      final preferences = await ReaderPreferences.load(ReaderSettingsStorage());
+      final readerSettings = await ReaderSettingsModel.load();
       return AppDependencies._(
         database,
-        preferences,
+        readerSettings,
         local,
         history,
         Favorites(FavoritesRepository(database)),
@@ -64,8 +62,8 @@ class AppDependencies {
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
-    preferences.dispose();
-    await preferences.saved;
-    await _database.close();
+    readerSettings.dispose();
+    await readerSettings.saved;
+    await database.close();
   }
 }

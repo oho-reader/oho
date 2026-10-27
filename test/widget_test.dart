@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/oho_app.dart';
-import 'package:oho/preferences/reader_settings.dart';
+import 'package:oho/models/reader.dart';
 
-import 'support/reader_preferences.dart';
+import 'support/reader_settings.dart';
 
 void main() {
   testWidgets('Four content tabs follow the default order', (tester) async {
     await tester.pumpWidget(
-      OhoApp(preferences: await createReaderPreferences()),
+      OhoApp(readerSettings: await createReaderSettings()),
     );
     expect(find.byType(TextField), findsOneWidget);
     expect(
@@ -35,7 +35,7 @@ void main() {
 
   testWidgets('Home entries open their corresponding pages', (tester) async {
     await tester.pumpWidget(
-      OhoApp(preferences: await createReaderPreferences()),
+      OhoApp(readerSettings: await createReaderSettings()),
     );
 
     final entries = [
@@ -77,8 +77,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final preferences = await createReaderPreferences();
-    await tester.pumpWidget(OhoApp(preferences: preferences));
+    final settings = await createReaderSettings();
+    await tester.pumpWidget(OhoApp(readerSettings: settings));
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('阅读器设置'));
@@ -102,8 +102,8 @@ void main() {
     expect(slider.divisions, 10);
     slider.onChanged!(7);
     await tester.pumpAndSettle();
-    expect(preferences.settings.mode, ReadingMode.rightToLeft);
-    expect(preferences.settings.preloadPages, 7);
+    expect(settings.settings.mode, ReadingMode.rightToLeft);
+    expect(settings.settings.preloadPages, 7);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.tap(find.text('阅读器设置'));
@@ -120,7 +120,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      OhoApp(preferences: await createReaderPreferences()),
+      OhoApp(readerSettings: await createReaderSettings()),
     );
     expect(find.byTooltip('设置'), findsOneWidget);
     expect(find.byTooltip('插件'), findsNothing);

@@ -1,0 +1,22 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../database/database.dart';
+import '../models/favorites.dart';
+import '../models/history.dart';
+import '../models/comics.dart';
+import '../models/reader.dart';
+
+// The application owns these resources; providers expose, but do not close them.
+final databaseProvider = Provider<AppDatabase>(
+  (ref) => throw StateError('Database has not been initialized'),
+);
+
+final readerSettingsModelProvider = Provider<ReaderSettingsModel>(
+  (ref) => throw StateError('Reader settings have not been initialized'),
+);
+
+final localCatalogProvider = Provider<LocalCatalog?>((ref) => null);
+final favoritesProvider = Provider<Favorites?>((ref) => null);
+final historyProvider = Provider<History?>(
+  (ref) => ref.watch(localCatalogProvider)?.history,
+);

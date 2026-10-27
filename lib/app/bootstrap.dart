@@ -51,7 +51,8 @@ class _AppBootstrapState extends State<AppBootstrap> {
       if (snapshot.hasData) {
         final dependencies = snapshot.requireData;
         return OhoApp(
-          preferences: dependencies.preferences,
+          database: dependencies.database,
+          readerSettings: dependencies.readerSettings,
           localComics: dependencies.localComics,
           history: dependencies.history,
           favorites: dependencies.favorites,

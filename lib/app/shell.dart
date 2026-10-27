@@ -1,21 +1,17 @@
 import 'package:flutter/material.dart';
 
-import '../ui/pages/category.dart';
-import '../ui/pages/explore.dart';
-import '../ui/pages/home.dart';
-import '../ui/pages/search.dart';
-import '../ui/pages/downloads.dart';
-import '../library/history.dart';
-import '../library/favorites.dart';
-import '../ui/pages/favorites.dart';
-import '../ui/pages/history.dart';
-import '../ui/pages/read_later.dart';
-import '../ui/pages/local.dart';
-import '../local/catalog.dart';
-import '../ui/pages/settings/settings.dart';
-import '../preferences/reader.dart';
-import '../ui/pages/settings/reader.dart';
-import '../ui/pages/sources.dart';
+import '../ui/category/category_page.dart';
+import '../ui/explore/explore_page.dart';
+import '../ui/home/home_page.dart';
+import '../ui/search/search_page.dart';
+import '../ui/downloads/downloads_page.dart';
+import '../ui/favorites/favorites_page.dart';
+import '../ui/history/history_page.dart';
+import '../ui/read_later/read_later_page.dart';
+import '../ui/local/local_page.dart';
+import '../ui/settings/settings_page.dart';
+import '../ui/reader/reader_settings_page.dart';
+import '../ui/sources/sources_page.dart';
 
 // Stable identities; display order is determined by the shell's tab list.
 enum AppTab {
@@ -31,18 +27,7 @@ enum AppTab {
 }
 
 class AppShell extends StatefulWidget {
-  const AppShell({
-    super.key,
-    required this.preferences,
-    this.localComics,
-    this.history,
-    this.favorites,
-  });
-
-  final ReaderPreferences preferences;
-  final LocalCatalog? localComics;
-  final History? history;
-  final Favorites? favorites;
+  const AppShell({super.key});
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -64,23 +49,13 @@ class _AppShellState extends State<AppShell> {
   void _openHomeDestination(HomeDestination destination) {
     final page = switch (destination) {
       HomeDestination.search => const SearchPage(),
-      HomeDestination.history => HistoryPage(
-        preferences: widget.preferences,
-        history: widget.history ?? widget.localComics?.history,
-        localComics: widget.localComics,
-        favorites: widget.favorites,
-      ),
+      HomeDestination.history => const HistoryPage(),
       HomeDestination.readLater => const ReadLaterPage(),
       HomeDestination.downloads => const DownloadsPage(),
-      HomeDestination.localComics => LocalComicsPage(
-        preferences: widget.preferences,
-        store: widget.localComics,
-        favorites: widget.favorites,
-      ),
-      HomeDestination.preferences => PreferencesPage(
+      HomeDestination.localComics => const LocalComicsPage(),
+      HomeDestination.settings => SettingsPage(
         onOpenSources: () => _openPage(const SourcesPage()),
-        onOpenReaderSettings: () =>
-            _openPage(ReaderSettingsPage(preferences: widget.preferences)),
+        onOpenReaderSettings: () => _openPage(const ReaderSettingsPage()),
       ),
     };
     _openPage(page);
@@ -94,12 +69,7 @@ class _AppShellState extends State<AppShell> {
           : AppBar(title: Text(_selectedTab.label)),
       body: switch (_selectedTab) {
         AppTab.home => HomePage(onOpen: _openHomeDestination),
-        AppTab.favorites => FavoritesPage(
-          preferences: widget.preferences,
-          store: widget.favorites,
-          history: widget.history ?? widget.localComics?.history,
-          localComics: widget.localComics,
-        ),
+        AppTab.favorites => const FavoritesPage(),
         AppTab.explore => const ExplorePage(),
         AppTab.category => const CategoryPage(),
       },

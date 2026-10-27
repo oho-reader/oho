@@ -9,7 +9,7 @@ typedef FavoritesRecords = ({
   int? defaultListId,
 });
 
-/// SQLite access for favorites. Business validation belongs to the library module.
+/// SQLite access for favorites. Business validation belongs to the favorites model.
 class FavoritesRepository {
   FavoritesRepository(this._database);
 

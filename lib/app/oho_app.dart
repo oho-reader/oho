@@ -1,24 +1,29 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../library/history.dart';
-import '../library/favorites.dart';
-import '../local/catalog.dart';
-import '../preferences/reader.dart';
+import '../database/database.dart';
+import '../models/history.dart';
+import '../models/favorites.dart';
+import '../models/comics.dart';
+import '../models/reader.dart';
+import 'providers.dart';
 import 'shell.dart';
 
 class OhoApp extends StatefulWidget {
   const OhoApp({
     super.key,
-    required this.preferences,
+    required this.readerSettings,
     this.localComics,
     this.history,
     this.favorites,
+    this.database,
   });
 
-  final ReaderPreferences preferences;
+  final ReaderSettingsModel readerSettings;
   final LocalCatalog? localComics;
   final History? history;
   final Favorites? favorites;
+  final AppDatabase? database;
 
   @override
   State<OhoApp> createState() => _OhoAppState();
@@ -30,23 +35,23 @@ class _OhoAppState extends State<OhoApp> {
   @override
   void initState() {
     super.initState();
-    widget.preferences.addListener(_showSettingsError);
+    widget.readerSettings.addListener(_showSettingsError);
     WidgetsBinding.instance.addPostFrameCallback((_) => _showSettingsError());
   }
 
   @override
   void didUpdateWidget(OhoApp oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.preferences != widget.preferences) {
-      oldWidget.preferences.removeListener(_showSettingsError);
-      widget.preferences.addListener(_showSettingsError);
+    if (oldWidget.readerSettings != widget.readerSettings) {
+      oldWidget.readerSettings.removeListener(_showSettingsError);
+      widget.readerSettings.addListener(_showSettingsError);
       WidgetsBinding.instance.addPostFrameCallback((_) => _showSettingsError());
     }
   }
 
   void _showSettingsError() {
     if (!mounted) return;
-    final message = widget.preferences.errorMessage;
+    final message = widget.readerSettings.errorMessage;
     if (message == null) return;
     _messenger.currentState
       ?..hideCurrentSnackBar()
@@ -55,20 +60,30 @@ class _OhoAppState extends State<OhoApp> {
 
   @override
   void dispose() {
-    widget.preferences.removeListener(_showSettingsError);
+    widget.readerSettings.removeListener(_showSettingsError);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      scaffoldMessengerKey: _messenger,
-      home: AppShell(
-        preferences: widget.preferences,
-        localComics: widget.localComics,
-        history: widget.history,
-        favorites: widget.favorites,
+    return ProviderScope(
+      overrides: [
+        readerSettingsModelProvider.overrideWithValue(widget.readerSettings),
+        localCatalogProvider.overrideWithValue(widget.localComics),
+        historyProvider.overrideWithValue(
+          widget.history ?? widget.localComics?.history,
+        ),
+        favoritesProvider.overrideWithValue(widget.favorites),
+        databaseProvider.overrideWith(
+          (ref) =>
+              widget.database ??
+              (throw StateError('Database has not been initialized')),
+        ),
+      ],
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        scaffoldMessengerKey: _messenger,
+        home: const AppShell(),
       ),
     );
   }
