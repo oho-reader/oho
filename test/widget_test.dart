@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/oho_app.dart';
-import 'package:oho/preferences/reader/settings.dart';
+import 'package:oho/preferences/reader_settings.dart';
 
 import 'support/reader_preferences.dart';
 

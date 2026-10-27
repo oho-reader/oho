@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../library/history/store.dart';
-import '../library/favorites/store.dart';
-import '../local/storage/store.dart';
-import '../preferences/reader/preferences.dart';
-import 'app_shell.dart';
+import '../library/history.dart';
+import '../library/favorites.dart';
+import '../local/catalog.dart';
+import '../preferences/reader.dart';
+import 'shell.dart';
 
 class OhoApp extends StatefulWidget {
   const OhoApp({
@@ -16,9 +16,9 @@ class OhoApp extends StatefulWidget {
   });
 
   final ReaderPreferences preferences;
-  final LocalComicStore? localComics;
-  final HistoryStore? history;
-  final FavoritesStore? favorites;
+  final LocalCatalog? localComics;
+  final History? history;
+  final Favorites? favorites;
 
   @override
   State<OhoApp> createState() => _OhoAppState();
