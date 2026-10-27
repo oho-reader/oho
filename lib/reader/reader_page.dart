@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../content/reading_chapter.dart';
@@ -9,6 +7,7 @@ import '../preferences/reader/settings_page.dart';
 import 'controls/toolbar.dart';
 import 'loading/chapter_loader.dart';
 import 'navigation/chapter_view.dart';
+import 'progress.dart';
 
 /// Composes a temporary reading session with application-wide preferences.
 class ReaderPage extends StatefulWidget {
@@ -18,14 +17,16 @@ class ReaderPage extends StatefulWidget {
     required this.preferences,
     this.preloadAll = false,
     this.initialPosition = const ReadingPosition(),
-    this.onPositionChanged,
+    this.progress,
   });
 
   final ReadingChapter chapter;
   final ReaderPreferences preferences;
   final bool preloadAll;
   final ReadingPosition initialPosition;
-  final ValueChanged<ReadingPosition>? onPositionChanged;
+
+  /// Optional save protocol belonging to this chapter, not to the viewport.
+  final ReadingProgress? progress;
 
   @override
   State<ReaderPage> createState() => _ReaderPageState();
@@ -35,9 +36,6 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   late int _index;
   double _pageOffset = 0;
   bool _controlsVisible = true;
-  ReadingPosition? _lastPosition;
-  ReadingPosition? _pendingPosition;
-  Timer? _saveTimer;
 
   @override
   void initState() {
@@ -58,53 +56,30 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   }
 
   void _onPosition(ReadingPosition position) {
-    final previous = _lastPosition;
-    if (previous != null &&
-        previous.pageIndex == position.pageIndex &&
-        (previous.pageOffset - position.pageOffset).abs() < 0.0001 &&
-        previous.completed == position.completed) {
-      return;
-    }
-    _lastPosition = position;
     _pageOffset = position.pageOffset;
-    _pendingPosition = position;
-    _saveTimer?.cancel();
-    if (previous == null) {
-      _flush();
-    } else {
-      _saveTimer = Timer(const Duration(milliseconds: 300), _flush);
-    }
-  }
-
-  void _flush() {
-    _saveTimer?.cancel();
-    final position = _pendingPosition;
-    _pendingPosition = null;
-    if (position != null) widget.onPositionChanged?.call(position);
+    widget.progress?.report(position);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _flush();
+    if (state != AppLifecycleState.resumed) widget.progress?.flush();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _flush();
+    widget.progress?.flush();
     super.dispose();
   }
 
   @override
   void didUpdateWidget(ReaderPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.chapter != widget.chapter ||
+        oldWidget.progress != widget.progress) {
+      oldWidget.progress?.flush();
+    }
     if (oldWidget.chapter != widget.chapter) {
-      _saveTimer?.cancel();
-      if (_pendingPosition != null) {
-        oldWidget.onPositionChanged?.call(_pendingPosition!);
-      }
-      _pendingPosition = null;
-      _lastPosition = null;
       _restore();
       _controlsVisible = true;
     }

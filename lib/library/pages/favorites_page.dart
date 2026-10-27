@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../database/app_database.dart';
 import '../../local/storage/store.dart';
 import '../../preferences/reader/preferences.dart';
-import '../../reader/navigation/reading_navigation.dart';
 import '../../widgets/comic_list.dart';
+import '../content.dart';
 import '../favorites/dialogs.dart';
 import '../favorites/store.dart';
 import '../history/store.dart';
@@ -29,42 +28,16 @@ class FavoritesPage extends StatefulWidget {
 }
 
 class _FavoritesPageState extends State<FavoritesPage> {
-  late Future<List<LocalComic>> _comics = _loadComics();
+  late Future<LibraryContent> _content = _loadContent();
   int? _listId;
   bool _initialized = false;
-  bool _opening = false;
   int _retry = 0;
 
-  Future<List<LocalComic>> _loadComics() =>
-      widget.localComics?.list() ?? Future.value(<LocalComic>[]);
-
-  Future<void> _open(FavoriteComic entry, LocalComic? comic) async {
-    if (_opening) return;
-    if (comic == null || widget.localComics == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('漫画内容不可用')));
-      return;
-    }
-    _opening = true;
-    try {
-      await ReadingNavigation(
-        preferences: widget.preferences,
-        history: widget.history,
-      ).open(
-        context,
-        comic: entry.identity,
-        firstChapterId: 'main',
-        loadChapter: (_) => widget.localComics!.chapter(comic),
-      );
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('打开失败：$error')));
-      }
-    } finally {
-      _opening = false;
-    }
-  }
+  Future<LibraryContent> _loadContent() => LibraryContent.load(
+    localComics: widget.localComics,
+    preferences: widget.preferences,
+    history: widget.history,
+  );
 
   Future<void> _manage(String action, int? id) async {
     final store = widget.store;
@@ -178,36 +151,20 @@ class _FavoritesPageState extends State<FavoritesPage> {
               ?.name ??
           '全部收藏';
       final comics = snapshot.inList(selectedId);
-      return FutureBuilder<List<LocalComic>>(
-        future: _comics,
-        builder: (context, local) {
-          final localById = {
-            for (final comic in local.data ?? <LocalComic>[]) comic.id: comic,
-          };
+      return FutureBuilder<LibraryContent>(
+        future: _content,
+        builder: (context, content) {
           final entries = [
             for (final comic in comics)
               ComicListEntry(
                 id: comic.identity.key,
                 identity: comic.identity,
                 title: comic.title,
-                cover: ComicCover(
-                  image:
-                      comic.source == 'local' &&
-                          localById.containsKey(comic.comicId)
-                      ? FileImage(
-                          widget.localComics!
-                              .chapter(localById[comic.comicId]!)
-                              .pageFile(0),
-                        )
-                      : null,
-                ),
-                onOpen: () => _open(
-                  comic,
-                  comic.source == 'local' ? localById[comic.comicId] : null,
-                ),
+                cover: ComicCover(image: content.data?.cover(comic.identity)),
+                onOpen: () => content.data?.open(context, comic.identity),
               ),
           ];
-          final error = metadata.error ?? local.error;
+          final error = metadata.error ?? content.error;
           return ComicListPage(
             key: ValueKey(selectedId),
             title: name,
@@ -217,11 +174,11 @@ class _FavoritesPageState extends State<FavoritesPage> {
             loading:
                 error == null &&
                 (metadata.loading ||
-                    local.connectionState != ConnectionState.done),
+                    content.connectionState != ConnectionState.done),
             error: error == null ? null : '无法加载收藏：$error',
             onRetry: () => setState(() {
               _retry++;
-              _comics = _loadComics();
+              _content = _loadContent();
             }),
             onAddToFavorites: metadata.addAction(context, entries),
             confirmDelete: false,

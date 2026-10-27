@@ -5,9 +5,11 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/content/reading_chapter.dart';
+import 'package:oho/content/reading_position.dart';
 import 'package:oho/preferences/reader/preferences.dart';
 import 'package:oho/preferences/reader/settings.dart';
 import 'package:oho/preferences/reader/settings_page.dart';
+import 'package:oho/reader/progress.dart';
 import 'package:oho/reader/reader_page.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
@@ -43,6 +45,7 @@ Future<void> open(
   bool preloadAll = false,
   int preloadPages = 3,
   ReaderPreferences? preferences,
+  ReadingProgress? progress,
 }) async {
   preferences ??= await createReaderPreferences(
     settings: ReaderSettings(preloadPages: preloadPages),
@@ -57,6 +60,7 @@ Future<void> open(
         chapter: chapter,
         preloadAll: preloadAll,
         preferences: preferences,
+        progress: progress,
       ),
     ),
   );
@@ -120,6 +124,75 @@ void main() {
         .asUint8List();
     image.dispose();
     picture.dispose();
+  });
+
+  testWidgets('backgrounding flushes progress before debounce expires', (
+    tester,
+  ) async {
+    final saved = <ReadingPosition>[];
+    final progress = ReadingProgress(
+      save: (position) async => saved.add(position),
+    );
+    await open(tester, FakeChapter(), progress: progress);
+    await tester.pumpAndSettle();
+    expect(saved.last.pageIndex, 0);
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(2);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(saved.last.pageIndex, 0);
+
+    addTearDown(
+      () => tester.binding.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      ),
+    );
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(saved.last.pageIndex, 2);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(saved.map((position) => position.pageIndex), [0, 2]);
+  });
+
+  testWidgets('replacing the chapter flushes to the old progress destination', (
+    tester,
+  ) async {
+    final oldSaved = <ReadingPosition>[];
+    final newSaved = <ReadingPosition>[];
+    final oldStarted = <int>[];
+    final oldWrite = Completer<void>();
+    final oldProgress = ReadingProgress(
+      save: (position) async {
+        oldStarted.add(position.pageIndex);
+        if (position.pageIndex == 1) await oldWrite.future;
+        oldSaved.add(position);
+      },
+    );
+    final newProgress = ReadingProgress(
+      save: (position) async => newSaved.add(position),
+    );
+    await open(tester, FakeChapter(), progress: oldProgress);
+    await tester.pumpAndSettle();
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(1);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    expect(oldSaved.map((position) => position.pageIndex), [0]);
+
+    await open(tester, FakeChapter(), progress: newProgress);
+    await tester.pumpAndSettle();
+    expect(oldStarted, [0, 1]);
+    expect(oldSaved.map((position) => position.pageIndex), [0]);
+    expect(newSaved.map((position) => position.pageIndex), [0]);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    // The old write still belongs to the old chapter after replacement/unmount.
+    oldWrite.complete();
+    await oldProgress.flush();
+    expect(oldSaved.map((position) => position.pageIndex), [0, 1]);
+    expect(newSaved, hasLength(1));
   });
 
   testWidgets('LTR and RTL clicks and swipes follow logical reading order', (

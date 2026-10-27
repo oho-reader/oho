@@ -6,6 +6,7 @@ import '../../content/reading_chapter.dart';
 import '../../content/reading_position.dart';
 import '../../library/history/store.dart';
 import '../../preferences/reader/preferences.dart';
+import '../progress.dart';
 import '../reader_page.dart';
 
 /// Every comic entry point goes through the same history lookup and reading
@@ -32,42 +33,36 @@ class ReadingNavigation {
         explicitChapterId == null && previous?.chapterId == chapterId
         ? previous!.position
         : const ReadingPosition();
-    var saved = Future<void>.value();
-    Object? saveError;
-    void persist(ReadingPosition position) {
-      if (history == null) return;
-      saved = saved.then((_) async {
-        try {
-          await history!.save(
-            comic: comic,
-            chapterId: chapterId,
-            title: chapter.title,
-            pageCount: chapter.pageCount,
-            position: position,
-          );
-          saveError = null;
-        } catch (error) {
-          if (saveError == null && context.mounted) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(SnackBar(content: Text('无法保存阅读进度：$error')));
-          }
-          saveError = error;
+    final progress = ReadingProgress(
+      save: (position) async {
+        await history?.save(
+          comic: comic,
+          chapterId: chapterId,
+          title: chapter.title,
+          pageCount: chapter.pageCount,
+          position: position,
+        );
+      },
+      onError: (error) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('无法保存阅读进度：$error')));
         }
-      });
-    }
+      },
+    );
 
     final route = MaterialPageRoute<void>(
       builder: (_) => ReaderPage(
         chapter: chapter,
         preferences: preferences,
         initialPosition: position,
-        onPositionChanged: persist,
+        progress: progress,
       ),
     );
     await Navigator.of(context).push<void>(route);
     await route.completed;
     // Route disposal flushes its last debounced position after the exit animation.
     // Wait for disposal as well as writes before exposing the list again.
-    await saved;
+    await progress.flush();
   }
 }

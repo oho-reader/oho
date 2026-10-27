@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../../database/app_database.dart';
 import '../../local/storage/store.dart';
 import '../../preferences/reader/preferences.dart';
-import '../../reader/navigation/reading_navigation.dart';
 import '../../widgets/comic_list.dart';
+import '../content.dart';
 import '../history/store.dart';
 import '../favorites/store.dart';
 import '../widgets/library_view.dart';
@@ -28,9 +28,8 @@ class HistoryPage extends StatefulWidget {
 }
 
 class _HistoryPageState extends State<HistoryPage> {
-  late Future<List<LocalComic>> _comics;
+  late Future<LibraryContent> _content;
   Stream<List<HistoryEntry>>? _history;
-  bool _opening = false;
 
   @override
   void initState() {
@@ -39,75 +38,35 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   void _load() {
-    _comics = widget.localComics?.list() ?? Future.value(<LocalComic>[]);
+    _content = LibraryContent.load(
+      localComics: widget.localComics,
+      preferences: widget.preferences,
+      history: widget.history,
+    );
     _history = widget.history?.watch();
-  }
-
-  Future<void> _open(HistoryEntry entry, LocalComic? comic) async {
-    if (_opening) return;
-    if (comic == null || widget.localComics == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('漫画内容不可用')));
-      return;
-    }
-    _opening = true;
-    try {
-      await ReadingNavigation(
-        preferences: widget.preferences,
-        history: widget.history,
-      ).open(
-        context,
-        comic: entry.identity,
-        firstChapterId: 'main',
-        loadChapter: (_) => widget.localComics!.chapter(comic),
-      );
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('打开失败：$error')));
-      }
-    } finally {
-      _opening = false;
-    }
   }
 
   @override
   Widget build(BuildContext context) => LibraryView(
     favorites: widget.favorites,
-    builder: (context, metadata) => FutureBuilder<List<LocalComic>>(
-      future: _comics,
-      builder: (context, comics) => StreamBuilder<List<HistoryEntry>>(
+    builder: (context, metadata) => FutureBuilder<LibraryContent>(
+      future: _content,
+      builder: (context, content) => StreamBuilder<List<HistoryEntry>>(
         stream: _history,
         initialData: widget.history == null ? const [] : null,
         builder: (context, snapshot) {
           final entries = snapshot.data ?? [];
-          final localById = {
-            for (final comic in comics.data ?? <LocalComic>[]) comic.id: comic,
-          };
-          final error = comics.error ?? snapshot.error ?? metadata.error;
+          final error = content.error ?? snapshot.error ?? metadata.error;
           final listEntries = [
             for (final entry in entries)
               ComicListEntry(
                 id: entry.identity.key,
                 identity: entry.identity,
                 title: entry.title,
-                cover: ComicCover(
-                  image:
-                      entry.source == 'local' &&
-                          localById.containsKey(entry.comicId)
-                      ? FileImage(
-                          widget.localComics!
-                              .chapter(localById[entry.comicId]!)
-                              .pageFile(0),
-                        )
-                      : null,
-                ),
+                cover: ComicCover(image: content.data?.cover(entry.identity)),
                 coverLabel: '${entry.pageIndex + 1}/${entry.pageCount}',
                 footer: _HistoryFooter(entry: entry),
-                onOpen: () => _open(
-                  entry,
-                  entry.source == 'local' ? localById[entry.comicId] : null,
-                ),
+                onOpen: () => content.data?.open(context, entry.identity),
               ),
           ];
           return ComicListPage(
@@ -116,7 +75,7 @@ class _HistoryPageState extends State<HistoryPage> {
             onAddToFavorites: metadata.addAction(context, listEntries),
             loading:
                 error == null &&
-                (comics.connectionState != ConnectionState.done ||
+                (content.connectionState != ConnectionState.done ||
                     !snapshot.hasData ||
                     metadata.loading),
             error: error == null ? null : '无法加载历史：$error',

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -18,6 +19,34 @@ import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../support/local_archive.dart';
 import '../support/reader_preferences.dart';
+
+class _DelayedHistoryStore extends HistoryStore {
+  _DelayedHistoryStore(super.database);
+
+  final started = <ReadingPosition>[];
+  final writes = <Completer<void>>[];
+
+  @override
+  Future<void> save({
+    required ComicIdentity comic,
+    required String chapterId,
+    required String title,
+    required int pageCount,
+    required ReadingPosition position,
+  }) async {
+    started.add(position);
+    final write = Completer<void>();
+    writes.add(write);
+    await write.future;
+    await super.save(
+      comic: comic,
+      chapterId: chapterId,
+      title: title,
+      pageCount: pageCount,
+      position: position,
+    );
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -282,6 +311,61 @@ void main() {
       await settle(tester);
     },
   );
+
+  testWidgets('Closing navigation waits for disposal and all slow writes', (
+    tester,
+  ) async {
+    final delayed = _DelayedHistoryStore(database);
+    Future<void>? opened;
+    var finished = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () {
+              opened =
+                  ReadingNavigation(
+                    preferences: preferences,
+                    history: delayed,
+                  ).open(
+                    context,
+                    comic: ComicIdentity.local(comic.id),
+                    firstChapterId: 'main',
+                    loadChapter: (_) => store.chapter(comic),
+                  );
+              opened!.then((_) => finished = true);
+            },
+            child: const Text('open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await settle(tester);
+    expect(delayed.started.map((position) => position.pageIndex), [0]);
+    tester.widget<Slider>(find.byType(Slider)).onChanged!(2);
+    await tester.pump();
+    await tester.pump();
+    await tester.pump();
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.byType(ReaderPage), findsNothing);
+    expect(finished, isFalse);
+    expect(delayed.started, hasLength(1));
+
+    delayed.writes.first.complete();
+    await settle(tester);
+    expect(delayed.started.map((position) => position.pageIndex), [0, 2]);
+    expect(finished, isFalse);
+    delayed.writes.last.complete();
+    await settle(tester);
+    expect(finished, isTrue);
+    await opened;
+    expect((await record(tester))!.pageIndex, 2);
+    expect(delayed.started, hasLength(2));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  });
 
   testWidgets(
     'Explicit chapter selection overrides the saved chapter and position',
