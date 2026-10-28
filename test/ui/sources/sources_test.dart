@@ -1,3 +1,7 @@
+// These tests require the native JS runtime bundled for Android and iOS.
+@TestOn('android || ios')
+library;
+
 import 'dart:convert';
 import 'dart:io';
 

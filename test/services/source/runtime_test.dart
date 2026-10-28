@@ -1,3 +1,7 @@
+// The native JS runtime is bundled only for Android and iOS.
+@TestOn('android || ios')
+library;
+
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
