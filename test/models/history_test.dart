@@ -48,7 +48,13 @@ void main() {
     await History(HistoryRepository(database)).save(
       comic: comic,
       chapterId: 'last-chapter',
-      title: 'Persisted comic',
+      title: '正文',
+      summary: const ComicSummary(
+        sourceId: 'local',
+        id: 'persisted',
+        title: 'Persisted comic',
+        coverUrl: 'https://example.test/cover.png',
+      ),
       pageCount: 8,
       position: const ReadingPosition(
         pageIndex: 7,
@@ -61,6 +67,9 @@ void main() {
     addTearDown(reopened.close);
     final entry = (await History(HistoryRepository(reopened)).find(comic))!;
     expect(entry.chapterId, 'last-chapter');
+    expect(entry.title, '正文');
+    expect(entry.summary.title, 'Persisted comic');
+    expect(entry.summary.coverUrl, 'https://example.test/cover.png');
     expect(entry.pageIndex, 7);
     expect(entry.pageOffset, 0.6);
     expect(entry.completed, isTrue);

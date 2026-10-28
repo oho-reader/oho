@@ -8,6 +8,8 @@ class HistoryEntry {
     required this.identity,
     required this.chapterId,
     required this.title,
+    this.comicTitle,
+    this.coverUrl,
     required this.pageCount,
     required this.position,
     required this.lastReadAt,
@@ -15,7 +17,17 @@ class HistoryEntry {
 
   final ComicIdentity identity;
   final String chapterId;
+
+  /// Chapter title, used by the reading-position description.
   final String title;
+  final String? comicTitle;
+  final String? coverUrl;
+  ComicSummary get summary => ComicSummary(
+    sourceId: identity.source,
+    id: identity.id,
+    title: comicTitle ?? title,
+    coverUrl: coverUrl,
+  );
   final int pageCount;
   final ReadingPosition position;
   final DateTime lastReadAt;
@@ -35,6 +47,8 @@ class History {
     identity: ComicIdentity(row.source, row.comicId),
     chapterId: row.chapterId,
     title: row.title,
+    comicTitle: row.comicTitle,
+    coverUrl: row.coverUrl,
     pageCount: row.pageCount,
     position: ReadingPosition(
       pageIndex: row.pageIndex,
@@ -56,6 +70,7 @@ class History {
     required ComicIdentity comic,
     required String chapterId,
     required String title,
+    ComicSummary? summary,
     required int pageCount,
     required ReadingPosition position,
   }) async {
@@ -72,6 +87,8 @@ class History {
       comicId: comic.id,
       chapterId: chapterId,
       title: title,
+      comicTitle: summary?.title,
+      coverUrl: summary?.coverUrl,
       pageCount: pageCount,
       pageIndex: position.pageIndex,
       pageOffset: position.pageOffset,

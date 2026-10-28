@@ -23,6 +23,7 @@ class ReadingNavigation {
   Future<void> open(
     BuildContext context, {
     required ComicIdentity comic,
+    ComicSummary? summary,
     required FutureOr<ReadingChapter> Function(String chapterId) loadChapter,
     required String firstChapterId,
     String? explicitChapterId,
@@ -31,6 +32,7 @@ class ReadingNavigation {
   }) async {
     final session = await ReadingSession.prepare(
       comic: comic,
+      summary: summary,
       loadChapter: loadChapter,
       firstChapterId: firstChapterId,
       explicitChapterId: explicitChapterId,
@@ -50,6 +52,7 @@ class ReadingNavigation {
         prepare: (id) async {
           final next = await ReadingSession.prepare(
             comic: comic,
+            summary: summary,
             loadChapter: loadChapter,
             firstChapterId: firstChapterId,
             explicitChapterId: id,

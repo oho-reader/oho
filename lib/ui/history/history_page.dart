@@ -35,12 +35,21 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
             ComicListEntry(
               id: entry.identity.key,
               identity: entry.identity,
-              title: entry.title,
-              cover: _presentation.cover(resolved, entry.identity),
+              title: entry.summary.title,
+              cover: _presentation.cover(
+                resolved,
+                entry.identity,
+                summary: entry.summary,
+              ),
               coverLabel: '${entry.pageIndex + 1}/${entry.pageCount}',
               footer: _HistoryFooter(entry: entry),
-              onOpen: () =>
-                  _presentation.open(context, ref, resolved, entry.identity),
+              onOpen: () => _presentation.open(
+                context,
+                ref,
+                resolved,
+                entry.identity,
+                title: entry.summary.title,
+              ),
             ),
         ];
         return ComicListPage(

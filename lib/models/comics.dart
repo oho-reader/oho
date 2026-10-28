@@ -365,6 +365,18 @@ class Comics {
     return (await _plugin(summary.identity)).readCover(summary.coverUrl!);
   }
 
+  /// Library thumbnails use published downloads when available, otherwise the
+  /// source's cover resolver. Chapter caches alone only cover imported comics.
+  Future<Uint8List> thumbnail(ComicSummary summary) async {
+    if (summary.sourceId == 'local') return cover(summary);
+    final offline = downloads?.forComic(summary.identity).firstOrNull;
+    if (offline != null) return downloads!.cover(offline);
+    final resolved = summary.coverUrl == null
+        ? (await details(summary)).summary
+        : summary;
+    return cover(resolved);
+  }
+
   ComicDirectory directory(ComicIdentity comic) =>
       ComicDirectory((cursor) async {
         if (comic.source == 'local') {

@@ -360,6 +360,28 @@ class $ReadingHistoryTable extends ReadingHistory
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _comicTitleMeta = const VerificationMeta(
+    'comicTitle',
+  );
+  @override
+  late final GeneratedColumn<String> comicTitle = GeneratedColumn<String>(
+    'comic_title',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _coverUrlMeta = const VerificationMeta(
+    'coverUrl',
+  );
+  @override
+  late final GeneratedColumn<String> coverUrl = GeneratedColumn<String>(
+    'cover_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _pageCountMeta = const VerificationMeta(
     'pageCount',
   );
@@ -424,6 +446,8 @@ class $ReadingHistoryTable extends ReadingHistory
     comicId,
     chapterId,
     title,
+    comicTitle,
+    coverUrl,
     pageCount,
     pageIndex,
     pageOffset,
@@ -473,6 +497,18 @@ class $ReadingHistoryTable extends ReadingHistory
       );
     } else if (isInserting) {
       context.missing(_titleMeta);
+    }
+    if (data.containsKey('comic_title')) {
+      context.handle(
+        _comicTitleMeta,
+        comicTitle.isAcceptableOrUnknown(data['comic_title']!, _comicTitleMeta),
+      );
+    }
+    if (data.containsKey('cover_url')) {
+      context.handle(
+        _coverUrlMeta,
+        coverUrl.isAcceptableOrUnknown(data['cover_url']!, _coverUrlMeta),
+      );
     }
     if (data.containsKey('page_count')) {
       context.handle(
@@ -542,6 +578,14 @@ class $ReadingHistoryTable extends ReadingHistory
         DriftSqlType.string,
         data['${effectivePrefix}title'],
       )!,
+      comicTitle: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}comic_title'],
+      ),
+      coverUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cover_url'],
+      ),
       pageCount: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}page_count'],
@@ -576,6 +620,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
   final String comicId;
   final String chapterId;
   final String title;
+  final String? comicTitle;
+  final String? coverUrl;
   final int pageCount;
   final int pageIndex;
   final double pageOffset;
@@ -586,6 +632,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     required this.comicId,
     required this.chapterId,
     required this.title,
+    this.comicTitle,
+    this.coverUrl,
     required this.pageCount,
     required this.pageIndex,
     required this.pageOffset,
@@ -599,6 +647,12 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     map['comic_id'] = Variable<String>(comicId);
     map['chapter_id'] = Variable<String>(chapterId);
     map['title'] = Variable<String>(title);
+    if (!nullToAbsent || comicTitle != null) {
+      map['comic_title'] = Variable<String>(comicTitle);
+    }
+    if (!nullToAbsent || coverUrl != null) {
+      map['cover_url'] = Variable<String>(coverUrl);
+    }
     map['page_count'] = Variable<int>(pageCount);
     map['page_index'] = Variable<int>(pageIndex);
     map['page_offset'] = Variable<double>(pageOffset);
@@ -613,6 +667,12 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
       comicId: Value(comicId),
       chapterId: Value(chapterId),
       title: Value(title),
+      comicTitle: comicTitle == null && nullToAbsent
+          ? const Value.absent()
+          : Value(comicTitle),
+      coverUrl: coverUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(coverUrl),
       pageCount: Value(pageCount),
       pageIndex: Value(pageIndex),
       pageOffset: Value(pageOffset),
@@ -631,6 +691,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
       comicId: serializer.fromJson<String>(json['comicId']),
       chapterId: serializer.fromJson<String>(json['chapterId']),
       title: serializer.fromJson<String>(json['title']),
+      comicTitle: serializer.fromJson<String?>(json['comicTitle']),
+      coverUrl: serializer.fromJson<String?>(json['coverUrl']),
       pageCount: serializer.fromJson<int>(json['pageCount']),
       pageIndex: serializer.fromJson<int>(json['pageIndex']),
       pageOffset: serializer.fromJson<double>(json['pageOffset']),
@@ -646,6 +708,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
       'comicId': serializer.toJson<String>(comicId),
       'chapterId': serializer.toJson<String>(chapterId),
       'title': serializer.toJson<String>(title),
+      'comicTitle': serializer.toJson<String?>(comicTitle),
+      'coverUrl': serializer.toJson<String?>(coverUrl),
       'pageCount': serializer.toJson<int>(pageCount),
       'pageIndex': serializer.toJson<int>(pageIndex),
       'pageOffset': serializer.toJson<double>(pageOffset),
@@ -659,6 +723,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     String? comicId,
     String? chapterId,
     String? title,
+    Value<String?> comicTitle = const Value.absent(),
+    Value<String?> coverUrl = const Value.absent(),
     int? pageCount,
     int? pageIndex,
     double? pageOffset,
@@ -669,6 +735,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     comicId: comicId ?? this.comicId,
     chapterId: chapterId ?? this.chapterId,
     title: title ?? this.title,
+    comicTitle: comicTitle.present ? comicTitle.value : this.comicTitle,
+    coverUrl: coverUrl.present ? coverUrl.value : this.coverUrl,
     pageCount: pageCount ?? this.pageCount,
     pageIndex: pageIndex ?? this.pageIndex,
     pageOffset: pageOffset ?? this.pageOffset,
@@ -681,6 +749,10 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
       comicId: data.comicId.present ? data.comicId.value : this.comicId,
       chapterId: data.chapterId.present ? data.chapterId.value : this.chapterId,
       title: data.title.present ? data.title.value : this.title,
+      comicTitle: data.comicTitle.present
+          ? data.comicTitle.value
+          : this.comicTitle,
+      coverUrl: data.coverUrl.present ? data.coverUrl.value : this.coverUrl,
       pageCount: data.pageCount.present ? data.pageCount.value : this.pageCount,
       pageIndex: data.pageIndex.present ? data.pageIndex.value : this.pageIndex,
       pageOffset: data.pageOffset.present
@@ -700,6 +772,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
           ..write('comicId: $comicId, ')
           ..write('chapterId: $chapterId, ')
           ..write('title: $title, ')
+          ..write('comicTitle: $comicTitle, ')
+          ..write('coverUrl: $coverUrl, ')
           ..write('pageCount: $pageCount, ')
           ..write('pageIndex: $pageIndex, ')
           ..write('pageOffset: $pageOffset, ')
@@ -715,6 +789,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     comicId,
     chapterId,
     title,
+    comicTitle,
+    coverUrl,
     pageCount,
     pageIndex,
     pageOffset,
@@ -729,6 +805,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
           other.comicId == this.comicId &&
           other.chapterId == this.chapterId &&
           other.title == this.title &&
+          other.comicTitle == this.comicTitle &&
+          other.coverUrl == this.coverUrl &&
           other.pageCount == this.pageCount &&
           other.pageIndex == this.pageIndex &&
           other.pageOffset == this.pageOffset &&
@@ -741,6 +819,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
   final Value<String> comicId;
   final Value<String> chapterId;
   final Value<String> title;
+  final Value<String?> comicTitle;
+  final Value<String?> coverUrl;
   final Value<int> pageCount;
   final Value<int> pageIndex;
   final Value<double> pageOffset;
@@ -752,6 +832,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     this.comicId = const Value.absent(),
     this.chapterId = const Value.absent(),
     this.title = const Value.absent(),
+    this.comicTitle = const Value.absent(),
+    this.coverUrl = const Value.absent(),
     this.pageCount = const Value.absent(),
     this.pageIndex = const Value.absent(),
     this.pageOffset = const Value.absent(),
@@ -764,6 +846,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     required String comicId,
     required String chapterId,
     required String title,
+    this.comicTitle = const Value.absent(),
+    this.coverUrl = const Value.absent(),
     required int pageCount,
     required int pageIndex,
     required double pageOffset,
@@ -784,6 +868,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     Expression<String>? comicId,
     Expression<String>? chapterId,
     Expression<String>? title,
+    Expression<String>? comicTitle,
+    Expression<String>? coverUrl,
     Expression<int>? pageCount,
     Expression<int>? pageIndex,
     Expression<double>? pageOffset,
@@ -796,6 +882,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
       if (comicId != null) 'comic_id': comicId,
       if (chapterId != null) 'chapter_id': chapterId,
       if (title != null) 'title': title,
+      if (comicTitle != null) 'comic_title': comicTitle,
+      if (coverUrl != null) 'cover_url': coverUrl,
       if (pageCount != null) 'page_count': pageCount,
       if (pageIndex != null) 'page_index': pageIndex,
       if (pageOffset != null) 'page_offset': pageOffset,
@@ -810,6 +898,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     Value<String>? comicId,
     Value<String>? chapterId,
     Value<String>? title,
+    Value<String?>? comicTitle,
+    Value<String?>? coverUrl,
     Value<int>? pageCount,
     Value<int>? pageIndex,
     Value<double>? pageOffset,
@@ -822,6 +912,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
       comicId: comicId ?? this.comicId,
       chapterId: chapterId ?? this.chapterId,
       title: title ?? this.title,
+      comicTitle: comicTitle ?? this.comicTitle,
+      coverUrl: coverUrl ?? this.coverUrl,
       pageCount: pageCount ?? this.pageCount,
       pageIndex: pageIndex ?? this.pageIndex,
       pageOffset: pageOffset ?? this.pageOffset,
@@ -845,6 +937,12 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     }
     if (title.present) {
       map['title'] = Variable<String>(title.value);
+    }
+    if (comicTitle.present) {
+      map['comic_title'] = Variable<String>(comicTitle.value);
+    }
+    if (coverUrl.present) {
+      map['cover_url'] = Variable<String>(coverUrl.value);
     }
     if (pageCount.present) {
       map['page_count'] = Variable<int>(pageCount.value);
@@ -874,6 +972,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
           ..write('comicId: $comicId, ')
           ..write('chapterId: $chapterId, ')
           ..write('title: $title, ')
+          ..write('comicTitle: $comicTitle, ')
+          ..write('coverUrl: $coverUrl, ')
           ..write('pageCount: $pageCount, ')
           ..write('pageIndex: $pageIndex, ')
           ..write('pageOffset: $pageOffset, ')

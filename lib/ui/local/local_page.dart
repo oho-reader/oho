@@ -63,6 +63,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
       await ReadingNavigation(history: ref.read(historyProvider)).open(
         context,
         comic: ComicIdentity.local(comic.id),
+        summary: comic.summary,
         firstChapterId: 'main',
         loadChapter: (_) => catalog.chapter(comic),
         chapterDirectory: ref
@@ -94,6 +95,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
       await ReadingNavigation(history: history).open(
         context,
         comic: comic.identity,
+        summary: comic,
         firstChapterId: chapters.first.chapter.id,
         explicitChapterId: previous != null && !available
             ? chapters.first.chapter.id

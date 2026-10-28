@@ -210,6 +210,7 @@ class ReadingSession {
 
   static Future<ReadingSession> prepare({
     required ComicIdentity comic,
+    ComicSummary? summary,
     required FutureOr<ReadingChapter> Function(String chapterId) loadChapter,
     required String firstChapterId,
     String? explicitChapterId,
@@ -234,6 +235,7 @@ class ReadingSession {
             comic: comic,
             chapterId: chapterId,
             title: chapter.title,
+            summary: summary,
             pageCount: chapter.pageCount,
             position: position,
           );

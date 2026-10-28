@@ -32,6 +32,7 @@ class _DelayedHistory extends History {
     required ComicIdentity comic,
     required String chapterId,
     required String title,
+    ComicSummary? summary,
     required int pageCount,
     required ReadingPosition position,
   }) async {
@@ -43,6 +44,7 @@ class _DelayedHistory extends History {
       comic: comic,
       chapterId: chapterId,
       title: title,
+      summary: summary,
       pageCount: pageCount,
       position: position,
     );

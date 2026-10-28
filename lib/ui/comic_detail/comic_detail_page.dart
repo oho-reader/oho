@@ -76,6 +76,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       await ReadingNavigation(history: history).open(
         context,
         comic: controller.identity,
+        summary: controller.details.summary,
         firstChapterId: first,
         explicitChapterId: chapterId,
         loadChapter: (id) async {

@@ -122,6 +122,7 @@ void main() {
         ).chapter(comic.identity, first.id)).pageCount,
         3,
       );
+      expect(await Comics(downloads: downloads).thumbnail(comic), [1]);
       await downloads.enqueue(comic, [first]);
       expect(downloads.tasks, isEmpty);
       expect(

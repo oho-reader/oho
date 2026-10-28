@@ -11,8 +11,22 @@ import 'comic_cover.dart';
 class LibraryContent {
   bool _opening = false;
 
-  Widget cover(Comics? content, ComicIdentity identity) =>
-      ChapterCover(chapter: content?.cachedChapter(identity));
+  Widget cover(
+    Comics? content,
+    ComicIdentity identity, {
+    ComicSummary? summary,
+  }) => identity.source == 'local'
+      ? ChapterCover(chapter: content?.cachedChapter(identity))
+      : ComicThumbnail(
+          content: content,
+          summary:
+              summary ??
+              ComicSummary(
+                sourceId: identity.source,
+                id: identity.id,
+                title: identity.id,
+              ),
+        );
 
   Future<void> open(
     BuildContext context,
@@ -47,6 +61,11 @@ class LibraryContent {
         comic: identity,
         firstChapterId: 'main',
         loadChapter: (_) => chapter,
+        summary: ComicSummary(
+          sourceId: identity.source,
+          id: identity.id,
+          title: title ?? chapter.title,
+        ),
         chapterDirectory: content?.directory(identity),
       );
     } catch (error) {

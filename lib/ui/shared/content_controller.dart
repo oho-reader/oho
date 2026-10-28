@@ -11,12 +11,14 @@ final readingContentProvider = FutureProvider.autoDispose<Comics>(
     return Comics(
       local: catalog,
       sources: ref.watch(sourceCatalogProvider),
+      downloads: ref.watch(downloadsProvider),
       localRecords: comics,
     );
   },
   dependencies: [
     localCatalogProvider,
     sourceCatalogProvider,
+    downloadsProvider,
     localComicsProvider,
   ],
 );

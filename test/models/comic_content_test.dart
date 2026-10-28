@@ -88,6 +88,18 @@ void main() {
       expect(chapter.pageCount, 1);
       expect(await chapter.readPage(0), [7, 8]);
       expect(await comics.cover(summary), [7, 8]);
+      expect(await comics.thumbnail(summary), [7, 8]);
+      // Entries without a saved cover URL resolve source details first.
+      expect(
+        await comics.thumbnail(
+          ComicSummary(
+            sourceId: summary.sourceId,
+            id: summary.id,
+            title: summary.title,
+          ),
+        ),
+        [7, 8],
+      );
       final session = await ReadingSession.prepare(
         comic: summary.identity,
         loadChapter: (id) => comics.chapter(summary.identity, id),
