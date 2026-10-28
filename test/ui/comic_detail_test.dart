@@ -1,0 +1,415 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oho/app/providers.dart';
+import 'package:oho/database/repositories/favorites.dart';
+import 'package:oho/database/repositories/history.dart';
+import 'package:oho/database/repositories/local.dart';
+import 'package:oho/models/comics.dart';
+import 'package:oho/models/favorites.dart';
+import 'package:oho/models/history.dart';
+import 'package:oho/models/reader.dart';
+import 'package:oho/models/sources.dart';
+import 'package:oho/ui/comic_detail/comic_detail_page.dart';
+import 'package:oho/ui/reader/reader_page.dart';
+import 'package:oho/ui/favorites/favorites_page.dart';
+
+import '../support/explore_fixture.dart';
+import '../support/local_archive.dart';
+import '../support/reader_settings.dart';
+
+class _Catalog extends Comics {
+  _Catalog(SourceCatalog sources) : super(sources: sources);
+  bool failDetails = false;
+  bool failChapters = false;
+  bool removed = false;
+  int pages = 0;
+  final opened = <String>[];
+  @override
+  Future<ComicDetails> details(
+    ComicSummary summary, {
+    ComicDetails? previousDetails,
+  }) async {
+    if (failDetails) throw StateError('detail offline');
+    return ComicDetails.merge(summary, {
+      'id': summary.id,
+      'title': 'Full title',
+      'description': 'Description',
+      'status': '连载中',
+      'tags': [
+        {'kind': 'author', 'name': 'Author'},
+        {'kind': 'genre', 'name': 'Adventure'},
+      ],
+    });
+  }
+
+  @override
+  ComicDirectory directory(ComicIdentity comic) =>
+      ComicDirectory((cursor) async {
+        if (failChapters) throw StateError('chapter offline');
+        pages++;
+        final start = cursor == null ? 1 : int.parse(cursor);
+        return {
+          'items': [
+            for (var i = start; i < start + 10 && i <= 25; i++)
+              {'id': '$i', 'title': 'Chapter $i', 'order': i},
+          ],
+          'nextCursor': start + 10 <= 25 ? '${start + 10}' : null,
+        };
+      });
+  @override
+  Future<ReadingChapter> chapter(ComicIdentity comic, String chapterId) async {
+    if (removed) throw const SourceException('notFound', 'Removed');
+    opened.add(chapterId);
+    return _Chapter('Chapter $chapterId');
+  }
+}
+
+class _Chapter implements ReadingChapter {
+  _Chapter(this.title);
+  @override
+  final String title;
+  @override
+  int get pageCount => 3;
+  @override
+  Future<Uint8List> readPage(int index) async => base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+  );
+}
+
+void main() {
+  late ExploreFixture fixture;
+  late _Catalog catalog;
+  late Favorites favorites;
+  late History history;
+  late ReaderSettingsModel settings;
+  final summary = ComicSummary.fromJson('alpha', {
+    'id': 'comic',
+    'title': 'Summary title',
+  });
+  const identity = ComicIdentity('alpha', 'comic');
+
+  setUp(() async {
+    fixture = ExploreFixture();
+    await fixture.initialize();
+    catalog = _Catalog(fixture.sources);
+    favorites = Favorites(FavoritesRepository(fixture.database));
+    history = History(HistoryRepository(fixture.database));
+    settings = await createReaderSettings();
+  });
+  tearDown(() async {
+    await fixture.close();
+  });
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 12; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> mount(
+    WidgetTester tester, {
+    Widget? home,
+    Comics? comics,
+  }) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          comicsProvider.overrideWithValue(comics ?? catalog),
+          favoritesProvider.overrideWithValue(favorites),
+          historyProvider.overrideWithValue(history),
+          readerSettingsModelProvider.overrideWithValue(settings),
+        ],
+        child: MaterialApp(home: home ?? ComicDetailPage(summary: summary)),
+      ),
+    );
+    await settle(tester);
+  }
+
+  Future<void> finish(WidgetTester tester) async {
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  }
+
+  testWidgets(
+    'Displays metadata, folds chapters, expands with pagination and reverses the complete directory',
+    (tester) async {
+      await mount(tester);
+      expect(find.text('Full title'), findsOneWidget);
+      expect(find.text('Author'), findsOneWidget);
+      expect(find.text('Adventure'), findsOneWidget);
+      expect(find.text('Description'), findsOneWidget);
+      expect(find.text('连载中'), findsOneWidget);
+      expect(catalog.pages, 1);
+      final list = find.byType(ListView);
+      await tester.scrollUntilVisible(
+        find.text('展开全部章节'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('展开全部章节'));
+      await settle(tester);
+      await tester.scrollUntilVisible(
+        find.text('Chapter 25'),
+        400,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(catalog.pages, 3);
+      await tester.scrollUntilVisible(
+        find.text('收起章节'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('收起章节'));
+      await settle(tester);
+      await tester.drag(list, const Offset(0, 5000));
+      await settle(tester);
+      await tester.scrollUntilVisible(
+        find.text('正序'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('正序'));
+      await settle(tester);
+      expect(find.text('倒序'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Chapter 25'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Chapter 25'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'Detail and chapter failures retry independently without hiding summary or favorite action',
+    (tester) async {
+      catalog.failDetails = true;
+      catalog.failChapters = true;
+      await mount(tester);
+      expect(find.text('Summary title'), findsOneWidget);
+      expect(find.textContaining('detail offline'), findsOneWidget);
+      expect(find.textContaining('chapter offline'), findsOneWidget);
+      expect(
+        tester
+            .widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '收藏'))
+            .onPressed,
+        isNotNull,
+      );
+      catalog.failDetails = false;
+      await tester.tap(find.text('重试').first);
+      await settle(tester);
+      expect(find.text('Full title'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('重试'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('chapter offline'), findsOneWidget);
+      catalog.failChapters = false;
+      await tester.tap(find.text('重试'));
+      await settle(tester);
+      expect(find.textContaining('chapter offline'), findsNothing);
+      expect(catalog.pages, 1);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'Favorite action adds memberships and editing can remove the last membership',
+    (tester) async {
+      await tester.runAsync(() => favorites.createList('My list'));
+      await mount(tester);
+      await tester.tap(find.text('收藏'));
+      await settle(tester);
+      await tester.tap(find.text('My list'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('添加'));
+      await settle(tester);
+      expect(find.text('已收藏'), findsOneWidget);
+      await tester.tap(find.text('已收藏'));
+      await settle(tester);
+      expect(
+        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+        isTrue,
+      );
+      await tester.tap(find.text('My list'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('保存'));
+      await settle(tester);
+      expect(find.text('收藏'), findsOneWidget);
+      expect(
+        (await tester.runAsync(favorites.load))!.contains(identity),
+        isFalse,
+      );
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'Continue restores chapter and page; explicit chapter resets position; next chapter is manual',
+    (tester) async {
+      await tester.runAsync(
+        () => history.save(
+          comic: identity,
+          chapterId: '2',
+          title: 'Chapter 2',
+          pageCount: 3,
+          position: const ReadingPosition(pageIndex: 1, pageOffset: 0.25),
+        ),
+      );
+      await mount(tester);
+      expect(find.text('继续阅读'), findsOneWidget);
+      await tester.tap(find.text('继续阅读'));
+      await settle(tester);
+      var reader = tester.widget<ReaderPage>(find.byType(ReaderPage));
+      expect(reader.chapter.title, 'Chapter 2');
+      expect(reader.initialPosition.pageIndex, 1);
+      expect(reader.initialPosition.pageOffset, 0.25);
+      await tester.tap(find.byTooltip('下一章'));
+      await settle(tester);
+      reader = tester.widget<ReaderPage>(find.byType(ReaderPage));
+      expect(reader.chapter.title, 'Chapter 3');
+      expect(reader.initialPosition.pageIndex, 0);
+      await tester.pageBack();
+      await settle(tester);
+      await tester.scrollUntilVisible(
+        find.text('Chapter 2'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Chapter 2'));
+      await settle(tester);
+      reader = tester.widget<ReaderPage>(find.byType(ReaderPage));
+      expect(reader.initialPosition.pageIndex, 0);
+      expect(catalog.opened, ['2', '3', '2']);
+      await tester.pageBack();
+      await settle(tester);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'The same detail page displays and reads an imported comic through Comics',
+    (tester) async {
+      late LocalCatalog local;
+      late LocalComic imported;
+      await tester.runAsync(() async {
+        local = LocalCatalog(
+          LocalCatalogRepository(fixture.database),
+          Directory('${fixture.directory.path}/local'),
+        );
+        await local.initialize();
+        final bytes = await _Chapter('Local').readPage(0);
+        imported = await local.importArchive(
+          'Local.cbz',
+          Stream.value(comicZip({'1.png': bytes})),
+        );
+      });
+      await mount(
+        tester,
+        comics: Comics(local: local),
+        home: ComicDetailPage(summary: imported.summary),
+      );
+      expect(find.text('Local'), findsWidgets);
+      expect(find.textContaining('加载失败'), findsNothing);
+      await tester.tap(find.text('开始阅读'));
+      await settle(tester);
+      expect(
+        tester.widget<ReaderPage>(find.byType(ReaderPage)).chapter.title,
+        'Local',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pageBack();
+      await settle(tester);
+      expect(find.text('继续阅读'), findsOneWidget);
+      await finish(tester);
+    },
+  );
+
+  testWidgets('Online favorites reopen the comic detail page', (tester) async {
+    await tester.runAsync(() async {
+      final list = await favorites.createList('My list');
+      await favorites.add(
+        [const FavoriteItem(identity, 'Saved title')],
+        {list},
+      );
+    });
+    await mount(tester, home: const FavoritesPage());
+    await tester.tap(find.text('Saved title'));
+    await settle(tester);
+    expect(find.byType(ComicDetailPage), findsOneWidget);
+    expect(find.text('Full title'), findsOneWidget);
+    expect(find.text('已收藏'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    await finish(tester);
+  });
+
+  testWidgets(
+    'New reading starts from the earliest chapter even when directory is reversed',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await mount(tester);
+      await tester.scrollUntilVisible(
+        find.text('正序'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('正序'));
+      await settle(tester);
+      expect(catalog.pages, 3);
+      await tester.drag(find.byType(ListView), const Offset(0, 5000));
+      await settle(tester);
+      await tester.tap(find.text('开始阅读'));
+      await settle(tester);
+      expect(
+        tester.widget<ReaderPage>(find.byType(ReaderPage)).chapter.title,
+        'Chapter 1',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pageBack();
+      await settle(tester);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'Removed historical chapter stays on details and asks for a new selection',
+    (tester) async {
+      await tester.runAsync(
+        () => history.save(
+          comic: identity,
+          chapterId: 'removed',
+          title: 'Old chapter',
+          pageCount: 3,
+          position: const ReadingPosition(pageIndex: 1),
+        ),
+      );
+      catalog.removed = true;
+      await mount(tester);
+      await tester.tap(find.text('继续阅读'));
+      await settle(tester);
+      expect(find.byType(ReaderPage), findsNothing);
+      expect(find.textContaining('历史章节已失效，请重新选择章节'), findsOneWidget);
+      expect(catalog.opened, isEmpty);
+      await finish(tester);
+    },
+  );
+}

@@ -99,10 +99,26 @@ Future<bool> showAddToFavorites(
     ) ??
     false;
 
+Future<bool> showEditFavoriteLists(
+  BuildContext context,
+  Favorites store,
+  FavoriteItem item,
+) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (_) => _AddDialog(store: store, items: [item], editing: true),
+    ) ??
+    false;
+
 class _AddDialog extends StatefulWidget {
-  const _AddDialog({required this.store, required this.items});
+  const _AddDialog({
+    required this.store,
+    required this.items,
+    this.editing = false,
+  });
   final Favorites store;
   final List<FavoriteItem> items;
+  final bool editing;
 
   @override
   State<_AddDialog> createState() => _AddDialogState();
@@ -111,6 +127,7 @@ class _AddDialog extends StatefulWidget {
 class _AddDialogState extends State<_AddDialog> {
   late final _stream = widget.store.watch();
   final _selected = <int>{};
+  bool _initialized = false;
   bool _saving = false;
   String? _error;
 
@@ -125,7 +142,11 @@ class _AddDialogState extends State<_AddDialog> {
       _error = null;
     });
     try {
-      await widget.store.add(widget.items, ids);
+      if (widget.editing) {
+        await widget.store.setLists(widget.items.single, ids);
+      } else {
+        await widget.store.add(widget.items, ids);
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (error) {
       if (mounted) setState(() => _error = '添加失败：$error');
@@ -138,6 +159,20 @@ class _AddDialogState extends State<_AddDialog> {
   Widget build(BuildContext context) => StreamBuilder<FavoritesSnapshot>(
     stream: _stream,
     builder: (context, snapshot) {
+      if (!_initialized && snapshot.hasData) {
+        _initialized = true;
+        if (widget.editing) {
+          final identity = widget.items.single.identity;
+          _selected.addAll(
+            snapshot.data!.memberships
+                .where(
+                  (m) =>
+                      m.source == identity.source && m.comicId == identity.id,
+                )
+                .map((m) => m.listId),
+          );
+        }
+      }
       final lists = snapshot.data?.lists ?? <FavoriteList>[];
       final selected = _selected.intersection(
         lists.map((list) => list.id).toSet(),
@@ -147,7 +182,7 @@ class _AddDialogState extends State<_AddDialog> {
         child: AlertDialog(
           title: Row(
             children: [
-              const Expanded(child: Text('添加到收藏')),
+              Expanded(child: Text(widget.editing ? '编辑收藏列表' : '添加到收藏')),
               IconButton(
                 tooltip: '新建列表',
                 onPressed: _saving ? null : _create,
@@ -199,10 +234,20 @@ class _AddDialogState extends State<_AddDialog> {
               child: const Text('取消'),
             ),
             FilledButton(
-              onPressed: _saving || selected.isEmpty
+              onPressed:
+                  _saving ||
+                      !snapshot.hasData ||
+                      snapshot.hasError ||
+                      (!widget.editing && selected.isEmpty)
                   ? null
                   : () => _add(selected),
-              child: Text(_saving ? '添加中…' : '添加'),
+              child: Text(
+                _saving
+                    ? '保存中…'
+                    : widget.editing
+                    ? '保存'
+                    : '添加',
+              ),
             ),
           ],
         ),

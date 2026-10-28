@@ -105,12 +105,15 @@ void main() {
       catalog.records.add([comic]);
       await container.pump();
       final initial = await container.read(readingContentProvider.future);
-      expect(initial.chapter(const ComicIdentity.local('one')), isNotNull);
+      expect(
+        initial.cachedChapter(const ComicIdentity.local('one')),
+        isNotNull,
+      );
 
       catalog.records.add([]);
       await container.pump();
       final removed = await container.read(readingContentProvider.future);
-      expect(removed.chapter(const ComicIdentity.local('one')), isNull);
+      expect(removed.cachedChapter(const ComicIdentity.local('one')), isNull);
 
       final replacement = ControlledCatalog(database);
       addTearDown(replacement.records.close);
@@ -122,7 +125,7 @@ void main() {
       replacement.records.add([]);
       await container.pump();
       final replaced = await container.read(readingContentProvider.future);
-      expect(replaced.chapter(const ComicIdentity.local('one')), isNull);
+      expect(replaced.cachedChapter(const ComicIdentity.local('one')), isNull);
     },
   );
 }

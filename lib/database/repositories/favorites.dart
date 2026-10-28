@@ -116,6 +116,22 @@ class FavoritesRepository {
     }
   });
 
+  Future<void> setLists(
+    ({String source, String id, String title}) item,
+    Set<int> listIds,
+  ) => _database.transaction(() async {
+    await _checkLists(listIds);
+    await (_database.delete(_database.favoriteMemberships)..where(
+          (t) =>
+              t.source.equals(item.source) &
+              t.comicId.equals(item.id) &
+              t.listId.isNotIn(listIds),
+        ))
+        .go();
+    if (listIds.isNotEmpty) await add([item], listIds);
+    await _cleanOrphans();
+  });
+
   Future<void> _cleanOrphans() async {
     await _database.customUpdate(
       'DELETE FROM favorite_comics WHERE NOT EXISTS '

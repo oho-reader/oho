@@ -9,6 +9,95 @@ import '../database/database.dart' as db;
 import '../database/repositories/local.dart';
 import '../services/import/archive.dart';
 import 'history.dart';
+import 'sources.dart';
+
+/// List metadata shared by imported comics and source-provided comics.
+class ComicSummary {
+  const ComicSummary({
+    required this.sourceId,
+    required this.id,
+    required this.title,
+    this.coverUrl,
+    this.authors = const [],
+    this.tags = const [],
+  });
+
+  ComicSummary.fromJson(this.sourceId, Map data)
+    : id = data['id'] as String,
+      title = data['title'] as String,
+      coverUrl = data['coverUrl'] as String?,
+      authors = [
+        for (final tag in data['tags'] as List? ?? const [])
+          if ((tag as Map)['kind'] == 'author') tag['name'] as String,
+      ],
+      tags = [
+        for (final tag in data['tags'] as List? ?? const [])
+          if ((tag as Map)['kind'] != 'author') tag['name'] as String,
+      ];
+
+  final String sourceId;
+  final String id;
+  final String title;
+  final String? coverUrl;
+  final List<String> authors;
+  final List<String> tags;
+  ComicIdentity get identity => ComicIdentity(sourceId, id);
+}
+
+/// Detail responses merge omitted fields, while explicit null clears them.
+class ComicDetails {
+  ComicDetails(this.summary, {this.description, this.status});
+  final ComicSummary summary;
+  final String? description;
+  final String? status;
+
+  factory ComicDetails.merge(
+    ComicSummary previous,
+    Map data, {
+    ComicDetails? previousDetails,
+  }) {
+    if (data['id'] != previous.id) {
+      throw const SourceException('invalidData', '漫画详情 ID 不匹配');
+    }
+    return ComicDetails(
+      ComicSummary.fromJson(previous.sourceId, {
+        'id': previous.id,
+        'title': previous.title,
+        'coverUrl': previous.coverUrl,
+        'tags': [
+          for (final author in previous.authors)
+            {'kind': 'author', 'name': author},
+          for (final tag in previous.tags) {'kind': 'genre', 'name': tag},
+        ],
+        ...data,
+      }),
+      description: data.containsKey('description')
+          ? data['description'] as String?
+          : previousDetails?.description,
+      status: data.containsKey('status')
+          ? data['status'] as String?
+          : previousDetails?.status,
+    );
+  }
+}
+
+class ComicChapter {
+  const ComicChapter({
+    required this.id,
+    required this.title,
+    required this.order,
+    this.group,
+  });
+  ComicChapter.fromJson(Map data)
+    : id = data['id'] as String,
+      title = data['title'] as String,
+      order = data['order'] as num,
+      group = (data['group'] as Map?)?['title'] as String?;
+  final String id;
+  final String title;
+  final num order;
+  final String? group;
+}
 
 /// Stable comic identity, independent of any list or reading entry point.
 class ComicIdentity {
@@ -66,6 +155,9 @@ class LocalComic {
   final String title;
   final int pageCount;
   final DateTime importedAt;
+
+  ComicSummary get summary =>
+      ComicSummary(sourceId: 'local', id: id, title: title);
 }
 
 /// Local records, import and deletion flows, independent of favorites.
@@ -216,28 +308,208 @@ class LocalCatalog {
   }
 }
 
-/// Resolves identities without exposing source-specific files to callers.
-class ReadingContent {
-  ReadingContent._(this._local, this._comics);
+/// Shared access to comic information, covers, directories and readable chapters.
+/// Storage and source transport are implementation details, selected by identity.
+/// LocalCatalog retains ownership of imports/deletions; SourceCatalog owns runtimes.
+class Comics {
+  Comics({
+    this._local,
+    this._sources,
+    Iterable<LocalComic> localRecords = const [],
+  }) : _localRecords = {for (final comic in localRecords) comic.id: comic};
+
   final LocalCatalog? _local;
-  final Map<String, LocalComic> _comics;
+  final SourceCatalog? _sources;
+  final Map<String, LocalComic> _localRecords;
 
-  factory ReadingContent.from(LocalCatalog? local, List<LocalComic> comics) =>
-      ReadingContent._(local, {for (final comic in comics) comic.id: comic});
+  Future<LocalComic> _findLocal(String id) async {
+    final local = _local;
+    final comic = local == null
+        ? null
+        : (await local.list()).where((comic) => comic.id == id).firstOrNull;
+    if (comic == null) throw const SourceException('notFound', '漫画内容不可用');
+    return comic;
+  }
 
-  ReadingChapter? chapter(ComicIdentity identity) {
-    final comic = identity.source == 'local' ? _comics[identity.id] : null;
-    return comic == null ? null : _local!.chapter(comic);
+  Future<SourcePlugin> _plugin(ComicIdentity comic) async {
+    final sources = _sources;
+    if (sources == null) throw const SourceException('notFound', '漫画源不可用');
+    return sources.load(comic.source);
+  }
+
+  Future<ComicDetails> details(
+    ComicSummary summary, {
+    ComicDetails? previousDetails,
+  }) async {
+    if (summary.sourceId == 'local') {
+      return ComicDetails((await _findLocal(summary.id)).summary);
+    }
+    final plugin = await _plugin(summary.identity);
+    return ComicDetails.merge(
+      summary,
+      await plugin.call('getComic', {'comicId': summary.id}) as Map,
+      previousDetails: previousDetails,
+    );
+  }
+
+  Future<Uint8List> cover(ComicSummary summary) async {
+    if (summary.sourceId == 'local') {
+      return (await chapter(summary.identity, 'main')).readPage(0);
+    }
+    if (summary.coverUrl == null) {
+      throw const SourceException('notFound', '暂无封面');
+    }
+    return (await _plugin(summary.identity)).readCover(summary.coverUrl!);
+  }
+
+  ComicDirectory directory(ComicIdentity comic) =>
+      ComicDirectory((cursor) async {
+        if (comic.source == 'local') {
+          final record = await _findLocal(comic.id);
+          return {
+            'items': [
+              {'id': 'main', 'title': record.title, 'order': 1},
+            ],
+            'nextCursor': null,
+          };
+        }
+        return await (await _plugin(comic))
+                .call('getChapters', {'comicId': comic.id, 'cursor': cursor})
+            as Map;
+      });
+
+  Future<ReadingChapter> chapter(ComicIdentity comic, String chapterId) async {
+    if (comic.source == 'local') {
+      if (chapterId != 'main') throw const SourceException('notFound', '章节不存在');
+      final record = await _findLocal(comic.id);
+      return _local!.chapter(record);
+    }
+    final data = await (await _plugin(
+      comic,
+    )).call('getChapter', {'comicId': comic.id, 'chapterId': chapterId}) as Map;
+    return _SourceChapter(this, comic, chapterId, data);
+  }
+
+  /// A synchronous thumbnail lookup for an already loaded local-list snapshot.
+  /// It never starts network or filesystem discovery during Widget build.
+  ReadingChapter? cachedChapter(ComicIdentity identity) {
+    final comic = identity.source == 'local'
+        ? _localRecords[identity.id]
+        : null;
+    return comic == null || _local == null ? null : _local.chapter(comic);
   }
 
   Future<ReadingChapter?> availableChapter(ComicIdentity identity) async {
-    final result = chapter(identity);
-    if (result == null) return null;
     try {
+      final result = await chapter(identity, 'main');
       await result.readPage(0);
       return result;
     } catch (_) {
       return null;
     }
+  }
+}
+
+class _SourceChapter implements ReadingChapter {
+  _SourceChapter(this._catalog, this._comic, this._chapterId, Map data)
+    : title = data['title'] as String,
+      _pages = [
+        for (final page in data['pages'] as List)
+          Map<String, Object?>.from(page as Map),
+      ];
+  final Comics _catalog;
+  final ComicIdentity _comic;
+  final String _chapterId;
+  final List<Map<String, Object?>> _pages;
+  @override
+  final String title;
+  @override
+  int get pageCount => _pages.length;
+  @override
+  Future<Uint8List> readPage(int index) async {
+    RangeError.checkValidIndex(index, _pages, 'index');
+    return (await _catalog._plugin(_comic)).readImage({
+      'comicId': _comic.id,
+      'chapterId': _chapterId,
+      'pageIndex': index,
+      'page': _pages[index],
+    });
+  }
+}
+
+/// A transient, ascending directory. Concurrent consumers share each request.
+/// Invalid cursor/order/identity data fails without corrupting loaded pages.
+class ComicDirectory {
+  ComicDirectory(this._fetch);
+  final Future<Map> Function(String? cursor) _fetch;
+  final List<ComicChapter> _items = [];
+  final Set<String> _cursors = {};
+  String? _cursor;
+  bool _complete = false;
+  Future<void>? _pending;
+  List<ComicChapter> get items => List.unmodifiable(_items);
+  bool get complete => _complete;
+
+  Future<void> loadNext() {
+    if (_complete) return Future.value();
+    return _pending ??= _load().whenComplete(() => _pending = null);
+  }
+
+  Future<void> _load() async {
+    final page = await _fetch(_cursor);
+    final incoming = [
+      for (final value in page['items'] as List)
+        ComicChapter.fromJson(value as Map),
+    ];
+    final ids = _items.map((item) => item.id).toSet();
+    num? lastOrder = _items.lastOrNull?.order;
+    for (final chapter in incoming) {
+      if (!ids.add(chapter.id) ||
+          !chapter.order.isFinite ||
+          (lastOrder != null && chapter.order < lastOrder)) {
+        throw const SourceException('invalidData', '章节必须按 order 升序且 ID 唯一');
+      }
+      lastOrder = chapter.order;
+    }
+    final next = page['nextCursor'] as String?;
+    if (next != null &&
+        (next == _cursor || _cursors.contains(next) || incoming.isEmpty)) {
+      throw const SourceException('invalidData', '章节分页游标未前进');
+    }
+    if (_cursor != null) _cursors.add(_cursor!);
+    _items.addAll(incoming);
+    _cursor = next;
+    _complete = next == null;
+  }
+
+  Future<void> loadAll() async {
+    while (!complete) {
+      await loadNext();
+    }
+  }
+
+  Future<String> first() async {
+    if (_items.isEmpty && !complete) await loadNext();
+    if (_items.isEmpty) throw const SourceException('notFound', '暂无章节');
+    return _items.first.id;
+  }
+
+  Future<int> _find(String id) async {
+    while (true) {
+      final index = _items.indexWhere((chapter) => chapter.id == id);
+      if (index >= 0) return index;
+      if (complete) throw const SourceException('notFound', '历史章节已失效，请重新选择章节');
+      await loadNext();
+    }
+  }
+
+  Future<String?> adjacent(String id, int direction) async {
+    final index = await _find(id);
+    final target = index + direction;
+    if (target < 0) return null;
+    while (target >= _items.length && !complete) {
+      await loadNext();
+    }
+    return target < _items.length ? _items[target].id : null;
   }
 }

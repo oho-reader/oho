@@ -112,29 +112,41 @@ class SourcePlugin {
               await call('resolveCover', {'url': url}) as Map,
             )
           : <String, Object?>{'url': url};
-      final response = await _host.call('http.request', {
-        'url': request['url'],
-        'headers': request['headers'],
-        'responseType': 'bytes',
-      }) as Map;
-      final status = response['status'] as int;
-      if (status < 200 || status >= 300) {
-        throw SourceException('requestFailed', 'Cover HTTP $status');
-      }
-      var bytes = response['body'] as Uint8List;
-      if (request['transform'] != null) {
-        bytes = await call('transformImage', {
-          'bytes': bytes,
-          'context': request['transform'],
-        }) as Uint8List;
-      }
-      return bytes;
+      return _readImageRequest(request);
     });
     _coverSlots[slot] = result.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {},
     );
     return result;
+  }
+
+  /// Resolve afresh on every retry; transport, cookies and transforms stay here.
+  Future<Uint8List> readImage(Map<String, Object?> args) async {
+    final request = Map<String, Object?>.from(
+      await call('resolveImage', args) as Map,
+    );
+    return _readImageRequest(request);
+  }
+
+  Future<Uint8List> _readImageRequest(Map<String, Object?> request) async {
+    final response = await _host.call('http.request', {
+      'url': request['url'],
+      'headers': request['headers'],
+      'responseType': 'bytes',
+    }) as Map;
+    final status = response['status'] as int;
+    if (status < 200 || status >= 300) {
+      throw SourceException('requestFailed', 'Image HTTP $status');
+    }
+    var bytes = response['body'] as Uint8List;
+    if (request['transform'] != null) {
+      bytes = await call('transformImage', {
+        'bytes': bytes,
+        'context': request['transform'],
+      }) as Uint8List;
+    }
+    return bytes;
   }
 
   Future<List<Map<String, Object?>>> settings() async {

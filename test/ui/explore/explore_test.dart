@@ -8,6 +8,7 @@ import 'package:oho/app/oho_app.dart';
 import 'package:oho/models/reader.dart';
 import 'package:oho/ui/explore/explore_controller.dart';
 import 'package:oho/ui/explore/explore_page.dart';
+import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/explore/explore_settings_page.dart';
 import 'package:oho/ui/settings/settings_page.dart';
 import 'package:oho/ui/shared/comic_list.dart';
@@ -93,10 +94,27 @@ void main() {
       expect(author.overflow, TextOverflow.ellipsis);
       final tag = tester.widget<Text>(find.text('Adventure').first);
       expect(tag.maxLines, 2);
-      await tester.longPress(find.text('alpha latest first 0'));
       await tester.tap(find.text('alpha latest first 0'));
       await tester.pumpAndSettle();
+      expect(find.byType(ComicDetailPage), findsOneWidget);
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(
+        find.text('Full description'),
+        findsOneWidget,
+        reason: tester
+            .widgetList<Text>(find.byType(Text))
+            .map((text) => text.data)
+            .join(' | '),
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       expect(find.byType(ExplorePage), findsOneWidget);
+      expect(find.text('alpha latest first 0'), findsOneWidget);
       expect(find.byTooltip('全选'), findsNothing);
       expect(tester.takeException(), isNull);
       await finish(tester);

@@ -7,4 +7,4 @@ final historyEntriesProvider = StreamProvider.autoDispose<List<HistoryEntry>>((
   ref,
 ) {
   return ref.watch(historyProvider)?.watch() ?? Stream.value(const []);
-});
+}, dependencies: [historyProvider]);

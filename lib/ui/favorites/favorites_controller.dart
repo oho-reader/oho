@@ -9,11 +9,13 @@ final favoritesSnapshotProvider = StreamProvider.autoDispose<FavoritesSnapshot>(
     return ref.watch(favoritesProvider)?.watch() ??
         Stream.value(const FavoritesSnapshot());
   },
+  dependencies: [favoritesProvider],
 );
 
 final favoritesControllerProvider =
     NotifierProvider.autoDispose<FavoritesController, int?>(
       FavoritesController.new,
+      dependencies: [favoritesProvider, favoritesSnapshotProvider],
     );
 
 class FavoritesController extends Notifier<int?> {

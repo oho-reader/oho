@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oho/models/comics.dart';
 import 'package:oho/models/explore.dart';
 import 'package:oho/models/sources.dart';
 

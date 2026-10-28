@@ -18,6 +18,16 @@ final readerSettingsModelProvider = Provider<ReaderSettingsModel>(
 
 final sourceCatalogProvider = Provider<SourceCatalog?>((ref) => null);
 final localCatalogProvider = Provider<LocalCatalog?>((ref) => null);
+
+/// The same comic interface is used by local lists, Explore and details.
+final comicsProvider = Provider<Comics>(
+  (ref) => Comics(
+    local: ref.watch(localCatalogProvider),
+    sources: ref.watch(sourceCatalogProvider),
+  ),
+  dependencies: [localCatalogProvider, sourceCatalogProvider],
+);
+
 final favoritesProvider = Provider<Favorites?>((ref) => null);
 final historyProvider = Provider<History?>(
   (ref) => ref.watch(localCatalogProvider)?.history,

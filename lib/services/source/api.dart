@@ -164,6 +164,8 @@ void validateSourceResult(String method, Object? result) {
       if (page['totalPages'] != null) {
         _positive(page['totalPages'], 'totalPages');
       }
+      num? lastOrder;
+      final chapterIds = <String>{};
       for (final item in items) {
         if (method != 'getChapters') {
           comic(item);
@@ -171,12 +173,17 @@ void validateSourceResult(String method, Object? result) {
           final chapter = sourceObject(item, 'chapter');
           sourceString(chapter['id'], 'chapter.id');
           sourceString(chapter['title'], 'chapter.title');
-          if (chapter['order'] is! num) {
+          final order = chapter['order'];
+          if (order is! num ||
+              !order.isFinite ||
+              (lastOrder != null && order < lastOrder) ||
+              !chapterIds.add(chapter['id'] as String)) {
             throw const SourceException(
               'invalidData',
-              'chapter.order must be numeric',
+              'Chapters need unique IDs and ascending finite order',
             );
           }
+          lastOrder = order;
           if (chapter['group'] != null) {
             final group = sourceObject(chapter['group'], 'group');
             sourceString(group['id'], 'group.id');

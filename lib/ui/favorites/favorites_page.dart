@@ -136,8 +136,13 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               identity: comic.identity,
               title: comic.title,
               cover: _presentation.cover(resolved, comic.identity),
-              onOpen: () =>
-                  _presentation.open(context, ref, resolved, comic.identity),
+              onOpen: () => _presentation.open(
+                context,
+                ref,
+                resolved,
+                comic.identity,
+                title: comic.title,
+              ),
             ),
         ];
         final error = metadata.error ?? content.error;

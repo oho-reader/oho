@@ -22,6 +22,23 @@ void main() {
   });
   tearDown(() => database.close());
 
+  test('Editing memberships is atomic and preserves retained membership timestamps', () async {
+    final a = await store.createList('A');
+    final b = await store.createList('B');
+    await store.add([second], {a, b});
+    final before = await store.load();
+    final retained = before.memberships.singleWhere((m) => m.listId == b);
+    await expectLater(store.setLists(second, {-1}), throwsStateError);
+    expect(
+      (await store.load()).memberships.toSet(),
+      before.memberships.toSet(),
+    );
+    await store.setLists(second, {b});
+    expect((await store.load()).memberships.single, retained);
+    await store.setLists(second, {});
+    expect((await store.load()).contains(second.identity), isFalse);
+  });
+
   test(
     'Multi-list membership deduplicates and preserves both orderings',
     () async {

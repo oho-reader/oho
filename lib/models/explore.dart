@@ -3,30 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'comics.dart';
 import 'sources.dart';
-
-/// Only list metadata, never a reason to fetch comic details.
-class ComicSummary {
-  ComicSummary.fromJson(this.sourceId, Map data)
-    : id = data['id'] as String,
-      title = data['title'] as String,
-      coverUrl = data['coverUrl'] as String?,
-      authors = [
-        for (final tag in data['tags'] as List? ?? const [])
-          if ((tag as Map)['kind'] == 'author') tag['name'] as String,
-      ],
-      tags = [
-        for (final tag in data['tags'] as List? ?? const [])
-          if ((tag as Map)['kind'] != 'author') tag['name'] as String,
-      ];
-
-  final String sourceId;
-  final String id;
-  final String title;
-  final String? coverUrl;
-  final List<String> authors;
-  final List<String> tags;
-}
 
 class ExplorePageData {
   const ExplorePageData({

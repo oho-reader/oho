@@ -16,6 +16,9 @@ class ReaderPage extends ConsumerStatefulWidget {
     this.preloadAll = false,
     this.initialPosition = const ReadingPosition(),
     this.progress,
+    this.onPreviousChapter,
+    this.onNextChapter,
+    this.switchingChapter = false,
   });
 
   final ReadingChapter chapter;
@@ -24,6 +27,9 @@ class ReaderPage extends ConsumerStatefulWidget {
 
   /// Optional save protocol belonging to this chapter, not to the viewport.
   final ReadingProgress? progress;
+  final VoidCallback? onPreviousChapter;
+  final VoidCallback? onNextChapter;
+  final bool switchingChapter;
 
   @override
   ConsumerState<ReaderPage> createState() => _ReaderPageState();
@@ -140,6 +146,9 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
               mode: settings.mode,
               onOpenSettings: () => openReaderSettings(context),
               onSeek: _seek,
+              onPreviousChapter: widget.onPreviousChapter,
+              onNextChapter: widget.onNextChapter,
+              switchingChapter: widget.switchingChapter,
             ),
           ),
       ],
@@ -202,6 +211,9 @@ class _ReaderToolbar extends StatelessWidget {
     required this.mode,
     required this.onOpenSettings,
     required this.onSeek,
+    this.onPreviousChapter,
+    this.onNextChapter,
+    this.switchingChapter = false,
   });
 
   final String title;
@@ -210,6 +222,9 @@ class _ReaderToolbar extends StatelessWidget {
   final ReadingMode mode;
   final VoidCallback onOpenSettings;
   final ValueChanged<int> onSeek;
+  final VoidCallback? onPreviousChapter;
+  final VoidCallback? onNextChapter;
+  final bool switchingChapter;
 
   @override
   Widget build(BuildContext context) {
@@ -253,6 +268,12 @@ class _ReaderToolbar extends StatelessWidget {
             minimum: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
               children: [
+                if (onPreviousChapter != null)
+                  IconButton(
+                    tooltip: '上一章',
+                    onPressed: switchingChapter ? null : onPreviousChapter,
+                    icon: const Icon(Icons.skip_previous, color: Colors.white),
+                  ),
                 Expanded(
                   child: Directionality(
                     textDirection: mode == ReadingMode.rightToLeft
@@ -275,6 +296,12 @@ class _ReaderToolbar extends StatelessWidget {
                   '${pageIndex + 1} / $pageCount',
                   style: const TextStyle(color: Colors.white),
                 ),
+                if (onNextChapter != null)
+                  IconButton(
+                    tooltip: '下一章',
+                    onPressed: switchingChapter ? null : onNextChapter,
+                    icon: const Icon(Icons.skip_next, color: Colors.white),
+                  ),
               ],
             ),
           ),

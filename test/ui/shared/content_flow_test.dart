@@ -13,6 +13,7 @@ import 'package:oho/database/repositories/local.dart';
 import 'package:oho/models/favorites.dart';
 import 'package:oho/models/history.dart';
 import 'package:oho/ui/favorites/favorites_page.dart';
+import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/history/history_page.dart';
 import 'package:oho/ui/reader/reader_page.dart';
 import 'package:oho/ui/shared/comic_cover.dart';
@@ -176,7 +177,14 @@ void main() {
         expect(find.byIcon(Icons.broken_image_outlined), findsOneWidget);
         await tester.tap(find.text('comic'));
         await settle(tester);
-        expect(find.text('漫画内容不可用'), findsOneWidget);
+        if (missing == 'source') {
+          expect(find.byType(ComicDetailPage), findsOneWidget);
+          expect(find.textContaining('漫画源不可用'), findsWidgets);
+          await tester.pageBack();
+          await settle(tester);
+        } else {
+          expect(find.text('漫画内容不可用'), findsOneWidget);
+        }
         expect(find.byType(ReaderPage, skipOffstage: false), findsNothing);
         final snapshot = await tester.runAsync(favorites.load);
         expect(snapshot!.contains(identity), isTrue);

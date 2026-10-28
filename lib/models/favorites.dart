@@ -114,6 +114,13 @@ class Favorites {
     );
   }
 
+  Future<void> setLists(FavoriteItem item, Set<int> listIds) =>
+      _repository.setLists((
+        source: item.identity.source,
+        id: item.identity.id,
+        title: item.title,
+      ), listIds);
+
   Future<void> remove(Iterable<ComicIdentity> comics, {int? listId}) =>
       _repository.remove(
         comics.map((comic) => (source: comic.source, id: comic.id)),

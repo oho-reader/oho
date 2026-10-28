@@ -3,7 +3,9 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../models/comics.dart';
 import '../../models/explore.dart';
+import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
 import 'explore_controller.dart';
@@ -109,7 +111,7 @@ class ExplorePage extends ConsumerWidget {
                                 catalog: catalog!,
                                 comic: comic,
                               ),
-                              onOpen: null,
+                              onOpen: () => openComicDetail(context, comic),
                               footer: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [

@@ -201,8 +201,9 @@ class ReadingProgress {
 
 /// A prepared reading session, independent of routes and Widget lifecycles.
 class ReadingSession {
-  ReadingSession._(this.chapter, this.position, this.progress);
+  ReadingSession._(this.chapterId, this.chapter, this.position, this.progress);
 
+  final String chapterId;
   final ReadingChapter chapter;
   final ReadingPosition position;
   final ReadingProgress progress;
@@ -224,6 +225,7 @@ class ReadingSession {
         ? previous!.position
         : const ReadingPosition();
     return ReadingSession._(
+      chapterId,
       chapter,
       position,
       ReadingProgress(

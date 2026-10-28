@@ -25,6 +25,7 @@ class ReadingNavigation {
     required FutureOr<ReadingChapter> Function(String chapterId) loadChapter,
     required String firstChapterId,
     String? explicitChapterId,
+    Future<String?> Function(String chapterId, int direction)? adjacentChapter,
   }) async {
     final session = await ReadingSession.prepare(
       comic: comic,
@@ -40,16 +41,96 @@ class ReadingNavigation {
       },
     );
     if (!context.mounted) return;
+    final progressWriters = <ReadingProgress>[session.progress];
     final route = MaterialPageRoute<void>(
-      builder: (_) => ReaderPage(
-        chapter: session.chapter,
-        initialPosition: session.position,
-        progress: session.progress,
+      builder: (_) => _ReadingRoute(
+        initial: session,
+        prepare: (id) async {
+          final next = await ReadingSession.prepare(
+            comic: comic,
+            loadChapter: loadChapter,
+            firstChapterId: firstChapterId,
+            explicitChapterId: id,
+            history: history,
+            onSaveError: (error) {
+              if (context.mounted) {
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(SnackBar(content: Text('无法保存阅读进度：$error')));
+              }
+            },
+          );
+          progressWriters.add(next.progress);
+          return next;
+        },
+        adjacent: adjacentChapter,
       ),
     );
     await Navigator.of(context).push<void>(route);
     await route.completed;
     // Disposal flushes the last debounced position after the exit animation.
-    await session.progress.flush();
+    for (final progress in progressWriters) {
+      await progress.flush();
+    }
   }
+}
+
+class _ReadingRoute extends StatefulWidget {
+  const _ReadingRoute({
+    required this.initial,
+    required this.prepare,
+    this.adjacent,
+  });
+  final ReadingSession initial;
+  final Future<ReadingSession> Function(String id) prepare;
+  final Future<String?> Function(String id, int direction)? adjacent;
+  @override
+  State<_ReadingRoute> createState() => _ReadingRouteState();
+}
+
+class _ReadingRouteState extends State<_ReadingRoute> {
+  late ReadingSession _session = widget.initial;
+  bool _switching = false;
+
+  Future<void> _switch(int direction) async {
+    if (_switching) return;
+    setState(() => _switching = true);
+    try {
+      final id = await widget.adjacent!(_session.chapterId, direction);
+      if (!mounted) return;
+      if (id == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(direction < 0 ? '已经是第一章' : '已经是最后一章')),
+        );
+        return;
+      }
+      final next = await widget.prepare(id);
+      if (!mounted) return;
+      await _session.progress.flush();
+      if (mounted) setState(() => _session = next);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('切换章节失败：$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _session.progress.flush();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ReaderPage(
+    key: ValueKey(_session),
+    chapter: _session.chapter,
+    initialPosition: _session.position,
+    progress: _session.progress,
+    switchingChapter: _switching,
+    onPreviousChapter: widget.adjacent == null ? null : () => _switch(-1),
+    onNextChapter: widget.adjacent == null ? null : () => _switch(1),
+  );
 }

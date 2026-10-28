@@ -22,6 +22,8 @@ class ExploreFixture {
   final columns = <String, List<String>>{};
   final calls = <({String source, Map<String, Object?> args})>[];
   FutureOr<Object?> Function(String source, Map<String, Object?> args)? onList;
+  FutureOr<Object?> Function(String method, Map<String, Object?> args)?
+  onContent;
   Map<String, Object?> Function(String url)? resolveCover;
   Object? transformContext;
   SourceHostCall? host;
@@ -143,6 +145,22 @@ class _Runtime implements SourceRuntime {
     if (method == 'transformImage') {
       fixture.transformContext = args['context'];
       return Uint8List.fromList([9, ...(args['bytes'] as Uint8List)]);
+    }
+    if (fixture.onContent != null) return fixture.onContent!(method, args);
+    if (method == 'getComic') {
+      return {
+        'id': args['comicId'],
+        'title': 'Comic details',
+        'description': 'Full description',
+      };
+    }
+    if (method == 'getChapters') {
+      return {
+        'items': [
+          {'id': 'main', 'title': 'Chapter 1', 'order': 1},
+        ],
+        'nextCursor': null,
+      };
     }
     throw UnimplementedError(method);
   }
