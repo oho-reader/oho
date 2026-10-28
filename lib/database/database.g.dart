@@ -2806,6 +2806,627 @@ class SourceStateCompanion extends UpdateCompanion<SourceStateRecord> {
   }
 }
 
+class $DownloadTasksTable extends DownloadTasks
+    with TableInfo<$DownloadTasksTable, DownloadTaskRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DownloadTasksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _metadataMeta = const VerificationMeta(
+    'metadata',
+  );
+  @override
+  late final GeneratedColumn<String> metadata = GeneratedColumn<String>(
+    'metadata',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _stateMeta = const VerificationMeta('state');
+  @override
+  late final GeneratedColumn<String> state = GeneratedColumn<String>(
+    'state',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pageCountMeta = const VerificationMeta(
+    'pageCount',
+  );
+  @override
+  late final GeneratedColumn<int> pageCount = GeneratedColumn<int>(
+    'page_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  static const VerificationMeta _errorMeta = const VerificationMeta('error');
+  @override
+  late final GeneratedColumn<String> error = GeneratedColumn<String>(
+    'error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, metadata, state, pageCount, error];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'download_tasks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DownloadTaskRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('metadata')) {
+      context.handle(
+        _metadataMeta,
+        metadata.isAcceptableOrUnknown(data['metadata']!, _metadataMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_metadataMeta);
+    }
+    if (data.containsKey('state')) {
+      context.handle(
+        _stateMeta,
+        state.isAcceptableOrUnknown(data['state']!, _stateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_stateMeta);
+    }
+    if (data.containsKey('page_count')) {
+      context.handle(
+        _pageCountMeta,
+        pageCount.isAcceptableOrUnknown(data['page_count']!, _pageCountMeta),
+      );
+    }
+    if (data.containsKey('error')) {
+      context.handle(
+        _errorMeta,
+        error.isAcceptableOrUnknown(data['error']!, _errorMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  DownloadTaskRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DownloadTaskRecord(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      metadata: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}metadata'],
+      )!,
+      state: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}state'],
+      )!,
+      pageCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}page_count'],
+      )!,
+      error: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}error'],
+      ),
+    );
+  }
+
+  @override
+  $DownloadTasksTable createAlias(String alias) {
+    return $DownloadTasksTable(attachedDatabase, alias);
+  }
+}
+
+class DownloadTaskRecord extends DataClass
+    implements Insertable<DownloadTaskRecord> {
+  final String id;
+  final String metadata;
+  final String state;
+  final int pageCount;
+  final String? error;
+  const DownloadTaskRecord({
+    required this.id,
+    required this.metadata,
+    required this.state,
+    required this.pageCount,
+    this.error,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['metadata'] = Variable<String>(metadata);
+    map['state'] = Variable<String>(state);
+    map['page_count'] = Variable<int>(pageCount);
+    if (!nullToAbsent || error != null) {
+      map['error'] = Variable<String>(error);
+    }
+    return map;
+  }
+
+  DownloadTasksCompanion toCompanion(bool nullToAbsent) {
+    return DownloadTasksCompanion(
+      id: Value(id),
+      metadata: Value(metadata),
+      state: Value(state),
+      pageCount: Value(pageCount),
+      error: error == null && nullToAbsent
+          ? const Value.absent()
+          : Value(error),
+    );
+  }
+
+  factory DownloadTaskRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DownloadTaskRecord(
+      id: serializer.fromJson<String>(json['id']),
+      metadata: serializer.fromJson<String>(json['metadata']),
+      state: serializer.fromJson<String>(json['state']),
+      pageCount: serializer.fromJson<int>(json['pageCount']),
+      error: serializer.fromJson<String?>(json['error']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'metadata': serializer.toJson<String>(metadata),
+      'state': serializer.toJson<String>(state),
+      'pageCount': serializer.toJson<int>(pageCount),
+      'error': serializer.toJson<String?>(error),
+    };
+  }
+
+  DownloadTaskRecord copyWith({
+    String? id,
+    String? metadata,
+    String? state,
+    int? pageCount,
+    Value<String?> error = const Value.absent(),
+  }) => DownloadTaskRecord(
+    id: id ?? this.id,
+    metadata: metadata ?? this.metadata,
+    state: state ?? this.state,
+    pageCount: pageCount ?? this.pageCount,
+    error: error.present ? error.value : this.error,
+  );
+  DownloadTaskRecord copyWithCompanion(DownloadTasksCompanion data) {
+    return DownloadTaskRecord(
+      id: data.id.present ? data.id.value : this.id,
+      metadata: data.metadata.present ? data.metadata.value : this.metadata,
+      state: data.state.present ? data.state.value : this.state,
+      pageCount: data.pageCount.present ? data.pageCount.value : this.pageCount,
+      error: data.error.present ? data.error.value : this.error,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DownloadTaskRecord(')
+          ..write('id: $id, ')
+          ..write('metadata: $metadata, ')
+          ..write('state: $state, ')
+          ..write('pageCount: $pageCount, ')
+          ..write('error: $error')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, metadata, state, pageCount, error);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DownloadTaskRecord &&
+          other.id == this.id &&
+          other.metadata == this.metadata &&
+          other.state == this.state &&
+          other.pageCount == this.pageCount &&
+          other.error == this.error);
+}
+
+class DownloadTasksCompanion extends UpdateCompanion<DownloadTaskRecord> {
+  final Value<String> id;
+  final Value<String> metadata;
+  final Value<String> state;
+  final Value<int> pageCount;
+  final Value<String?> error;
+  final Value<int> rowid;
+  const DownloadTasksCompanion({
+    this.id = const Value.absent(),
+    this.metadata = const Value.absent(),
+    this.state = const Value.absent(),
+    this.pageCount = const Value.absent(),
+    this.error = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DownloadTasksCompanion.insert({
+    required String id,
+    required String metadata,
+    required String state,
+    this.pageCount = const Value.absent(),
+    this.error = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       metadata = Value(metadata),
+       state = Value(state);
+  static Insertable<DownloadTaskRecord> custom({
+    Expression<String>? id,
+    Expression<String>? metadata,
+    Expression<String>? state,
+    Expression<int>? pageCount,
+    Expression<String>? error,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (metadata != null) 'metadata': metadata,
+      if (state != null) 'state': state,
+      if (pageCount != null) 'page_count': pageCount,
+      if (error != null) 'error': error,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DownloadTasksCompanion copyWith({
+    Value<String>? id,
+    Value<String>? metadata,
+    Value<String>? state,
+    Value<int>? pageCount,
+    Value<String?>? error,
+    Value<int>? rowid,
+  }) {
+    return DownloadTasksCompanion(
+      id: id ?? this.id,
+      metadata: metadata ?? this.metadata,
+      state: state ?? this.state,
+      pageCount: pageCount ?? this.pageCount,
+      error: error ?? this.error,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (metadata.present) {
+      map['metadata'] = Variable<String>(metadata.value);
+    }
+    if (state.present) {
+      map['state'] = Variable<String>(state.value);
+    }
+    if (pageCount.present) {
+      map['page_count'] = Variable<int>(pageCount.value);
+    }
+    if (error.present) {
+      map['error'] = Variable<String>(error.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DownloadTasksCompanion(')
+          ..write('id: $id, ')
+          ..write('metadata: $metadata, ')
+          ..write('state: $state, ')
+          ..write('pageCount: $pageCount, ')
+          ..write('error: $error, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $DownloadedChaptersTable extends DownloadedChapters
+    with TableInfo<$DownloadedChaptersTable, DownloadedChapterRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DownloadedChaptersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _metadataMeta = const VerificationMeta(
+    'metadata',
+  );
+  @override
+  late final GeneratedColumn<String> metadata = GeneratedColumn<String>(
+    'metadata',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _pageCountMeta = const VerificationMeta(
+    'pageCount',
+  );
+  @override
+  late final GeneratedColumn<int> pageCount = GeneratedColumn<int>(
+    'page_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, metadata, pageCount];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'downloaded_chapters';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DownloadedChapterRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('metadata')) {
+      context.handle(
+        _metadataMeta,
+        metadata.isAcceptableOrUnknown(data['metadata']!, _metadataMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_metadataMeta);
+    }
+    if (data.containsKey('page_count')) {
+      context.handle(
+        _pageCountMeta,
+        pageCount.isAcceptableOrUnknown(data['page_count']!, _pageCountMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_pageCountMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  DownloadedChapterRecord map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DownloadedChapterRecord(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      metadata: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}metadata'],
+      )!,
+      pageCount: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}page_count'],
+      )!,
+    );
+  }
+
+  @override
+  $DownloadedChaptersTable createAlias(String alias) {
+    return $DownloadedChaptersTable(attachedDatabase, alias);
+  }
+}
+
+class DownloadedChapterRecord extends DataClass
+    implements Insertable<DownloadedChapterRecord> {
+  final String id;
+  final String metadata;
+  final int pageCount;
+  const DownloadedChapterRecord({
+    required this.id,
+    required this.metadata,
+    required this.pageCount,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['metadata'] = Variable<String>(metadata);
+    map['page_count'] = Variable<int>(pageCount);
+    return map;
+  }
+
+  DownloadedChaptersCompanion toCompanion(bool nullToAbsent) {
+    return DownloadedChaptersCompanion(
+      id: Value(id),
+      metadata: Value(metadata),
+      pageCount: Value(pageCount),
+    );
+  }
+
+  factory DownloadedChapterRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DownloadedChapterRecord(
+      id: serializer.fromJson<String>(json['id']),
+      metadata: serializer.fromJson<String>(json['metadata']),
+      pageCount: serializer.fromJson<int>(json['pageCount']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'metadata': serializer.toJson<String>(metadata),
+      'pageCount': serializer.toJson<int>(pageCount),
+    };
+  }
+
+  DownloadedChapterRecord copyWith({
+    String? id,
+    String? metadata,
+    int? pageCount,
+  }) => DownloadedChapterRecord(
+    id: id ?? this.id,
+    metadata: metadata ?? this.metadata,
+    pageCount: pageCount ?? this.pageCount,
+  );
+  DownloadedChapterRecord copyWithCompanion(DownloadedChaptersCompanion data) {
+    return DownloadedChapterRecord(
+      id: data.id.present ? data.id.value : this.id,
+      metadata: data.metadata.present ? data.metadata.value : this.metadata,
+      pageCount: data.pageCount.present ? data.pageCount.value : this.pageCount,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DownloadedChapterRecord(')
+          ..write('id: $id, ')
+          ..write('metadata: $metadata, ')
+          ..write('pageCount: $pageCount')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, metadata, pageCount);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DownloadedChapterRecord &&
+          other.id == this.id &&
+          other.metadata == this.metadata &&
+          other.pageCount == this.pageCount);
+}
+
+class DownloadedChaptersCompanion
+    extends UpdateCompanion<DownloadedChapterRecord> {
+  final Value<String> id;
+  final Value<String> metadata;
+  final Value<int> pageCount;
+  final Value<int> rowid;
+  const DownloadedChaptersCompanion({
+    this.id = const Value.absent(),
+    this.metadata = const Value.absent(),
+    this.pageCount = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DownloadedChaptersCompanion.insert({
+    required String id,
+    required String metadata,
+    required int pageCount,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       metadata = Value(metadata),
+       pageCount = Value(pageCount);
+  static Insertable<DownloadedChapterRecord> custom({
+    Expression<String>? id,
+    Expression<String>? metadata,
+    Expression<int>? pageCount,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (metadata != null) 'metadata': metadata,
+      if (pageCount != null) 'page_count': pageCount,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DownloadedChaptersCompanion copyWith({
+    Value<String>? id,
+    Value<String>? metadata,
+    Value<int>? pageCount,
+    Value<int>? rowid,
+  }) {
+    return DownloadedChaptersCompanion(
+      id: id ?? this.id,
+      metadata: metadata ?? this.metadata,
+      pageCount: pageCount ?? this.pageCount,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (metadata.present) {
+      map['metadata'] = Variable<String>(metadata.value);
+    }
+    if (pageCount.present) {
+      map['page_count'] = Variable<int>(pageCount.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DownloadedChaptersCompanion(')
+          ..write('id: $id, ')
+          ..write('metadata: $metadata, ')
+          ..write('pageCount: $pageCount, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   late final $LocalComicsTable localComics = $LocalComicsTable(this);
@@ -2820,6 +3441,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $SourcesTable sources = $SourcesTable(this);
   late final $SourceSettingsTable sourceSettings = $SourceSettingsTable(this);
   late final $SourceStateTable sourceState = $SourceStateTable(this);
+  late final $DownloadTasksTable downloadTasks = $DownloadTasksTable(this);
+  late final $DownloadedChaptersTable downloadedChapters =
+      $DownloadedChaptersTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2834,5 +3458,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     sources,
     sourceSettings,
     sourceState,
+    downloadTasks,
+    downloadedChapters,
   ];
 }

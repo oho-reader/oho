@@ -149,8 +149,13 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                                           : () => _run(() async {
                                               if (await _confirm(
                                                 '移除书源？',
-                                                '删除插件、配置和凭据，保留收藏、历史与下载。',
+                                                '删除插件、配置和凭据，保留收藏、历史与完整下载。未完成的下载任务将被取消并清理。',
                                               )) {
+                                                await ref
+                                                    .read(downloadsProvider)
+                                                    ?.cancelSource(
+                                                      source.manifest.id,
+                                                    );
                                                 await catalog.remove(
                                                   source.manifest.id,
                                                 );

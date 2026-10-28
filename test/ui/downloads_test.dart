@@ -1,0 +1,360 @@
+import 'dart:io';
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:drift/native.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oho/app/providers.dart';
+import 'package:oho/database/database.dart' show AppDatabase;
+import 'package:oho/database/repositories/downloads.dart';
+import 'package:oho/database/repositories/history.dart';
+import 'package:oho/models/comics.dart';
+import 'package:oho/models/downloads.dart';
+import 'package:oho/models/history.dart';
+import 'package:oho/models/reader.dart';
+import 'package:oho/ui/downloads/chapter_download_dialog.dart';
+import 'package:oho/ui/downloads/downloads_page.dart';
+import 'package:oho/ui/local/local_page.dart';
+import 'package:oho/ui/reader/reader_page.dart';
+import 'package:oho/ui/settings/settings_page.dart';
+
+import '../support/reader_settings.dart';
+
+class _Chapter implements ReadingChapter {
+  _Chapter(this.title, this.bytes);
+  @override
+  final String title;
+  final Uint8List bytes;
+  @override
+  int get pageCount => 2;
+  @override
+  Future<Uint8List> readPage(int index) async => bytes;
+}
+
+const comic = ComicSummary(
+  sourceId: 'source',
+  id: 'comic',
+  title: 'Downloaded comic',
+);
+const chapters = [
+  ComicChapter(id: 'one', title: 'Chapter One', order: 1),
+  ComicChapter(id: 'two', title: 'Chapter Two', order: 2),
+];
+
+void main() {
+  late Directory folder;
+  late AppDatabase db;
+  late Downloads downloads;
+  late ReaderSettingsModel settings;
+  late History history;
+  late Uint8List bytes;
+  bool closed = false;
+  setUpAll(() async {
+    final recorder = ui.PictureRecorder();
+    Canvas(recorder).drawColor(Colors.white, BlendMode.src);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(2, 2);
+    bytes = (await image.toByteData(format: ui.ImageByteFormat.png))!.buffer
+        .asUint8List();
+    image.dispose();
+    picture.dispose();
+  });
+  setUp(() async {
+    closed = false;
+    settings = await createReaderSettings();
+    folder = await Directory.systemTemp.createTemp('oho_download_ui_');
+    db = AppDatabase.withExecutor(NativeDatabase.memory());
+    await db.open();
+    history = History(HistoryRepository(db));
+    downloads = Downloads(
+      DownloadsRepository(db),
+      folder,
+      loadChapter: (_, id) async =>
+          _Chapter(chapters.firstWhere((c) => c.id == id).title, bytes),
+    );
+    await downloads.initialize(monitorNetwork: false);
+  });
+  tearDown(() async {
+    if (!closed) await downloads.close();
+    await db.close();
+    await folder.delete(recursive: true);
+  });
+  Widget app(Widget home) => ProviderScope(
+    overrides: [
+      downloadsProvider.overrideWithValue(downloads),
+      historyProvider.overrideWithValue(history),
+      readerSettingsModelProvider.overrideWithValue(settings),
+    ],
+    child: MaterialApp(home: home),
+  );
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 5)),
+      );
+    }
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 100),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 3),
+    );
+  }
+
+  Future<void> complete(WidgetTester tester) async {
+    await tester.runAsync(() async {
+      downloads.updateNetwork(connected: true, wifi: true);
+      await downloads.enqueue(comic, chapters);
+      await downloads.idle;
+    });
+  }
+
+  testWidgets(
+    'dialog paginates, gates select all, persists confirmation and prevents duplicates',
+    (tester) async {
+      final directory = ComicDirectory(
+        (cursor) async => {
+          'items': [
+            if (cursor == null)
+              {'id': 'one', 'title': 'Chapter One', 'order': 1}
+            else
+              {'id': 'two', 'title': 'Chapter Two', 'order': 2},
+          ],
+          'nextCursor': cursor == null ? 'next' : null,
+        },
+      );
+      await tester.pumpWidget(
+        app(
+          Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showChapterDownloadDialog(
+                  context,
+                  comic: comic,
+                  directory: directory,
+                  downloads: downloads,
+                ),
+                child: const Text('download'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('download'));
+      await settle(tester);
+      expect(
+        tester
+            .widget<TextButton>(find.widgetWithText(TextButton, '全选未下载'))
+            .onPressed,
+        isNull,
+      );
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '确认下载'))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.text('加载更多章节'));
+      await settle(tester);
+      await tester.tap(find.text('全选未下载'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+            .every((c) => c.value == true),
+        isTrue,
+      );
+      await tester.tap(find.text('反选'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '确认下载'))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.text('全选未下载'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认下载'));
+      await settle(tester);
+      expect(downloads.tasks, hasLength(2));
+      expect(
+        (await tester.runAsync(() => DownloadsRepository(db).tasks()))!,
+        hasLength(2),
+      );
+      await tester.tap(find.text('download'));
+      await settle(tester);
+      expect(find.text('已在下载队列'), findsNWidgets(2));
+      expect(
+        tester
+            .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+            .every((c) => c.onChanged == null),
+        isTrue,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+      await downloads.close();
+      closed = true;
+    },
+  );
+
+  testWidgets(
+    'local opens fallback immediately, records progress and switches chapters offline',
+    (tester) async {
+      await complete(tester);
+      await tester.runAsync(
+        () => history.save(
+          comic: comic.identity,
+          chapterId: 'not-downloaded',
+          title: 'Online',
+          pageCount: 5,
+          position: const ReadingPosition(pageIndex: 3),
+        ),
+      );
+      downloads.updateNetwork(connected: false, wifi: false);
+      await tester.pumpWidget(app(const LocalComicsPage()));
+      await settle(tester);
+      expect(find.text('2 章已下载'), findsOneWidget);
+      await tester.tap(find.text(comic.title));
+      await settle(tester);
+      expect(find.byType(ReaderPage), findsOneWidget);
+      expect(
+        tester.widget<ReaderPage>(find.byType(ReaderPage)).chapter.title,
+        'Chapter One',
+      );
+      expect(
+        (await tester.runAsync(() => history.find(comic.identity)))!.chapterId,
+        'one',
+      );
+      await tester.tap(find.byTooltip('章节'));
+      await settle(tester);
+      expect(find.text('Chapter Two'), findsOneWidget);
+      await tester.tap(find.text('Chapter Two'));
+      await settle(tester);
+      expect(
+        tester.widget<ReaderPage>(find.byType(ReaderPage)).chapter.title,
+        'Chapter Two',
+      );
+      expect(
+        (await tester.runAsync(() => history.find(comic.identity)))!.chapterId,
+        'two',
+      );
+      await tester.pageBack();
+      await settle(tester);
+      await tester.tap(find.text(comic.title));
+      await settle(tester);
+      expect(
+        tester.widget<ReaderPage>(find.byType(ReaderPage)).chapter.title,
+        'Chapter Two',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+      await downloads.close();
+      closed = true;
+    },
+  );
+
+  testWidgets(
+    'local selection expands first, toggles whole comic and deletes individual chapters',
+    (tester) async {
+      await complete(tester);
+      await tester.pumpWidget(app(const LocalComicsPage()));
+      await settle(tester);
+      await tester.tap(find.byTooltip('选择'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(comic.title));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 0'), findsOneWidget);
+      expect(find.text('Chapter One'), findsOneWidget);
+      await tester.tap(find.text(comic.title));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 2'), findsOneWidget);
+      await tester.tap(find.text(comic.title));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 0'), findsOneWidget);
+      await tester.tap(find.text('Chapter One'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('操作'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '删除'));
+      await settle(tester);
+      expect(downloads.chapters.single.chapter.id, 'two');
+      expect(find.text('1 章已下载'), findsOneWidget);
+      await tester.tap(find.byTooltip('选择'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(comic.title));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 1'), findsOneWidget);
+      await tester.tap(find.byTooltip('操作'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('删除'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextButton, '删除'));
+      await settle(tester);
+      expect(find.text('暂无本地漫画'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+      await downloads.close();
+      closed = true;
+    },
+  );
+
+  testWidgets(
+    'queue controls pause, resume and cancel without publishing incomplete content',
+    (tester) async {
+      await tester.runAsync(() => downloads.enqueue(comic, [chapters.first]));
+      await tester.pumpWidget(app(const DownloadsPage()));
+      await settle(tester);
+      expect(find.text(comic.title), findsOneWidget);
+      expect(find.textContaining('等待网络 · 0 / ?'), findsOneWidget);
+      await tester.tap(find.byTooltip('全部暂停'));
+      await settle(tester);
+      expect(find.textContaining('已暂停 · 0 / ?'), findsOneWidget);
+      await tester.tap(find.byTooltip('全部继续'));
+      await settle(tester);
+      expect(find.textContaining('等待网络 · 0 / ?'), findsOneWidget);
+      await tester.tap(find.byTooltip('取消任务'));
+      await settle(tester);
+      expect(downloads.tasks, isEmpty);
+      expect(find.textContaining('暂无下载任务'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+      await downloads.close();
+      closed = true;
+    },
+  );
+
+  testWidgets('global settings expose the default Wi-Fi policy', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      app(
+        SettingsPage(
+          onOpenSources: () {},
+          onOpenReaderSettings: () {},
+          onOpenExploreSettings: () {},
+        ),
+      ),
+    );
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isTrue,
+    );
+    await tester.tap(find.text('仅 Wi-Fi 下载'));
+    await settle(tester);
+    expect(downloads.wifiOnly, isFalse);
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isFalse,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+    await downloads.close();
+    closed = true;
+  });
+}

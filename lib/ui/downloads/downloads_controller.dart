@@ -1,0 +1,18 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/providers.dart';
+import '../../models/downloads.dart';
+
+final downloadedChaptersProvider =
+    StreamProvider.autoDispose<List<DownloadContent>>((ref) {
+      final downloads = ref.watch(downloadsProvider);
+      if (downloads == null) return Stream.value(const []);
+      return Stream.multi((sink) {
+        void changed() => sink.add(downloads.chapters);
+        downloads.addListener(changed);
+        changed();
+        sink.onCancel = () => downloads.removeListener(changed);
+      });
+    });

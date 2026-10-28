@@ -9,6 +9,7 @@ import '../../models/comics.dart';
 import '../../models/favorites.dart';
 import '../../models/history.dart';
 import '../../models/sources.dart';
+import '../downloads/chapter_download_dialog.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
 import '../shared/comic_cover.dart';
@@ -90,6 +91,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
           }
         },
         adjacentChapter: directory.adjacent,
+        chapterDirectory: directory,
       );
     } catch (error) {
       if (mounted) {
@@ -266,6 +268,20 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                       : '继续阅读',
                 ),
               ),
+              if (ref.watch(downloadsProvider) != null &&
+                  summary.sourceId != 'local')
+                OutlinedButton.icon(
+                  onPressed: () => showChapterDownloadDialog(
+                    context,
+                    comic: summary,
+                    directory: controller.catalog.directory(
+                      controller.identity,
+                    ),
+                    downloads: ref.read(downloadsProvider)!,
+                  ),
+                  icon: const Icon(Icons.download_outlined),
+                  label: const Text('下载'),
+                ),
               OutlinedButton.icon(
                 onPressed: !favoritesReady || _editingFavorite
                     ? null

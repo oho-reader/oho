@@ -47,6 +47,7 @@ class LibraryContent {
         comic: identity,
         firstChapterId: 'main',
         loadChapter: (_) => chapter,
+        chapterDirectory: content?.directory(identity),
       );
     } catch (error) {
       if (context.mounted) {

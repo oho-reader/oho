@@ -4,10 +4,12 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../database/database.dart';
+import '../database/repositories/downloads.dart';
 import '../database/repositories/favorites.dart';
 import '../database/repositories/history.dart';
 import '../database/repositories/local.dart';
 import '../database/repositories/sources.dart';
+import '../models/downloads.dart';
 import '../models/favorites.dart';
 import '../models/history.dart';
 import '../models/comics.dart';
@@ -23,6 +25,7 @@ class AppDependencies {
     this.history,
     this.favorites,
     this.sources,
+    this.downloads,
   );
 
   final AppDatabase database;
@@ -31,11 +34,13 @@ class AppDependencies {
   final History history;
   final Favorites favorites;
   final SourceCatalog sources;
+  final Downloads downloads;
   Future<void>? _closing;
 
   static Future<AppDependencies> load() async {
     final database = AppDatabase();
     SourceCatalog? sources;
+    Downloads? downloads;
     try {
       await database.open();
       final history = History(HistoryRepository(database));
@@ -51,6 +56,12 @@ class AppDependencies {
         Directory(p.join(support.path, 'sources')),
       );
       await sources.initialize();
+      downloads = Downloads(
+        DownloadsRepository(database),
+        Directory(p.join(support.path, 'downloads')),
+        loadChapter: Comics(sources: sources).chapter,
+      );
+      await downloads.initialize();
       final readerSettings = await ReaderSettingsModel.load();
       return AppDependencies._(
         database,
@@ -59,8 +70,10 @@ class AppDependencies {
         history,
         Favorites(FavoritesRepository(database)),
         sources,
+        downloads,
       );
     } catch (_) {
+      await downloads?.close();
       await sources?.close();
       await database.close();
       rethrow;
@@ -72,6 +85,7 @@ class AppDependencies {
   Future<void> _close() async {
     readerSettings.dispose();
     await readerSettings.saved;
+    await downloads.close();
     await sources.close();
     await database.close();
   }

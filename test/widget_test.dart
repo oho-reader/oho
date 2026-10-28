@@ -47,7 +47,7 @@ void main() {
       (finder: find.byType(TextField), page: '搜索页面'),
       (finder: find.text('历史'), page: '暂无阅读历史'),
       (finder: find.text('稍后阅读'), page: '稍后阅读页面'),
-      (finder: find.text('下载'), page: '下载页面'),
+      (finder: find.text('下载'), page: '下载尚未初始化'),
       (finder: find.text('本地漫画'), page: '暂无本地漫画'),
     ];
     for (final entry in entries) {

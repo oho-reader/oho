@@ -308,7 +308,7 @@ void main() {
   );
 
   testWidgets(
-    'Failed visible image does not create history from preloaded neighbors',
+    'Opening reader saves initial progress even when the visible image fails',
     (tester) async {
       await tester.runAsync(
         () => File('${directory.path}/${comic.id}/0.page').delete(),
@@ -317,7 +317,7 @@ void main() {
       await tester.tap(find.text('comic'));
       await settle(tester);
       expect(find.text('第 1 页加载失败'), findsOneWidget);
-      expect(await record(tester), isNull);
+      expect((await record(tester))!.pageIndex, 0);
       await tester.pumpWidget(const SizedBox.shrink());
       await settle(tester);
     },

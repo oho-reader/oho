@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/database.dart';
+import '../models/downloads.dart';
 import '../models/favorites.dart';
 import '../models/history.dart';
 import '../models/comics.dart';
@@ -18,14 +19,20 @@ final readerSettingsModelProvider = Provider<ReaderSettingsModel>(
 
 final sourceCatalogProvider = Provider<SourceCatalog?>((ref) => null);
 final localCatalogProvider = Provider<LocalCatalog?>((ref) => null);
+final downloadsProvider = Provider<Downloads?>((ref) => null);
 
 /// The same comic interface is used by local lists, Explore and details.
 final comicsProvider = Provider<Comics>(
   (ref) => Comics(
     local: ref.watch(localCatalogProvider),
     sources: ref.watch(sourceCatalogProvider),
+    downloads: ref.watch(downloadsProvider),
   ),
-  dependencies: [localCatalogProvider, sourceCatalogProvider],
+  dependencies: [
+    localCatalogProvider,
+    sourceCatalogProvider,
+    downloadsProvider,
+  ],
 );
 
 final favoritesProvider = Provider<Favorites?>((ref) => null);

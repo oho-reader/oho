@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
+import 'schema/downloads.dart';
 import 'schema/favorites.dart';
 import 'schema/history.dart';
 import 'schema/local.dart';
@@ -20,6 +21,8 @@ part 'database.g.dart';
     Sources,
     SourceSettings,
     SourceState,
+    DownloadTasks,
+    DownloadedChapters,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -28,7 +31,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(super.executor);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   // Development policy: reset old schemas instead of maintaining migrations.
   @override

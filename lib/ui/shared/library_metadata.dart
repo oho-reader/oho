@@ -58,6 +58,7 @@ class LibraryMetadata {
           cover: entry.cover,
           onOpen: entry.onOpen,
           footer: entry.footer,
+          chapters: entry.chapters,
           isFavorite:
               entry.identity != null && favorites.contains(entry.identity!),
           coverLabel: progress[entry.identity?.key] == null
@@ -75,7 +76,7 @@ class LibraryMetadata {
     if (target == null) return null;
     return (ids) => showAddToFavorites(context, target, [
       for (final entry in entries)
-        if (ids.contains(entry.id) && entry.identity != null)
+        if (entry.selectionIds.any(ids.contains) && entry.identity != null)
           FavoriteItem(entry.identity!, entry.title),
     ]);
   }

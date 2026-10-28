@@ -57,6 +57,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
           history: dependencies.history,
           favorites: dependencies.favorites,
           sources: dependencies.sources,
+          downloads: dependencies.downloads,
         );
       }
       return MaterialApp(

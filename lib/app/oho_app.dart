@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/database.dart';
+import '../models/downloads.dart';
 import '../models/history.dart';
 import '../models/favorites.dart';
 import '../models/comics.dart';
@@ -19,6 +20,7 @@ class OhoApp extends StatefulWidget {
     this.favorites,
     this.database,
     this.sources,
+    this.downloads,
   });
 
   final ReaderSettingsModel readerSettings;
@@ -27,6 +29,7 @@ class OhoApp extends StatefulWidget {
   final Favorites? favorites;
   final AppDatabase? database;
   final SourceCatalog? sources;
+  final Downloads? downloads;
 
   @override
   State<OhoApp> createState() => _OhoAppState();
@@ -78,6 +81,7 @@ class _OhoAppState extends State<OhoApp> {
         ),
         favoritesProvider.overrideWithValue(widget.favorites),
         sourceCatalogProvider.overrideWithValue(widget.sources),
+        downloadsProvider.overrideWithValue(widget.downloads),
         databaseProvider.overrideWith(
           (ref) =>
               widget.database ??

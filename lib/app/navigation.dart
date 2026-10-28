@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/comics.dart';
 import '../models/history.dart';
 import '../models/reader.dart';
+import '../ui/reader/chapter_dialog.dart';
 import '../ui/reader/reader_page.dart';
 import '../ui/reader/reader_settings_page.dart';
 
@@ -26,6 +27,7 @@ class ReadingNavigation {
     required String firstChapterId,
     String? explicitChapterId,
     Future<String?> Function(String chapterId, int direction)? adjacentChapter,
+    ComicDirectory? chapterDirectory,
   }) async {
     final session = await ReadingSession.prepare(
       comic: comic,
@@ -63,6 +65,7 @@ class ReadingNavigation {
           return next;
         },
         adjacent: adjacentChapter,
+        directory: chapterDirectory,
       ),
     );
     await Navigator.of(context).push<void>(route);
@@ -79,7 +82,9 @@ class _ReadingRoute extends StatefulWidget {
     required this.initial,
     required this.prepare,
     this.adjacent,
+    this.directory,
   });
+  final ComicDirectory? directory;
   final ReadingSession initial;
   final Future<ReadingSession> Function(String id) prepare;
   final Future<String?> Function(String id, int direction)? adjacent;
@@ -90,6 +95,33 @@ class _ReadingRoute extends StatefulWidget {
 class _ReadingRouteState extends State<_ReadingRoute> {
   late ReadingSession _session = widget.initial;
   bool _switching = false;
+
+  Future<void> _choose() async {
+    if (_switching) return;
+    final id = await showReaderChapters(
+      context,
+      widget.directory!,
+      _session.chapterId,
+    );
+    if (id != null && mounted) await _switchTo(id);
+  }
+
+  Future<void> _switchTo(String id) async {
+    if (_switching) return;
+    setState(() => _switching = true);
+    try {
+      await _session.progress.flush();
+      final next = await widget.prepare(id);
+      if (mounted) setState(() => _session = next);
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('切换章节失败：$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _switching = false);
+    }
+  }
 
   Future<void> _switch(int direction) async {
     if (_switching) return;
@@ -103,9 +135,9 @@ class _ReadingRouteState extends State<_ReadingRoute> {
         );
         return;
       }
+      await _session.progress.flush();
       final next = await widget.prepare(id);
       if (!mounted) return;
-      await _session.progress.flush();
       if (mounted) setState(() => _session = next);
     } catch (error) {
       if (mounted) {
@@ -130,6 +162,7 @@ class _ReadingRouteState extends State<_ReadingRoute> {
     initialPosition: _session.position,
     progress: _session.progress,
     switchingChapter: _switching,
+    onChooseChapter: widget.directory == null ? null : _choose,
     onPreviousChapter: widget.adjacent == null ? null : () => _switch(-1),
     onNextChapter: widget.adjacent == null ? null : () => _switch(1),
   );

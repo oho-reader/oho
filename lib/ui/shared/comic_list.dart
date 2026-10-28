@@ -12,6 +12,7 @@ class ComicListEntry {
     this.footer,
     this.identity,
     this.isFavorite = false,
+    this.chapters = const [],
   });
 
   final String id;
@@ -22,6 +23,15 @@ class ComicListEntry {
   final Widget? footer;
   final ComicIdentity? identity;
   final bool isFavorite;
+  final List<ComicChapterSelection> chapters;
+  Iterable<String> get selectionIds =>
+      chapters.isEmpty ? [id] : chapters.map((c) => c.id);
+}
+
+class ComicChapterSelection {
+  const ComicChapterSelection(this.id, this.title);
+  final String id;
+  final String title;
 }
 
 /// One list layout and selection interaction for local comics and history.
@@ -67,6 +77,7 @@ class ComicListPage extends StatefulWidget {
 
 class _ComicListPageState extends State<ComicListPage> {
   final _selected = <String>{};
+  final _expanded = <String>{};
   bool _selecting = false;
   bool _deleting = false;
   bool _adding = false;
@@ -95,16 +106,27 @@ class _ComicListPageState extends State<ComicListPage> {
   @override
   void didUpdateWidget(ComicListPage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _selected.retainAll(widget.entries.map((entry) => entry.id));
+    _selected.retainAll(widget.entries.expand((entry) => entry.selectionIds));
   }
 
   void _exitSelection() => setState(() {
     _selecting = false;
     _selected.clear();
+    _expanded.clear();
   });
 
   void _toggle(String id) => setState(() {
-    if (!_selected.add(id)) _selected.remove(id);
+    final entry = widget.entries.where((entry) => entry.id == id).firstOrNull;
+    if (entry != null && entry.chapters.length > 1 && !_expanded.contains(id)) {
+      _expanded.add(id);
+      return;
+    }
+    final ids = entry?.selectionIds.toSet() ?? {id};
+    if (ids.every(_selected.contains)) {
+      _selected.removeAll(ids);
+    } else {
+      _selected.addAll(ids);
+    }
   });
 
   Future<void> _delete() async {
@@ -149,7 +171,9 @@ class _ComicListPageState extends State<ComicListPage> {
       tooltip: '全选',
       visualDensity: VisualDensity.compact,
       onPressed: () => setState(
-        () => _selected.addAll(widget.entries.map((entry) => entry.id)),
+        () => _selected.addAll(
+          widget.entries.expand((entry) => entry.selectionIds),
+        ),
       ),
       icon: const Icon(Icons.select_all),
     ),
@@ -164,7 +188,7 @@ class _ComicListPageState extends State<ComicListPage> {
       visualDensity: VisualDensity.compact,
       onPressed: () => setState(() {
         final inverted = widget.entries
-            .map((entry) => entry.id)
+            .expand((entry) => entry.selectionIds)
             .where((id) => !_selected.contains(id))
             .toSet();
         _selected
@@ -213,13 +237,22 @@ class _ComicListPageState extends State<ComicListPage> {
       entries: widget.entries,
       selectedIds: _selecting ? _selected : null,
       onSelect: _selecting ? _toggle : null,
+      expandedIds: _expanded,
+      onToggleExpanded: (id) => setState(() {
+        if (!_expanded.add(id)) _expanded.remove(id);
+      }),
       onLongPress: (id) {
         if (_selecting) {
           _toggle(id);
         } else {
           setState(() {
             _selecting = true;
-            _selected.add(id);
+            final entry = widget.entries.firstWhere((entry) => entry.id == id);
+            if (entry.chapters.length > 1) {
+              _expanded.add(id);
+            } else {
+              _selected.addAll(entry.selectionIds);
+            }
           });
         }
       },
@@ -252,7 +285,17 @@ class _ComicListPageState extends State<ComicListPage> {
                 title: Text(
                   _selecting ? '已选 ${_selected.length}' : widget.title,
                 ),
-                actions: _selecting ? _selectionActions() : widget.actions,
+                actions: _selecting
+                    ? _selectionActions()
+                    : [
+                        ...widget.actions,
+                        if (widget.entries.isNotEmpty)
+                          IconButton(
+                            tooltip: '选择',
+                            onPressed: () => setState(() => _selecting = true),
+                            icon: const Icon(Icons.checklist),
+                          ),
+                      ],
               ),
               body: _body(),
             ),
@@ -291,12 +334,16 @@ class ComicList extends StatelessWidget {
     this.selectedIds,
     this.onSelect,
     this.onLongPress,
+    this.expandedIds = const {},
+    this.onToggleExpanded,
   });
 
   final List<ComicListEntry> entries;
   final Set<String>? selectedIds;
   final ValueChanged<String>? onSelect;
   final ValueChanged<String>? onLongPress;
+  final Set<String> expandedIds;
+  final ValueChanged<String>? onToggleExpanded;
 
   @override
   Widget build(BuildContext context) {
@@ -305,105 +352,137 @@ class ComicList extends StatelessWidget {
       itemCount: entries.length,
       itemBuilder: (context, index) {
         final entry = entries[index];
-        final selected = selectedIds?.contains(entry.id) ?? false;
-        return Ink(
-          key: ValueKey(entry.id),
-          color: selected
-              ? Theme.of(context).colorScheme.secondaryContainer
-              : null,
-          child: InkWell(
-            onTap: onSelect == null ? entry.onOpen : () => onSelect!(entry.id),
-            onLongPress: onLongPress == null
-                ? null
-                : () => onLongPress!(entry.id),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Stack(
-                      children: [
-                        entry.cover,
-                        if (entry.isFavorite || entry.coverLabel != null)
-                          Positioned(
-                            top: 0,
-                            left: 0,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.blue.withValues(alpha: 0.9),
-                                borderRadius: const BorderRadius.only(
-                                  bottomRight: Radius.circular(6),
+        final selected =
+            selectedIds != null &&
+            entry.selectionIds.every(selectedIds!.contains);
+        return Column(
+          children: [
+            Ink(
+              key: ValueKey(entry.id),
+              color: selected
+                  ? Theme.of(context).colorScheme.secondaryContainer
+                  : null,
+              child: InkWell(
+                onTap: onSelect == null
+                    ? entry.onOpen
+                    : () => onSelect!(entry.id),
+                onLongPress: onLongPress == null
+                    ? null
+                    : () => onLongPress!(entry.id),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Stack(
+                          children: [
+                            entry.cover,
+                            if (entry.isFavorite || entry.coverLabel != null)
+                              Positioned(
+                                top: 0,
+                                left: 0,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.blue.withValues(alpha: 0.9),
+                                    borderRadius: const BorderRadius.only(
+                                      bottomRight: Radius.circular(6),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (entry.isFavorite)
+                                        const Icon(
+                                          Icons.favorite,
+                                          size: 16,
+                                          color: Colors.white,
+                                        ),
+                                      if (entry.isFavorite &&
+                                          entry.coverLabel != null)
+                                        const SizedBox(width: 4),
+                                      if (entry.coverLabel != null)
+                                        Text(
+                                          entry.coverLabel!,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium
+                                              ?.copyWith(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  if (entry.isFavorite)
-                                    const Icon(
-                                      Icons.favorite,
-                                      size: 16,
-                                      color: Colors.white,
-                                    ),
-                                  if (entry.isFavorite &&
-                                      entry.coverLabel != null)
-                                    const SizedBox(width: 4),
-                                  if (entry.coverLabel != null)
-                                    Text(
-                                      entry.coverLabel!,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .labelMedium
-                                          ?.copyWith(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: SizedBox(
-                      height: 128,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            entry.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          if (entry.footer != null) ...[
-                            const Spacer(),
-                            entry.footer!,
                           ],
-                        ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: SizedBox(
+                          height: 128,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                entry.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              if (entry.footer != null) ...[
+                                const Spacer(),
+                                entry.footer!,
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (selectedIds != null && entry.chapters.length > 1)
+                        IconButton(
+                          tooltip: expandedIds.contains(entry.id)
+                              ? '收起章节'
+                              : '展开章节',
+                          onPressed: () => onToggleExpanded?.call(entry.id),
+                          icon: Icon(
+                            expandedIds.contains(entry.id)
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                          ),
+                        ),
+                      if (selectedIds != null) ...[
+                        const SizedBox(width: 16),
+                        Icon(
+                          selected
+                              ? Icons.check_circle
+                              : Icons.radio_button_unchecked,
+                        ),
+                      ],
+                    ],
                   ),
-                  if (selectedIds != null) ...[
-                    const SizedBox(width: 16),
-                    Icon(
-                      selected
-                          ? Icons.check_circle
-                          : Icons.radio_button_unchecked,
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
-          ),
+            if (selectedIds != null && expandedIds.contains(entry.id))
+              for (final chapter in entry.chapters)
+                CheckboxListTile(
+                  key: ValueKey(chapter.id),
+                  contentPadding: const EdgeInsets.only(left: 40, right: 16),
+                  title: Text(chapter.title),
+                  value: selectedIds!.contains(chapter.id),
+                  onChanged: (_) => onSelect?.call(chapter.id),
+                ),
+          ],
         );
       },
     );

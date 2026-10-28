@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../database/database.dart' as db;
 import '../database/repositories/local.dart';
 import '../services/import/archive.dart';
+import 'downloads.dart';
 import 'history.dart';
 import 'sources.dart';
 
@@ -315,11 +316,13 @@ class Comics {
   Comics({
     this._local,
     this._sources,
+    this.downloads,
     Iterable<LocalComic> localRecords = const [],
   }) : _localRecords = {for (final comic in localRecords) comic.id: comic};
 
   final LocalCatalog? _local;
   final SourceCatalog? _sources;
+  final Downloads? downloads;
   final Map<String, LocalComic> _localRecords;
 
   Future<LocalComic> _findLocal(String id) async {
@@ -379,6 +382,9 @@ class Comics {
       });
 
   Future<ReadingChapter> chapter(ComicIdentity comic, String chapterId) async {
+    if (downloads?.contains(comic, chapterId) == true) {
+      return downloads!.chapter(comic, chapterId);
+    }
     if (comic.source == 'local') {
       if (chapterId != 'main') throw const SourceException('notFound', '章节不存在');
       final record = await _findLocal(comic.id);

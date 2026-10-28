@@ -18,6 +18,7 @@ class ReaderPage extends ConsumerStatefulWidget {
     this.progress,
     this.onPreviousChapter,
     this.onNextChapter,
+    this.onChooseChapter,
     this.switchingChapter = false,
   });
 
@@ -29,6 +30,7 @@ class ReaderPage extends ConsumerStatefulWidget {
   final ReadingProgress? progress;
   final VoidCallback? onPreviousChapter;
   final VoidCallback? onNextChapter;
+  final VoidCallback? onChooseChapter;
   final bool switchingChapter;
 
   @override
@@ -48,6 +50,13 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _restore();
+    widget.progress?.report(
+      ReadingPosition(
+        pageIndex: _index,
+        pageOffset: _pageOffset,
+        completed: widget.initialPosition.completed,
+      ),
+    );
     _startCache();
   }
 
@@ -148,6 +157,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
               onSeek: _seek,
               onPreviousChapter: widget.onPreviousChapter,
               onNextChapter: widget.onNextChapter,
+              onChooseChapter: widget.onChooseChapter,
               switchingChapter: widget.switchingChapter,
             ),
           ),
@@ -213,6 +223,7 @@ class _ReaderToolbar extends StatelessWidget {
     required this.onSeek,
     this.onPreviousChapter,
     this.onNextChapter,
+    this.onChooseChapter,
     this.switchingChapter = false,
   });
 
@@ -224,6 +235,7 @@ class _ReaderToolbar extends StatelessWidget {
   final ValueChanged<int> onSeek;
   final VoidCallback? onPreviousChapter;
   final VoidCallback? onNextChapter;
+  final VoidCallback? onChooseChapter;
   final bool switchingChapter;
 
   @override
@@ -248,6 +260,12 @@ class _ReaderToolbar extends StatelessWidget {
                       style: const TextStyle(color: Colors.white, fontSize: 16),
                     ),
                   ),
+                  if (onChooseChapter != null)
+                    IconButton(
+                      tooltip: '章节',
+                      onPressed: switchingChapter ? null : onChooseChapter,
+                      icon: const Icon(Icons.list, color: Colors.white),
+                    ),
                   IconButton(
                     tooltip: '阅读器设置',
                     onPressed: onOpenSettings,
