@@ -1,0 +1,283 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oho/app/oho_app.dart';
+import 'package:oho/models/reader.dart';
+import 'package:oho/ui/explore/explore_controller.dart';
+import 'package:oho/ui/explore/explore_page.dart';
+import 'package:oho/ui/explore/explore_settings_page.dart';
+import 'package:oho/ui/settings/settings_page.dart';
+import 'package:oho/ui/shared/comic_list.dart';
+
+import '../../support/explore_fixture.dart';
+import '../../support/reader_settings.dart';
+
+void main() {
+  late ExploreFixture fixture;
+  late ReaderSettingsModel readerSettings;
+  var closed = false;
+  setUp(() async {
+    closed = false;
+    readerSettings = await createReaderSettings();
+    fixture = ExploreFixture();
+    await fixture.initialize();
+  });
+  tearDown(() async {
+    if (!closed) await fixture.close();
+  });
+
+  Future<void> finish(WidgetTester tester) async {
+    if (closed) return;
+    await tester.pumpWidget(const SizedBox.shrink());
+    final closing = fixture.close().then((_) => closed = true);
+    for (var i = 0; i < 100 && !closed; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(closed, isTrue);
+    await closing;
+  }
+
+  void testExplore(String name, Future<void> Function(WidgetTester) body) {
+    testWidgets(name, (tester) async {
+      try {
+        await body(tester);
+      } finally {
+        await finish(tester);
+      }
+    });
+  }
+
+  Widget app() => ProviderScope(
+    overrides: [
+      exploreCatalogProvider.overrideWith((ref) async => fixture.explore),
+    ],
+    child: OhoApp(readerSettings: readerSettings, sources: fixture.sources),
+  );
+
+  Future<void> openExplore(WidgetTester tester) async {
+    await tester.pumpWidget(app());
+    await tester.tap(find.widgetWithText(NavigationDestination, 'Explore'));
+    for (var i = 0; i < 50; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+
+      if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+    }
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    await tester.pumpAndSettle();
+  }
+
+  testExplore(
+    'Explore reuses the comic list, truncates metadata and has no selection actions',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await openExplore(tester);
+      expect(find.byType(ComicList), findsOneWidget);
+      expect(find.text('alpha latest first 0'), findsOneWidget);
+      expect(find.text('Author 0'), findsOneWidget);
+      expect(find.text('Adventure'), findsWidgets);
+      expect(find.text('Details must stay hidden'), findsNothing);
+      final author = tester.widget<Text>(find.text('Author 0'));
+      expect(author.maxLines, 1);
+      expect(author.overflow, TextOverflow.ellipsis);
+      final tag = tester.widget<Text>(find.text('Adventure').first);
+      expect(tag.maxLines, 2);
+      await tester.longPress(find.text('alpha latest first 0'));
+      await tester.tap(find.text('alpha latest first 0'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ExplorePage), findsOneWidget);
+      expect(find.byTooltip('全选'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
+
+  testExplore(
+    'Columns keep scroll and page positions; refresh returns to page one',
+    (tester) async {
+      await openExplore(tester);
+      await tester.drag(find.byType(ComicList), const Offset(0, -450));
+      await tester.pumpAndSettle();
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byType(ComicList),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position
+          .pixels;
+      expect(position, greaterThan(0));
+      await tester.tap(find.text('alpha · popular'));
+      await tester.pumpAndSettle();
+      expect(find.text('alpha popular first 0'), findsOneWidget);
+      await tester.tap(find.text('alpha · latest'));
+      await tester.pumpAndSettle();
+      final restored = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byType(ComicList),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position
+          .pixels;
+      expect(restored, closeTo(position, 1));
+      await tester.tap(find.text('下一页'));
+      await tester.pumpAndSettle();
+      expect(find.text('第2/2页'), findsOneWidget);
+      await tester.tap(find.byTooltip('刷新'));
+      await tester.pumpAndSettle();
+      expect(find.text('第1/2页'), findsOneWidget);
+      expect(find.text('alpha latest first 0'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
+
+  testExplore(
+    'Scrolling offscreen and back downloads each thumbnail only once',
+    (tester) async {
+      final previous = HttpOverrides.current;
+      HttpOverrides.global = null;
+      final server = (await tester.runAsync(
+        () => HttpServer.bind(InternetAddress.loopbackIPv4, 0),
+      ))!;
+      final downloads = <String, int>{};
+      server.listen((request) async {
+        final path = request.uri.path;
+        downloads[path] = (downloads[path] ?? 0) + 1;
+        request.response.headers.contentType = ContentType('image', 'png');
+        request.response.add(
+          base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+          ),
+        );
+        await request.response.close();
+      });
+      fixture.onList = (source, args) {
+        final page = fixture.page(source, args) as Map;
+        for (final comic in page['items'] as List) {
+          (comic as Map)['coverUrl'] =
+              'http://127.0.0.1:${server.port}/cover/${comic['id']}';
+        }
+        return page;
+      };
+      Future<void> settleImages() async {
+        for (var i = 0; i < 20; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+      }
+
+      try {
+        await openExplore(tester);
+        await settleImages();
+        expect(downloads['/cover/first-0'], 1);
+        await tester.drag(find.byType(ComicList), const Offset(0, -1800));
+        await tester.pumpAndSettle();
+        await settleImages();
+        expect(find.text('alpha latest first 0'), findsNothing);
+        await tester.drag(find.byType(ComicList), const Offset(0, 2200));
+        await tester.pumpAndSettle();
+        await settleImages();
+        expect(find.text('alpha latest first 0'), findsOneWidget);
+        expect(downloads['/cover/first-0'], 1);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.runAsync(() => server.close(force: true));
+        HttpOverrides.global = previous;
+      }
+    },
+  );
+
+  testExplore(
+    'Settings button opens the hub before Explore settings; dragging updates tabs',
+    (tester) async {
+      await openExplore(tester);
+      await tester.tap(find.byTooltip('设置'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsOneWidget);
+      expect(find.byType(ExploreSettingsPage), findsNothing);
+      await tester.tap(find.widgetWithText(ListTile, 'Explore'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ExploreSettingsPage), findsOneWidget);
+      expect(find.text('alpha · latest'), findsOneWidget);
+      expect(find.text('alpha · popular'), findsOneWidget);
+      final drag = find.descendant(
+        of: find.widgetWithText(ListTile, 'beta · latest'),
+        matching: find.byIcon(Icons.drag_handle),
+      );
+      expect(drag, findsOneWidget);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('beta · latest')),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.moveBy(const Offset(0, -200));
+      await tester.pump(const Duration(milliseconds: 500));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(fixture.explore.entries.first.sourceId, 'beta');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(tester.widgetList<Tab>(find.byType(Tab)).map((tab) => tab.text), [
+        'beta · latest',
+        'alpha · latest',
+        'alpha · popular',
+      ]);
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
+
+  testExplore(
+    'No columns means blank content while settings remains accessible',
+    (tester) async {
+      await tester.runAsync(() async {
+        await fixture.sources.setEnabled('alpha', false);
+        await fixture.sources.setEnabled('beta', false);
+      });
+      await openExplore(tester);
+      expect(find.byType(ComicList), findsNothing);
+      expect(find.byType(TabBar), findsNothing);
+      expect(find.text('暂无漫画'), findsNothing);
+      expect(find.byTooltip('设置'), findsOneWidget);
+      await tester.tap(find.byTooltip('设置'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SettingsPage), findsOneWidget);
+      await finish(tester);
+    },
+  );
+
+  testExplore(
+    'A failed first request exposes retry and an empty result is distinct from no columns',
+    (tester) async {
+      fixture.onList = (_, _) => throw StateError('offline');
+      await openExplore(tester);
+      expect(find.textContaining('offline'), findsOneWidget);
+      fixture.onList = null;
+      fixture.itemCount = 0;
+      await tester.tap(find.text('重试'));
+      await tester.pumpAndSettle();
+      expect(find.text('暂无漫画'), findsOneWidget);
+      expect(find.byType(TabBar), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
+}

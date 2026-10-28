@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../ui/category/category_page.dart';
 import '../ui/explore/explore_page.dart';
+import '../ui/explore/explore_settings_page.dart';
 import '../ui/home/home_page.dart';
 import '../ui/search/search_page.dart';
 import '../ui/downloads/downloads_page.dart';
@@ -46,6 +47,14 @@ class _AppShellState extends State<AppShell> {
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
   }
 
+  void _openSettings() => _openPage(_settingsPage());
+
+  Widget _settingsPage() => SettingsPage(
+    onOpenSources: () => _openPage(const SourcesPage()),
+    onOpenReaderSettings: () => _openPage(const ReaderSettingsPage()),
+    onOpenExploreSettings: () => _openPage(const ExploreSettingsPage()),
+  );
+
   void _openHomeDestination(HomeDestination destination) {
     final page = switch (destination) {
       HomeDestination.search => const SearchPage(),
@@ -53,10 +62,7 @@ class _AppShellState extends State<AppShell> {
       HomeDestination.readLater => const ReadLaterPage(),
       HomeDestination.downloads => const DownloadsPage(),
       HomeDestination.localComics => const LocalComicsPage(),
-      HomeDestination.settings => SettingsPage(
-        onOpenSources: () => _openPage(const SourcesPage()),
-        onOpenReaderSettings: () => _openPage(const ReaderSettingsPage()),
-      ),
+      HomeDestination.settings => _settingsPage(),
     };
     _openPage(page);
   }
@@ -64,13 +70,13 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: _selectedTab == AppTab.favorites
+      appBar: _selectedTab == AppTab.favorites || _selectedTab == AppTab.explore
           ? null
           : AppBar(title: Text(_selectedTab.label)),
       body: switch (_selectedTab) {
         AppTab.home => HomePage(onOpen: _openHomeDestination),
         AppTab.favorites => const FavoritesPage(),
-        AppTab.explore => const ExplorePage(),
+        AppTab.explore => ExplorePage(onOpenSettings: _openSettings),
         AppTab.category => const CategoryPage(),
       },
       bottomNavigationBar: NavigationBar(

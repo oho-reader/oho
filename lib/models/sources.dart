@@ -97,6 +97,46 @@ class SourcePlugin {
     }
   }
 
+  // Bound thumbnail downloads so a long list cannot exhaust the host's slots.
+  final _coverSlots = List.generate(4, (_) => Future<void>.value());
+  int _nextCoverSlot = 0;
+
+  Future<Uint8List> readCover(String url) {
+    final slot = _nextCoverSlot++ % _coverSlots.length;
+    final result = _coverSlots[slot].then((_) async {
+      if (_closed) {
+        throw const SourceException('runtimeClosed', 'Source is closed');
+      }
+      final request = supports('resolveCover')
+          ? Map<String, Object?>.from(
+              await call('resolveCover', {'url': url}) as Map,
+            )
+          : <String, Object?>{'url': url};
+      final response = await _host.call('http.request', {
+        'url': request['url'],
+        'headers': request['headers'],
+        'responseType': 'bytes',
+      }) as Map;
+      final status = response['status'] as int;
+      if (status < 200 || status >= 300) {
+        throw SourceException('requestFailed', 'Cover HTTP $status');
+      }
+      var bytes = response['body'] as Uint8List;
+      if (request['transform'] != null) {
+        bytes = await call('transformImage', {
+          'bytes': bytes,
+          'context': request['transform'],
+        }) as Uint8List;
+      }
+      return bytes;
+    });
+    _coverSlots[slot] = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return result;
+  }
+
   Future<List<Map<String, Object?>>> settings() async {
     final value = supports('getSettings')
         ? await call('getSettings')
@@ -115,6 +155,28 @@ class SourcePlugin {
     await _runtime.close();
     await _host.close();
   }
+}
+
+/// One independently sortable Explore column, identified within its source.
+class SourceExplore {
+  SourceExplore._(this._plugin, this._declaration, this.revision);
+
+  final SourcePlugin _plugin;
+  final Map<String, Object?> _declaration;
+  // Installation identity, unchanged when a timed-out runtime is recreated.
+  final String revision;
+  String get sourceId => _plugin.manifest.id;
+  String get id => _declaration['id'] as String;
+  String get key => jsonEncode([sourceId, id]);
+  String get title => _declaration['title'] as String;
+  String get label => '${_plugin.manifest.name} · $title';
+  Map<String, Object?> get target =>
+      Map<String, Object?>.from(_declaration['target'] as Map);
+  Map<String, Object?> get filters => {
+    for (final filter in (_declaration['filters'] as List? ?? const []))
+      if ((filter as Map)['default'] != null)
+        filter['key'] as String: filter['default'],
+  };
 }
 
 /// Installs, persists and owns sources. Browsing/downloading do not own runtimes.
@@ -148,6 +210,18 @@ class SourceCatalog extends ChangeNotifier {
         enabled: record.enabled,
         error: _errors[record.id],
       ),
+  ];
+
+  /// Declarations remain available after a timeout; load() rebuilds the runtime.
+  List<SourceExplore> get explore => [
+    for (final plugin in _plugins.values)
+      if (_records[plugin.manifest.id]?.enabled == true)
+        for (final item in plugin.description['explore'] as List)
+          SourceExplore._(
+            plugin,
+            Map<String, Object?>.from(item as Map),
+            _records[plugin.manifest.id]!.scriptName,
+          ),
   ];
 
   SourceManifest _manifest(SourceRecord record) =>

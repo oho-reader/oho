@@ -17,7 +17,7 @@ class ComicListEntry {
   final String id;
   final String title;
   final Widget cover;
-  final VoidCallback onOpen;
+  final VoidCallback? onOpen;
   final String? coverLabel;
   final Widget? footer;
   final ComicIdentity? identity;
@@ -209,29 +209,113 @@ class _ComicListPageState extends State<ComicListPage> {
       );
     }
     if (widget.entries.isEmpty) return Center(child: Text(widget.emptyText));
+    return ComicList(
+      entries: widget.entries,
+      selectedIds: _selecting ? _selected : null,
+      onSelect: _selecting ? _toggle : null,
+      onLongPress: (id) {
+        if (_selecting) {
+          _toggle(id);
+        } else {
+          setState(() {
+            _selecting = true;
+            _selected.add(id);
+          });
+        }
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final busy = _deleting ? '正在删除…' : widget.busyMessage;
+    return PopScope(
+      canPop: busy == null && !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && busy == null && _selecting) _exitSelection();
+      },
+      child: Stack(
+        children: [
+          AbsorbPointer(
+            absorbing: busy != null || _adding,
+            child: Scaffold(
+              drawer: _selecting ? null : widget.drawer,
+              drawerEnableOpenDragGesture: false,
+              appBar: AppBar(
+                leading: _selecting
+                    ? IconButton(
+                        tooltip: '取消选择',
+                        onPressed: _exitSelection,
+                        icon: const Icon(Icons.close),
+                      )
+                    : null,
+                title: Text(
+                  _selecting ? '已选 ${_selected.length}' : widget.title,
+                ),
+                actions: _selecting ? _selectionActions() : widget.actions,
+              ),
+              body: _body(),
+            ),
+          ),
+          if (busy != null) ...[
+            const Positioned.fill(
+              child: ModalBarrier(dismissible: false, color: Colors.black38),
+            ),
+            Center(
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const CircularProgressIndicator(),
+                      const SizedBox(height: 16),
+                      Text(busy),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Shared list presentation. Selection and page-level actions belong to callers.
+class ComicList extends StatelessWidget {
+  const ComicList({
+    super.key,
+    required this.entries,
+    this.selectedIds,
+    this.onSelect,
+    this.onLongPress,
+  });
+
+  final List<ComicListEntry> entries;
+  final Set<String>? selectedIds;
+  final ValueChanged<String>? onSelect;
+  final ValueChanged<String>? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
     return ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 8),
-      itemCount: widget.entries.length,
+      itemCount: entries.length,
       itemBuilder: (context, index) {
-        final entry = widget.entries[index];
-        final selected = _selected.contains(entry.id);
+        final entry = entries[index];
+        final selected = selectedIds?.contains(entry.id) ?? false;
         return Ink(
           key: ValueKey(entry.id),
           color: selected
               ? Theme.of(context).colorScheme.secondaryContainer
               : null,
           child: InkWell(
-            onTap: () => _selecting ? _toggle(entry.id) : entry.onOpen(),
-            onLongPress: () {
-              if (_selecting) {
-                _toggle(entry.id);
-              } else {
-                setState(() {
-                  _selecting = true;
-                  _selected.add(entry.id);
-                });
-              }
-            },
+            onTap: onSelect == null ? entry.onOpen : () => onSelect!(entry.id),
+            onLongPress: onLongPress == null
+                ? null
+                : () => onLongPress!(entry.id),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(
@@ -308,7 +392,7 @@ class _ComicListPageState extends State<ComicListPage> {
                       ),
                     ),
                   ),
-                  if (_selecting) ...[
+                  if (selectedIds != null) ...[
                     const SizedBox(width: 16),
                     Icon(
                       selected
@@ -322,62 +406,6 @@ class _ComicListPageState extends State<ComicListPage> {
           ),
         );
       },
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final busy = _deleting ? '正在删除…' : widget.busyMessage;
-    return PopScope(
-      canPop: busy == null && !_selecting,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && busy == null && _selecting) _exitSelection();
-      },
-      child: Stack(
-        children: [
-          AbsorbPointer(
-            absorbing: busy != null || _adding,
-            child: Scaffold(
-              drawer: _selecting ? null : widget.drawer,
-              drawerEnableOpenDragGesture: false,
-              appBar: AppBar(
-                leading: _selecting
-                    ? IconButton(
-                        tooltip: '取消选择',
-                        onPressed: _exitSelection,
-                        icon: const Icon(Icons.close),
-                      )
-                    : null,
-                title: Text(
-                  _selecting ? '已选 ${_selected.length}' : widget.title,
-                ),
-                actions: _selecting ? _selectionActions() : widget.actions,
-              ),
-              body: _body(),
-            ),
-          ),
-          if (busy != null) ...[
-            const Positioned.fill(
-              child: ModalBarrier(dismissible: false, color: Colors.black38),
-            ),
-            Center(
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const CircularProgressIndicator(),
-                      const SizedBox(height: 16),
-                      Text(busy),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 }

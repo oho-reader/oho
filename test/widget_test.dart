@@ -21,11 +21,16 @@ void main() {
     for (final name in ['Favorites', 'Explore', 'Category']) {
       await tester.tap(find.widgetWithText(NavigationDestination, name));
       await tester.pumpAndSettle();
-      expect(
-        find.text(name == 'Favorites' ? '暂无收藏' : '$name页面'),
-        findsOneWidget,
-      );
-      expect(find.byTooltip('设置'), findsNothing);
+      if (name == 'Explore') {
+        expect(find.byTooltip('设置'), findsOneWidget);
+        expect(find.byType(TabBar), findsNothing);
+      } else {
+        expect(
+          find.text(name == 'Favorites' ? '暂无收藏' : '$name页面'),
+          findsOneWidget,
+        );
+        expect(find.byTooltip('设置'), findsNothing);
+      }
     }
     await tester.tap(find.widgetWithText(NavigationDestination, 'Home'));
     await tester.pumpAndSettle();

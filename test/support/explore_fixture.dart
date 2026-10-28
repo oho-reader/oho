@@ -1,0 +1,152 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:drift/native.dart';
+import 'package:oho/database/database.dart';
+import 'package:oho/database/repositories/sources.dart';
+import 'package:oho/models/explore.dart';
+import 'package:oho/models/sources.dart';
+import 'package:oho/services/source/api.dart';
+import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
+
+import 'source_secrets.dart';
+
+class ExploreFixture {
+  late Directory directory;
+  late AppDatabase database;
+  late SourceCatalog sources;
+  late ExploreCatalog explore;
+  final columns = <String, List<String>>{};
+  final calls = <({String source, Map<String, Object?> args})>[];
+  FutureOr<Object?> Function(String source, Map<String, Object?> args)? onList;
+  Map<String, Object?> Function(String url)? resolveCover;
+  Object? transformContext;
+  SourceHostCall? host;
+  int itemCount = 20;
+
+  Future<void> initialize() async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData({});
+    directory = await Directory.systemTemp.createTemp('oho_explore_');
+    database = AppDatabase.withExecutor(NativeDatabase.memory());
+    sources = SourceCatalog(
+      SourcesRepository(database),
+      directory,
+      secrets: MemorySourceSecrets(),
+      runtimeFactory: (script, host) async {
+        this.host = host;
+        return _Runtime(this, SourceManifest.parse(script).id);
+      },
+    );
+    await sources.initialize();
+    await install('alpha', ['latest', 'popular']);
+    await install('beta', ['latest']);
+    explore = await ExploreCatalog.load(sources);
+    await explore.saved;
+  }
+
+  Future<void> install(
+    String id,
+    List<String> entries, {
+    bool replace = false,
+  }) async {
+    columns[id] = entries;
+    final script =
+        '/* @oho-source\n${jsonEncode({'id': id, 'name': id, 'version': '1.0.0', 'apiVersion': 1})}\n*/';
+    await sources.install(
+      await SourceImport.read('fixture.js', Stream.value(utf8.encode(script))),
+      replace: replace,
+    );
+  }
+
+  Object page(String source, Map<String, Object?> args) => {
+    'items': [
+      for (var i = 0; i < itemCount; i++)
+        {
+          'id': '${args['cursor'] ?? 'first'}-$i',
+          'title':
+              '$source ${(args['target'] as Map)['kind']} ${args['cursor'] ?? 'first'} $i',
+          'description': 'Details must stay hidden',
+          'tags': [
+            {'kind': 'author', 'name': 'Author $i'},
+            {'kind': 'genre', 'name': 'Adventure'},
+          ],
+        },
+    ],
+    'nextCursor': args['cursor'] == null ? 'second' : null,
+    'totalPages': 2,
+  };
+
+  Future<void> close() async {
+    await explore.saved;
+    explore.dispose();
+    await sources.close();
+    await database.close();
+    await directory.delete(recursive: true);
+  }
+}
+
+class _Runtime implements SourceRuntime {
+  _Runtime(this.fixture, this.id) : entries = [...fixture.columns[id]!];
+  final ExploreFixture fixture;
+  final String id;
+  final List<String> entries;
+
+  @override
+  Map<String, Object?> get description => {
+    'methods': [
+      'getComic',
+      'getChapters',
+      'getChapter',
+      'resolveImage',
+      'getList',
+      'resolveCover',
+      'transformImage',
+    ],
+    'settings': [],
+    'explore': [
+      for (final entry in entries)
+        {
+          'id': entry,
+          'title': entry,
+          'target': {'kind': entry},
+          'filters': [
+            {
+              'key': 'sort',
+              'label': 'Sort',
+              'type': 'dropdown',
+              'default': 'new',
+              'options': [
+                {'value': 'new', 'label': 'New'},
+              ],
+            },
+          ],
+        },
+    ],
+  };
+
+  @override
+  Future<Object?> invoke(String method, Map<String, Object?> args) async {
+    if (method == 'getList') {
+      fixture.calls.add((source: id, args: args));
+      return fixture.onList == null
+          ? fixture.page(id, args)
+          : await fixture.onList!(id, args);
+    }
+    if (method == 'resolveCover') {
+      final url = args['url'] as String;
+      return fixture.resolveCover?.call(url) ?? {'url': url};
+    }
+    if (method == 'transformImage') {
+      fixture.transformContext = args['context'];
+      return Uint8List.fromList([9, ...(args['bytes'] as Uint8List)]);
+    }
+    throw UnimplementedError(method);
+  }
+
+  @override
+  Future<void> close() async {}
+}
