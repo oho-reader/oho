@@ -6,6 +6,7 @@ import '../models/history.dart';
 import '../models/favorites.dart';
 import '../models/comics.dart';
 import '../models/reader.dart';
+import '../models/sources.dart';
 import 'providers.dart';
 import 'shell.dart';
 
@@ -17,6 +18,7 @@ class OhoApp extends StatefulWidget {
     this.history,
     this.favorites,
     this.database,
+    this.sources,
   });
 
   final ReaderSettingsModel readerSettings;
@@ -24,6 +26,7 @@ class OhoApp extends StatefulWidget {
   final History? history;
   final Favorites? favorites;
   final AppDatabase? database;
+  final SourceCatalog? sources;
 
   @override
   State<OhoApp> createState() => _OhoAppState();
@@ -74,6 +77,7 @@ class _OhoAppState extends State<OhoApp> {
           widget.history ?? widget.localComics?.history,
         ),
         favoritesProvider.overrideWithValue(widget.favorites),
+        sourceCatalogProvider.overrideWithValue(widget.sources),
         databaseProvider.overrideWith(
           (ref) =>
               widget.database ??

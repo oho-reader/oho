@@ -125,6 +125,19 @@ void main() {
     }
   });
 
+  test('Only the source runtime adapter depends on the JS engine package', () {
+    for (final file in dartFiles('lib')) {
+      for (final uri in imports(file)) {
+        if (uri.startsWith('package:jsf/')) {
+          expect(
+            p.normalize(file.path),
+            p.normalize('lib/services/source/jsf_runtime.dart'),
+          );
+        }
+      }
+    }
+  });
+
   test('Controllers do not depend on Widget context or rendering', () {
     for (final file in dartFiles(
       'lib/ui',

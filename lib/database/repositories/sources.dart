@@ -1,0 +1,94 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+
+import '../database.dart';
+
+class SourcesRepository {
+  SourcesRepository(this._database);
+  final AppDatabase _database;
+
+  Future<List<SourceRecord>> list() => (_database.select(
+    _database.sources,
+  )..orderBy([(row) => OrderingTerm.asc(row.id)])).get();
+
+  Future<void> save(SourceRecord record) =>
+      _database.into(_database.sources).insertOnConflictUpdate(record);
+
+  Future<void> setEnabled(String id, bool enabled) async {
+    await (_database.update(_database.sources)
+          ..where((row) => row.id.equals(id)))
+        .write(SourcesCompanion(enabled: Value(enabled)));
+  }
+
+  Future<void> remove(String id) => _database.transaction(() async {
+    await (_database.delete(
+      _database.sourceSettings,
+    )..where((row) => row.sourceId.equals(id))).go();
+    await (_database.delete(
+      _database.sourceState,
+    )..where((row) => row.sourceId.equals(id))).go();
+    await (_database.delete(
+      _database.sources,
+    )..where((row) => row.id.equals(id))).go();
+  });
+
+  Future<SourceSettingRecord?> setting(String sourceId, String key) =>
+      (_database.select(_database.sourceSettings)..where(
+            (row) => row.sourceId.equals(sourceId) & row.key.equals(key),
+          ))
+          .getSingleOrNull();
+
+  Future<void> saveSetting(
+    String sourceId,
+    String key,
+    Object? value, {
+    required bool secret,
+  }) async {
+    if (value == null) {
+      await (_database.delete(_database.sourceSettings)..where(
+            (row) => row.sourceId.equals(sourceId) & row.key.equals(key),
+          ))
+          .go();
+      return;
+    }
+    await _database
+        .into(_database.sourceSettings)
+        .insertOnConflictUpdate(
+          SourceSettingRecord(
+            sourceId: sourceId,
+            key: key,
+            secret: secret,
+            valueJson: secret ? null : jsonEncode(value),
+          ),
+        );
+  }
+
+  Future<Object?> state(String sourceId, String key) async {
+    final row =
+        await (_database.select(_database.sourceState)..where(
+              (row) => row.sourceId.equals(sourceId) & row.key.equals(key),
+            ))
+            .getSingleOrNull();
+    return row == null ? null : jsonDecode(row.valueJson);
+  }
+
+  Future<void> saveState(String sourceId, String key, Object? value) async {
+    if (value == null) {
+      await (_database.delete(_database.sourceState)..where(
+            (row) => row.sourceId.equals(sourceId) & row.key.equals(key),
+          ))
+          .go();
+    } else {
+      await _database
+          .into(_database.sourceState)
+          .insertOnConflictUpdate(
+            SourceStateRecord(
+              sourceId: sourceId,
+              key: key,
+              valueJson: jsonEncode(value),
+            ),
+          );
+    }
+  }
+}

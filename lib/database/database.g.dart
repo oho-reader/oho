@@ -1906,6 +1906,906 @@ class FavoriteSettingsCompanion extends UpdateCompanion<FavoriteSetting> {
   }
 }
 
+class $SourcesTable extends Sources
+    with TableInfo<$SourcesTable, SourceRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SourcesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _manifestJsonMeta = const VerificationMeta(
+    'manifestJson',
+  );
+  @override
+  late final GeneratedColumn<String> manifestJson = GeneratedColumn<String>(
+    'manifest_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _scriptNameMeta = const VerificationMeta(
+    'scriptName',
+  );
+  @override
+  late final GeneratedColumn<String> scriptName = GeneratedColumn<String>(
+    'script_name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _enabledMeta = const VerificationMeta(
+    'enabled',
+  );
+  @override
+  late final GeneratedColumn<bool> enabled = GeneratedColumn<bool>(
+    'enabled',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("enabled" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, manifestJson, scriptName, enabled];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sources';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SourceRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('manifest_json')) {
+      context.handle(
+        _manifestJsonMeta,
+        manifestJson.isAcceptableOrUnknown(
+          data['manifest_json']!,
+          _manifestJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_manifestJsonMeta);
+    }
+    if (data.containsKey('script_name')) {
+      context.handle(
+        _scriptNameMeta,
+        scriptName.isAcceptableOrUnknown(data['script_name']!, _scriptNameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scriptNameMeta);
+    }
+    if (data.containsKey('enabled')) {
+      context.handle(
+        _enabledMeta,
+        enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SourceRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SourceRecord(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      manifestJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}manifest_json'],
+      )!,
+      scriptName: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}script_name'],
+      )!,
+      enabled: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}enabled'],
+      )!,
+    );
+  }
+
+  @override
+  $SourcesTable createAlias(String alias) {
+    return $SourcesTable(attachedDatabase, alias);
+  }
+}
+
+class SourceRecord extends DataClass implements Insertable<SourceRecord> {
+  final String id;
+  final String manifestJson;
+  final String scriptName;
+  final bool enabled;
+  const SourceRecord({
+    required this.id,
+    required this.manifestJson,
+    required this.scriptName,
+    required this.enabled,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['manifest_json'] = Variable<String>(manifestJson);
+    map['script_name'] = Variable<String>(scriptName);
+    map['enabled'] = Variable<bool>(enabled);
+    return map;
+  }
+
+  SourcesCompanion toCompanion(bool nullToAbsent) {
+    return SourcesCompanion(
+      id: Value(id),
+      manifestJson: Value(manifestJson),
+      scriptName: Value(scriptName),
+      enabled: Value(enabled),
+    );
+  }
+
+  factory SourceRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SourceRecord(
+      id: serializer.fromJson<String>(json['id']),
+      manifestJson: serializer.fromJson<String>(json['manifestJson']),
+      scriptName: serializer.fromJson<String>(json['scriptName']),
+      enabled: serializer.fromJson<bool>(json['enabled']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'manifestJson': serializer.toJson<String>(manifestJson),
+      'scriptName': serializer.toJson<String>(scriptName),
+      'enabled': serializer.toJson<bool>(enabled),
+    };
+  }
+
+  SourceRecord copyWith({
+    String? id,
+    String? manifestJson,
+    String? scriptName,
+    bool? enabled,
+  }) => SourceRecord(
+    id: id ?? this.id,
+    manifestJson: manifestJson ?? this.manifestJson,
+    scriptName: scriptName ?? this.scriptName,
+    enabled: enabled ?? this.enabled,
+  );
+  SourceRecord copyWithCompanion(SourcesCompanion data) {
+    return SourceRecord(
+      id: data.id.present ? data.id.value : this.id,
+      manifestJson: data.manifestJson.present
+          ? data.manifestJson.value
+          : this.manifestJson,
+      scriptName: data.scriptName.present
+          ? data.scriptName.value
+          : this.scriptName,
+      enabled: data.enabled.present ? data.enabled.value : this.enabled,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SourceRecord(')
+          ..write('id: $id, ')
+          ..write('manifestJson: $manifestJson, ')
+          ..write('scriptName: $scriptName, ')
+          ..write('enabled: $enabled')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, manifestJson, scriptName, enabled);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SourceRecord &&
+          other.id == this.id &&
+          other.manifestJson == this.manifestJson &&
+          other.scriptName == this.scriptName &&
+          other.enabled == this.enabled);
+}
+
+class SourcesCompanion extends UpdateCompanion<SourceRecord> {
+  final Value<String> id;
+  final Value<String> manifestJson;
+  final Value<String> scriptName;
+  final Value<bool> enabled;
+  final Value<int> rowid;
+  const SourcesCompanion({
+    this.id = const Value.absent(),
+    this.manifestJson = const Value.absent(),
+    this.scriptName = const Value.absent(),
+    this.enabled = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SourcesCompanion.insert({
+    required String id,
+    required String manifestJson,
+    required String scriptName,
+    this.enabled = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       manifestJson = Value(manifestJson),
+       scriptName = Value(scriptName);
+  static Insertable<SourceRecord> custom({
+    Expression<String>? id,
+    Expression<String>? manifestJson,
+    Expression<String>? scriptName,
+    Expression<bool>? enabled,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (manifestJson != null) 'manifest_json': manifestJson,
+      if (scriptName != null) 'script_name': scriptName,
+      if (enabled != null) 'enabled': enabled,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SourcesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? manifestJson,
+    Value<String>? scriptName,
+    Value<bool>? enabled,
+    Value<int>? rowid,
+  }) {
+    return SourcesCompanion(
+      id: id ?? this.id,
+      manifestJson: manifestJson ?? this.manifestJson,
+      scriptName: scriptName ?? this.scriptName,
+      enabled: enabled ?? this.enabled,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (manifestJson.present) {
+      map['manifest_json'] = Variable<String>(manifestJson.value);
+    }
+    if (scriptName.present) {
+      map['script_name'] = Variable<String>(scriptName.value);
+    }
+    if (enabled.present) {
+      map['enabled'] = Variable<bool>(enabled.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SourcesCompanion(')
+          ..write('id: $id, ')
+          ..write('manifestJson: $manifestJson, ')
+          ..write('scriptName: $scriptName, ')
+          ..write('enabled: $enabled, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SourceSettingsTable extends SourceSettings
+    with TableInfo<$SourceSettingsTable, SourceSettingRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SourceSettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sourceIdMeta = const VerificationMeta(
+    'sourceId',
+  );
+  @override
+  late final GeneratedColumn<String> sourceId = GeneratedColumn<String>(
+    'source_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueJsonMeta = const VerificationMeta(
+    'valueJson',
+  );
+  @override
+  late final GeneratedColumn<String> valueJson = GeneratedColumn<String>(
+    'value_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _secretMeta = const VerificationMeta('secret');
+  @override
+  late final GeneratedColumn<bool> secret = GeneratedColumn<bool>(
+    'secret',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("secret" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [sourceId, key, valueJson, secret];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'source_settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SourceSettingRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('source_id')) {
+      context.handle(
+        _sourceIdMeta,
+        sourceId.isAcceptableOrUnknown(data['source_id']!, _sourceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceIdMeta);
+    }
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value_json')) {
+      context.handle(
+        _valueJsonMeta,
+        valueJson.isAcceptableOrUnknown(data['value_json']!, _valueJsonMeta),
+      );
+    }
+    if (data.containsKey('secret')) {
+      context.handle(
+        _secretMeta,
+        secret.isAcceptableOrUnknown(data['secret']!, _secretMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {sourceId, key};
+  @override
+  SourceSettingRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SourceSettingRecord(
+      sourceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_id'],
+      )!,
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      valueJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value_json'],
+      ),
+      secret: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}secret'],
+      )!,
+    );
+  }
+
+  @override
+  $SourceSettingsTable createAlias(String alias) {
+    return $SourceSettingsTable(attachedDatabase, alias);
+  }
+}
+
+class SourceSettingRecord extends DataClass
+    implements Insertable<SourceSettingRecord> {
+  final String sourceId;
+  final String key;
+  final String? valueJson;
+  final bool secret;
+  const SourceSettingRecord({
+    required this.sourceId,
+    required this.key,
+    this.valueJson,
+    required this.secret,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['source_id'] = Variable<String>(sourceId);
+    map['key'] = Variable<String>(key);
+    if (!nullToAbsent || valueJson != null) {
+      map['value_json'] = Variable<String>(valueJson);
+    }
+    map['secret'] = Variable<bool>(secret);
+    return map;
+  }
+
+  SourceSettingsCompanion toCompanion(bool nullToAbsent) {
+    return SourceSettingsCompanion(
+      sourceId: Value(sourceId),
+      key: Value(key),
+      valueJson: valueJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(valueJson),
+      secret: Value(secret),
+    );
+  }
+
+  factory SourceSettingRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SourceSettingRecord(
+      sourceId: serializer.fromJson<String>(json['sourceId']),
+      key: serializer.fromJson<String>(json['key']),
+      valueJson: serializer.fromJson<String?>(json['valueJson']),
+      secret: serializer.fromJson<bool>(json['secret']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'sourceId': serializer.toJson<String>(sourceId),
+      'key': serializer.toJson<String>(key),
+      'valueJson': serializer.toJson<String?>(valueJson),
+      'secret': serializer.toJson<bool>(secret),
+    };
+  }
+
+  SourceSettingRecord copyWith({
+    String? sourceId,
+    String? key,
+    Value<String?> valueJson = const Value.absent(),
+    bool? secret,
+  }) => SourceSettingRecord(
+    sourceId: sourceId ?? this.sourceId,
+    key: key ?? this.key,
+    valueJson: valueJson.present ? valueJson.value : this.valueJson,
+    secret: secret ?? this.secret,
+  );
+  SourceSettingRecord copyWithCompanion(SourceSettingsCompanion data) {
+    return SourceSettingRecord(
+      sourceId: data.sourceId.present ? data.sourceId.value : this.sourceId,
+      key: data.key.present ? data.key.value : this.key,
+      valueJson: data.valueJson.present ? data.valueJson.value : this.valueJson,
+      secret: data.secret.present ? data.secret.value : this.secret,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SourceSettingRecord(')
+          ..write('sourceId: $sourceId, ')
+          ..write('key: $key, ')
+          ..write('valueJson: $valueJson, ')
+          ..write('secret: $secret')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(sourceId, key, valueJson, secret);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SourceSettingRecord &&
+          other.sourceId == this.sourceId &&
+          other.key == this.key &&
+          other.valueJson == this.valueJson &&
+          other.secret == this.secret);
+}
+
+class SourceSettingsCompanion extends UpdateCompanion<SourceSettingRecord> {
+  final Value<String> sourceId;
+  final Value<String> key;
+  final Value<String?> valueJson;
+  final Value<bool> secret;
+  final Value<int> rowid;
+  const SourceSettingsCompanion({
+    this.sourceId = const Value.absent(),
+    this.key = const Value.absent(),
+    this.valueJson = const Value.absent(),
+    this.secret = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SourceSettingsCompanion.insert({
+    required String sourceId,
+    required String key,
+    this.valueJson = const Value.absent(),
+    this.secret = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : sourceId = Value(sourceId),
+       key = Value(key);
+  static Insertable<SourceSettingRecord> custom({
+    Expression<String>? sourceId,
+    Expression<String>? key,
+    Expression<String>? valueJson,
+    Expression<bool>? secret,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (sourceId != null) 'source_id': sourceId,
+      if (key != null) 'key': key,
+      if (valueJson != null) 'value_json': valueJson,
+      if (secret != null) 'secret': secret,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SourceSettingsCompanion copyWith({
+    Value<String>? sourceId,
+    Value<String>? key,
+    Value<String?>? valueJson,
+    Value<bool>? secret,
+    Value<int>? rowid,
+  }) {
+    return SourceSettingsCompanion(
+      sourceId: sourceId ?? this.sourceId,
+      key: key ?? this.key,
+      valueJson: valueJson ?? this.valueJson,
+      secret: secret ?? this.secret,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (sourceId.present) {
+      map['source_id'] = Variable<String>(sourceId.value);
+    }
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (valueJson.present) {
+      map['value_json'] = Variable<String>(valueJson.value);
+    }
+    if (secret.present) {
+      map['secret'] = Variable<bool>(secret.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SourceSettingsCompanion(')
+          ..write('sourceId: $sourceId, ')
+          ..write('key: $key, ')
+          ..write('valueJson: $valueJson, ')
+          ..write('secret: $secret, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SourceStateTable extends SourceState
+    with TableInfo<$SourceStateTable, SourceStateRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SourceStateTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sourceIdMeta = const VerificationMeta(
+    'sourceId',
+  );
+  @override
+  late final GeneratedColumn<String> sourceId = GeneratedColumn<String>(
+    'source_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueJsonMeta = const VerificationMeta(
+    'valueJson',
+  );
+  @override
+  late final GeneratedColumn<String> valueJson = GeneratedColumn<String>(
+    'value_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [sourceId, key, valueJson];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'source_state';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SourceStateRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('source_id')) {
+      context.handle(
+        _sourceIdMeta,
+        sourceId.isAcceptableOrUnknown(data['source_id']!, _sourceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceIdMeta);
+    }
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value_json')) {
+      context.handle(
+        _valueJsonMeta,
+        valueJson.isAcceptableOrUnknown(data['value_json']!, _valueJsonMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueJsonMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {sourceId, key};
+  @override
+  SourceStateRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SourceStateRecord(
+      sourceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source_id'],
+      )!,
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      valueJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value_json'],
+      )!,
+    );
+  }
+
+  @override
+  $SourceStateTable createAlias(String alias) {
+    return $SourceStateTable(attachedDatabase, alias);
+  }
+}
+
+class SourceStateRecord extends DataClass
+    implements Insertable<SourceStateRecord> {
+  final String sourceId;
+  final String key;
+  final String valueJson;
+  const SourceStateRecord({
+    required this.sourceId,
+    required this.key,
+    required this.valueJson,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['source_id'] = Variable<String>(sourceId);
+    map['key'] = Variable<String>(key);
+    map['value_json'] = Variable<String>(valueJson);
+    return map;
+  }
+
+  SourceStateCompanion toCompanion(bool nullToAbsent) {
+    return SourceStateCompanion(
+      sourceId: Value(sourceId),
+      key: Value(key),
+      valueJson: Value(valueJson),
+    );
+  }
+
+  factory SourceStateRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SourceStateRecord(
+      sourceId: serializer.fromJson<String>(json['sourceId']),
+      key: serializer.fromJson<String>(json['key']),
+      valueJson: serializer.fromJson<String>(json['valueJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'sourceId': serializer.toJson<String>(sourceId),
+      'key': serializer.toJson<String>(key),
+      'valueJson': serializer.toJson<String>(valueJson),
+    };
+  }
+
+  SourceStateRecord copyWith({
+    String? sourceId,
+    String? key,
+    String? valueJson,
+  }) => SourceStateRecord(
+    sourceId: sourceId ?? this.sourceId,
+    key: key ?? this.key,
+    valueJson: valueJson ?? this.valueJson,
+  );
+  SourceStateRecord copyWithCompanion(SourceStateCompanion data) {
+    return SourceStateRecord(
+      sourceId: data.sourceId.present ? data.sourceId.value : this.sourceId,
+      key: data.key.present ? data.key.value : this.key,
+      valueJson: data.valueJson.present ? data.valueJson.value : this.valueJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SourceStateRecord(')
+          ..write('sourceId: $sourceId, ')
+          ..write('key: $key, ')
+          ..write('valueJson: $valueJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(sourceId, key, valueJson);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SourceStateRecord &&
+          other.sourceId == this.sourceId &&
+          other.key == this.key &&
+          other.valueJson == this.valueJson);
+}
+
+class SourceStateCompanion extends UpdateCompanion<SourceStateRecord> {
+  final Value<String> sourceId;
+  final Value<String> key;
+  final Value<String> valueJson;
+  final Value<int> rowid;
+  const SourceStateCompanion({
+    this.sourceId = const Value.absent(),
+    this.key = const Value.absent(),
+    this.valueJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SourceStateCompanion.insert({
+    required String sourceId,
+    required String key,
+    required String valueJson,
+    this.rowid = const Value.absent(),
+  }) : sourceId = Value(sourceId),
+       key = Value(key),
+       valueJson = Value(valueJson);
+  static Insertable<SourceStateRecord> custom({
+    Expression<String>? sourceId,
+    Expression<String>? key,
+    Expression<String>? valueJson,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (sourceId != null) 'source_id': sourceId,
+      if (key != null) 'key': key,
+      if (valueJson != null) 'value_json': valueJson,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SourceStateCompanion copyWith({
+    Value<String>? sourceId,
+    Value<String>? key,
+    Value<String>? valueJson,
+    Value<int>? rowid,
+  }) {
+    return SourceStateCompanion(
+      sourceId: sourceId ?? this.sourceId,
+      key: key ?? this.key,
+      valueJson: valueJson ?? this.valueJson,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (sourceId.present) {
+      map['source_id'] = Variable<String>(sourceId.value);
+    }
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (valueJson.present) {
+      map['value_json'] = Variable<String>(valueJson.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SourceStateCompanion(')
+          ..write('sourceId: $sourceId, ')
+          ..write('key: $key, ')
+          ..write('valueJson: $valueJson, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   late final $LocalComicsTable localComics = $LocalComicsTable(this);
@@ -1917,6 +2817,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $FavoriteSettingsTable favoriteSettings = $FavoriteSettingsTable(
     this,
   );
+  late final $SourcesTable sources = $SourcesTable(this);
+  late final $SourceSettingsTable sourceSettings = $SourceSettingsTable(this);
+  late final $SourceStateTable sourceState = $SourceStateTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1928,5 +2831,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     favoriteComics,
     favoriteMemberships,
     favoriteSettings,
+    sources,
+    sourceSettings,
+    sourceState,
   ];
 }

@@ -56,6 +56,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
           localComics: dependencies.localComics,
           history: dependencies.history,
           favorites: dependencies.favorites,
+          sources: dependencies.sources,
         );
       }
       return MaterialApp(
@@ -66,7 +67,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text('无法初始化本地存储，请检查浏览器或设备的存储权限'),
+                      const Text('无法初始化本地存储，请检查设备的存储权限'),
                       const SizedBox(height: 16),
                       FilledButton(
                         onPressed: () => setState(() {

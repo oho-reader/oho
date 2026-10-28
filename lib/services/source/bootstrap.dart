@@ -1,0 +1,80 @@
+/// Oho API v1. No engine-specific JavaScript APIs are part of the contract.
+const sourceBootstrap = r'''
+(() => {
+  'use strict';
+  const bridge = globalThis.__ohoHost;
+  delete globalThis.__ohoHost;
+  let plugin;
+  let loading = true;
+  class SourceError extends Error {
+    constructor(code, message) { super(message); this.name = 'SourceError'; this.code = code; }
+  }
+  async function host(method, args = {}) {
+    if (loading) throw new SourceError('notReady', 'Host calls are not allowed at module scope');
+    const response = await bridge(method, args);
+    if (!response.ok) throw new SourceError(response.error.code, response.error.message);
+    return response.value;
+  }
+  const store = namespace => Object.freeze({
+    get: key => host('store.get', {namespace, key}),
+    set: (key, value) => host('store.set', {namespace, key, value}),
+    remove: key => host('store.remove', {namespace, key}),
+  });
+  Object.defineProperty(globalThis, 'oho', {value: Object.freeze({
+    apiVersion: 1,
+    Error: SourceError,
+    http: Object.freeze({request: request => host('http.request', request)}),
+    html: Object.freeze({select: (html, selector) => host('html.select', {html, selector})}),
+    settings: Object.freeze({get: key => host('settings.get', {key})}),
+    storage: store('state'),
+    secrets: store('secret'),
+    cookies: Object.freeze({
+      get: url => host('cookies.get', {url}),
+      set: (url, cookies) => host('cookies.set', {url, cookies}),
+      clear: () => host('cookies.clear'),
+    }),
+    webview: Object.freeze({open: options => host('webview.open', options)}),
+    image: Object.freeze({compose: options => host('image.compose', options)}),
+    log: (message) => host('log', {message: String(message)}),
+  }), writable: false, configurable: false});
+  globalThis.defineSource = value => {
+    if (plugin) throw new SourceError('invalidPlugin', 'Call defineSource exactly once');
+    if (!value || typeof value !== 'object') throw new SourceError('invalidPlugin', 'Expected source object');
+    plugin = value;
+  };
+  globalThis.__ohoLoad = () => {
+    if (!plugin) throw new SourceError('invalidPlugin', 'Missing defineSource');
+    const required = ['getComic', 'getChapters', 'getChapter', 'resolveImage'];
+    const optional = ['resolveCover', 'transformImage', 'search', 'getList', 'getSettings', 'onAction', 'onSettingChanged'];
+    for (const name of required) {
+      if (typeof plugin[name] !== 'function') throw new SourceError('invalidPlugin', 'Missing ' + name);
+    }
+    for (const name of optional) {
+      if (plugin[name] !== undefined && typeof plugin[name] !== 'function') {
+        throw new SourceError('invalidPlugin', name + ' must be a function');
+      }
+    }
+    const methods = [...required, ...optional].filter(name => typeof plugin[name] === 'function');
+    const description = JSON.parse(JSON.stringify({
+      methods,
+      settings: plugin.settings || [],
+      explore: plugin.explore || [],
+    }));
+    delete globalThis.defineSource;
+    loading = false;
+    return description;
+  };
+  globalThis.__ohoInvoke = async (method, args) => {
+    try {
+      if (typeof plugin[method] !== 'function') throw new SourceError('unsupported', 'Unsupported method: ' + method);
+      const value = await plugin[method](args);
+      return {ok: true, value: value === undefined ? null : value};
+    } catch (error) {
+      return {ok: false, error: {
+        code: typeof error.code === 'string' ? error.code : 'scriptError',
+        message: String(error.message || error), stack: String(error.stack || ''),
+      }};
+    }
+  };
+})();
+''';

@@ -1,0 +1,355 @@
+import 'dart:convert';
+
+/// The only values crossing the plugin boundary are JSON and Uint8List.
+typedef SourceHostCall = Future<Object?> Function(
+  String method,
+  Map<String, Object?> args,
+);
+
+class SourceException implements Exception {
+  const SourceException(this.code, this.message, {this.stack});
+  final String code;
+  final String message;
+  final String? stack;
+
+  Map<String, Object?> toJson() => {
+    'code': code,
+    'message': message,
+    if (stack != null) 'stack': stack,
+  };
+  factory SourceException.fromJson(Map<String, Object?> value) =>
+      SourceException(
+        value['code'] as String? ?? 'scriptError',
+        value['message'] as String? ?? 'Plugin failed',
+        stack: value['stack'] as String?,
+      );
+  @override
+  String toString() => '$code: $message';
+}
+
+Map<String, Object?> sourceObject(Object? value, String label) {
+  if (value is! Map || value.keys.any((key) => key is! String)) {
+    throw SourceException('invalidData', '$label must be an object');
+  }
+  return Map<String, Object?>.from(value);
+}
+
+String sourceString(Object? value, String label) {
+  if (value is! String || value.trim().isEmpty) {
+    throw SourceException('invalidData', '$label must be a non-empty string');
+  }
+  return value;
+}
+
+class SourceManifest {
+  SourceManifest._(this.json);
+  static const apiVersion = 1;
+  static const maxScriptBytes = 2 * 1024 * 1024;
+  final Map<String, Object?> json;
+  String get id => json['id']! as String;
+  String get name => json['name']! as String;
+  String get version => json['version']! as String;
+
+  /// A JSON header is parsed without executing any JavaScript.
+  factory SourceManifest.parse(String script) {
+    if (utf8.encode(script).length > maxScriptBytes ||
+        script.contains('\u0000')) {
+      throw const SourceException(
+        'invalidManifest',
+        'Invalid or oversized script',
+      );
+    }
+    final match = RegExp(r'^\s*/\*\s*@oho-source\s*\n([\s\S]*?)\*/')
+        .firstMatch(script);
+    if (match == null) {
+      throw const SourceException(
+        'invalidManifest',
+        'Missing @oho-source JSON header',
+      );
+    }
+    try {
+      final json = sourceObject(jsonDecode(match[1]!), 'manifest');
+      final id = sourceString(json['id'], 'id');
+      if (id == 'local' ||
+          id.length > 128 ||
+          !RegExp(r'^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$').hasMatch(id)) {
+        throw const SourceException(
+          'invalidManifest',
+          'Invalid or reserved source id',
+        );
+      }
+      sourceString(json['name'], 'name');
+      sourceString(json['version'], 'version');
+      if (json['apiVersion'] is! int || json['apiVersion'] != apiVersion) {
+        throw const SourceException(
+          'incompatibleApi',
+          'Only apiVersion 1 is supported',
+        );
+      }
+      return SourceManifest._(Map.unmodifiable(json));
+    } on SourceException {
+      rethrow;
+    } catch (error) {
+      throw SourceException('invalidManifest', '$error');
+    }
+  }
+}
+
+/// Engine-specific handles never escape this seam.
+abstract interface class SourceRuntime {
+  Map<String, Object?> get description;
+  Future<Object?> invoke(String method, Map<String, Object?> args);
+  Future<void> close();
+}
+
+typedef SourceRuntimeFactory = Future<SourceRuntime> Function(
+  String script,
+  SourceHostCall host,
+);
+
+const sourceMethods = {
+  'getComic',
+  'getChapters',
+  'getChapter',
+  'resolveImage',
+  'resolveCover',
+  'transformImage',
+  'search',
+  'getList',
+  'getSettings',
+  'onAction',
+  'onSettingChanged',
+};
+
+/// Validate plugin results before any presentation or persistence consumes them.
+void validateSourceResult(String method, Object? result) {
+  void comic(Object? value) {
+    final item = sourceObject(value, 'comic');
+    sourceString(item['id'], 'comic.id');
+    sourceString(item['title'], 'comic.title');
+    if (item['coverUrl'] != null) _url(item['coverUrl']);
+    for (final key in ['description', 'status']) {
+      if (item[key] != null && item[key] is! String) {
+        throw SourceException(
+          'invalidData',
+          'comic.$key must be a string or null',
+        );
+      }
+    }
+    if (item['tags'] != null) {
+      for (final tag in _list(item['tags'], 'tags')) {
+        final data = sourceObject(tag, 'tag');
+        sourceString(data['kind'], 'tag.kind');
+        sourceString(data['name'], 'tag.name');
+        if (data['target'] != null) sourceObject(data['target'], 'tag.target');
+      }
+    }
+  }
+
+  switch (method) {
+    case 'getComic':
+      comic(result);
+    case 'search' || 'getList' || 'getChapters':
+      final page = sourceObject(result, 'page');
+      final items = _list(page['items'], 'page.items');
+      if (!page.containsKey('nextCursor') ||
+          (page['nextCursor'] != null &&
+              (page['nextCursor'] is! String ||
+                  (page['nextCursor'] as String).isEmpty))) {
+        throw const SourceException(
+          'invalidData',
+          'nextCursor must be a string or null',
+        );
+      }
+      if (page['totalPages'] != null) {
+        _positive(page['totalPages'], 'totalPages');
+      }
+      for (final item in items) {
+        if (method != 'getChapters') {
+          comic(item);
+        } else {
+          final chapter = sourceObject(item, 'chapter');
+          sourceString(chapter['id'], 'chapter.id');
+          sourceString(chapter['title'], 'chapter.title');
+          if (chapter['order'] is! num) {
+            throw const SourceException(
+              'invalidData',
+              'chapter.order must be numeric',
+            );
+          }
+          if (chapter['group'] != null) {
+            final group = sourceObject(chapter['group'], 'group');
+            sourceString(group['id'], 'group.id');
+            sourceString(group['title'], 'group.title');
+          }
+        }
+      }
+    case 'getChapter':
+      final chapter = sourceObject(result, 'chapter');
+      sourceString(chapter['title'], 'chapter.title');
+      final pages = _list(chapter['pages'], 'chapter.pages');
+      if (pages.isEmpty) {
+        throw const SourceException(
+          'invalidData',
+          'A chapter needs at least one page',
+        );
+      }
+      final ids = <String>{};
+      for (final value in pages) {
+        final page = sourceObject(value, 'image page');
+        final id = sourceString(page['id'], 'page.id');
+        if (!ids.add(id)) {
+          throw const SourceException('invalidData', 'Duplicate page id');
+        }
+      }
+    case 'resolveImage' || 'resolveCover':
+      final request = sourceObject(result, 'image request');
+      _url(request['url']);
+      if (request['headers'] != null) {
+        final headers = sourceObject(request['headers'], 'headers');
+        if (headers.values.any((value) => value is! String)) {
+          throw const SourceException(
+            'invalidData',
+            'Header values must be strings',
+          );
+        }
+      }
+    case 'getSettings':
+      validateSourceSettings(result);
+  }
+}
+
+void validateSourceSettings(Object? value) {
+  final keys = <String>{};
+  for (final item in _list(value, 'settings')) {
+    final setting = sourceObject(item, 'setting');
+    final key = sourceString(setting['key'], 'setting.key');
+    if (key.length > 128) {
+      throw const SourceException('invalidData', 'Setting key too long');
+    }
+    if (!keys.add(key)) {
+      throw const SourceException('invalidData', 'Duplicate setting key');
+    }
+    sourceString(setting['label'], 'setting.label');
+    if (!{
+      'dropdown',
+      'button',
+      'textfield',
+      'switch',
+      'text',
+    }.contains(setting['type'])) {
+      throw const SourceException('invalidData', 'Unknown setting type');
+    }
+    for (final flag in ['secret', 'enabled']) {
+      if (setting[flag] != null && setting[flag] is! bool) {
+        throw SourceException('invalidData', '$flag must be boolean');
+      }
+    }
+    if (setting['secret'] == true && setting['type'] != 'textfield') {
+      throw const SourceException(
+        'invalidData',
+        'Only textfield can be secret',
+      );
+    }
+    if (setting['type'] == 'dropdown') {
+      final values = <String>{};
+      for (final option in _list(setting['options'], 'options')) {
+        final data = sourceObject(option, 'option');
+        final id = sourceString(data['value'], 'option.value');
+        if (!values.add(id)) {
+          throw const SourceException('invalidData', 'Duplicate option value');
+        }
+        sourceString(data['label'], 'option.label');
+      }
+      if (values.isEmpty ||
+          (setting['default'] != null &&
+              !values.contains(setting['default']))) {
+        throw const SourceException(
+          'invalidData',
+          'Invalid dropdown default or empty options',
+        );
+      }
+    }
+    if (setting['default'] != null) {
+      if ((setting['type'] == 'textfield' && setting['default'] is! String) ||
+          (setting['type'] == 'switch' && setting['default'] is! bool)) {
+        throw const SourceException('invalidData', 'Invalid setting default');
+      }
+    }
+  }
+}
+
+void validateSourceDescription(Map<String, Object?> description) {
+  final methods = _list(description['methods'], 'methods');
+  if (!methods.toSet().containsAll({
+        'getComic',
+        'getChapters',
+        'getChapter',
+        'resolveImage',
+      }) ||
+      methods.any((method) => !sourceMethods.contains(method))) {
+    throw const SourceException('invalidPlugin', 'Invalid source methods');
+  }
+  validateSourceSettings(description['settings']);
+  if ((description['settings'] as List).any(
+        (setting) => (setting as Map)['type'] == 'button',
+      ) &&
+      !methods.contains('onAction')) {
+    throw const SourceException('invalidPlugin', 'Buttons require onAction');
+  }
+  final explore = _list(description['explore'], 'explore');
+  if (explore.isNotEmpty && !methods.contains('getList')) {
+    throw const SourceException(
+      'invalidPlugin',
+      'Explore targets require getList',
+    );
+  }
+  final ids = <String>{};
+  for (final value in explore) {
+    final item = sourceObject(value, 'explore item');
+    final id = sourceString(item['id'], 'explore.id');
+    if (!ids.add(id)) {
+      throw const SourceException('invalidData', 'Duplicate explore id');
+    }
+    sourceString(item['title'], 'explore.title');
+    sourceObject(item['target'], 'explore.target');
+    if (item['filters'] != null) {
+      validateSourceSettings(item['filters']);
+      if ((item['filters'] as List).any(
+        (filter) => !{
+          'dropdown',
+          'textfield',
+          'switch',
+        }.contains((filter as Map)['type']),
+      )) {
+        throw const SourceException('invalidData', 'Invalid filter type');
+      }
+    }
+  }
+}
+
+List<Object?> _list(Object? value, String label) {
+  if (value is! List) {
+    throw SourceException('invalidData', '$label must be an array');
+  }
+  return value;
+}
+
+void _positive(Object? value, String label) {
+  if (value is! int || value <= 0) {
+    throw SourceException('invalidData', '$label must be positive');
+  }
+}
+
+void _url(Object? value) {
+  final uri = Uri.tryParse(sourceString(value, 'url'));
+  if (uri == null ||
+      !{'http', 'https'}.contains(uri.scheme) ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty) {
+    throw const SourceException(
+      'invalidData',
+      'Expected an HTTP(S) URL without credentials',
+    );
+  }
+}

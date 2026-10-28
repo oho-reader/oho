@@ -61,7 +61,8 @@ void main() {
     expect(find.text('设置'), findsOneWidget);
     await tester.tap(find.text('书源'));
     await tester.pumpAndSettle();
-    expect(find.text('书源页面'), findsOneWidget);
+    expect(find.text('书源尚未初始化'), findsOneWidget);
+    expect(find.byTooltip('导入 .js'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tester.pageBack();
