@@ -12,6 +12,7 @@ import '../../models/sources.dart';
 import '../downloads/chapter_download_dialog.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
+import '../read_later/read_later_controller.dart';
 import '../shared/comic_cover.dart';
 import '../shared/favorite_dialogs.dart';
 import 'comic_detail_controller.dart';
@@ -34,6 +35,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
   bool _descriptionExpanded = false;
   bool _opening = false;
   bool _editingFavorite = false;
+  bool _editingReadLater = false;
 
   ComicDetailController get _controller =>
       ref.read(comicDetailControllerProvider(widget.summary));
@@ -73,7 +75,10 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       final previous = await history?.find(controller.identity);
       final first = chapterId ?? previous?.chapterId ?? await directory.first();
       if (!mounted) return;
-      await ReadingNavigation(history: history).open(
+      await ReadingNavigation(
+        history: history,
+        readLater: ref.read(readLaterProvider),
+      ).open(
         context,
         comic: controller.identity,
         summary: controller.details.summary,
@@ -124,11 +129,41 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     }
   }
 
+  Future<void> _toggleReadLater(bool included) async {
+    final store = ref.read(readLaterProvider);
+    if (store == null || _editingReadLater) return;
+    setState(() => _editingReadLater = true);
+    try {
+      if (included) {
+        await store.delete([_controller.identity]);
+      } else {
+        await store.add(_controller.details.summary);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('更新稍后再看失败：$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _editingReadLater = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = ref.watch(comicDetailControllerProvider(widget.summary));
     final favorites = ref.watch(favoritesSnapshotProvider);
     final history = ref.watch(historyEntriesProvider);
+    final readLater = ref.watch(readLaterEntriesProvider);
+    final queued =
+        readLater.asData?.value.any(
+          (comic) => comic.identity.key == controller.identity.key,
+        ) ??
+        false;
+    final queueReady =
+        ref.watch(readLaterProvider) != null &&
+        !readLater.isLoading &&
+        !readLater.hasError;
     final previous = history.asData?.value
         .where((entry) => entry.identity.key == controller.identity.key)
         .firstOrNull;
@@ -155,6 +190,8 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                     controller,
                     previous,
                     isFavorite,
+                    queued,
+                    queueReady,
                     store != null &&
                         !favorites.isLoading &&
                         !favorites.hasError,
@@ -210,6 +247,8 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     ComicDetailController controller,
     HistoryEntry? previous,
     bool isFavorite,
+    bool queued,
+    bool queueReady,
     bool favoritesReady,
   ) {
     final details = controller.details;
@@ -289,6 +328,15 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                     : () => _favorite(isFavorite),
                 icon: Icon(isFavorite ? Icons.bookmark : Icons.bookmark_border),
                 label: Text(isFavorite ? '已收藏' : '收藏'),
+              ),
+              OutlinedButton.icon(
+                onPressed: !queueReady || _editingReadLater
+                    ? null
+                    : () => _toggleReadLater(queued),
+                icon: Icon(
+                  queued ? Icons.watch_later : Icons.watch_later_outlined,
+                ),
+                label: Text(queued ? '取消稍后再看' : '稍后再看'),
               ),
             ],
           ),

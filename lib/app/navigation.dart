@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../models/comics.dart';
 import '../models/history.dart';
 import '../models/reader.dart';
+import '../models/read_later.dart';
 import '../ui/reader/chapter_dialog.dart';
 import '../ui/reader/reader_page.dart';
 import '../ui/reader/reader_settings_page.dart';
@@ -17,8 +18,9 @@ void openReaderSettings(BuildContext context) {
 
 /// Owns route lifetime; session preparation and persistence belong to the module.
 class ReadingNavigation {
-  const ReadingNavigation({this.history});
+  const ReadingNavigation({this.history, this.readLater});
   final History? history;
+  final ReadLater? readLater;
 
   Future<void> open(
     BuildContext context, {
@@ -71,7 +73,16 @@ class ReadingNavigation {
         directory: chapterDirectory,
       ),
     );
-    await Navigator.of(context).push<void>(route);
+    final popped = Navigator.of(context).push<void>(route);
+    try {
+      await readLater?.delete([comic]);
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('无法从稍后再看移除：$error')));
+      }
+    }
+    await popped;
     await route.completed;
     // Disposal flushes the last debounced position after the exit animation.
     for (final progress in progressWriters) {

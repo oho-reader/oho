@@ -6,6 +6,7 @@ import '../models/favorites.dart';
 import '../models/history.dart';
 import '../models/comics.dart';
 import '../models/reader.dart';
+import '../models/read_later.dart';
 import '../models/sources.dart';
 
 // The application owns these resources; providers expose, but do not close them.
@@ -35,6 +36,7 @@ final comicsProvider = Provider<Comics>(
   ],
 );
 
+final readLaterProvider = Provider<ReadLater?>((ref) => null);
 final favoritesProvider = Provider<Favorites?>((ref) => null);
 final historyProvider = Provider<History?>(
   (ref) => ref.watch(localCatalogProvider)?.history,

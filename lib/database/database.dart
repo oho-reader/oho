@@ -5,6 +5,7 @@ import 'schema/downloads.dart';
 import 'schema/favorites.dart';
 import 'schema/history.dart';
 import 'schema/local.dart';
+import 'schema/read_later.dart';
 import 'schema/sources.dart';
 
 part 'database.g.dart';
@@ -14,6 +15,7 @@ part 'database.g.dart';
   tables: [
     LocalComics,
     ReadingHistory,
+    ReadLaterComics,
     FavoriteLists,
     FavoriteComics,
     FavoriteMemberships,
@@ -31,7 +33,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(super.executor);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   // Development policy: reset old schemas instead of maintaining migrations.
   @override

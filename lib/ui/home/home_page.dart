@@ -22,7 +22,7 @@ class HomePage extends StatelessWidget {
     ),
     (
       destination: HomeDestination.readLater,
-      title: '稍后阅读',
+      title: '稍后再看',
       icon: Icons.bookmark_border,
     ),
     (

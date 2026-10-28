@@ -60,7 +60,10 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
     if (catalog == null) return;
     _opening = true;
     try {
-      await ReadingNavigation(history: ref.read(historyProvider)).open(
+      await ReadingNavigation(
+        history: ref.read(historyProvider),
+        readLater: ref.read(readLaterProvider),
+      ).open(
         context,
         comic: ComicIdentity.local(comic.id),
         summary: comic.summary,
@@ -92,7 +95,10 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
       );
       if (!mounted) return;
       final directory = downloads.directory(comic.identity);
-      await ReadingNavigation(history: history).open(
+      await ReadingNavigation(
+        history: history,
+        readLater: ref.read(readLaterProvider),
+      ).open(
         context,
         comic: comic.identity,
         summary: comic,

@@ -8,6 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/database/repositories/favorites.dart';
 import 'package:oho/database/repositories/history.dart';
+import 'package:oho/database/repositories/read_later.dart';
+import 'package:oho/models/read_later.dart';
+import 'package:oho/ui/read_later/read_later_page.dart';
 import 'package:oho/database/repositories/local.dart';
 import 'package:oho/models/comics.dart';
 import 'package:oho/models/favorites.dart';
@@ -86,6 +89,7 @@ void main() {
   late _Catalog catalog;
   late Favorites favorites;
   late History history;
+  late ReadLater readLater;
   late ReaderSettingsModel settings;
   final summary = ComicSummary.fromJson('alpha', {
     'id': 'comic',
@@ -99,6 +103,7 @@ void main() {
     catalog = _Catalog(fixture.sources);
     favorites = Favorites(FavoritesRepository(fixture.database));
     history = History(HistoryRepository(fixture.database));
+    readLater = ReadLater(ReadLaterRepository(fixture.database));
     settings = await createReaderSettings();
   });
   tearDown(() async {
@@ -126,6 +131,7 @@ void main() {
           comicsProvider.overrideWithValue(comics ?? catalog),
           favoritesProvider.overrideWithValue(favorites),
           historyProvider.overrideWithValue(history),
+          readLaterProvider.overrideWithValue(readLater),
           readerSettingsModelProvider.overrideWithValue(settings),
         ],
         child: MaterialApp(home: home ?? ComicDetailPage(summary: summary)),
@@ -138,6 +144,76 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await settle(tester);
   }
+
+  testWidgets('Queue button toggles and entering reader removes the comic', (
+    tester,
+  ) async {
+    await mount(tester);
+    await tester.tap(find.text('稍后再看'));
+    await settle(tester);
+    expect(find.text('取消稍后再看'), findsOneWidget);
+    expect(
+      (await tester.runAsync(() => readLater.watch().first))!.single.title,
+      'Full title',
+    );
+    await tester.tap(find.text('取消稍后再看'));
+    await settle(tester);
+    expect(await tester.runAsync(() => readLater.watch().first), isEmpty);
+    await tester.tap(find.text('稍后再看'));
+    await settle(tester);
+    await tester.tap(find.text('开始阅读'));
+    await settle(tester);
+    expect(find.byType(ReaderPage), findsOneWidget);
+    expect(await tester.runAsync(() => readLater.watch().first), isEmpty);
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text('稍后再看'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('Failed reader preparation keeps the comic queued', (
+    tester,
+  ) async {
+    await tester.runAsync(() => readLater.add(summary));
+    catalog.removed = true;
+    await mount(tester);
+    await tester.tap(find.text('开始阅读'));
+    await settle(tester);
+    expect(find.byType(ReaderPage), findsNothing);
+    expect(
+      (await tester.runAsync(() => readLater.watch().first))!.single.id,
+      summary.id,
+    );
+    await finish(tester);
+  });
+
+  testWidgets(
+    'Queue list opens details without removing and supports manual removal',
+    (tester) async {
+      await tester.runAsync(() => readLater.add(summary));
+      await mount(tester, home: const ReadLaterPage());
+      await tester.tap(find.text('Summary title'));
+      await settle(tester);
+      expect(find.byType(ComicDetailPage), findsOneWidget);
+      expect(
+        await tester.runAsync(() => readLater.watch().first),
+        hasLength(1),
+      );
+      await tester.pageBack();
+      await settle(tester);
+      await tester.longPress(find.text('Summary title'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('操作'));
+      await settle(tester);
+      await tester.tap(find.text('删除'));
+      await settle(tester);
+      await tester.tap(find.text('删除'));
+      await settle(tester);
+      expect(find.text('暂无稍后再看的作品'), findsOneWidget);
+      expect(await tester.runAsync(() => readLater.watch().first), isEmpty);
+      await finish(tester);
+    },
+  );
 
   testWidgets(
     'Displays metadata, folds chapters, expands with pagination and reverses the complete directory',

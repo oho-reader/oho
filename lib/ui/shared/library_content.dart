@@ -37,7 +37,10 @@ class LibraryContent {
   }) async {
     if (_opening || !context.mounted) return;
     _opening = true;
-    final navigation = ReadingNavigation(history: ref.read(historyProvider));
+    final navigation = ReadingNavigation(
+      history: ref.read(historyProvider),
+      readLater: ref.read(readLaterProvider),
+    );
     try {
       if (identity.source != 'local') {
         await openComicDetail(

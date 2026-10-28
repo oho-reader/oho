@@ -985,6 +985,376 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
   }
 }
 
+class $ReadLaterComicsTable extends ReadLaterComics
+    with TableInfo<$ReadLaterComicsTable, ReadLaterEntry> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ReadLaterComicsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _comicIdMeta = const VerificationMeta(
+    'comicId',
+  );
+  @override
+  late final GeneratedColumn<String> comicId = GeneratedColumn<String>(
+    'comic_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _coverUrlMeta = const VerificationMeta(
+    'coverUrl',
+  );
+  @override
+  late final GeneratedColumn<String> coverUrl = GeneratedColumn<String>(
+    'cover_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _addedAtMicrosMeta = const VerificationMeta(
+    'addedAtMicros',
+  );
+  @override
+  late final GeneratedColumn<int> addedAtMicros = GeneratedColumn<int>(
+    'added_at_micros',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    source,
+    comicId,
+    title,
+    coverUrl,
+    addedAtMicros,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'read_later_comics';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ReadLaterEntry> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('comic_id')) {
+      context.handle(
+        _comicIdMeta,
+        comicId.isAcceptableOrUnknown(data['comic_id']!, _comicIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_comicIdMeta);
+    }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_titleMeta);
+    }
+    if (data.containsKey('cover_url')) {
+      context.handle(
+        _coverUrlMeta,
+        coverUrl.isAcceptableOrUnknown(data['cover_url']!, _coverUrlMeta),
+      );
+    }
+    if (data.containsKey('added_at_micros')) {
+      context.handle(
+        _addedAtMicrosMeta,
+        addedAtMicros.isAcceptableOrUnknown(
+          data['added_at_micros']!,
+          _addedAtMicrosMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_addedAtMicrosMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {source, comicId};
+  @override
+  ReadLaterEntry map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ReadLaterEntry(
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      comicId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}comic_id'],
+      )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
+      coverUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cover_url'],
+      ),
+      addedAtMicros: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}added_at_micros'],
+      )!,
+    );
+  }
+
+  @override
+  $ReadLaterComicsTable createAlias(String alias) {
+    return $ReadLaterComicsTable(attachedDatabase, alias);
+  }
+}
+
+class ReadLaterEntry extends DataClass implements Insertable<ReadLaterEntry> {
+  final String source;
+  final String comicId;
+  final String title;
+  final String? coverUrl;
+  final int addedAtMicros;
+  const ReadLaterEntry({
+    required this.source,
+    required this.comicId,
+    required this.title,
+    this.coverUrl,
+    required this.addedAtMicros,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['source'] = Variable<String>(source);
+    map['comic_id'] = Variable<String>(comicId);
+    map['title'] = Variable<String>(title);
+    if (!nullToAbsent || coverUrl != null) {
+      map['cover_url'] = Variable<String>(coverUrl);
+    }
+    map['added_at_micros'] = Variable<int>(addedAtMicros);
+    return map;
+  }
+
+  ReadLaterComicsCompanion toCompanion(bool nullToAbsent) {
+    return ReadLaterComicsCompanion(
+      source: Value(source),
+      comicId: Value(comicId),
+      title: Value(title),
+      coverUrl: coverUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(coverUrl),
+      addedAtMicros: Value(addedAtMicros),
+    );
+  }
+
+  factory ReadLaterEntry.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ReadLaterEntry(
+      source: serializer.fromJson<String>(json['source']),
+      comicId: serializer.fromJson<String>(json['comicId']),
+      title: serializer.fromJson<String>(json['title']),
+      coverUrl: serializer.fromJson<String?>(json['coverUrl']),
+      addedAtMicros: serializer.fromJson<int>(json['addedAtMicros']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'source': serializer.toJson<String>(source),
+      'comicId': serializer.toJson<String>(comicId),
+      'title': serializer.toJson<String>(title),
+      'coverUrl': serializer.toJson<String?>(coverUrl),
+      'addedAtMicros': serializer.toJson<int>(addedAtMicros),
+    };
+  }
+
+  ReadLaterEntry copyWith({
+    String? source,
+    String? comicId,
+    String? title,
+    Value<String?> coverUrl = const Value.absent(),
+    int? addedAtMicros,
+  }) => ReadLaterEntry(
+    source: source ?? this.source,
+    comicId: comicId ?? this.comicId,
+    title: title ?? this.title,
+    coverUrl: coverUrl.present ? coverUrl.value : this.coverUrl,
+    addedAtMicros: addedAtMicros ?? this.addedAtMicros,
+  );
+  ReadLaterEntry copyWithCompanion(ReadLaterComicsCompanion data) {
+    return ReadLaterEntry(
+      source: data.source.present ? data.source.value : this.source,
+      comicId: data.comicId.present ? data.comicId.value : this.comicId,
+      title: data.title.present ? data.title.value : this.title,
+      coverUrl: data.coverUrl.present ? data.coverUrl.value : this.coverUrl,
+      addedAtMicros: data.addedAtMicros.present
+          ? data.addedAtMicros.value
+          : this.addedAtMicros,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReadLaterEntry(')
+          ..write('source: $source, ')
+          ..write('comicId: $comicId, ')
+          ..write('title: $title, ')
+          ..write('coverUrl: $coverUrl, ')
+          ..write('addedAtMicros: $addedAtMicros')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(source, comicId, title, coverUrl, addedAtMicros);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ReadLaterEntry &&
+          other.source == this.source &&
+          other.comicId == this.comicId &&
+          other.title == this.title &&
+          other.coverUrl == this.coverUrl &&
+          other.addedAtMicros == this.addedAtMicros);
+}
+
+class ReadLaterComicsCompanion extends UpdateCompanion<ReadLaterEntry> {
+  final Value<String> source;
+  final Value<String> comicId;
+  final Value<String> title;
+  final Value<String?> coverUrl;
+  final Value<int> addedAtMicros;
+  final Value<int> rowid;
+  const ReadLaterComicsCompanion({
+    this.source = const Value.absent(),
+    this.comicId = const Value.absent(),
+    this.title = const Value.absent(),
+    this.coverUrl = const Value.absent(),
+    this.addedAtMicros = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ReadLaterComicsCompanion.insert({
+    required String source,
+    required String comicId,
+    required String title,
+    this.coverUrl = const Value.absent(),
+    required int addedAtMicros,
+    this.rowid = const Value.absent(),
+  }) : source = Value(source),
+       comicId = Value(comicId),
+       title = Value(title),
+       addedAtMicros = Value(addedAtMicros);
+  static Insertable<ReadLaterEntry> custom({
+    Expression<String>? source,
+    Expression<String>? comicId,
+    Expression<String>? title,
+    Expression<String>? coverUrl,
+    Expression<int>? addedAtMicros,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (source != null) 'source': source,
+      if (comicId != null) 'comic_id': comicId,
+      if (title != null) 'title': title,
+      if (coverUrl != null) 'cover_url': coverUrl,
+      if (addedAtMicros != null) 'added_at_micros': addedAtMicros,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ReadLaterComicsCompanion copyWith({
+    Value<String>? source,
+    Value<String>? comicId,
+    Value<String>? title,
+    Value<String?>? coverUrl,
+    Value<int>? addedAtMicros,
+    Value<int>? rowid,
+  }) {
+    return ReadLaterComicsCompanion(
+      source: source ?? this.source,
+      comicId: comicId ?? this.comicId,
+      title: title ?? this.title,
+      coverUrl: coverUrl ?? this.coverUrl,
+      addedAtMicros: addedAtMicros ?? this.addedAtMicros,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (comicId.present) {
+      map['comic_id'] = Variable<String>(comicId.value);
+    }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
+    if (coverUrl.present) {
+      map['cover_url'] = Variable<String>(coverUrl.value);
+    }
+    if (addedAtMicros.present) {
+      map['added_at_micros'] = Variable<int>(addedAtMicros.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ReadLaterComicsCompanion(')
+          ..write('source: $source, ')
+          ..write('comicId: $comicId, ')
+          ..write('title: $title, ')
+          ..write('coverUrl: $coverUrl, ')
+          ..write('addedAtMicros: $addedAtMicros, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $FavoriteListsTable extends FavoriteLists
     with TableInfo<$FavoriteListsTable, FavoriteList> {
   @override
@@ -3531,6 +3901,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   late final $LocalComicsTable localComics = $LocalComicsTable(this);
   late final $ReadingHistoryTable readingHistory = $ReadingHistoryTable(this);
+  late final $ReadLaterComicsTable readLaterComics = $ReadLaterComicsTable(
+    this,
+  );
   late final $FavoriteListsTable favoriteLists = $FavoriteListsTable(this);
   late final $FavoriteComicsTable favoriteComics = $FavoriteComicsTable(this);
   late final $FavoriteMembershipsTable favoriteMemberships =
@@ -3551,6 +3924,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   List<DatabaseSchemaEntity> get allSchemaEntities => [
     localComics,
     readingHistory,
+    readLaterComics,
     favoriteLists,
     favoriteComics,
     favoriteMemberships,

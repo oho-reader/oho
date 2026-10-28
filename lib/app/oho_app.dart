@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/database.dart';
+import '../database/repositories/read_later.dart';
+import '../models/read_later.dart';
 import '../models/downloads.dart';
 import '../models/history.dart';
 import '../models/favorites.dart';
@@ -80,6 +82,12 @@ class _OhoAppState extends State<OhoApp> {
           widget.history ?? widget.localComics?.history,
         ),
         favoritesProvider.overrideWithValue(widget.favorites),
+        readLaterProvider.overrideWith((ref) {
+          final database = widget.database;
+          return database == null
+              ? null
+              : ReadLater(ReadLaterRepository(database));
+        }),
         sourceCatalogProvider.overrideWithValue(widget.sources),
         downloadsProvider.overrideWithValue(widget.downloads),
         databaseProvider.overrideWith(
