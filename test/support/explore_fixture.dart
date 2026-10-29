@@ -22,6 +22,10 @@ class ExploreFixture {
   final columns = <String, List<String>>{};
   final calls = <({String source, Map<String, Object?> args})>[];
   FutureOr<Object?> Function(String source, Map<String, Object?> args)? onList;
+  final searchCalls = <({String source, Map<String, Object?> args})>[];
+  final nonSearchable = <String>{};
+  FutureOr<Object?> Function(String source, Map<String, Object?> args)?
+  onSearch;
   FutureOr<Object?> Function(String method, Map<String, Object?> args)?
   onContent;
   Map<String, Object?> Function(String url)? resolveCover;
@@ -105,6 +109,7 @@ class _Runtime implements SourceRuntime {
       'getChapter',
       'resolveImage',
       'getList',
+      if (!fixture.nonSearchable.contains(id)) 'search',
       'resolveCover',
       'transformImage',
     ],
@@ -137,6 +142,15 @@ class _Runtime implements SourceRuntime {
       return fixture.onList == null
           ? fixture.page(id, args)
           : await fixture.onList!(id, args);
+    }
+    if (method == 'search') {
+      fixture.searchCalls.add((source: id, args: args));
+      return fixture.onSearch == null
+          ? fixture.page(id, {
+              ...args,
+              'target': {'kind': args['query']},
+            })
+          : await fixture.onSearch!(id, args);
     }
     if (method == 'resolveCover') {
       final url = args['url'] as String;

@@ -44,7 +44,7 @@ void main() {
     );
 
     final entries = [
-      (finder: find.byType(TextField), page: '搜索页面'),
+      (finder: find.byType(TextField), page: '暂无搜索记录'),
       (finder: find.text('历史'), page: '暂无阅读历史'),
       (finder: find.text('稍后再看'), page: '暂无稍后再看的作品'),
       (finder: find.text('下载'), page: '下载尚未初始化'),

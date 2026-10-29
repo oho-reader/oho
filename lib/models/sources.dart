@@ -169,6 +169,14 @@ class SourcePlugin {
   }
 }
 
+/// A searchable source and its installation identity.
+class SearchSource {
+  const SearchSource(this.id, this.name, this.revision);
+  final String id;
+  final String name;
+  final String revision;
+}
+
 /// One independently sortable Explore column, identified within its source.
 class SourceExplore {
   SourceExplore._(this._plugin, this._declaration, this.revision);
@@ -234,6 +242,17 @@ class SourceCatalog extends ChangeNotifier {
             Map<String, Object?>.from(item as Map),
             _records[plugin.manifest.id]!.scriptName,
           ),
+  ];
+
+  List<SearchSource> get searchable => [
+    for (final plugin in _plugins.values)
+      if (_records[plugin.manifest.id]?.enabled == true &&
+          plugin.supports('search'))
+        SearchSource(
+          plugin.manifest.id,
+          plugin.manifest.name,
+          _records[plugin.manifest.id]!.scriptName,
+        ),
   ];
 
   SourceManifest _manifest(SourceRecord record) =>
