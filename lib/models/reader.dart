@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'comics.dart';
 import 'history.dart';
+import 'sources.dart' show SourceException;
 
 enum ReadingMode {
   leftToRight('从左到右'),
@@ -199,7 +200,12 @@ class ReadingProgress {
   }
 }
 
+/// Whether an unavailable saved chapter blocks reading or falls back to the
+/// first chapter in the supplied directory (used for downloaded chapters only).
+enum ReadingResumePolicy { requireSavedChapter, firstAvailableChapter }
+
 /// A prepared reading session, independent of routes and Widget lifecycles.
+/// Owns chapter selection and history lookup; preparation never saves progress.
 class ReadingSession {
   ReadingSession._(this.chapterId, this.chapter, this.position, this.progress);
 
@@ -212,19 +218,40 @@ class ReadingSession {
     required ComicIdentity comic,
     ComicSummary? summary,
     required FutureOr<ReadingChapter> Function(String chapterId) loadChapter,
-    required String firstChapterId,
+    required ComicDirectory directory,
     String? explicitChapterId,
+    ReadingResumePolicy resumePolicy = ReadingResumePolicy.requireSavedChapter,
     History? history,
     void Function(Object error)? onSaveError,
   }) async {
-    final previous = await history?.find(comic);
-    final chapterId =
-        explicitChapterId ?? previous?.chapterId ?? firstChapterId;
-    final chapter = await loadChapter(chapterId);
-    final position =
-        explicitChapterId == null && previous?.chapterId == chapterId
-        ? previous!.position
-        : const ReadingPosition();
+    final previous = explicitChapterId == null
+        ? await history?.find(comic)
+        : null;
+    var candidate = explicitChapterId ?? previous?.chapterId;
+    if (explicitChapterId == null &&
+        previous != null &&
+        resumePolicy == ReadingResumePolicy.firstAvailableChapter) {
+      // The supplied directory contains downloaded chapters only. Decide from
+      // membership, not load failures: damaged files must never trigger fallback.
+      await directory.loadAll();
+      if (!directory.items.any((chapter) => chapter.id == candidate)) {
+        candidate = null;
+      }
+    }
+    final chapterId = candidate ?? await directory.first();
+    final restoring = previous != null && previous.chapterId == chapterId;
+    final ReadingChapter chapter;
+    try {
+      chapter = await loadChapter(chapterId);
+    } on SourceException catch (error) {
+      if (restoring &&
+          resumePolicy == ReadingResumePolicy.requireSavedChapter &&
+          error.code == 'notFound') {
+        throw const SourceException('notFound', '历史章节已失效，请重新选择章节');
+      }
+      rethrow;
+    }
+    final position = restoring ? previous.position : const ReadingPosition();
     return ReadingSession._(
       chapterId,
       chapter,

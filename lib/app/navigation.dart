@@ -27,17 +27,18 @@ class ReadingNavigation {
     required ComicIdentity comic,
     ComicSummary? summary,
     required FutureOr<ReadingChapter> Function(String chapterId) loadChapter,
-    required String firstChapterId,
+    required ComicDirectory chapterDirectory,
     String? explicitChapterId,
+    ReadingResumePolicy resumePolicy = ReadingResumePolicy.requireSavedChapter,
     Future<String?> Function(String chapterId, int direction)? adjacentChapter,
-    ComicDirectory? chapterDirectory,
   }) async {
     final session = await ReadingSession.prepare(
       comic: comic,
       summary: summary,
       loadChapter: loadChapter,
-      firstChapterId: firstChapterId,
+      directory: chapterDirectory,
       explicitChapterId: explicitChapterId,
+      resumePolicy: resumePolicy,
       history: history,
       onSaveError: (error) {
         if (context.mounted) {
@@ -56,8 +57,9 @@ class ReadingNavigation {
             comic: comic,
             summary: summary,
             loadChapter: loadChapter,
-            firstChapterId: firstChapterId,
+            directory: chapterDirectory,
             explicitChapterId: id,
+            resumePolicy: resumePolicy,
             history: history,
             onSaveError: (error) {
               if (context.mounted) {

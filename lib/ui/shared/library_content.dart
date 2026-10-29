@@ -62,14 +62,13 @@ class LibraryContent {
       await navigation.open(
         context,
         comic: identity,
-        firstChapterId: 'main',
         loadChapter: (_) => chapter,
         summary: ComicSummary(
           sourceId: identity.source,
           id: identity.id,
           title: title ?? chapter.title,
         ),
-        chapterDirectory: content?.directory(identity),
+        chapterDirectory: content!.directory(identity),
       );
     } catch (error) {
       if (context.mounted) {

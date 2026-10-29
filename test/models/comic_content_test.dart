@@ -103,7 +103,7 @@ void main() {
       final session = await ReadingSession.prepare(
         comic: summary.identity,
         loadChapter: (id) => comics.chapter(summary.identity, id),
-        firstChapterId: first,
+        directory: directory,
         history: history,
       );
       session.progress.report(const ReadingPosition(pageOffset: 0.25));
@@ -111,7 +111,7 @@ void main() {
       final resumed = await ReadingSession.prepare(
         comic: summary.identity,
         loadChapter: (id) => comics.chapter(summary.identity, id),
-        firstChapterId: first,
+        directory: directory,
         history: history,
       );
       expect(resumed.chapter.title, summary.title);

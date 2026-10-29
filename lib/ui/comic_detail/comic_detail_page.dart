@@ -8,7 +8,6 @@ import '../../app/providers.dart';
 import '../../models/comics.dart';
 import '../../models/favorites.dart';
 import '../../models/history.dart';
-import '../../models/sources.dart';
 import '../downloads/chapter_download_dialog.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
@@ -72,9 +71,6 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       final catalog = controller.catalog;
       final directory = controller.directory;
       final history = ref.read(historyProvider);
-      final previous = await history?.find(controller.identity);
-      final first = chapterId ?? previous?.chapterId ?? await directory.first();
-      if (!mounted) return;
       await ReadingNavigation(
         history: history,
         readLater: ref.read(readLaterProvider),
@@ -82,20 +78,8 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         context,
         comic: controller.identity,
         summary: controller.details.summary,
-        firstChapterId: first,
         explicitChapterId: chapterId,
-        loadChapter: (id) async {
-          try {
-            return await catalog.chapter(controller.identity, id);
-          } on SourceException catch (error) {
-            if (chapterId == null &&
-                previous != null &&
-                error.code == 'notFound') {
-              throw const SourceException('notFound', '历史章节已失效，请重新选择章节');
-            }
-            rethrow;
-          }
-        },
+        loadChapter: (id) => catalog.chapter(controller.identity, id),
         adjacentChapter: directory.adjacent,
         chapterDirectory: directory,
       );

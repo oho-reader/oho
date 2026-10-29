@@ -30,6 +30,7 @@ class _Catalog extends Comics {
   bool failDetails = false;
   bool failChapters = false;
   bool removed = false;
+  String? missingChapterId;
   int pages = 0;
   final opened = <String>[];
   @override
@@ -66,7 +67,9 @@ class _Catalog extends Comics {
       });
   @override
   Future<ReadingChapter> chapter(ComicIdentity comic, String chapterId) async {
-    if (removed) throw const SourceException('notFound', 'Removed');
+    if (removed || chapterId == missingChapterId) {
+      throw const SourceException('notFound', 'Removed');
+    }
     opened.add(chapterId);
     return _Chapter('Chapter $chapterId');
   }
@@ -467,6 +470,36 @@ void main() {
   );
 
   testWidgets(
+    'A missing next chapter is not reported as invalid reading history',
+    (tester) async {
+      await tester.runAsync(
+        () => history.save(
+          comic: identity,
+          chapterId: '2',
+          title: 'Chapter 2',
+          pageCount: 3,
+          position: const ReadingPosition(pageIndex: 1),
+        ),
+      );
+      catalog.missingChapterId = '3';
+      await mount(tester);
+      await tester.tap(find.text('继续阅读'));
+      await settle(tester);
+      await tester.tap(find.byTooltip('下一章'));
+      await settle(tester);
+      expect(
+        tester.widget<ReaderPage>(find.byType(ReaderPage)).chapter.title,
+        'Chapter 2',
+      );
+      expect(find.textContaining('Removed'), findsOneWidget);
+      expect(find.textContaining('历史章节已失效'), findsNothing);
+      await tester.pageBack();
+      await settle(tester);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
     'Removed historical chapter stays on details and asks for a new selection',
     (tester) async {
       await tester.runAsync(
@@ -479,12 +512,20 @@ void main() {
         ),
       );
       catalog.removed = true;
+      await tester.runAsync(() => readLater.add(summary));
       await mount(tester);
       await tester.tap(find.text('继续阅读'));
       await settle(tester);
       expect(find.byType(ReaderPage), findsNothing);
       expect(find.textContaining('历史章节已失效，请重新选择章节'), findsOneWidget);
       expect(catalog.opened, isEmpty);
+      final previous = (await tester.runAsync(() => history.find(identity)))!;
+      expect(previous.chapterId, 'removed');
+      expect(previous.pageIndex, 1);
+      expect(
+        (await tester.runAsync(() => readLater.watch().first))!.single.id,
+        summary.id,
+      );
       await finish(tester);
     },
   );

@@ -8,6 +8,7 @@ import '../../app/navigation.dart';
 import '../../app/providers.dart';
 import '../../models/comics.dart';
 import '../../models/downloads.dart';
+import '../../models/reader.dart';
 import '../downloads/downloads_controller.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
@@ -67,7 +68,6 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
         context,
         comic: ComicIdentity.local(comic.id),
         summary: comic.summary,
-        firstChapterId: 'main',
         loadChapter: (_) => catalog.chapter(comic),
         chapterDirectory: ref
             .read(comicsProvider)
@@ -88,24 +88,15 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
     try {
       final chapters = downloads.forComic(comic.identity);
       if (chapters.isEmpty) return;
-      final history = ref.read(historyProvider);
-      final previous = await history?.find(comic.identity);
-      final available = chapters.any(
-        (c) => c.chapter.id == previous?.chapterId,
-      );
-      if (!mounted) return;
       final directory = downloads.directory(comic.identity);
       await ReadingNavigation(
-        history: history,
+        history: ref.read(historyProvider),
         readLater: ref.read(readLaterProvider),
       ).open(
         context,
         comic: comic.identity,
         summary: comic,
-        firstChapterId: chapters.first.chapter.id,
-        explicitChapterId: previous != null && !available
-            ? chapters.first.chapter.id
-            : null,
+        resumePolicy: ReadingResumePolicy.firstAvailableChapter,
         loadChapter: (id) => downloads.chapter(comic.identity, id),
         adjacentChapter: directory.adjacent,
         chapterDirectory: directory,

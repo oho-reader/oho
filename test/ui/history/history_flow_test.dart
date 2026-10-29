@@ -340,7 +340,8 @@ void main() {
               opened = ReadingNavigation(history: delayed).open(
                 context,
                 comic: ComicIdentity.local(comic.id),
-                firstChapterId: 'main',
+                chapterDirectory: Comics(local: store)
+                    .directory(ComicIdentity.local(comic.id)),
                 loadChapter: (_) => store.chapter(comic),
               );
               opened!.then((_) => finished = true);
@@ -398,7 +399,11 @@ void main() {
               onPressed: () => ReadingNavigation(history: history).open(
                 context,
                 comic: ComicIdentity.local(comic.id),
-                firstChapterId: 'first',
+                chapterDirectory: ComicDirectory(
+                  (_) => throw StateError(
+                    'Explicit selection must not load the directory',
+                  ),
+                ),
                 explicitChapterId: 'chosen',
                 loadChapter: (id) {
                   loaded = id;
