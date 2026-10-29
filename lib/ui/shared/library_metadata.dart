@@ -7,7 +7,7 @@ import '../../models/history.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
 import 'comic_list.dart';
-import 'favorite_dialogs.dart';
+import '../favorites/favorite_selection_page.dart';
 
 /// Joins library metadata at the page boundary, keeping the shared list generic.
 class LibraryView extends ConsumerWidget {
@@ -74,7 +74,7 @@ class LibraryMetadata {
   ) {
     final target = store;
     if (target == null) return null;
-    return (ids) => showAddToFavorites(context, target, [
+    return (ids) => openAddToFavorites(context, target, [
       for (final entry in entries)
         if (entry.selectionIds.any(ids.contains) && entry.identity != null)
           FavoriteItem(entry.identity!, entry.title),

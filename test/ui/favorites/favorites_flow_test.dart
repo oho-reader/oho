@@ -7,7 +7,7 @@ import 'package:oho/models/reader.dart';
 import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/favorites.dart';
 import 'package:oho/database/repositories/history.dart';
-import 'package:oho/ui/shared/favorite_dialogs.dart';
+import 'package:oho/ui/favorites/favorite_selection_page.dart';
 import 'package:oho/models/favorites.dart';
 import 'package:oho/models/history.dart';
 import 'package:oho/ui/favorites/favorites_page.dart';
@@ -179,10 +179,17 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('添加到收藏'));
       await settle(tester);
+      expect(find.byType(FavoriteSelectionPage), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(TextButton).hitTestable(), findsNothing);
       expect(
         tester
             .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
-            .every((box) => box.value == false),
+            .every(
+              (box) =>
+                  box.value == false &&
+                  box.controlAffinity == ListTileControlAffinity.trailing,
+            ),
         isTrue,
       );
       expect(
@@ -254,7 +261,46 @@ void main() {
     },
   );
 
-  testWidgets('Canceling the add dialog does not change membership', (
+  testWidgets('Edit page restores memberships and allows clearing all lists', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () => openEditFavoriteLists(context, favorites, first),
+              child: const Text('edit'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('edit'));
+    await settle(tester);
+    expect(find.byType(FavoriteSelectionPage), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('编辑收藏列表'), findsOneWidget);
+    expect(
+      tester
+          .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+          .every((tile) => tile.value == true),
+      isTrue,
+    );
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'A'));
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'B'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await settle(tester);
+    expect(find.byType(FavoriteSelectionPage), findsNothing);
+    final snapshot = (await tester.runAsync(favorites.load))!;
+    expect(snapshot.contains(first.identity), isFalse);
+    expect(snapshot.contains(second.identity), isTrue);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  });
+
+  testWidgets('Canceling the add page does not change membership', (
     tester,
   ) async {
     final before = await favorites.load();
@@ -262,7 +308,7 @@ void main() {
       MaterialApp(
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () => showAddToFavorites(context, favorites, [second]),
+            onPressed: () => openAddToFavorites(context, favorites, [second]),
             child: const Text('open'),
           ),
         ),

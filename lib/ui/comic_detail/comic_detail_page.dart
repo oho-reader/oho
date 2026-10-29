@@ -13,7 +13,7 @@ import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
 import '../read_later/read_later_controller.dart';
 import '../shared/comic_cover.dart';
-import '../shared/favorite_dialogs.dart';
+import '../favorites/favorite_selection_page.dart';
 import 'comic_detail_controller.dart';
 
 Future<void> openComicDetail(BuildContext context, ComicSummary summary) =>
@@ -104,9 +104,9 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         controller.details.summary.title,
       );
       if (isFavorite) {
-        await showEditFavoriteLists(context, store, item);
+        await openEditFavoriteLists(context, store, item);
       } else {
-        await showAddToFavorites(context, store, [item]);
+        await openAddToFavorites(context, store, [item]);
       }
     } finally {
       if (mounted) setState(() => _editingFavorite = false);
