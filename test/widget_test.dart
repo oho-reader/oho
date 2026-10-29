@@ -75,7 +75,7 @@ void main() {
         tester
             .widgetList<ListTile>(find.byType(ListTile))
             .map((tile) => (tile.title! as Text).data),
-        ['主题', '下载', '探索', '分类', '阅读器', '漫画源'],
+        ['首页', '主题', '下载', '探索', '分类', '阅读器', '漫画源'],
       );
     },
   );

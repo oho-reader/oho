@@ -35,6 +35,7 @@ void main() {
       expect(container.read(readerSettingsModelProvider), same(second));
 
       await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
       // Disposing the scope must not close resources owned by the application.
       await second.setMode(ReadingMode.continuous);
       expect(second.settings.mode, ReadingMode.continuous);

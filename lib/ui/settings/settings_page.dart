@@ -9,6 +9,7 @@ class SettingsPage extends StatelessWidget {
     required this.onOpenCategorySettings,
     required this.onOpenDownloadSettings,
     required this.onOpenThemeSettings,
+    required this.onOpenHomeSettings,
   });
 
   final VoidCallback onOpenSources;
@@ -17,6 +18,7 @@ class SettingsPage extends StatelessWidget {
   final VoidCallback onOpenCategorySettings;
   final VoidCallback onOpenDownloadSettings;
   final VoidCallback onOpenThemeSettings;
+  final VoidCallback onOpenHomeSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +26,12 @@ class SettingsPage extends StatelessWidget {
       appBar: AppBar(title: const Text('设置')),
       body: ListView(
         children: [
+          ListTile(
+            leading: const Icon(Icons.home_outlined),
+            title: const Text('首页'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: onOpenHomeSettings,
+          ),
           ListTile(
             leading: const Icon(Icons.palette_outlined),
             title: const Text('主题'),

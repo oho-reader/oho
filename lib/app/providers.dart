@@ -4,6 +4,7 @@ import '../database/database.dart';
 import '../models/downloads.dart';
 import '../models/favorites.dart';
 import '../models/history.dart';
+import '../models/home.dart';
 import '../models/comics.dart';
 import '../models/reader.dart';
 import '../models/read_later.dart';
@@ -21,6 +22,12 @@ final readerSettingsModelProvider = Provider<ReaderSettingsModel>(
 
 final themeSettingsModelProvider = Provider<ThemeSettingsModel>((ref) {
   final model = ThemeSettingsModel();
+  ref.onDispose(model.dispose);
+  return model;
+});
+
+final homeSettingsModelProvider = Provider<HomeSettingsModel>((ref) {
+  final model = HomeSettingsModel();
   ref.onDispose(model.dispose);
   return model;
 });

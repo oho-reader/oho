@@ -12,6 +12,7 @@ import '../database/repositories/sources.dart';
 import '../models/downloads.dart';
 import '../models/favorites.dart';
 import '../models/history.dart';
+import '../models/home.dart';
 import '../models/comics.dart';
 import '../models/reader.dart';
 import '../models/sources.dart';
@@ -23,6 +24,7 @@ class AppDependencies {
     this.database,
     this.readerSettings,
     this.themeSettings,
+    this.homeSettings,
     this.localComics,
     this.history,
     this.favorites,
@@ -33,6 +35,7 @@ class AppDependencies {
   final AppDatabase database;
   final ReaderSettingsModel readerSettings;
   final ThemeSettingsModel themeSettings;
+  final HomeSettingsModel homeSettings;
   final LocalCatalog? localComics;
   final History history;
   final Favorites favorites;
@@ -67,10 +70,12 @@ class AppDependencies {
       await downloads.initialize();
       final readerSettings = await ReaderSettingsModel.load();
       final themeSettings = await ThemeSettingsModel.load();
+      final homeSettings = await HomeSettingsModel.load();
       return AppDependencies._(
         database,
         readerSettings,
         themeSettings,
+        homeSettings,
         local,
         history,
         Favorites(FavoritesRepository(database)),
@@ -92,6 +97,8 @@ class AppDependencies {
     await readerSettings.saved;
     themeSettings.dispose();
     await themeSettings.saved;
+    homeSettings.dispose();
+    await homeSettings.saved;
     await downloads.close();
     await sources.close();
     await database.close();

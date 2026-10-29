@@ -7,6 +7,7 @@ import '../database/repositories/read_later.dart';
 import '../models/read_later.dart';
 import '../models/downloads.dart';
 import '../models/history.dart';
+import '../models/home.dart';
 import '../models/favorites.dart';
 import '../models/comics.dart';
 import '../models/reader.dart';
@@ -20,6 +21,7 @@ class OhoApp extends StatefulWidget {
     super.key,
     required this.readerSettings,
     this.themeSettings,
+    this.homeSettings,
     this.localComics,
     this.history,
     this.favorites,
@@ -30,6 +32,7 @@ class OhoApp extends StatefulWidget {
 
   final ReaderSettingsModel readerSettings;
   final ThemeSettingsModel? themeSettings;
+  final HomeSettingsModel? homeSettings;
   final LocalCatalog? localComics;
   final History? history;
   final Favorites? favorites;
@@ -83,6 +86,8 @@ class _OhoAppState extends State<OhoApp> {
         readerSettingsModelProvider.overrideWithValue(widget.readerSettings),
         if (widget.themeSettings case final settings?)
           themeSettingsModelProvider.overrideWithValue(settings),
+        if (widget.homeSettings case final settings?)
+          homeSettingsModelProvider.overrideWithValue(settings),
         localCatalogProvider.overrideWithValue(widget.localComics),
         historyProvider.overrideWithValue(
           widget.history ?? widget.localComics?.history,
