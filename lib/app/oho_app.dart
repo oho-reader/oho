@@ -10,6 +10,7 @@ import '../models/favorites.dart';
 import '../models/comics.dart';
 import '../models/reader.dart';
 import '../models/sources.dart';
+import '../models/theme.dart';
 import 'providers.dart';
 import 'shell.dart';
 
@@ -17,6 +18,7 @@ class OhoApp extends StatefulWidget {
   const OhoApp({
     super.key,
     required this.readerSettings,
+    this.themeSettings,
     this.localComics,
     this.history,
     this.favorites,
@@ -26,6 +28,7 @@ class OhoApp extends StatefulWidget {
   });
 
   final ReaderSettingsModel readerSettings;
+  final ThemeSettingsModel? themeSettings;
   final LocalCatalog? localComics;
   final History? history;
   final Favorites? favorites;
@@ -77,6 +80,8 @@ class _OhoAppState extends State<OhoApp> {
     return ProviderScope(
       overrides: [
         readerSettingsModelProvider.overrideWithValue(widget.readerSettings),
+        if (widget.themeSettings case final settings?)
+          themeSettingsModelProvider.overrideWithValue(settings),
         localCatalogProvider.overrideWithValue(widget.localComics),
         historyProvider.overrideWithValue(
           widget.history ?? widget.localComics?.history,
@@ -96,10 +101,30 @@ class _OhoAppState extends State<OhoApp> {
               (throw StateError('Database has not been initialized')),
         ),
       ],
-      child: MaterialApp(
-        debugShowCheckedModeBanner: false,
-        scaffoldMessengerKey: _messenger,
-        home: const AppShell(),
+      child: Consumer(
+        builder: (context, ref, _) {
+          final settings = ref.watch(themeSettingsModelProvider);
+          return ListenableBuilder(
+            listenable: settings,
+            builder: (context, _) => MaterialApp(
+              debugShowCheckedModeBanner: false,
+              scaffoldMessengerKey: _messenger,
+              themeMode: ThemeMode.values.byName(settings.mode.name),
+              theme: ThemeData(
+                colorScheme: ColorScheme.fromSeed(
+                  seedColor: Color(settings.color.seed),
+                ),
+              ),
+              darkTheme: ThemeData(
+                colorScheme: ColorScheme.fromSeed(
+                  seedColor: Color(settings.color.seed),
+                  brightness: Brightness.dark,
+                ),
+              ),
+              home: const AppShell(),
+            ),
+          );
+        },
       ),
     );
   }

@@ -15,12 +15,14 @@ import '../models/history.dart';
 import '../models/comics.dart';
 import '../models/reader.dart';
 import '../models/sources.dart';
+import '../models/theme.dart';
 
 /// Application-owned dependencies, all using the same SQLite connection.
 class AppDependencies {
   AppDependencies._(
     this.database,
     this.readerSettings,
+    this.themeSettings,
     this.localComics,
     this.history,
     this.favorites,
@@ -30,6 +32,7 @@ class AppDependencies {
 
   final AppDatabase database;
   final ReaderSettingsModel readerSettings;
+  final ThemeSettingsModel themeSettings;
   final LocalCatalog? localComics;
   final History history;
   final Favorites favorites;
@@ -63,9 +66,11 @@ class AppDependencies {
       );
       await downloads.initialize();
       final readerSettings = await ReaderSettingsModel.load();
+      final themeSettings = await ThemeSettingsModel.load();
       return AppDependencies._(
         database,
         readerSettings,
+        themeSettings,
         local,
         history,
         Favorites(FavoritesRepository(database)),
@@ -85,6 +90,8 @@ class AppDependencies {
   Future<void> _close() async {
     readerSettings.dispose();
     await readerSettings.saved;
+    themeSettings.dispose();
+    await themeSettings.saved;
     await downloads.close();
     await sources.close();
     await database.close();

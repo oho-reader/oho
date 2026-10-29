@@ -6,6 +6,7 @@ import '../ui/explore/explore_settings_page.dart';
 import '../ui/home/home_page.dart';
 import '../ui/search/search_page.dart';
 import '../ui/downloads/downloads_page.dart';
+import '../ui/downloads/download_settings_page.dart';
 import '../ui/favorites/favorites_page.dart';
 import '../ui/history/history_page.dart';
 import '../ui/read_later/read_later_page.dart';
@@ -13,6 +14,7 @@ import '../ui/local/local_page.dart';
 import '../ui/settings/settings_page.dart';
 import '../ui/reader/reader_settings_page.dart';
 import '../ui/sources/sources_page.dart';
+import '../ui/theme/theme_settings_page.dart';
 
 // Stable identities; display order is determined by the shell's tab list.
 enum AppTab {
@@ -53,6 +55,8 @@ class _AppShellState extends State<AppShell> {
     onOpenSources: () => _openPage(const SourcesPage()),
     onOpenReaderSettings: () => _openPage(const ReaderSettingsPage()),
     onOpenExploreSettings: () => _openPage(const ExploreSettingsPage()),
+    onOpenDownloadSettings: () => _openPage(const DownloadSettingsPage()),
+    onOpenThemeSettings: () => _openPage(const ThemeSettingsPage()),
   );
 
   void _openHomeDestination(HomeDestination destination) {

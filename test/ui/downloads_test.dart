@@ -18,7 +18,8 @@ import 'package:oho/ui/downloads/chapter_download_page.dart';
 import 'package:oho/ui/downloads/downloads_page.dart';
 import 'package:oho/ui/local/local_page.dart';
 import 'package:oho/ui/reader/reader_page.dart';
-import 'package:oho/ui/settings/settings_page.dart';
+import 'package:oho/app/oho_app.dart';
+import 'package:oho/ui/downloads/download_settings_page.dart';
 
 import '../support/reader_settings.dart';
 
@@ -367,18 +368,19 @@ void main() {
     },
   );
 
-  testWidgets('global settings expose the default Wi-Fi policy', (
+  testWidgets('settings navigate to download policy and preserve changes', (
     tester,
   ) async {
     await tester.pumpWidget(
-      app(
-        SettingsPage(
-          onOpenSources: () {},
-          onOpenReaderSettings: () {},
-          onOpenExploreSettings: () {},
-        ),
-      ),
+      OhoApp(readerSettings: settings, downloads: downloads),
     );
+    await tester.tap(find.byTooltip('设置'));
+    await settle(tester);
+    expect(find.byType(SwitchListTile), findsNothing);
+    expect(find.text('仅 Wi-Fi 下载'), findsNothing);
+    await tester.tap(find.text('下载设置'));
+    await settle(tester);
+    expect(find.byType(DownloadSettingsPage), findsOneWidget);
     expect(
       tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
       isTrue,
@@ -386,6 +388,15 @@ void main() {
     await tester.tap(find.text('仅 Wi-Fi 下载'));
     await settle(tester);
     expect(downloads.wifiOnly, isFalse);
+    expect(
+      tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+      isFalse,
+    );
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.byType(SwitchListTile), findsNothing);
+    await tester.tap(find.text('下载设置'));
+    await settle(tester);
     expect(
       tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
       isFalse,

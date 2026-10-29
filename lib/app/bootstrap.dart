@@ -53,6 +53,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
         return OhoApp(
           database: dependencies.database,
           readerSettings: dependencies.readerSettings,
+          themeSettings: dependencies.themeSettings,
           localComics: dependencies.localComics,
           history: dependencies.history,
           favorites: dependencies.favorites,
