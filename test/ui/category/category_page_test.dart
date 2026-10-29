@@ -122,7 +122,7 @@ void main() {
       await settle(tester);
       await disabling;
     }
-    expect(find.text('暂无已启用的书源，请先导入并启用书源'), findsOneWidget);
+    expect(find.text('暂无已启用的漫画源'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

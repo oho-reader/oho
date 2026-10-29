@@ -26,7 +26,7 @@ void main() {
         expect(find.byType(TabBar), findsNothing);
       } else {
         expect(
-          find.text(name == 'Favorites' ? '暂无收藏' : '暂无已启用的书源，请先导入并启用书源'),
+          find.text(name == 'Favorites' ? '暂无收藏' : '暂无已启用的漫画源'),
           findsOneWidget,
         );
         expect(find.byTooltip('设置'), findsNothing);

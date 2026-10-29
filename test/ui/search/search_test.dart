@@ -173,7 +173,7 @@ void main() {
     },
   );
 
-  searchTest('No searchable sources show guidance and disable submission', (
+  searchTest('No searchable sources show empty state and disable submission', (
     tester,
   ) async {
     await tester.runAsync(() async {
@@ -181,7 +181,7 @@ void main() {
       await fixture.sources.setEnabled('beta', false);
     });
     await open(tester);
-    expect(find.textContaining('暂无可搜索的 source'), findsOneWidget);
+    expect(find.text('暂无可搜索的漫画源'), findsOneWidget);
     expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
     expect(find.byType(DropdownButton<String>), findsNothing);
     expect(fixture.searchCalls, isEmpty);

@@ -316,7 +316,7 @@ class _SourceSelector extends StatelessWidget {
     if (entries.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(16),
-        child: Text('暂无可搜索的 source，请先添加或启用支持搜索的 source'),
+        child: Text('暂无可搜索的漫画源'),
       );
     }
     return Padding(

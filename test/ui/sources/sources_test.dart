@@ -142,7 +142,7 @@ void main() {
     await tester.tap(find.text('确认'));
     await settlePlugin(tester);
     expect(catalog.installed, isEmpty);
-    expect(find.text('导入可信的 .js 漫画源'), findsOneWidget);
+    expect(find.text('暂无漫画源'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await closeCatalog(tester, catalog);
     closedInTest = true;

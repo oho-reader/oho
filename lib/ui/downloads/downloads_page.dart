@@ -75,7 +75,7 @@ class DownloadsPage extends ConsumerWidget {
                 ),
               Expanded(
                 child: groups.isEmpty
-                    ? const Center(child: Text('暂无下载任务，已完成内容请在本地查看'))
+                    ? const Center(child: Text('暂无下载任务'))
                     : ListView(
                         children: [
                           for (final tasks in groups.values) ...[

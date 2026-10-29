@@ -200,7 +200,7 @@ class _AddDialogState extends State<_AddDialog> {
                 else if (!snapshot.hasData)
                   const CircularProgressIndicator()
                 else if (lists.isEmpty)
-                  const Text('请先新建列表')
+                  const Text('暂无收藏列表')
                 else
                   Flexible(
                     child: SingleChildScrollView(

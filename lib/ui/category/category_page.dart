@@ -67,7 +67,7 @@ class CategoryPage extends ConsumerWidget {
         ),
         data: (_) {
           if (view.sources.isEmpty) {
-            return const Center(child: Text('暂无已启用的书源，请先导入并启用书源'));
+            return const Center(child: Text('暂无已启用的漫画源'));
           }
           return Column(
             children: [

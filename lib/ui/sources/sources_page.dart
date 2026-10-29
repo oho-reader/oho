@@ -102,7 +102,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                     if (_busy) const LinearProgressIndicator(),
                     Expanded(
                       child: sources.isEmpty
-                          ? const Center(child: Text('导入可信的 .js 漫画源'))
+                          ? const Center(child: Text('暂无漫画源'))
                           : ListView(
                               children: [
                                 for (final source in sources)
