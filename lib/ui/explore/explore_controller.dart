@@ -64,9 +64,33 @@ class ExploreViewState {
 
 class ExploreController extends Notifier<ExploreViewState> {
   ExploreCatalog? _catalog;
+  bool _active = true;
+
+  /// Catalog changes may arrive after this page was removed or covered.
+  void setActive(bool active) {
+    if (_active == active) return;
+    _active = active;
+    if (active) _scheduleLoad();
+  }
+
+  void _scheduleLoad() {
+    scheduleMicrotask(() {
+      if (!ref.mounted || !_active) return;
+      final key = state.selectedKey;
+      if (key == null) return;
+      final tab = state.tabs[key];
+      if (tab == null) {
+        select(key);
+      } else if (tab.error != null && !tab.loading) {
+        unawaited(retry());
+      }
+    });
+  }
 
   @override
   ExploreViewState build() {
+    ref.onCancel(() => setActive(false));
+    ref.onResume(() => setActive(true));
     final catalog = ref.watch(exploreCatalogProvider).value;
     _catalog = catalog;
     if (catalog == null) return const ExploreViewState();
@@ -75,11 +99,7 @@ class ExploreController extends Notifier<ExploreViewState> {
     ref.onDispose(() => catalog.removeListener(changed));
     final entries = catalog.entries;
     final selected = entries.firstOrNull?.key;
-    if (selected != null) {
-      scheduleMicrotask(() {
-        if (ref.mounted && state.selectedKey == selected) select(selected);
-      });
-    }
+    if (selected != null) _scheduleLoad();
     return ExploreViewState(entries: entries, selectedKey: selected);
   }
 
@@ -100,10 +120,8 @@ class ExploreController extends Notifier<ExploreViewState> {
       selectedKey: selected,
       tabs: tabs,
     );
-    if (selected != null && !tabs.containsKey(selected)) {
-      scheduleMicrotask(() {
-        if (ref.mounted && state.selectedKey == selected) select(selected);
-      });
+    if (_active && selected != null && !tabs.containsKey(selected)) {
+      _scheduleLoad();
     }
   }
 
@@ -114,7 +132,7 @@ class ExploreController extends Notifier<ExploreViewState> {
       selectedKey: key,
       tabs: state.tabs,
     );
-    if (!state.tabs.containsKey(key)) unawaited(_fetch(key, 0));
+    if (_active && !state.tabs.containsKey(key)) unawaited(_fetch(key, 0));
   }
 
   void _put(String key, ExploreTabState tab) {

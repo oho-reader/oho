@@ -20,6 +20,7 @@ class ExplorePage extends ConsumerWidget {
     final catalog = ref.watch(exploreCatalogProvider);
     final view = ref.watch(exploreControllerProvider);
     final controller = ref.read(exploreControllerProvider.notifier);
+    controller.setActive(ModalRoute.isCurrentOf(context) ?? true);
     final tab = view.selected;
     return Scaffold(
       appBar: AppBar(

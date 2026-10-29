@@ -336,8 +336,10 @@ class ComicList extends StatelessWidget {
     this.onLongPress,
     this.expandedIds = const {},
     this.onToggleExpanded,
+    this.physics,
   });
 
+  final ScrollPhysics? physics;
   final List<ComicListEntry> entries;
   final Set<String>? selectedIds;
   final ValueChanged<String>? onSelect;
@@ -348,6 +350,7 @@ class ComicList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView.builder(
+      physics: physics,
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: entries.length,
       itemBuilder: (context, index) {

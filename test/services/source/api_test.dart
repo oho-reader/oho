@@ -48,6 +48,72 @@ void main() {
     },
   );
 
+  test('Category groups validate titles, items and object targets', () {
+    expect(
+      () => validateSourceResult('getCategories', [
+        {
+          'title': '主题',
+          'items': [
+            {
+              'title': '冒险',
+              'target': {
+                'kind': 'tag',
+                'nested': [1, true],
+              },
+            },
+          ],
+        },
+      ]),
+      returnsNormally,
+    );
+    expect(() => validateSourceResult('getCategories', []), returnsNormally);
+    for (final invalid in <Object?>[
+      null,
+      {},
+      [
+        {'title': '主题'},
+      ],
+      [
+        {'title': '', 'items': []},
+      ],
+      [
+        {
+          'title': '主题',
+          'items': [
+            {'title': '冒险', 'target': 'tag'},
+          ],
+        },
+      ],
+      [
+        {
+          'title': '主题',
+          'items': [
+            {'title': ' ', 'target': {}},
+          ],
+        },
+      ],
+    ]) {
+      expect(
+        () => validateSourceResult('getCategories', invalid),
+        throwsA(isA<SourceException>()),
+      );
+    }
+    expect(
+      () => validateSourceDescription({
+        'methods': [
+          'getComic',
+          'getChapters',
+          'getChapter',
+          'resolveImage',
+          'getCategories',
+        ],
+        'settings': [],
+        'explore': [],
+      }),
+      throwsA(isA<SourceException>()),
+    );
+  });
+
   test(
     'Settings require unique keys, valid defaults and supported components',
     () {

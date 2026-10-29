@@ -116,6 +116,7 @@ const sourceMethods = {
   'transformImage',
   'search',
   'getList',
+  'getCategories',
   'getSettings',
   'onAction',
   'onSettingChanged',
@@ -221,6 +222,16 @@ void validateSourceResult(String method, Object? result) {
           );
         }
       }
+    case 'getCategories':
+      for (final value in _list(result, 'categories')) {
+        final group = sourceObject(value, 'category group');
+        sourceString(group['title'], 'category group.title');
+        for (final value in _list(group['items'], 'category group.items')) {
+          final item = sourceObject(value, 'category item');
+          sourceString(item['title'], 'category item.title');
+          sourceObject(item['target'], 'category item.target');
+        }
+      }
     case 'getSettings':
       validateSourceSettings(result);
   }
@@ -296,6 +307,9 @@ void validateSourceDescription(Map<String, Object?> description) {
       }) ||
       methods.any((method) => !sourceMethods.contains(method))) {
     throw const SourceException('invalidPlugin', 'Invalid source methods');
+  }
+  if (methods.contains('getCategories') && !methods.contains('getList')) {
+    throw const SourceException('invalidPlugin', 'Categories require getList');
   }
   validateSourceSettings(description['settings']);
   if ((description['settings'] as List).any(

@@ -177,6 +177,14 @@ class SearchSource {
   final String revision;
 }
 
+/// An enabled source shown in Category, including sources without categories.
+class CategorySource {
+  const CategorySource(this.id, this.name, this.revision);
+  final String id;
+  final String name;
+  final String revision;
+}
+
 /// One independently sortable Explore column, identified within its source.
 class SourceExplore {
   SourceExplore._(this._plugin, this._declaration, this.revision);
@@ -253,6 +261,12 @@ class SourceCatalog extends ChangeNotifier {
           plugin.manifest.name,
           _records[plugin.manifest.id]!.scriptName,
         ),
+  ];
+
+  List<CategorySource> get categorySources => [
+    for (final record in _records.values)
+      if (record.enabled)
+        CategorySource(record.id, _manifest(record).name, record.scriptName),
   ];
 
   SourceManifest _manifest(SourceRecord record) =>

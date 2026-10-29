@@ -20,6 +20,10 @@ class ExploreFixture {
   late SourceCatalog sources;
   late ExploreCatalog explore;
   final columns = <String, List<String>>{};
+  final settings = <Map<String, Object?>>[];
+  final categories = <String, List<Map<String, Object?>>>{};
+  final categoryCalls = <String>[];
+  FutureOr<Object?> Function(String source)? onCategories;
   final calls = <({String source, Map<String, Object?> args})>[];
   FutureOr<Object?> Function(String source, Map<String, Object?> args)? onList;
   final searchCalls = <({String source, Map<String, Object?> args})>[];
@@ -109,11 +113,12 @@ class _Runtime implements SourceRuntime {
       'getChapter',
       'resolveImage',
       'getList',
+      if (fixture.categories.containsKey(id)) 'getCategories',
       if (!fixture.nonSearchable.contains(id)) 'search',
       'resolveCover',
       'transformImage',
     ],
-    'settings': [],
+    'settings': fixture.settings,
     'explore': [
       for (final entry in entries)
         {
@@ -137,6 +142,12 @@ class _Runtime implements SourceRuntime {
 
   @override
   Future<Object?> invoke(String method, Map<String, Object?> args) async {
+    if (method == 'getCategories') {
+      fixture.categoryCalls.add(id);
+      return fixture.onCategories == null
+          ? fixture.categories[id]!
+          : await fixture.onCategories!(id);
+    }
     if (method == 'getList') {
       fixture.calls.add((source: id, args: args));
       return fixture.onList == null
