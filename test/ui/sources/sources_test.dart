@@ -1,7 +1,3 @@
-// These tests require the native JS runtime bundled for Android and iOS.
-@TestOn('android || ios')
-library;
-
 import 'dart:convert';
 import 'dart:io';
 
@@ -43,7 +39,8 @@ Future<void> closeCatalog(WidgetTester tester, SourceCatalog catalog) async {
   expect(
     closed,
     isTrue,
-    reason: 'Workers must close while FakeAsync is still being pumped',
+    reason:
+        'Catalog operations must finish while FakeAsync is still being pumped',
   );
   await closing;
 }
@@ -61,6 +58,7 @@ void main() {
       SourcesRepository(database),
       directory,
       secrets: MemorySourceSecrets(),
+      runtimeFactory: SourceFixture().start,
     );
     await catalog.initialize();
     const script = sourceFixture;

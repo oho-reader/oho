@@ -1,7 +1,3 @@
-// These tests require the native JS runtime bundled for Android and iOS.
-@TestOn('android || ios')
-library;
-
 import 'dart:convert';
 import 'dart:io';
 
@@ -20,7 +16,15 @@ void main() {
   late AppDatabase database;
   late SourceCatalog catalog;
   late MemorySourceSecrets secrets;
+  late SourceFixture fixture;
   const template = sourceFixture;
+
+  SourceCatalog createCatalog() => SourceCatalog(
+    SourcesRepository(database),
+    directory,
+    secrets: secrets,
+    runtimeFactory: fixture.start,
+  );
 
   Future<SourceImport> candidate([String? script]) => SourceImport.read(
     'source.js',
@@ -31,11 +35,8 @@ void main() {
     directory = await Directory.systemTemp.createTemp('oho_sources_');
     database = AppDatabase.withExecutor(NativeDatabase.memory());
     secrets = MemorySourceSecrets();
-    catalog = SourceCatalog(
-      SourcesRepository(database),
-      directory,
-      secrets: secrets,
-    );
+    fixture = SourceFixture();
+    catalog = createCatalog();
     await catalog.initialize();
   });
   tearDown(() async {
@@ -44,48 +45,45 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  test(
-    'Protocol fixture installs, exposes settings and invokes all content hooks',
-    () async {
-      await catalog.install(await candidate());
-      expect(catalog.installed.single.manifest.id, 'example.demo');
-      expect(catalog.installed.single.error, isNull);
-      final plugin = await catalog.load('example.demo');
-      expect(await catalog.load('example.demo'), same(plugin));
-      expect(
-        (await plugin.call('getComic', {'comicId': 'demo'}) as Map)['title'],
-        'Demo comic',
-      );
-      expect(
-        (await plugin.call('getChapters', {'comicId': 'demo'}) as Map)['items'],
-        hasLength(1),
-      );
-      final chapter = await plugin.call('getChapter', {
-        'comicId': 'demo',
-        'chapterId': 'main',
-      }) as Map;
-      final image = await plugin.call('resolveImage', {
-        'page': (chapter['pages'] as List).first,
-      }) as Map;
-      expect(image['url'], 'https://example.org/demo/1.jpg');
-      expect(await plugin.call('search', {'query': 'demo'}), isA<Map>());
-      expect(
-        await plugin.call('getList', {
-          'target': {'kind': 'latest'},
-        }),
-        isA<Map>(),
-      );
-      expect(
-        await plugin.call('resolveCover', {
-          'url': 'https://example.org/cover.jpg',
-        }),
-        isA<Map>(),
-      );
-      expect(await plugin.settings(), hasLength(5));
-      await plugin.call('onAction', {'key': 'test'});
-      expect((await plugin.settings()).last['value'], '1');
-    },
-  );
+  test('Catalog installs runtime declarations, exposes settings and forwards content calls', () async {
+    await catalog.install(await candidate());
+    expect(catalog.installed.single.manifest.id, 'example.demo');
+    expect(catalog.installed.single.error, isNull);
+    final plugin = await catalog.load('example.demo');
+    expect(await catalog.load('example.demo'), same(plugin));
+    expect(
+      (await plugin.call('getComic', {'comicId': 'demo'}) as Map)['title'],
+      'Demo comic',
+    );
+    expect(
+      (await plugin.call('getChapters', {'comicId': 'demo'}) as Map)['items'],
+      hasLength(1),
+    );
+    final chapter = await plugin.call('getChapter', {
+      'comicId': 'demo',
+      'chapterId': 'main',
+    }) as Map;
+    final image = await plugin.call('resolveImage', {
+      'page': (chapter['pages'] as List).first,
+    }) as Map;
+    expect(image['url'], 'https://example.org/demo/1.jpg');
+    expect(await plugin.call('search', {'query': 'demo'}), isA<Map>());
+    expect(
+      await plugin.call('getList', {
+        'target': {'kind': 'latest'},
+      }),
+      isA<Map>(),
+    );
+    expect(
+      await plugin.call('resolveCover', {
+        'url': 'https://example.org/cover.jpg',
+      }),
+      isA<Map>(),
+    );
+    expect(await plugin.settings(), hasLength(5));
+    await plugin.call('onAction', {'key': 'test'});
+    expect((await plugin.settings()).last['value'], '1');
+  });
 
   test('Replacement requires confirmation; failed validation leaves old plugin usable', () async {
     await catalog.install(await candidate());
@@ -100,13 +98,21 @@ void main() {
         ),
       ),
     );
-    await expectLater(
-      catalog.install(
-        await candidate('$template\nthrow new Error("bad");'),
-        replace: true,
-      ),
-      throwsA(isA<SourceException>()),
-    );
+    fixture.failStart = true;
+    try {
+      await expectLater(
+        catalog.install(await candidate(), replace: true),
+        throwsA(
+          isA<SourceException>().having(
+            (error) => error.code,
+            'code',
+            'loadFailed',
+          ),
+        ),
+      );
+    } finally {
+      fixture.failStart = false;
+    }
     expect(await catalog.load('example.demo'), same(old));
     await catalog.setSetting('example.demo', 'cdn', 'https://cdn.example.org');
     final changed = template.replaceFirst(
@@ -132,11 +138,7 @@ void main() {
     expect(stored.singleWhere((row) => row.key == 'token').valueJson, isNull);
     expect(stored.singleWhere((row) => row.key == 'token').secret, isTrue);
     await catalog.close();
-    catalog = SourceCatalog(
-      SourcesRepository(database),
-      directory,
-      secrets: secrets,
-    );
+    catalog = createCatalog();
     await catalog.initialize();
     final plugin = await catalog.load('example.demo');
     expect(await plugin.settingValue('cdn'), 'https://cdn.example.org');
@@ -215,11 +217,7 @@ void main() {
         .writeAsString('broken');
     final orphan = File('${directory.path}/scripts/orphan.js');
     await orphan.writeAsString('orphan');
-    catalog = SourceCatalog(
-      SourcesRepository(database),
-      directory,
-      secrets: secrets,
-    );
+    catalog = createCatalog();
     await catalog.initialize();
     expect(catalog.installed.single.error, isNotNull);
     expect(await orphan.exists(), isFalse);
