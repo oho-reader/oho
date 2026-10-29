@@ -5,8 +5,19 @@ import 'package:flutter/material.dart';
 import '../../models/comics.dart';
 
 class ComicCover extends StatelessWidget {
-  const ComicCover({super.key, this.image});
+  const ComicCover({super.key, this.image, this.loading = false});
+
+  ComicCover.snapshot(AsyncSnapshot<Uint8List?> snapshot, {super.key})
+    : image = snapshot.hasData && !snapshot.hasError
+          ? MemoryImage(snapshot.data!)
+          : null,
+      loading =
+          !snapshot.hasData &&
+          !snapshot.hasError &&
+          snapshot.connectionState == ConnectionState.waiting;
+
   final ImageProvider? image;
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -15,12 +26,16 @@ class ComicCover extends StatelessWidget {
       height: 128,
       child: Icon(Icons.broken_image_outlined),
     );
+    const blank = SizedBox(width: 96, height: 128);
+    if (loading) return blank;
     if (image == null) return unavailable;
     return Image(
       image: ResizeImage(image!, width: 288),
       width: 96,
       height: 128,
       fit: BoxFit.cover,
+      frameBuilder: (_, child, frame, synchronous) =>
+          synchronous || frame != null ? child : blank,
       errorBuilder: (_, _, _) => unavailable,
     );
   }
@@ -41,7 +56,7 @@ class ComicThumbnail extends StatefulWidget {
 }
 
 class _ComicThumbnailState extends State<ComicThumbnail> {
-  Future<Uint8List>? _bytes;
+  Future<Uint8List?>? _bytes;
   @override
   void initState() {
     super.initState();
@@ -59,11 +74,9 @@ class _ComicThumbnailState extends State<ComicThumbnail> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
+  Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
     future: _bytes,
-    builder: (context, snapshot) => ComicCover(
-      image: snapshot.hasData ? MemoryImage(snapshot.data!) : null,
-    ),
+    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
   );
 }
 
@@ -96,10 +109,6 @@ class _ChapterCoverState extends State<ChapterCover> {
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List>(
     future: _bytes,
-    builder: (context, snapshot) => ComicCover(
-      image: snapshot.hasError || !snapshot.hasData
-          ? null
-          : MemoryImage(snapshot.data!),
-    ),
+    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
   );
 }

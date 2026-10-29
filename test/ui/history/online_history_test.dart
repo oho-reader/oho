@@ -8,11 +8,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/history.dart';
+import 'package:oho/database/repositories/favorites.dart';
 import 'package:oho/models/comics.dart';
 import 'package:oho/models/history.dart';
+import 'package:oho/models/favorites.dart';
 import 'package:oho/models/reader.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/history/history_page.dart';
+import 'package:oho/ui/favorites/favorites_page.dart';
 import 'package:oho/ui/reader/reader_page.dart';
 import 'package:oho/ui/shared/comic_cover.dart';
 import 'package:oho/ui/shared/content_controller.dart';
@@ -52,6 +55,28 @@ class _OnlineComics extends Comics {
       _Chapter();
 }
 
+class _CoverlessComics extends Comics {
+  static const summary = ComicSummary(
+    sourceId: 'alpha',
+    id: 'coverless',
+    title: 'No cover',
+  );
+
+  @override
+  Future<ComicDetails> details(
+    ComicSummary summary, {
+    ComicDetails? previousDetails,
+  }) async => ComicDetails(_CoverlessComics.summary);
+
+  @override
+  ComicDirectory directory(ComicIdentity comic) =>
+      _OnlineComics().directory(comic);
+
+  @override
+  Future<ReadingChapter> chapter(ComicIdentity comic, String chapterId) async =>
+      _Chapter();
+}
+
 class _Chapter implements ReadingChapter {
   @override
   String get title => '正文';
@@ -82,6 +107,68 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     await tester.pumpAndSettle();
+  }
+
+  for (final entry in [
+    ('History', const HistoryPage()),
+    ('Favorites', const FavoritesPage()),
+  ]) {
+    testWidgets(
+      '${entry.$1} opens a coverless comic and resumes reading with placeholders',
+      (tester) async {
+        final comics = _CoverlessComics();
+        const summary = _CoverlessComics.summary;
+        final favorites = Favorites(FavoritesRepository(database));
+        final list = await favorites.createList('Saved');
+        await favorites.add(
+          [FavoriteItem(summary.identity, summary.title)],
+          {list},
+        );
+        await history.save(
+          comic: summary.identity,
+          chapterId: 'main',
+          title: '正文',
+          summary: summary,
+          pageCount: 2,
+          position: const ReadingPosition(pageIndex: 1),
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              comicsProvider.overrideWithValue(comics),
+              readingContentProvider.overrideWith((_) async => comics),
+              historyProvider.overrideWithValue(history),
+              favoritesProvider.overrideWithValue(favorites),
+              readerSettingsModelProvider.overrideWithValue(settings),
+            ],
+            child: MaterialApp(home: entry.$2),
+          ),
+        );
+        try {
+          await settle(tester);
+          expect(
+            tester.widget<ComicCover>(find.byType(ComicCover)).image,
+            isNull,
+          );
+          await tester.tap(find.text(summary.title));
+          await settle(tester);
+          expect(find.byType(ComicDetailPage), findsOneWidget);
+          expect(
+            tester.widget<ComicCover>(find.byType(ComicCover)).image,
+            isNull,
+          );
+          expect(find.textContaining('暂无封面'), findsNothing);
+          await tester.tap(find.text('继续阅读'));
+          await settle(tester);
+          expect(find.byType(ReaderPage), findsOneWidget);
+          expect(find.text('2 / 2'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        } finally {
+          await tester.pumpWidget(const SizedBox.shrink());
+          await settle(tester);
+        }
+      },
+    );
   }
 
   for (final symptom in ['comic title', 'cover thumbnail']) {

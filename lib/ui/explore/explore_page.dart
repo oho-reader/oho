@@ -207,8 +207,6 @@ class _SourceCoverState extends State<_SourceCover> {
     initialData: widget.comic.coverUrl == null
         ? null
         : widget.catalog.cachedCover(widget.comic),
-    builder: (_, snapshot) => ComicCover(
-      image: snapshot.hasData ? MemoryImage(snapshot.data!) : null,
-    ),
+    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
   );
 }

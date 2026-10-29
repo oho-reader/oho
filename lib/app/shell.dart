@@ -7,7 +7,6 @@ import '../ui/explore/explore_settings_page.dart';
 import '../ui/home/home_page.dart';
 import '../ui/home/home_settings_page.dart';
 import '../ui/search/search_page.dart';
-import '../ui/downloads/downloads_page.dart';
 import '../ui/downloads/download_settings_page.dart';
 import '../ui/favorites/favorites_page.dart';
 import '../ui/history/history_page.dart';
@@ -68,7 +67,6 @@ class _AppShellState extends State<AppShell> {
       HomeDestination.search => const SearchPage(),
       HomeDestination.history => const HistoryPage(),
       HomeDestination.readLater => const ReadLaterPage(),
-      HomeDestination.downloads => const DownloadsPage(),
       HomeDestination.localComics => const LocalComicsPage(),
     };
     _openPage(page);

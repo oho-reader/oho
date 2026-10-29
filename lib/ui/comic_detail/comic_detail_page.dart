@@ -426,7 +426,7 @@ class _Retry extends StatelessWidget {
 
 class _DetailCover extends StatefulWidget {
   const _DetailCover({super.key, this.load});
-  final Future<Uint8List> Function()? load;
+  final Future<Uint8List?> Function()? load;
   @override
   State<_DetailCover> createState() => _DetailCoverState();
 }
@@ -434,10 +434,8 @@ class _DetailCover extends StatefulWidget {
 class _DetailCoverState extends State<_DetailCover> {
   late final _bytes = widget.load?.call();
   @override
-  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
+  Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
     future: _bytes,
-    builder: (_, snapshot) => ComicCover(
-      image: snapshot.hasData ? MemoryImage(snapshot.data!) : null,
-    ),
+    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
   );
 }

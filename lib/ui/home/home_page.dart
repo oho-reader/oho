@@ -6,7 +6,7 @@ import '../../models/home.dart';
 import '../shared/comic_cover.dart';
 import 'home_controller.dart';
 
-enum HomeDestination { search, history, readLater, downloads, localComics }
+enum HomeDestination { search, history, readLater, localComics }
 
 class HomePage extends ConsumerWidget {
   const HomePage({super.key, required this.onOpen});
@@ -62,7 +62,6 @@ class HomePage extends ConsumerWidget {
                               leading: Icon(switch (card) {
                                 HomeCard.history => Icons.history_outlined,
                                 HomeCard.readLater => Icons.bookmark_border,
-                                HomeCard.downloads => Icons.download_outlined,
                                 HomeCard.localComics => Icons.folder_outlined,
                               }),
                               title: Text(card.label),

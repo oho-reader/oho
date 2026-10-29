@@ -130,8 +130,8 @@ void main() {
     await tester.pumpWidget(
       OhoApp(readerSettings: settings, localComics: store, history: history),
     );
-    await tester.ensureVisible(find.text('本地漫画'));
-    await tester.tap(find.text('本地漫画'));
+    await tester.ensureVisible(find.text('本地'));
+    await tester.tap(find.text('本地'));
     await settle(tester);
   }
 
@@ -208,8 +208,8 @@ void main() {
       );
       await tester.pageBack();
       await settle(tester);
-      await tester.ensureVisible(find.text('本地漫画'));
-      await tester.tap(find.text('本地漫画'));
+      await tester.ensureVisible(find.text('本地'));
+      await tester.tap(find.text('本地'));
       await settle(tester);
       await tester.tap(find.text('comic'));
       await settle(tester);

@@ -10,6 +10,7 @@ import '../../models/comics.dart';
 import '../../models/downloads.dart';
 import '../../models/reader.dart';
 import '../downloads/downloads_controller.dart';
+import '../downloads/downloads_page.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
 import '../shared/library_metadata.dart';
@@ -154,7 +155,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
         ];
         final error = comics.error ?? downloaded.error ?? metadata.error;
         return ComicListPage(
-          title: '本地漫画',
+          title: '本地',
           entries: metadata.decorate(entries),
           onAddToFavorites: metadata.addAction(context, entries),
           loading:
@@ -178,6 +179,13 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
           deleteMessage:
               '将删除所选本地文件，此操作不可撤销。导入漫画同时删除历史和进度，下载漫画保留共享阅读进度。原始压缩包不受影响。',
           actions: [
+            IconButton(
+              tooltip: '下载',
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const DownloadsPage()),
+              ),
+              icon: const Icon(Icons.download_outlined),
+            ),
             IconButton(
               tooltip: '导入漫画',
               onPressed: catalog == null || comics.isLoading ? null : _import,
@@ -207,8 +215,6 @@ class _DownloadedCoverState extends State<_DownloadedCover> {
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List>(
     future: _bytes,
-    builder: (context, snapshot) => ComicCover(
-      image: snapshot.hasData ? MemoryImage(snapshot.data!) : null,
-    ),
+    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
   );
 }

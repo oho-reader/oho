@@ -163,8 +163,6 @@ class _CategoryCoverState extends State<_CategoryCover> {
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List>(
     future: _bytes,
-    builder: (_, snapshot) => ComicCover(
-      image: snapshot.hasData ? MemoryImage(snapshot.data!) : null,
-    ),
+    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
   );
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
@@ -5,12 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/providers.dart';
-import 'package:oho/database/database.dart';
+import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/history.dart';
 import 'package:oho/models/comics.dart';
 import 'package:oho/models/history.dart';
+import 'package:oho/models/downloads.dart';
 import 'package:oho/models/home.dart';
 import 'package:oho/models/reader.dart';
+import 'package:oho/ui/downloads/downloads_controller.dart';
+import 'package:oho/ui/local/local_controller.dart';
 import 'package:oho/ui/home/home_controller.dart';
 import 'package:oho/ui/home/home_page.dart';
 import 'package:oho/ui/home/home_settings_page.dart';
@@ -48,17 +52,22 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await settings.reorder(3, 0);
-    await settings.setVisible(HomeCard.downloads, false);
+    expect(find.text('下载'), findsNothing);
+    expect(find.text('本地漫画'), findsNothing);
+    await settings.reorder(2, 0);
     await tester.pumpAndSettle();
     expect(
       tester
           .widgetList<ListTile>(find.byType(ListTile))
           .map((tile) => (tile.title! as Text).data),
-      ['本地漫画', '历史', '稍后再看'],
+      ['本地', '历史', '稍后再看'],
     );
-    await tester.tap(find.text('本地漫画'));
+    await tester.tap(find.text('本地'));
     expect(opened, [HomeDestination.localComics]);
+    await settings.setVisible(HomeCard.history, false);
+    await tester.pumpAndSettle();
+    expect(find.text('历史'), findsNothing);
+    expect(find.text('本地'), findsOneWidget);
     for (final card in HomeCard.values) {
       await settings.setVisible(card, false);
     }
@@ -80,6 +89,8 @@ void main() {
         child: const MaterialApp(home: HomeSettingsPage()),
       ),
     );
+    expect(find.text('下载'), findsNothing);
+    expect(find.text('本地'), findsOneWidget);
     await tester.tap(find.byType(Switch).first);
     await tester.pumpAndSettle();
     expect(settings.isVisible(HomeCard.history), isFalse);
@@ -131,6 +142,42 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('Local preview combines imports and completed downloads, deduplicating chapters', () async {
+    final downloaded = StreamController<List<DownloadContent>>();
+    addTearDown(downloaded.close);
+    final local = LocalComic(
+      id: 'imported',
+      title: 'Imported',
+      pageCount: 1,
+      importedAt: DateTime(2026),
+    );
+    DownloadContent chapter(String comicId, int order) => DownloadContent(
+      '$comicId-$order',
+      ComicSummary(sourceId: 'fake', id: comicId, title: comicId),
+      ComicChapter(id: '$order', title: '$order', order: order),
+      1,
+    );
+    final container = ProviderContainer(
+      overrides: [
+        localComicsProvider.overrideWith((ref) => Stream.value([local])),
+        downloadedChaptersProvider.overrideWith((ref) => downloaded.stream),
+      ],
+    );
+    addTearDown(container.dispose);
+    final provider = homePreviewProvider(HomeCard.localComics);
+    final subscription = container.listen(provider, (_, _) {});
+    addTearDown(subscription.close);
+    downloaded.add([chapter('downloaded', 1), chapter('downloaded', 2)]);
+    await pumpEventQueue();
+    final preview = await container.read(provider.future);
+    expect(preview.map((comic) => comic.id), ['downloaded', 'imported']);
+    downloaded.add([]);
+    await pumpEventQueue();
+    expect(container.read(provider).requireValue.map((comic) => comic.id), [
+      'imported',
+    ]);
+  });
 
   test('History previews track recent reads and limit to six comics', () async {
     final database = AppDatabase.withExecutor(NativeDatabase.memory());

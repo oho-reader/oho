@@ -1,10 +1,10 @@
-import 'dart:async';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../models/comics.dart';
 import '../../models/home.dart';
+import '../downloads/downloads_controller.dart';
+import '../local/local_controller.dart';
 
 List<ComicSummary> _preview(Iterable<ComicSummary> comics) {
   final seen = <String>{};
@@ -27,29 +27,16 @@ final homePreviewProvider = StreamProvider.autoDispose
           return ref.watch(readLaterProvider)?.watch().map(_preview) ??
               Stream.value(const []);
         case HomeCard.localComics:
-          return ref
-                  .watch(localCatalogProvider)
-                  ?.watch()
-                  .map(
-                    (comics) => _preview(comics.map((comic) => comic.summary)),
-                  ) ??
-              Stream.value(const []);
-        case HomeCard.downloads:
-          final downloads = ref.watch(downloadsProvider);
-          if (downloads == null) return Stream.value(const []);
-          final controller = StreamController<List<ComicSummary>>();
-          void update() => controller.add(
+          final downloaded = ref
+              .watch(downloadedChaptersProvider)
+              .asData
+              ?.value;
+          final local = ref.watch(localComicsProvider).asData?.value;
+          return Stream.value(
             _preview([
-              ...downloads.tasks.reversed.map((task) => task.content.comic),
-              ...downloads.chapters.reversed.map((chapter) => chapter.comic),
+              for (final chapter in downloaded ?? []) chapter.comic,
+              for (final comic in local ?? []) comic.summary,
             ]),
           );
-          downloads.addListener(update);
-          update();
-          ref.onDispose(() {
-            downloads.removeListener(update);
-            unawaited(controller.close());
-          });
-          return controller.stream;
       }
     });

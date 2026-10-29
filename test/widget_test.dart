@@ -123,8 +123,7 @@ void main() {
       (finder: find.byType(TextField), page: '暂无搜索记录'),
       (finder: find.text('历史'), page: '暂无阅读历史'),
       (finder: find.text('稍后再看'), page: '暂无稍后再看的作品'),
-      (finder: find.text('下载'), page: '下载尚未初始化'),
-      (finder: find.text('本地漫画'), page: '暂无本地漫画'),
+      (finder: find.text('本地'), page: '暂无本地漫画'),
     ];
     for (final entry in entries) {
       await tester.ensureVisible(entry.finder);
@@ -211,11 +210,25 @@ void main() {
     );
     expect(find.byTooltip('设置'), findsOneWidget);
     expect(find.byTooltip('插件'), findsNothing);
-    await tester.ensureVisible(find.text('本地漫画'));
-    await tester.tap(find.text('本地漫画'));
+    expect(find.text('下载'), findsNothing);
+    await tester.ensureVisible(find.text('本地'));
+    await tester.tap(find.text('本地'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('导入漫画'), findsOneWidget);
     expect(find.text('暂无本地漫画'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, '本地'), findsOneWidget);
+    final downloads = find.byTooltip('下载');
+    expect(
+      find.ancestor(of: downloads, matching: find.byType(AppBar)),
+      findsOneWidget,
+    );
+    await tester.tap(downloads);
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, '下载'), findsOneWidget);
+    expect(find.text('下载尚未初始化'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, '本地'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

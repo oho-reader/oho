@@ -127,6 +127,29 @@ void main() {
     await expectLater(comics.chapter(remote.identity, 'main'), completes);
   });
 
+  test('Missing optional covers return no image instead of throwing', () async {
+    final fixture = ExploreFixture();
+    await fixture.initialize();
+    addTearDown(fixture.close);
+    const summary = ComicSummary(
+      sourceId: 'alpha',
+      id: 'coverless',
+      title: 'No cover',
+    );
+    final comics = Comics(sources: fixture.sources);
+    expect(await comics.cover(summary), isNull);
+    for (final data in [
+      {'id': 'coverless', 'title': 'No cover'},
+      {'id': 'coverless', 'title': 'No cover', 'coverUrl': null},
+    ]) {
+      fixture.onContent = (method, args) {
+        expect(method, 'getComic');
+        return data;
+      };
+      expect(await comics.thumbnail(summary), isNull);
+    }
+  });
+
   test(
     'Details preserve omitted summary and detail fields, but null clears them',
     () {

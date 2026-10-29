@@ -6,8 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 enum HomeCard {
   history('历史'),
   readLater('稍后再看'),
-  downloads('下载'),
-  localComics('本地漫画');
+  localComics('本地');
 
   const HomeCard(this.label);
   final String label;

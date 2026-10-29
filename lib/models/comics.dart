@@ -355,23 +355,22 @@ class Comics {
     );
   }
 
-  Future<Uint8List> cover(ComicSummary summary) async {
+  /// Missing optional cover metadata is normal, not a source failure.
+  Future<Uint8List?> cover(ComicSummary summary) async {
     if (summary.sourceId == 'local') {
       return (await chapter(summary.identity, 'main')).readPage(0);
     }
-    if (summary.coverUrl == null) {
-      throw const SourceException('notFound', '暂无封面');
-    }
+    if (summary.coverUrl == null || summary.coverUrl!.isEmpty) return null;
     return (await _plugin(summary.identity)).readCover(summary.coverUrl!);
   }
 
   /// Library thumbnails use published downloads when available, otherwise the
   /// source's cover resolver. Chapter caches alone only cover imported comics.
-  Future<Uint8List> thumbnail(ComicSummary summary) async {
+  Future<Uint8List?> thumbnail(ComicSummary summary) async {
     if (summary.sourceId == 'local') return cover(summary);
     final offline = downloads?.forComic(summary.identity).firstOrNull;
     if (offline != null) return downloads!.cover(offline);
-    final resolved = summary.coverUrl == null
+    final resolved = summary.coverUrl == null || summary.coverUrl!.isEmpty
         ? (await details(summary)).summary
         : summary;
     return cover(resolved);

@@ -33,21 +33,20 @@ void main() {
 
   test('Order, visibility and individual thumbnails survive reload', () async {
     final settings = await load();
-    await settings.reorder(0, 3);
-    await settings.setVisible(HomeCard.downloads, false);
+    await settings.reorder(0, 2);
+    await settings.setVisible(HomeCard.localComics, false);
     await settings.setThumbnails(HomeCard.history, false);
     final restored = await load();
     expect(restored.order, [
       HomeCard.readLater,
-      HomeCard.downloads,
       HomeCard.localComics,
       HomeCard.history,
     ]);
-    expect(restored.isVisible(HomeCard.downloads), isFalse);
+    expect(restored.isVisible(HomeCard.localComics), isFalse);
     expect(restored.isVisible(HomeCard.history), isTrue);
     expect(restored.showsThumbnails(HomeCard.history), isFalse);
-    expect(restored.showsThumbnails(HomeCard.downloads), isTrue);
-    await restored.reorder(3, 0);
+    expect(restored.showsThumbnails(HomeCard.localComics), isTrue);
+    await restored.reorder(2, 0);
     expect(restored.order, HomeCard.values);
     for (final card in HomeCard.values) {
       await restored.setVisible(card, false);
@@ -61,7 +60,7 @@ void main() {
       'broken',
       '[]',
       jsonEncode({
-        'order': ['downloads', 'unknown', 'downloads'],
+        'order': ['localComics', 'unknown', 'localComics'],
         'hidden': ['unknown'],
         'withoutThumbnails': false,
       }),
@@ -72,8 +71,8 @@ void main() {
           });
       final settings = await load();
       expect(settings.order.toSet(), HomeCard.values.toSet());
-      expect(settings.order, hasLength(4));
-      expect(settings.order.where(settings.isVisible), hasLength(4));
+      expect(settings.order, hasLength(3));
+      expect(settings.order.where(settings.isVisible), hasLength(3));
     }
   });
 
