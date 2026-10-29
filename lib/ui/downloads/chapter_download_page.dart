@@ -1,0 +1,213 @@
+import 'package:flutter/material.dart';
+
+import '../../models/comics.dart';
+import '../../models/downloads.dart';
+
+Future<void> openChapterDownloadPage(
+  BuildContext context, {
+  required ComicSummary comic,
+  required ComicDirectory directory,
+  required Downloads downloads,
+}) => Navigator.of(context).push<void>(
+  MaterialPageRoute(
+    builder: (_) => ChapterDownloadPage(
+      comic: comic,
+      directory: directory,
+      downloads: downloads,
+    ),
+  ),
+);
+
+class ChapterDownloadPage extends StatefulWidget {
+  const ChapterDownloadPage({
+    super.key,
+    required this.comic,
+    required this.directory,
+    required this.downloads,
+  });
+
+  final ComicSummary comic;
+  final ComicDirectory directory;
+  final Downloads downloads;
+
+  @override
+  State<ChapterDownloadPage> createState() => _ChapterDownloadPageState();
+}
+
+class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
+  final _selected = <String>{};
+  bool _loading = false;
+  bool _saving = false;
+  Object? _error;
+
+  bool _available(ComicChapter chapter) =>
+      !widget.downloads.contains(widget.comic.identity, chapter.id) &&
+      !widget.downloads.pending(widget.comic.identity, chapter.id);
+
+  Iterable<ComicChapter> get _selectedChapters => widget.directory.items.where(
+    (chapter) => _selected.contains(chapter.id) && _available(chapter),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    widget.downloads.addListener(_changed);
+    _load();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.downloads.removeListener(_changed);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await widget.directory.loadNext();
+    } catch (error) {
+      if (mounted) _error = error;
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _confirm() async {
+    setState(() => _saving = true);
+    try {
+      await widget.downloads.enqueue(widget.comic, _selectedChapters);
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error;
+          _saving = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_saving,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('选择下载章节'),
+        actions: [
+          IconButton(
+            tooltip: '全选',
+            icon: const Icon(Icons.select_all),
+            onPressed: _saving || !widget.directory.complete
+                ? null
+                : () => setState(() {
+                    _selected.addAll(
+                      widget.directory.items.where(_available).map((c) => c.id),
+                    );
+                  }),
+          ),
+          IconButton(
+            tooltip: '全不选',
+            icon: const Icon(Icons.deselect),
+            onPressed: _saving ? null : () => setState(_selected.clear),
+          ),
+          IconButton(
+            tooltip: '反选',
+            icon: const Icon(Icons.flip_to_back),
+            onPressed: _saving
+                ? null
+                : () => setState(() {
+                    final inverted = widget.directory.items
+                        .where(
+                          (c) => _available(c) && !_selected.contains(c.id),
+                        )
+                        .map((c) => c.id)
+                        .toSet();
+                    _selected
+                      ..clear()
+                      ..addAll(inverted);
+                  }),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (!widget.directory.complete)
+            const Padding(padding: EdgeInsets.all(12), child: Text('目录尚未加载完整')),
+          if (_loading || _saving) const LinearProgressIndicator(),
+          Expanded(
+            child: ListView.builder(
+              itemCount: widget.directory.items.length,
+              itemBuilder: (context, index) {
+                final chapter = widget.directory.items[index];
+                final available = _available(chapter);
+                return CheckboxListTile(
+                  controlAffinity: ListTileControlAffinity.trailing,
+                  title: Text(chapter.title),
+                  subtitle: available
+                      ? null
+                      : Text(
+                          widget.downloads.contains(
+                                widget.comic.identity,
+                                chapter.id,
+                              )
+                              ? '已下载'
+                              : '已在下载队列',
+                        ),
+                  value: available && _selected.contains(chapter.id),
+                  onChanged: !available || _saving
+                      ? null
+                      : (value) => setState(() {
+                          if (value == true) {
+                            _selected.add(chapter.id);
+                          } else {
+                            _selected.remove(chapter.id);
+                          }
+                        }),
+                );
+              },
+            ),
+          ),
+          if (_error != null) Text('操作失败：$_error'),
+          if (!widget.directory.complete)
+            IconButton(
+              tooltip: _error == null ? '加载更多章节' : '重试',
+              onPressed: _loading || _saving ? null : _load,
+              icon: Icon(_error == null ? Icons.expand_more : Icons.refresh),
+            ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _saving ? null : () => Navigator.pop(context),
+                  child: const Text('取消'),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: FilledButton(
+                  onPressed: _saving || _selectedChapters.isEmpty
+                      ? null
+                      : _confirm,
+                  child: const Text('下载'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}

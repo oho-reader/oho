@@ -14,7 +14,7 @@ import 'package:oho/models/comics.dart';
 import 'package:oho/models/downloads.dart';
 import 'package:oho/models/history.dart';
 import 'package:oho/models/reader.dart';
-import 'package:oho/ui/downloads/chapter_download_dialog.dart';
+import 'package:oho/ui/downloads/chapter_download_page.dart';
 import 'package:oho/ui/downloads/downloads_page.dart';
 import 'package:oho/ui/local/local_page.dart';
 import 'package:oho/ui/reader/reader_page.dart';
@@ -112,7 +112,7 @@ void main() {
   }
 
   testWidgets(
-    'dialog paginates, gates select all, persists confirmation and prevents duplicates',
+    'download page paginates, selects chapters and prevents duplicates',
     (tester) async {
       final directory = ComicDirectory(
         (cursor) async => {
@@ -130,7 +130,7 @@ void main() {
           Scaffold(
             body: Builder(
               builder: (context) => TextButton(
-                onPressed: () => showChapterDownloadDialog(
+                onPressed: () => openChapterDownloadPage(
                   context,
                   comic: comic,
                   directory: directory,
@@ -144,21 +144,38 @@ void main() {
       );
       await tester.tap(find.text('download'));
       await settle(tester);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(ChapterDownloadPage), findsOneWidget);
+      expect(find.byType(TextButton).hitTestable(), findsNothing);
       expect(
         tester
-            .widget<TextButton>(find.widgetWithText(TextButton, '全选未下载'))
+            .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+            .every(
+              (tile) =>
+                  tile.value == false &&
+                  tile.controlAffinity == ListTileControlAffinity.trailing,
+            ),
+        isTrue,
+      );
+      expect(
+        tester
+            .widget<IconButton>(
+              find.byWidgetPredicate(
+                (widget) => widget is IconButton && widget.tooltip == '全选',
+              ),
+            )
             .onPressed,
         isNull,
       );
       expect(
         tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '确认下载'))
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '下载'))
             .onPressed,
         isNull,
       );
-      await tester.tap(find.text('加载更多章节'));
+      await tester.tap(find.byTooltip('加载更多章节'));
       await settle(tester);
-      await tester.tap(find.text('全选未下载'));
+      await tester.tap(find.byTooltip('全选'));
       await tester.pumpAndSettle();
       expect(
         tester
@@ -166,17 +183,34 @@ void main() {
             .every((c) => c.value == true),
         isTrue,
       );
-      await tester.tap(find.text('反选'));
+      await tester.tap(find.byTooltip('全不选'));
       await tester.pumpAndSettle();
       expect(
         tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, '确认下载'))
+            .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+            .every((tile) => tile.value == false),
+        isTrue,
+      );
+      await tester.tap(find.text('Chapter One'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('反选'));
+      await tester.pumpAndSettle();
+      final tiles = tester
+          .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+          .toList();
+      expect(tiles.first.value, isFalse);
+      expect(tiles.last.value, isTrue);
+      await tester.tap(find.byTooltip('全不选'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '下载'))
             .onPressed,
         isNull,
       );
-      await tester.tap(find.text('全选未下载'));
+      await tester.tap(find.byTooltip('全选'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('确认下载'));
+      await tester.tap(find.widgetWithText(FilledButton, '下载'));
       await settle(tester);
       expect(downloads.tasks, hasLength(2));
       expect(
@@ -192,6 +226,10 @@ void main() {
             .every((c) => c.onChanged == null),
         isTrue,
       );
+      await tester.tap(find.text('取消'));
+      await settle(tester);
+      expect(find.byType(ChapterDownloadPage), findsNothing);
+      expect(downloads.tasks, hasLength(2));
       await tester.pumpWidget(const SizedBox.shrink());
       await settle(tester);
       await downloads.close();

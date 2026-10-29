@@ -8,7 +8,7 @@ import '../../app/providers.dart';
 import '../../models/comics.dart';
 import '../../models/favorites.dart';
 import '../../models/history.dart';
-import '../downloads/chapter_download_dialog.dart';
+import '../downloads/chapter_download_page.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
 import '../read_later/read_later_controller.dart';
@@ -295,7 +295,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
               if (ref.watch(downloadsProvider) != null &&
                   summary.sourceId != 'local')
                 OutlinedButton.icon(
-                  onPressed: () => showChapterDownloadDialog(
+                  onPressed: () => openChapterDownloadPage(
                     context,
                     comic: summary,
                     directory: controller.catalog.directory(
