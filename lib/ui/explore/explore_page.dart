@@ -24,7 +24,7 @@ class ExplorePage extends ConsumerWidget {
     final tab = view.selected;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Explore'),
+        title: const Text('探索'),
         actions: [
           IconButton(
             tooltip: '刷新',

@@ -15,27 +15,103 @@ void main() {
       tester
           .widgetList<NavigationDestination>(find.byType(NavigationDestination))
           .map((tab) => tab.label),
-      ['Home', 'Favorites', 'Explore', 'Category'],
+      ['首页', '收藏', '探索', '分类'],
     );
 
-    for (final name in ['Favorites', 'Explore', 'Category']) {
+    for (final name in ['收藏', '探索', '分类']) {
       await tester.tap(find.widgetWithText(NavigationDestination, name));
       await tester.pumpAndSettle();
-      if (name == 'Explore') {
+      if (name == '探索') {
         expect(find.byTooltip('设置'), findsOneWidget);
         expect(find.byType(TabBar), findsNothing);
       } else {
+        expect(find.text(name == '收藏' ? '暂无收藏' : '暂无已启用的漫画源'), findsOneWidget);
         expect(
-          find.text(name == 'Favorites' ? '暂无收藏' : '暂无已启用的漫画源'),
-          findsOneWidget,
+          find.byTooltip('设置'),
+          name == '分类' ? findsOneWidget : findsNothing,
         );
-        expect(find.byTooltip('设置'), findsNothing);
       }
     }
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Home'));
+    await tester.tap(find.widgetWithText(NavigationDestination, '首页'));
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Browse actions are ordered refresh then settings', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      OhoApp(readerSettings: await createReaderSettings()),
+    );
+    for (final tab in ['探索', '分类']) {
+      await tester.tap(find.widgetWithText(NavigationDestination, tab));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(find.byTooltip('刷新')).dx,
+        lessThan(tester.getCenter(find.byTooltip('设置')).dx),
+      );
+    }
+  });
+
+  testWidgets(
+    'Home settings is in the app bar and settings entries omit the suffix',
+    (tester) async {
+      await tester.pumpWidget(
+        OhoApp(readerSettings: await createReaderSettings()),
+      );
+      final action = find.byTooltip('设置');
+      expect(
+        find.ancestor(of: action, matching: find.byType(AppBar)),
+        findsOneWidget,
+      );
+      expect(
+        tester.getRect(find.byType(TextField)).right,
+        tester.getRect(find.widgetWithText(Card, '历史')).right,
+      );
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widgetList<ListTile>(find.byType(ListTile))
+            .map((tile) => (tile.title! as Text).data),
+        ['主题', '下载', '探索', '分类', '阅读器', '漫画源'],
+      );
+    },
+  );
+
+  testWidgets('Category has only one app bar and title', (tester) async {
+    await tester.pumpWidget(
+      OhoApp(readerSettings: await createReaderSettings()),
+    );
+    await tester.tap(find.widgetWithText(NavigationDestination, '分类'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppBar), findsOneWidget);
+    expect(find.widgetWithText(AppBar, '分类'), findsOneWidget);
+  });
+
+  testWidgets('Category settings button opens the settings hub first', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      OhoApp(readerSettings: await createReaderSettings()),
+    );
+    await tester.tap(find.widgetWithText(NavigationDestination, '分类'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('设置'), findsOneWidget);
+    expect(find.text('主题'), findsOneWidget);
+    await tester.tap(find.widgetWithText(ListTile, '分类'));
+    await tester.pumpAndSettle();
+    expect(find.text('暂无已启用的漫画源'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('设置'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(AppBar), findsOneWidget);
   });
 
   testWidgets('Home entries open their corresponding pages', (tester) async {
@@ -64,9 +140,14 @@ void main() {
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
     expect(find.text('设置'), findsOneWidget);
-    await tester.tap(find.text('书源'));
+    await tester.tap(find.widgetWithText(ListTile, '分类'));
     await tester.pumpAndSettle();
-    expect(find.text('书源尚未初始化'), findsOneWidget);
+    expect(find.text('暂无已启用的漫画源'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('漫画源'));
+    await tester.pumpAndSettle();
+    expect(find.text('漫画源尚未初始化'), findsOneWidget);
     expect(find.byTooltip('导入 .js'), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
@@ -87,7 +168,7 @@ void main() {
     await tester.pumpWidget(OhoApp(readerSettings: settings));
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('阅读器设置'));
+    await tester.tap(find.widgetWithText(ListTile, '阅读器'));
     await tester.pumpAndSettle();
     final modeButton = find.byType(DropdownButton<ReadingMode>);
     final modeRect = tester.getRect(modeButton);
@@ -112,7 +193,7 @@ void main() {
     expect(settings.settings.preloadPages, 7);
     await tester.pageBack();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('阅读器设置'));
+    await tester.tap(find.widgetWithText(ListTile, '阅读器'));
     await tester.pumpAndSettle();
     expect(find.text('从右到左'), findsOneWidget);
     expect(find.text('7 页'), findsOneWidget);

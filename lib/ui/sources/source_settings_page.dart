@@ -181,7 +181,7 @@ class _SourceSettingsPageState extends State<SourceSettingsPage> {
               ),
               ..._settings.map(_item),
               if (!_busy && _error == null && _settings.isEmpty)
-                const ListTile(title: Text('此书源没有设置项')),
+                const ListTile(title: Text('此漫画源没有设置项')),
             ],
           ),
         ),

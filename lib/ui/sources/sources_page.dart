@@ -67,7 +67,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     final replace = existing.isNotEmpty;
     final manifest = candidate.manifest;
     if (!await _confirm(
-      replace ? '替换书源？' : '安装书源？',
+      replace ? '替换漫画源？' : '安装漫画源？',
       '${manifest.name}\n${manifest.id} · ${manifest.version}\n\n'
       '${replace ? '相同 ID 不代表同一作者。替换会保留配置。\n' : ''}'
       '插件可以执行代码并访问网络，请只安装可信来源。Oho 不保证插件绝对安全。',
@@ -82,7 +82,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     final catalog = ref.watch(sourceCatalogProvider);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('书源'),
+        title: const Text('漫画源'),
         actions: [
           IconButton(
             tooltip: '导入 .js',
@@ -92,7 +92,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
         ],
       ),
       body: catalog == null
-          ? const Center(child: Text('书源尚未初始化'))
+          ? const Center(child: Text('漫画源尚未初始化'))
           : ListenableBuilder(
               listenable: catalog,
               builder: (context, _) {
@@ -148,7 +148,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                                           ? null
                                           : () => _run(() async {
                                               if (await _confirm(
-                                                '移除书源？',
+                                                '移除漫画源？',
                                                 '删除插件、配置和凭据，保留收藏、历史与完整下载。未完成的下载任务将被取消并清理。',
                                               )) {
                                                 await ref

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../ui/category/category_page.dart';
+import '../ui/category/category_settings_page.dart';
 import '../ui/explore/explore_page.dart';
 import '../ui/explore/explore_settings_page.dart';
 import '../ui/home/home_page.dart';
@@ -18,10 +19,10 @@ import '../ui/theme/theme_settings_page.dart';
 
 // Stable identities; display order is determined by the shell's tab list.
 enum AppTab {
-  home('Home', Icons.home_outlined),
-  favorites('Favorites', Icons.favorite_outline),
-  explore('Explore', Icons.explore_outlined),
-  category('Category', Icons.category_outlined);
+  home('首页', Icons.home_outlined),
+  favorites('收藏', Icons.favorite_outline),
+  explore('探索', Icons.explore_outlined),
+  category('分类', Icons.category_outlined);
 
   const AppTab(this.label, this.icon);
 
@@ -55,6 +56,7 @@ class _AppShellState extends State<AppShell> {
     onOpenSources: () => _openPage(const SourcesPage()),
     onOpenReaderSettings: () => _openPage(const ReaderSettingsPage()),
     onOpenExploreSettings: () => _openPage(const ExploreSettingsPage()),
+    onOpenCategorySettings: () => _openPage(const CategorySettingsPage()),
     onOpenDownloadSettings: () => _openPage(const DownloadSettingsPage()),
     onOpenThemeSettings: () => _openPage(const ThemeSettingsPage()),
   );
@@ -66,7 +68,6 @@ class _AppShellState extends State<AppShell> {
       HomeDestination.readLater => const ReadLaterPage(),
       HomeDestination.downloads => const DownloadsPage(),
       HomeDestination.localComics => const LocalComicsPage(),
-      HomeDestination.settings => _settingsPage(),
     };
     _openPage(page);
   }
@@ -74,14 +75,23 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: _selectedTab == AppTab.favorites || _selectedTab == AppTab.explore
-          ? null
-          : AppBar(title: Text(_selectedTab.label)),
+      appBar: _selectedTab == AppTab.home
+          ? AppBar(
+              title: Text(_selectedTab.label),
+              actions: [
+                IconButton(
+                  tooltip: '设置',
+                  onPressed: _openSettings,
+                  icon: const Icon(Icons.settings_outlined),
+                ),
+              ],
+            )
+          : null,
       body: switch (_selectedTab) {
         AppTab.home => HomePage(onOpen: _openHomeDestination),
         AppTab.favorites => const FavoritesPage(),
         AppTab.explore => ExplorePage(onOpenSettings: _openSettings),
-        AppTab.category => const CategoryPage(),
+        AppTab.category => CategoryPage(onOpenSettings: _openSettings),
       },
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabs.indexOf(_selectedTab),

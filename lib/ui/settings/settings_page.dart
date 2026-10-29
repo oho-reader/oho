@@ -6,6 +6,7 @@ class SettingsPage extends StatelessWidget {
     required this.onOpenSources,
     required this.onOpenReaderSettings,
     required this.onOpenExploreSettings,
+    required this.onOpenCategorySettings,
     required this.onOpenDownloadSettings,
     required this.onOpenThemeSettings,
   });
@@ -13,6 +14,7 @@ class SettingsPage extends StatelessWidget {
   final VoidCallback onOpenSources;
   final VoidCallback onOpenReaderSettings;
   final VoidCallback onOpenExploreSettings;
+  final VoidCallback onOpenCategorySettings;
   final VoidCallback onOpenDownloadSettings;
   final VoidCallback onOpenThemeSettings;
 
@@ -24,31 +26,37 @@ class SettingsPage extends StatelessWidget {
         children: [
           ListTile(
             leading: const Icon(Icons.palette_outlined),
-            title: const Text('主题设置'),
+            title: const Text('主题'),
             trailing: const Icon(Icons.chevron_right),
             onTap: onOpenThemeSettings,
           ),
           ListTile(
             leading: const Icon(Icons.download_outlined),
-            title: const Text('下载设置'),
+            title: const Text('下载'),
             trailing: const Icon(Icons.chevron_right),
             onTap: onOpenDownloadSettings,
           ),
           ListTile(
             leading: const Icon(Icons.explore_outlined),
-            title: const Text('Explore'),
+            title: const Text('探索'),
             trailing: const Icon(Icons.chevron_right),
             onTap: onOpenExploreSettings,
           ),
           ListTile(
+            leading: const Icon(Icons.category_outlined),
+            title: const Text('分类'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: onOpenCategorySettings,
+          ),
+          ListTile(
             leading: const Icon(Icons.chrome_reader_mode_outlined),
-            title: const Text('阅读器设置'),
+            title: const Text('阅读器'),
             trailing: const Icon(Icons.chevron_right),
             onTap: onOpenReaderSettings,
           ),
           ListTile(
             leading: const Icon(Icons.extension_outlined),
-            title: const Text('书源'),
+            title: const Text('漫画源'),
             trailing: const Icon(Icons.chevron_right),
             onTap: onOpenSources,
           ),

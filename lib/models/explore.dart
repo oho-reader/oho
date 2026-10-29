@@ -90,7 +90,7 @@ class ExploreCatalog extends ChangeNotifier {
         }
       } catch (_) {
         if (!_disposed) {
-          _error = '未能保存 Explore 排序，重启后可能丢失';
+          _error = '未能保存探索排序，重启后可能丢失';
           notifyListeners();
         }
       }

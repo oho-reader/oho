@@ -63,7 +63,7 @@ void main() {
 
   Future<void> openExplore(WidgetTester tester) async {
     await tester.pumpWidget(app());
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Explore'));
+    await tester.tap(find.widgetWithText(NavigationDestination, '探索'));
     for (var i = 0; i < 50; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
@@ -230,7 +230,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SettingsPage), findsOneWidget);
       expect(find.byType(ExploreSettingsPage), findsNothing);
-      await tester.tap(find.widgetWithText(ListTile, 'Explore'));
+      await tester.tap(find.widgetWithText(ListTile, '探索'));
       await tester.pumpAndSettle();
       expect(find.byType(ExploreSettingsPage), findsOneWidget);
       expect(find.text('alpha · latest'), findsOneWidget);

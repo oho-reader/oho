@@ -5,7 +5,9 @@ import 'category_controller.dart';
 import 'category_list_page.dart';
 
 class CategoryPage extends ConsumerWidget {
-  const CategoryPage({super.key});
+  const CategoryPage({super.key, required this.onOpenSettings});
+
+  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -23,6 +25,11 @@ class CategoryPage extends ConsumerWidget {
                 ? null
                 : controller.refresh,
             icon: const Icon(Icons.refresh),
+          ),
+          IconButton(
+            tooltip: '设置',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: onOpenSettings,
           ),
         ],
         bottom: view.sources.isEmpty
@@ -97,7 +104,7 @@ class CategoryPage extends ConsumerWidget {
                           view.groups.every((group) => group.items.isEmpty))
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 48),
-                          child: Center(child: Text('此书源暂无分类')),
+                          child: Center(child: Text('此漫画源暂无分类')),
                         ),
                       for (final group in view.groups) ...[
                         Text(

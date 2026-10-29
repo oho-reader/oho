@@ -64,7 +64,7 @@ void main() {
     await tester.pumpWidget(
       OhoApp(readerSettings: settings, favorites: favorites, history: history),
     );
-    await tester.tap(find.widgetWithText(NavigationDestination, 'Favorites'));
+    await tester.tap(find.widgetWithText(NavigationDestination, '收藏'));
     await settle(tester);
   }
 
@@ -221,7 +221,7 @@ void main() {
       expect(snapshot.memberships, hasLength(4));
       await tester.pageBack();
       await settle(tester);
-      await tester.tap(find.widgetWithText(NavigationDestination, 'Favorites'));
+      await tester.tap(find.widgetWithText(NavigationDestination, '收藏'));
       await settle(tester);
       await chooseList(tester, 'C');
       expect(find.text('First'), findsOneWidget);

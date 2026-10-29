@@ -26,7 +26,7 @@ void main() {
         42,
         'broken',
         '[]',
-        jsonEncode({'mode': 'unknown', 'color': 'unknown'}),
+        jsonEncode({'mode': 'unknown', 'palette': 'unknown'}),
       ]) {
         SharedPreferencesAsyncPlatform.instance =
             InMemorySharedPreferencesAsync.withData({
@@ -35,7 +35,7 @@ void main() {
             });
         final model = await load();
         expect(model.mode, ThemeAppearance.system);
-        expect(model.color, ThemeColor.pink);
+        expect(model.palette, ThemePalette.pink);
         expect(
           await SharedPreferencesAsync().getString('other.module'),
           'untouched',
@@ -44,51 +44,69 @@ void main() {
     },
   );
 
-  test('Every mode and color updates immediately and restores', () async {
-    SharedPreferencesAsyncPlatform.instance =
-        InMemorySharedPreferencesAsync.empty();
-    final model = await load();
-    for (final mode in ThemeAppearance.values) {
-      final saving = model.setMode(mode);
-      expect(model.mode, mode);
-      await saving;
-      for (final color in ThemeColor.values) {
-        await model.setColor(color);
-        final restored = await load();
-        expect(restored.mode, mode);
-        expect(restored.color, color);
+  test(
+    'Every mode updates immediately and restores with the selected palette',
+    () async {
+      SharedPreferencesAsyncPlatform.instance =
+          InMemorySharedPreferencesAsync.empty();
+      final model = await load();
+      for (final mode in ThemeAppearance.values) {
+        final saving = model.setMode(mode);
+        expect(model.mode, mode);
+        await saving;
+        expect((await load()).mode, mode);
+        expect(
+          jsonDecode(
+            (await SharedPreferencesAsync().getString(
+              ThemeSettingsModel.storageKey,
+            ))!,
+          ),
+          {'mode': mode.name, 'palette': 'pink'},
+        );
       }
-    }
-  });
+    },
+  );
 
-  test('Invalid fields fall back independently', () async {
-    SharedPreferencesAsyncPlatform.instance =
-        InMemorySharedPreferencesAsync.withData({
-          ThemeSettingsModel.storageKey: jsonEncode({
-            'mode': 'dark',
-            'color': 'unknown',
-          }),
-        });
-    final model = await load();
-    expect(model.mode, ThemeAppearance.dark);
-    expect(model.color, ThemeColor.pink);
-  });
-
-  test('Queued writes preserve the latest mode and color', () async {
+  test('Queued writes preserve the latest mode and palette', () async {
     final platform = ControlledSettingsStorage()
       ..firstWrite = Completer<void>();
     SharedPreferencesAsyncPlatform.instance = platform;
     final model = await load();
     final first = model.setMode(ThemeAppearance.dark);
     await Future<void>.delayed(Duration.zero);
-    final second = model.setColor(ThemeColor.blue);
+    final second = model.setPalette(ThemePalette.blue);
     expect(model.mode, ThemeAppearance.dark);
-    expect(model.color, ThemeColor.blue);
+    expect(model.palette, ThemePalette.blue);
     platform.firstWrite!.complete();
     await Future.wait([first, second]);
     final restored = await load();
     expect(restored.mode, ThemeAppearance.dark);
-    expect(restored.color, ThemeColor.blue);
+    expect(restored.palette, ThemePalette.blue);
+  });
+
+  test('Every preset and dynamic color choice survives reload', () async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.empty();
+    final model = await load();
+    for (final palette in ThemePalette.values) {
+      final saving = model.setPalette(palette);
+      expect(model.palette, palette);
+      await saving;
+      expect((await load()).palette, palette);
+    }
+  });
+
+  test('Invalid appearance and palette fall back independently', () async {
+    SharedPreferencesAsyncPlatform.instance =
+        InMemorySharedPreferencesAsync.withData({
+          ThemeSettingsModel.storageKey: jsonEncode({
+            'mode': 'dark',
+            'palette': 'unknown',
+          }),
+        });
+    final model = await load();
+    expect(model.mode, ThemeAppearance.dark);
+    expect(model.palette, ThemePalette.pink);
   });
 
   test('Storage failures retain choices and recover', () async {
@@ -102,10 +120,8 @@ void main() {
     expect(model.errorMessage, contains('未能保存'));
     platform.failReads = false;
     platform.failWrites = false;
-    await model.setColor(ThemeColor.green);
+    await model.setMode(ThemeAppearance.light);
     expect(model.errorMessage, isNull);
-    final restored = await load();
-    expect(restored.mode, ThemeAppearance.dark);
-    expect(restored.color, ThemeColor.green);
+    expect((await load()).mode, ThemeAppearance.light);
   });
 }

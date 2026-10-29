@@ -106,9 +106,9 @@ void main() {
   testFlow(
     'Import and configure while browsing tabs are hidden makes no content requests',
     (tester) async {
-      await tab(tester, 'Explore');
-      await tab(tester, 'Category');
-      await tab(tester, 'Home');
+      await tab(tester, '探索');
+      await tab(tester, '分类');
+      await tab(tester, '首页');
       final installing = fixture.install('alpha', ['latest']);
       await settle(tester);
       await installing;
@@ -131,10 +131,10 @@ void main() {
       await configuring;
       expect(fixture.calls, isEmpty);
       expect(fixture.categoryCalls, isEmpty);
-      await tab(tester, 'Explore');
+      await tab(tester, '探索');
       expect(find.text('alpha latest first 0'), findsOneWidget);
       expect(fixture.calls, hasLength(1));
-      await tab(tester, 'Category');
+      await tab(tester, '分类');
       expect(find.text('排行'), findsOneWidget);
       expect(fixture.categoryCalls, ['alpha']);
       expect(find.textContaining('服务器尚未配置'), findsNothing);
@@ -144,7 +144,7 @@ void main() {
   testFlow('Settings route covering Explore defers requests until returning', (
     tester,
   ) async {
-    await tab(tester, 'Explore');
+    await tab(tester, '探索');
     await tester.tap(find.byTooltip('设置'));
     await settle(tester);
     final installing = fixture.install('alpha', ['latest']);
@@ -171,11 +171,11 @@ void main() {
     final installing = fixture.install('alpha', ['latest']);
     await settle(tester);
     await installing;
-    await tab(tester, 'Explore');
+    await tab(tester, '探索');
     expect(find.textContaining('服务器尚未配置'), findsOneWidget);
-    await tab(tester, 'Category');
+    await tab(tester, '分类');
     expect(find.textContaining('服务器尚未配置'), findsOneWidget);
-    await tab(tester, 'Home');
+    await tab(tester, '首页');
     final configuring = fixture.sources.setSetting(
       'alpha',
       'baseUrl',
@@ -183,9 +183,9 @@ void main() {
     );
     await settle(tester);
     await configuring;
-    await tab(tester, 'Explore');
+    await tab(tester, '探索');
     expect(find.text('alpha latest first 0'), findsOneWidget);
-    await tab(tester, 'Category');
+    await tab(tester, '分类');
     expect(find.text('排行'), findsOneWidget);
     expect(find.textContaining('服务器尚未配置'), findsNothing);
   });

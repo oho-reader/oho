@@ -1,3 +1,4 @@
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -106,22 +107,36 @@ class _OhoAppState extends State<OhoApp> {
           final settings = ref.watch(themeSettingsModelProvider);
           return ListenableBuilder(
             listenable: settings,
-            builder: (context, _) => MaterialApp(
-              debugShowCheckedModeBanner: false,
-              scaffoldMessengerKey: _messenger,
-              themeMode: ThemeMode.values.byName(settings.mode.name),
-              theme: ThemeData(
-                colorScheme: ColorScheme.fromSeed(
-                  seedColor: Color(settings.color.seed),
+            builder: (context, _) => DynamicColorBuilder(
+              builder: (lightDynamic, darkDynamic) => MaterialApp(
+                debugShowCheckedModeBanner: false,
+                scaffoldMessengerKey: _messenger,
+                themeMode: ThemeMode.values.byName(settings.mode.name),
+                theme: ThemeData(
+                  colorScheme:
+                      (settings.palette == ThemePalette.dynamicColors
+                          ? lightDynamic
+                          : null) ??
+                      ColorScheme.fromSeed(
+                        seedColor: Color(
+                          settings.palette.seed ?? ThemePalette.pink.seed!,
+                        ),
+                      ),
                 ),
-              ),
-              darkTheme: ThemeData(
-                colorScheme: ColorScheme.fromSeed(
-                  seedColor: Color(settings.color.seed),
-                  brightness: Brightness.dark,
+                darkTheme: ThemeData(
+                  colorScheme:
+                      (settings.palette == ThemePalette.dynamicColors
+                          ? darkDynamic
+                          : null) ??
+                      ColorScheme.fromSeed(
+                        seedColor: Color(
+                          settings.palette.seed ?? ThemePalette.pink.seed!,
+                        ),
+                        brightness: Brightness.dark,
+                      ),
                 ),
+                home: const AppShell(),
               ),
-              home: const AppShell(),
             ),
           );
         },

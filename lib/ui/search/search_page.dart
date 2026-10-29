@@ -325,7 +325,7 @@ class _SourceSelector extends StatelessWidget {
         child: DropdownButton<String>(
           isExpanded: true,
           value: catalog!.selected?.id,
-          hint: const Text('选择 source'),
+          hint: const Text('选择漫画源'),
           items: [
             for (final entry in entries)
               DropdownMenuItem(value: entry.id, child: Text(entry.name)),

@@ -1,3 +1,4 @@
+import 'package:dynamic_color/test_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/oho_app.dart';
@@ -7,26 +8,41 @@ import 'package:oho/ui/theme/theme_settings_page.dart';
 import '../../support/reader_settings.dart';
 
 void main() {
+  setUp(() => DynamicColorTestingUtils.setMockDynamicColors());
+
+  Future<ThemeSettingsModel> openSettings(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final reader = await createReaderSettings();
+    final settings = await ThemeSettingsModel.load();
+    addTearDown(settings.dispose);
+    await tester.pumpWidget(
+      OhoApp(readerSettings: reader, themeSettings: settings),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, '主题'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ThemeSettingsPage), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.text('主题颜色'), findsOneWidget);
+    expect(find.text('自定义'), findsNothing);
+    expect(find.byType(Slider), findsNothing);
+    return settings;
+  }
+
+  ColorScheme scheme(WidgetTester tester) =>
+      Theme.of(tester.element(find.byType(ThemeSettingsPage))).colorScheme;
+
   testWidgets(
-    'Theme choices apply throughout the app and follow system brightness',
+    'Pastel pink is selected by default and appearance choices persist',
     (tester) async {
-      tester.view.physicalSize = const Size(360, 640);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
-      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
-      final reader = await createReaderSettings();
-      final settings = await ThemeSettingsModel.load();
-      addTearDown(settings.dispose);
-      await tester.pumpWidget(
-        OhoApp(readerSettings: reader, themeSettings: settings),
-      );
-      await tester.tap(find.byTooltip('设置'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('主题设置'));
-      await tester.pumpAndSettle();
-      expect(find.byType(ThemeSettingsPage), findsOneWidget);
+      final settings = await openSettings(tester);
       expect(
         tester
             .widget<SegmentedButton<ThemeMode>>(
@@ -35,49 +51,126 @@ void main() {
             .selected,
         {ThemeMode.system},
       );
+      expect(settings.palette, ThemePalette.pink);
       expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '淡粉色'))
-            .selected,
-        isTrue,
+        find.descendant(
+          of: find.byKey(const ValueKey(ThemePalette.pink)),
+          matching: find.byIcon(Icons.check),
+        ),
+        findsOneWidget,
       );
-
-      ColorScheme scheme() =>
-          Theme.of(tester.element(find.byType(ThemeSettingsPage))).colorScheme;
       expect(
-        scheme(),
-        ColorScheme.fromSeed(seedColor: Color(ThemeColor.pink.seed)),
+        scheme(tester),
+        ColorScheme.fromSeed(seedColor: const Color(0xFFF4B8C8)),
       );
       await tester.tap(find.text('深色'));
       await tester.pumpAndSettle();
-      expect(scheme().brightness, Brightness.dark);
-      await tester.tap(find.widgetWithText(ChoiceChip, '蓝色'));
-      await tester.pumpAndSettle();
       expect(
-        scheme(),
+        scheme(tester),
         ColorScheme.fromSeed(
-          seedColor: Color(ThemeColor.blue.seed),
+          seedColor: const Color(0xFFF4B8C8),
           brightness: Brightness.dark,
         ),
       );
       await tester.tap(find.text('浅色'));
       await tester.pumpAndSettle();
-      expect(scheme().brightness, Brightness.light);
+      expect(scheme(tester).brightness, Brightness.light);
       await tester.tap(find.text('跟随系统'));
       await tester.pumpAndSettle();
       tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
       await tester.pumpAndSettle();
-      expect(scheme().brightness, Brightness.dark);
+      expect(scheme(tester).brightness, Brightness.dark);
       await settings.saved;
       final restored = await ThemeSettingsModel.load();
       addTearDown(restored.dispose);
       expect(restored.mode, ThemeAppearance.system);
-      expect(restored.color, ThemeColor.blue);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(
         Theme.of(tester.element(find.text('设置'))).brightness,
         Brightness.dark,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Preset cards apply, persist and support narrow screens', (
+    tester,
+  ) async {
+    final settings = await openSettings(tester);
+    final blue = find.byKey(const ValueKey(ThemePalette.blue));
+    await tester.ensureVisible(blue);
+    await tester.pumpAndSettle();
+    await tester.tap(blue);
+    await tester.pumpAndSettle();
+    expect(settings.palette, ThemePalette.blue);
+    expect(
+      scheme(tester),
+      ColorScheme.fromSeed(seedColor: Color(ThemePalette.blue.seed!)),
+    );
+    expect(
+      find.descendant(of: blue, matching: find.byIcon(Icons.check)),
+      findsOneWidget,
+    );
+    await settings.saved;
+    final restored = await ThemeSettingsModel.load();
+    addTearDown(restored.dispose);
+    expect(restored.palette, ThemePalette.blue);
+    tester.view.physicalSize = const Size(320, 640);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.drag(find.byType(ListView), const Offset(0, 1000));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('深色'));
+    await tester.pumpAndSettle();
+    expect(
+      scheme(tester),
+      ColorScheme.fromSeed(
+        seedColor: Color(ThemePalette.blue.seed!),
+        brightness: Brightness.dark,
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('System dynamic falls back to pink when unavailable', (
+    tester,
+  ) async {
+    await openSettings(tester);
+    await tester.tap(find.byKey(const ValueKey(ThemePalette.dynamicColors)));
+    await tester.pumpAndSettle();
+    expect(
+      scheme(tester),
+      ColorScheme.fromSeed(seedColor: const Color(0xFFF4B8C8)),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'Selecting system dynamic uses the system accent for both modes',
+    (tester) async {
+      const accent = Color(0xFF008577);
+      DynamicColorTestingUtils.setMockDynamicColors(accentColor: accent);
+      final settings = await openSettings(tester);
+      expect(
+        scheme(tester),
+        ColorScheme.fromSeed(seedColor: const Color(0xFFF4B8C8)),
+      );
+      await tester.tap(find.byKey(const ValueKey(ThemePalette.dynamicColors)));
+      await tester.pumpAndSettle();
+      expect(settings.palette, ThemePalette.dynamicColors);
+      expect(scheme(tester), ColorScheme.fromSeed(seedColor: accent));
+      await tester.tap(find.text('深色'));
+      await tester.pumpAndSettle();
+      expect(
+        scheme(tester),
+        ColorScheme.fromSeed(seedColor: accent, brightness: Brightness.dark),
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        Theme.of(tester.element(find.text('设置'))).colorScheme,
+        ColorScheme.fromSeed(seedColor: accent, brightness: Brightness.dark),
       );
       expect(tester.takeException(), isNull);
     },

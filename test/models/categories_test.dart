@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/models/categories.dart';
+import 'package:oho/models/explore.dart';
 import 'package:oho/models/sources.dart';
 
 import '../support/category_fixture.dart';
@@ -59,6 +60,84 @@ void main() {
     expect(catalog.selected!.id, 'alpha');
     expect(catalog.entries.map((entry) => entry.id), ['alpha']);
   });
+
+  test(
+    'Category order persists independently of Explore in both directions',
+    () async {
+      final explore = fixture.explore;
+      final originalExplore = explore.entries
+          .map((entry) => entry.key)
+          .toList();
+      catalog.select('alpha');
+      await catalog.reorder(0, 1);
+      expect(catalog.entries.map((entry) => entry.id), ['beta', 'alpha']);
+      expect(catalog.selected!.id, 'alpha');
+      expect(explore.entries.map((entry) => entry.key), originalExplore);
+      await explore.reorder(0, 2);
+      expect(catalog.entries.map((entry) => entry.id), ['beta', 'alpha']);
+      final reorderedExplore = explore.entries
+          .map((entry) => entry.key)
+          .toList();
+      final restoredCategory = await CategoryCatalog.load(fixture.sources);
+      final restoredExplore = await ExploreCatalog.load(fixture.sources);
+      try {
+        expect(restoredCategory.entries.map((entry) => entry.id), [
+          'beta',
+          'alpha',
+        ]);
+        expect(restoredCategory.selected!.id, 'alpha');
+        expect(
+          restoredExplore.entries.map((entry) => entry.key),
+          reorderedExplore,
+        );
+      } finally {
+        await restoredCategory.saved;
+        restoredCategory.dispose();
+        await restoredExplore.saved;
+        restoredExplore.dispose();
+      }
+    },
+  );
+
+  test(
+    'Disabled sources retain their slots and new sources are appended',
+    () async {
+      await fixture.install('gamma', ['latest']);
+      await fixture.sources.setEnabled('beta', false);
+      await catalog.reorder(0, 1);
+      expect(catalog.entries.map((entry) => entry.id), ['gamma', 'alpha']);
+      await fixture.sources.setEnabled('beta', true);
+      expect(catalog.entries.map((entry) => entry.id), [
+        'gamma',
+        'beta',
+        'alpha',
+      ]);
+      await fixture.install('delta', ['latest']);
+      expect(catalog.entries.map((entry) => entry.id), [
+        'gamma',
+        'beta',
+        'alpha',
+        'delta',
+      ]);
+      await fixture.install('gamma', ['latest'], replace: true);
+      expect(catalog.entries.map((entry) => entry.id), [
+        'gamma',
+        'beta',
+        'alpha',
+        'delta',
+      ]);
+      await catalog.saved;
+      final restored = await CategoryCatalog.load(fixture.sources);
+      expect(restored.entries.map((entry) => entry.id), [
+        'gamma',
+        'beta',
+        'alpha',
+        'delta',
+      ]);
+      await restored.saved;
+      restored.dispose();
+    },
+  );
 
   test(
     'Sources without a category hook remain visible with an empty directory',

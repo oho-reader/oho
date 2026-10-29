@@ -1,13 +1,6 @@
 import 'package:flutter/material.dart';
 
-enum HomeDestination {
-  search,
-  history,
-  readLater,
-  downloads,
-  localComics,
-  settings,
-}
+enum HomeDestination { search, history, readLater, downloads, localComics }
 
 class HomePage extends StatelessWidget {
   const HomePage({super.key, required this.onOpen});
@@ -45,30 +38,18 @@ class HomePage extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    readOnly: true,
-                    showCursor: false,
-                    enableInteractiveSelection: false,
-                    onTap: () => onOpen(HomeDestination.search),
-                    decoration: InputDecoration(
-                      hintText: '搜索漫画',
-                      prefixIcon: const Icon(Icons.search),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(28),
-                      ),
-                    ),
-                  ),
+            TextField(
+              readOnly: true,
+              showCursor: false,
+              enableInteractiveSelection: false,
+              onTap: () => onOpen(HomeDestination.search),
+              decoration: InputDecoration(
+                hintText: '搜索漫画',
+                prefixIcon: const Icon(Icons.search),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(28),
                 ),
-                const SizedBox(width: 8),
-                IconButton(
-                  tooltip: '设置',
-                  onPressed: () => onOpen(HomeDestination.settings),
-                  icon: const Icon(Icons.settings_outlined),
-                ),
-              ],
+              ),
             ),
             const SizedBox(height: 24),
             for (final card in _cards)

@@ -6,6 +6,7 @@ import 'package:oho/models/categories.dart';
 import 'package:oho/ui/category/category_controller.dart';
 import 'package:oho/ui/category/category_list_page.dart';
 import 'package:oho/ui/category/category_page.dart';
+import 'package:oho/ui/category/category_settings_page.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/shared/comic_list.dart';
 
@@ -55,7 +56,15 @@ void main() {
       sourceCatalogProvider.overrideWithValue(fixture.sources),
       categoryCatalogProvider.overrideWith((ref) async => catalog),
     ],
-    child: const MaterialApp(home: CategoryPage()),
+    child: MaterialApp(
+      home: Builder(
+        builder: (context) => CategoryPage(
+          onOpenSettings: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => const CategorySettingsPage()),
+          ),
+        ),
+      ),
+    ),
   );
 
   Future<void> settle(WidgetTester tester) async {
@@ -100,6 +109,45 @@ void main() {
     },
   );
 
+  testCategory(
+    'Category settings reorder tabs without changing selection or Explore',
+    (tester) async {
+      await tester.pumpWidget(app());
+      await settle(tester);
+      final exploreOrder = fixture.explore.entries
+          .map((entry) => entry.key)
+          .toList();
+      await tester.tap(find.byTooltip('设置'));
+      await settle(tester);
+      expect(find.byType(CategorySettingsPage), findsOneWidget);
+      expect(find.byType(ReorderableListView), findsOneWidget);
+      final handle = find.descendant(
+        of: find.widgetWithText(ListTile, 'beta'),
+        matching: find.byIcon(Icons.drag_handle),
+      );
+      expect(handle, findsOneWidget);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('beta')),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.moveBy(const Offset(0, -200));
+      await tester.pump(const Duration(milliseconds: 500));
+      await gesture.up();
+      await settle(tester);
+      expect(catalog.entries.map((entry) => entry.id), ['beta', 'alpha']);
+      expect(catalog.selected!.id, 'alpha');
+      expect(fixture.explore.entries.map((entry) => entry.key), exploreOrder);
+      await tester.pageBack();
+      await settle(tester);
+      expect(tester.widgetList<Tab>(find.byType(Tab)).map((tab) => tab.text), [
+        'beta',
+        'alpha',
+      ]);
+      expect(find.text('排行'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testCategory('Empty sources, missing categories and retry are visible', (
     tester,
   ) async {
@@ -116,7 +164,7 @@ void main() {
     await installing;
     await tester.tap(find.text('plain'));
     await settle(tester);
-    expect(find.text('此书源暂无分类'), findsOneWidget);
+    expect(find.text('此漫画源暂无分类'), findsOneWidget);
     for (final source in [...fixture.sources.installed]) {
       final disabling = fixture.sources.setEnabled(source.manifest.id, false);
       await settle(tester);

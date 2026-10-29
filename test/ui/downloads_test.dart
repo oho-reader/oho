@@ -378,7 +378,7 @@ void main() {
     await settle(tester);
     expect(find.byType(SwitchListTile), findsNothing);
     expect(find.text('仅 Wi-Fi 下载'), findsNothing);
-    await tester.tap(find.text('下载设置'));
+    await tester.tap(find.widgetWithText(ListTile, '下载'));
     await settle(tester);
     expect(find.byType(DownloadSettingsPage), findsOneWidget);
     expect(
@@ -395,7 +395,7 @@ void main() {
     await tester.pageBack();
     await settle(tester);
     expect(find.byType(SwitchListTile), findsNothing);
-    await tester.tap(find.text('下载设置'));
+    await tester.tap(find.widgetWithText(ListTile, '下载'));
     await settle(tester);
     expect(
       tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,

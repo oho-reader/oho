@@ -23,11 +23,13 @@ class CategoryGroup {
 
 /// Source discovery, selection persistence and source calls for Category.
 class CategoryCatalog extends ChangeNotifier {
-  CategoryCatalog._(this._sources, this._store, this._selectedId);
+  CategoryCatalog._(this._sources, this._store, this._selectedId, this._order);
   static const storageKey = 'category.source';
+  static const orderStorageKey = 'category.order';
   final SourceCatalog _sources;
   final SharedPreferencesAsync _store;
   String? _selectedId;
+  final List<String> _order;
   List<CategorySource> _entries = const [];
   Future<void> _saved = Future.value();
   bool _disposed = false;
@@ -48,6 +50,7 @@ class CategoryCatalog extends ChangeNotifier {
       sources,
       store,
       await store.getString(storageKey),
+      (await store.getStringList(orderStorageKey) ?? []).toSet().toList(),
     );
     catalog._sync();
     sources.addListener(catalog._sync);
@@ -56,6 +59,16 @@ class CategoryCatalog extends ChangeNotifier {
 
   void _sync() {
     final entries = _sources.categorySources;
+    var added = false;
+    for (final entry in entries) {
+      if (!_order.contains(entry.id)) {
+        _order.add(entry.id);
+        added = true;
+      }
+    }
+    entries.sort(
+      (a, b) => _order.indexOf(a.id).compareTo(_order.indexOf(b.id)),
+    );
     final changed =
         entries.length != _entries.length ||
         List.generate(entries.length, (i) => i).any(
@@ -67,6 +80,7 @@ class CategoryCatalog extends ChangeNotifier {
     if (selected == null) _selectedId = entries.firstOrNull?.id;
     final revisions = {for (final entry in entries) entry.id: entry.revision};
     _covers.removeWhere((key, _) => revisions[key.$1] != key.$2);
+    if (added) unawaited(_saveOrder());
     if (changed) notifyListeners();
   }
 
@@ -83,7 +97,40 @@ class CategoryCatalog extends ChangeNotifier {
         }
       } catch (_) {
         if (!_disposed) {
-          error = '未能保存分类书源选择';
+          error = '未能保存分类漫画源选择';
+          notifyListeners();
+        }
+      }
+    });
+  }
+
+  Future<void> reorder(int oldIndex, int newIndex) {
+    final visible = [..._entries];
+    visible.insert(newIndex, visible.removeAt(oldIndex));
+    final ids = _entries.map((entry) => entry.id).toSet();
+    var index = 0;
+    for (var i = 0; i < _order.length; i++) {
+      if (ids.contains(_order[i])) _order[i] = visible[index++].id;
+    }
+    _entries = visible;
+    notifyListeners();
+    return _saveOrder();
+  }
+
+  Future<void> _saveOrder() {
+    final snapshot = List<String>.of(_order);
+    final selectedId = _selectedId;
+    return _saved = _saved.then((_) async {
+      try {
+        await _store.setStringList(orderStorageKey, snapshot);
+        if (selectedId != null) await _store.setString(storageKey, selectedId);
+        if (!_disposed) {
+          error = null;
+          notifyListeners();
+        }
+      } catch (_) {
+        if (!_disposed) {
+          error = '未能保存分类排序，重启后可能丢失';
           notifyListeners();
         }
       }
@@ -94,7 +141,7 @@ class CategoryCatalog extends ChangeNotifier {
     if (!_entries.any(
       (entry) => entry.id == source.id && entry.revision == source.revision,
     )) {
-      throw const SourceException('notFound', '书源已更改或不可用，请返回分类页');
+      throw const SourceException('notFound', '漫画源已更改或不可用，请返回分类页');
     }
   }
 
