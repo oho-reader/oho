@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oho/models/comic_pagination.dart';
 import 'package:oho/models/search.dart';
 import 'package:oho/models/sources.dart';
 import 'package:oho/ui/search/search_controller.dart';
@@ -15,7 +16,8 @@ void main() {
   late ProviderContainer container;
   late SearchController controller;
   final provider = searchControllerProvider('comic');
-  SearchState view() => container.read(provider);
+  SearchState search() => container.read(provider);
+  ComicPaginationState view() => search().pagination;
 
   Future<void> settled() async {
     for (var i = 0; i < 100; i++) {
@@ -46,7 +48,7 @@ void main() {
     await fixture.close();
   });
 
-  test('Pagination caches backward pages; refresh and queries restart from page one', () async {
+  test('Pagination commands reach the selected source; queries restart from page one', () async {
     expect(fixture.searchCalls, hasLength(1));
     expect(view().current!.items.first.title, 'alpha comic first 0');
     await controller.next();
@@ -59,38 +61,39 @@ void main() {
     expect(view().pages, hasLength(1));
     controller.search(' new ');
     await settled();
-    expect(view().query, 'new');
+    expect(search().query, 'new');
     expect(view().index, 0);
     expect(catalog.history.first, 'new');
     controller.search(' ');
-    expect(view().query, 'new');
+    expect(search().query, 'new');
+  });
+
+  test('Rebuilding search disposes the old pending pagination', () async {
+    final response = Completer<Object?>();
+    fixture.onSearch = (_, _) => response.future;
+    final old = controller.next();
+    await Future<void>.delayed(Duration.zero);
+    fixture.onSearch = null;
+    container.invalidate(provider);
+    await settled();
+    response.completeError(StateError('late disposed search failure'));
+    await old;
+    expect(view().index, 0);
+    expect(view().pages, hasLength(1));
+    expect(view().error, isNull);
+    controller = container.read(provider.notifier);
   });
 
   test('Source switching uses submitted query and resets pagination', () async {
     await controller.next();
     catalog.select('beta');
     await settled();
-    expect(view().sourceId, 'beta');
+    expect(search().sourceId, 'beta');
     expect(view().index, 0);
     expect(fixture.searchCalls.last.args['query'], 'comic');
     expect(fixture.searchCalls.last.args['cursor'], isNull);
     expect(view().current!.items.first.title, 'beta comic first 0');
   });
-
-  test(
-    'Failure preserves current page and retry uses the same cursor',
-    () async {
-      fixture.onSearch = (_, _) => throw StateError('offline');
-      await controller.next();
-      expect(view().error, contains('offline'));
-      expect(view().index, 0);
-      expect(view().current!.items, isNotEmpty);
-      fixture.onSearch = null;
-      await controller.retry();
-      expect(view().index, 1);
-      expect(fixture.searchCalls.last.args['cursor'], 'second');
-    },
-  );
 
   test('A late old-query response cannot replace a newer search', () async {
     final response = Completer<Object?>();
@@ -107,23 +110,31 @@ void main() {
       }),
     );
     await old;
-    expect(view().query, 'new');
+    expect(search().query, 'new');
     expect(view().current!.items.first.title, 'alpha new first 0');
   });
 
   test(
     'Source disable and replacement invalidate outstanding results',
     () async {
+      final response = Completer<Object?>();
+      fixture.onSearch = (_, _) => response.future;
+      final old = controller.next();
+      await Future<void>.delayed(Duration.zero);
+      fixture.onSearch = null;
       await fixture.sources.setEnabled('alpha', false);
       await settled();
-      expect(view().sourceId, 'beta');
-      final revision = view().revision;
+      response.completeError(StateError('late old source failure'));
+      await old;
+      expect(search().sourceId, 'beta');
+      expect(view().error, isNull);
+      final revision = search().revision;
       await fixture.install('beta', ['latest'], replace: true);
       await settled();
-      expect(view().revision, isNot(revision));
+      expect(search().revision, isNot(revision));
       await fixture.sources.setEnabled('beta', false);
       await settled();
-      expect(view().sourceId, isNull);
+      expect(search().sourceId, isNull);
       expect(view().pages, isEmpty);
     },
   );
@@ -148,27 +159,25 @@ void main() {
       await controller.retry();
       expect(view().index, 1);
       expect(fixture.searchCalls, hasLength(calls + 1));
+      expect(fixture.searchCalls.last.args['cursor'], 'second');
     },
   );
 
   test(
-    'Empty or duplicate pages end pagination without replacing prior items',
+    'Repeated search cursors terminate through the shared pagination module',
     () async {
-      fixture.onSearch = (source, args) => {
+      fixture.onSearch = (_, _) => {
         'items': [
-          {'id': 'first-0', 'title': 'duplicate'},
+          {'id': 'new', 'title': 'New comic'},
         ],
-        'nextCursor': 'third',
+        'nextCursor': 'second',
+        'totalPages': 5,
       };
       await controller.next();
-      expect(view().index, 0);
+      expect(view().index, 1);
       expect(view().canNext, isFalse);
-      expect(view().current!.items.first.title, 'alpha comic first 0');
-      fixture.onSearch = (_, _) => {'items': [], 'nextCursor': null};
-      controller.search('empty');
-      await settled();
-      expect(view().current!.items, isEmpty);
-      expect(view().canNext, isFalse);
+      controller.previous();
+      expect(view().current!.totalPages, 2);
     },
   );
 }

@@ -131,7 +131,7 @@ void main() {
       fixture.onList = (_, _) => throw StateError('offline');
       await controller.next();
       expect(container.read(provider).current!.items, isNotEmpty);
-      expect(container.read(provider).failedIndex, 1);
+      expect(container.read(provider).error, contains('offline'));
       fixture.onList = null;
       await controller.retry();
       expect(fixture.calls.last.args['cursor'], 'second');
@@ -143,6 +143,73 @@ void main() {
       await controller.retry();
       expect(fixture.calls.last.args['cursor'], isNull);
       expect(container.read(provider).index, 0);
+    },
+  );
+
+  test('A discovered last page updates every cached category page', () async {
+    final entry = await openList();
+    final provider = categoryListControllerProvider(entry);
+    final controller = container.read(provider.notifier);
+    fixture.onList = (source, args) => {
+      ...fixture.page(source, args) as Map,
+      'totalPages': 5,
+    };
+    await controller.refresh();
+    await controller.next();
+    controller.previous();
+    expect(container.read(provider).current!.totalPages, 2);
+    expect(container.read(provider).pages.map((page) => page.totalPages), [
+      2,
+      2,
+    ]);
+  });
+
+  test('Rebuilding a category list discards the old in-flight page', () async {
+    final entry = await openList();
+    final provider = categoryListControllerProvider(entry);
+    final pending = Completer<Object?>();
+    fixture.onList = (_, _) => pending.future;
+    final old = container.read(provider.notifier).next();
+    await Future<void>.delayed(Duration.zero);
+    fixture.onList = null;
+    container.invalidate(provider);
+    await settle();
+    expect(container.read(provider).index, 0);
+    pending.complete(
+      fixture.page(entry.source.id, {
+        'target': entry.target,
+        'cursor': 'second',
+      }),
+    );
+    await old;
+    expect(container.read(provider).index, 0);
+    expect(container.read(provider).pages, hasLength(1));
+    expect(container.read(provider).error, isNull);
+  });
+
+  test(
+    'A catalog dependency rebuild invalidates the old list request',
+    () async {
+      final entry = await openList();
+      final provider = categoryListControllerProvider(entry);
+      final pending = Completer<Object?>();
+      fixture.onList = (_, _) => pending.future;
+      final old = container.read(provider.notifier).next();
+      await Future<void>.delayed(Duration.zero);
+      fixture.onList = null;
+      container.invalidate(categoryCatalogProvider);
+      await container.read(categoryCatalogProvider.future);
+      await settle();
+      pending.complete(
+        fixture.page(entry.source.id, {
+          'target': entry.target,
+          'cursor': 'second',
+        }),
+      );
+      await old;
+      expect(container.read(provider).index, 0);
+      expect(container.read(provider).pages, hasLength(1));
+      expect(container.read(provider).error, isNull);
     },
   );
 

@@ -3,28 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'comic_pagination.dart';
 import 'comics.dart';
 import 'sources.dart';
-
-class ExplorePageData {
-  const ExplorePageData({
-    required this.items,
-    required this.nextCursor,
-    this.totalPages,
-  });
-
-  ExplorePageData.fromJson(String sourceId, Map data)
-    : items = [
-        for (final item in data['items'] as List)
-          ComicSummary.fromJson(sourceId, item as Map),
-      ],
-      nextCursor = data['nextCursor'] as String?,
-      totalPages = data['totalPages'] as int?;
-
-  final List<ComicSummary> items;
-  final String? nextCursor;
-  final int? totalPages;
-}
 
 /// Aggregates columns and persists their order independently of source settings.
 /// Hidden/disabled columns retain their slots; new columns are appended.
@@ -116,14 +97,14 @@ class ExploreCatalog extends ChangeNotifier {
     });
   }
 
-  Future<ExplorePageData> getPage(SourceExplore entry, String? cursor) async {
+  Future<ComicPage> getPage(SourceExplore entry, String? cursor) async {
     final plugin = await _sources.load(entry.sourceId);
     final data = await plugin.call('getList', {
       'target': entry.target,
       'cursor': cursor,
       'filters': entry.filters,
     }) as Map;
-    return ExplorePageData.fromJson(entry.sourceId, data);
+    return ComicPage.fromJson(entry.sourceId, data);
   }
 
   (String, String, String) _coverKey(ComicSummary comic) => (

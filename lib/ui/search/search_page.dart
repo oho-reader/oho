@@ -166,7 +166,8 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
     final catalog = ref.watch(searchCatalogProvider).value;
-    final page = state.current;
+    final pagination = state.pagination;
+    final page = pagination.current;
     return Scaffold(
       appBar: AppBar(
         title: _SearchInput(
@@ -180,7 +181,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
         actions: [
           IconButton(
             tooltip: '刷新',
-            onPressed: state.sourceId == null || state.loading
+            onPressed: state.sourceId == null || pagination.loading
                 ? null
                 : controller.refresh,
             icon: const Icon(Icons.refresh),
@@ -193,21 +194,22 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
             listenable: catalog ?? const AlwaysStoppedAnimation(0),
             builder: (_, _) => _SourceSelector(catalog: catalog),
           ),
-          if (state.loading && page != null) const LinearProgressIndicator(),
-          if (state.error != null)
-            _SearchError(message: state.error!, onRetry: controller.retry),
+          if (pagination.loading && page != null)
+            const LinearProgressIndicator(),
+          if (pagination.error != null)
+            _SearchError(message: pagination.error!, onRetry: controller.retry),
           Expanded(
             child: state.sourceId == null
                 ? const SizedBox.expand()
                 : page == null
-                ? state.loading
+                ? pagination.loading
                       ? const Center(child: CircularProgressIndicator())
                       : const SizedBox.expand()
                 : page.items.isEmpty
                 ? const Center(child: Text('暂无搜索结果'))
                 : ComicList(
                     key: ValueKey(
-                      '${state.sourceId}/${state.query}/${state.index}/${state.generation}',
+                      '${state.sourceId}/${state.query}/${pagination.index}/${pagination.generation}',
                     ),
                     entries: [
                       for (final comic in page.items)
@@ -252,16 +254,16 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   TextButton(
-                    onPressed: state.loading || state.index == 0
+                    onPressed: pagination.loading || pagination.index == 0
                         ? null
                         : controller.previous,
                     child: const Text('上一页'),
                   ),
                   Text(
-                    '第${state.index + 1}${page.totalPages == null ? '' : '/${page.totalPages}'}页',
+                    '第${pagination.index + 1}${page.totalPages == null ? '' : '/${page.totalPages}'}页',
                   ),
                   TextButton(
-                    onPressed: state.canNext ? controller.next : null,
+                    onPressed: pagination.canNext ? controller.next : null,
                     child: const Text('下一页'),
                   ),
                 ],

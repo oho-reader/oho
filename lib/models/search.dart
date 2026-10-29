@@ -4,28 +4,9 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'comic_pagination.dart';
 import 'comics.dart';
 import 'sources.dart';
-
-class SearchPageData {
-  const SearchPageData({
-    required this.items,
-    required this.nextCursor,
-    this.totalPages,
-  });
-
-  SearchPageData.fromJson(String sourceId, Map data)
-    : items = [
-        for (final item in data['items'] as List)
-          ComicSummary.fromJson(sourceId, item as Map),
-      ],
-      nextCursor = data['nextCursor'] as String?,
-      totalPages = data['totalPages'] as int?;
-
-  final List<ComicSummary> items;
-  final String? nextCursor;
-  final int? totalPages;
-}
 
 /// Owns searchable sources, keyword-only history and session thumbnail caching.
 class SearchCatalog extends ChangeNotifier {
@@ -148,7 +129,7 @@ class SearchCatalog extends ChangeNotifier {
     });
   }
 
-  Future<SearchPageData> getPage(
+  Future<ComicPage> getPage(
     String sourceId,
     String query,
     String? cursor,
@@ -159,7 +140,7 @@ class SearchCatalog extends ChangeNotifier {
       'cursor': cursor,
       'filters': <String, Object?>{},
     }) as Map;
-    return SearchPageData.fromJson(sourceId, data);
+    return ComicPage.fromJson(sourceId, data);
   }
 
   Future<Uint8List> readCover(ComicSummary comic) {

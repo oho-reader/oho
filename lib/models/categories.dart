@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'comic_pagination.dart';
 import 'comics.dart';
 import 'sources.dart';
 
@@ -18,13 +19,6 @@ class CategoryGroup {
   const CategoryGroup(this.title, this.items);
   final String title;
   final List<CategoryEntry> items;
-}
-
-class CategoryComicPage {
-  CategoryComicPage({required this.items, this.nextCursor, this.totalPages});
-  final List<ComicSummary> items;
-  final String? nextCursor;
-  final int? totalPages;
 }
 
 /// Source discovery, selection persistence and source calls for Category.
@@ -123,7 +117,7 @@ class CategoryCatalog extends ChangeNotifier {
     ];
   }
 
-  Future<CategoryComicPage> getPage(CategoryEntry entry, String? cursor) async {
+  Future<ComicPage> getPage(CategoryEntry entry, String? cursor) async {
     _check(entry.source);
     final plugin = await _sources.load(entry.source.id);
     final data = await plugin.call('getList', {
@@ -132,14 +126,7 @@ class CategoryCatalog extends ChangeNotifier {
       'filters': <String, Object?>{},
     }) as Map;
     _check(entry.source);
-    return CategoryComicPage(
-      items: [
-        for (final item in data['items'] as List)
-          ComicSummary.fromJson(entry.source.id, item as Map),
-      ],
-      nextCursor: data['nextCursor'] as String?,
-      totalPages: data['totalPages'] as int?,
-    );
+    return ComicPage.fromJson(entry.source.id, data);
   }
 
   Future<Uint8List> readCover(CategoryEntry entry, ComicSummary comic) {

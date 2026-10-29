@@ -139,6 +139,56 @@ void main() {
     },
   );
 
+  test('Switching columns preserves a background pagination request', () async {
+    final firstKey = fixture.explore.entries.first.key;
+    final otherKey = fixture.explore.entries[1].key;
+    final response = Completer<Object?>();
+    fixture.onList = (source, args) => args['cursor'] == 'second'
+        ? response.future
+        : fixture.page(source, args);
+    final old = controller.next();
+    await Future<void>.delayed(Duration.zero);
+    controller.select(otherKey);
+    await settled();
+    response.complete(
+      fixture.page('alpha', {
+        'target': {'kind': 'latest'},
+        'cursor': 'second',
+      }),
+    );
+    await old;
+    expect(container.read(exploreControllerProvider).selectedKey, otherKey);
+    controller.select(firstKey);
+    expect(container.read(exploreControllerProvider).selected!.index, 1);
+    expect(fixture.calls, hasLength(3));
+  });
+
+  test(
+    'Source replacement discards pending results but keeps the selected column',
+    () async {
+      final selected = container.read(exploreControllerProvider).selectedKey;
+      final revision = container
+          .read(exploreControllerProvider)
+          .entries
+          .first
+          .revision;
+      final response = Completer<Object?>();
+      fixture.onList = (_, _) => response.future;
+      final old = controller.next();
+      await Future<void>.delayed(Duration.zero);
+      fixture.onList = null;
+      await fixture.install('alpha', ['latest', 'popular'], replace: true);
+      await settled();
+      response.completeError(StateError('late replaced source failure'));
+      await old;
+      final view = container.read(exploreControllerProvider);
+      expect(view.selectedKey, selected);
+      expect(view.entries.first.revision, isNot(revision));
+      expect(view.selected!.index, 0);
+      expect(view.selected!.error, isNull);
+    },
+  );
+
   test('Retry after a timeout rebuilds the runtime without resetting other pages or double fetching', () async {
     var failOnce = true;
     fixture.onList = (source, args) {
