@@ -10,10 +10,13 @@ import '../shared/content_controller.dart';
 import '../shared/library_content.dart';
 import '../shared/favorite_dialogs.dart';
 import '../shared/library_metadata.dart';
+import '../shared/main_page_actions.dart';
 import 'favorites_controller.dart';
 
 class FavoritesPage extends ConsumerStatefulWidget {
-  const FavoritesPage({super.key});
+  const FavoritesPage({super.key, this.onOpenSettings});
+
+  final VoidCallback? onOpenSettings;
 
   @override
   ConsumerState<FavoritesPage> createState() => _FavoritesPageState();
@@ -152,6 +155,10 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
           entries: metadata.decorate(entries),
           drawer: _drawer(snapshot, selectedId),
           emptyText: '暂无收藏',
+          actions: [
+            if (widget.onOpenSettings case final onOpenSettings?)
+              MainPageActions(onOpenSettings: onOpenSettings),
+          ],
           loading: error == null && (metadata.loading || content.isLoading),
           error: error == null ? null : '无法加载收藏：$error',
           onRetry: () {

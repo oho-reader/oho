@@ -14,7 +14,6 @@ import 'package:oho/ui/explore/explore_settings_page.dart';
 import 'package:oho/ui/settings/settings_page.dart';
 import 'package:oho/ui/shared/comic_list.dart';
 import 'package:oho/ui/shared/comic_pagination_bar.dart';
-import 'package:oho/models/explore/explore.dart';
 
 import '../../support/explore_fixture.dart';
 import '../../support/reader_settings.dart';
@@ -90,55 +89,20 @@ void main() {
   }
 
   testExplore(
-    'Column filters apply atomically, reset pagination and persist independently',
+    'Explore has search and settings actions without filtering controls',
     (tester) async {
       await openExplore(tester);
       await tester.tap(find.text('下一页'));
       await tester.pumpAndSettle();
-      final before = fixture.calls.length;
-      await tester.tap(find.byTooltip('筛选与排序'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(ChoiceChip, '热门'));
-      await tester.pump();
-      expect(fixture.calls.length, before);
-      await tester.tap(find.text('应用'));
-      await tester.pumpAndSettle();
-      expect(fixture.calls.length, before + 1);
-      expect(fixture.calls.last.args['page'], 1);
-      expect(fixture.calls.last.args['filters'], {'sort': 'popular'});
-      expect(find.text('第1/2页'), findsOneWidget);
-      await tester.tap(find.text('下一页'));
-      await tester.pumpAndSettle();
-      expect(fixture.calls.last.args['filters'], {'sort': 'popular'});
+      expect(find.byTooltip('筛选与排序'), findsNothing);
+      expect(find.byIcon(Icons.tune), findsNothing);
+      expect(find.byTooltip('搜索'), findsOneWidget);
+      expect(find.byTooltip('设置'), findsOneWidget);
+      expect(find.text('第2/2页'), findsOneWidget);
       await tester.tap(find.text('alpha · popular'));
       await tester.pumpAndSettle();
       expect(fixture.calls.last.args['filters'], {'sort': 'new'});
-      await tester.tap(find.text('alpha · latest'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('筛选与排序'));
-      await tester.pumpAndSettle();
-      expect(
-        tester
-            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '热门'))
-            .selected,
-        isTrue,
-      );
-      await tester.tap(find.widgetWithText(ChoiceChip, '最新'));
-      await tester.pump();
-      await tester.tapAt(const Offset(10, 10));
-      await tester.pumpAndSettle();
-      for (var i = 0; i < 10; i++) {
-        await tester.runAsync(
-          () => Future<void>.delayed(const Duration(milliseconds: 10)),
-        );
-        await tester.pump();
-      }
-      await tester.runAsync(() => fixture.explore.saved);
-      final reloaded = await tester.runAsync(
-        () => ExploreCatalogModel.load(fixture.sources.model),
-      );
-      expect(reloaded!.filtersFor(reloaded.entries.first)['sort'], 'popular');
-      reloaded.dispose();
+      expect(find.byTooltip('筛选与排序'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

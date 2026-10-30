@@ -61,7 +61,8 @@ void main() {
         child: const MaterialApp(home: AppShell()),
       ),
     );
-    await tester.tap(find.byType(TextField));
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.byTooltip('搜索'));
     await tester.pumpAndSettle();
     expect(find.byType(SearchPage), findsOneWidget);
   }
@@ -80,6 +81,46 @@ void main() {
     }
     await tester.pumpAndSettle();
   }
+
+  searchTest(
+    'All main tabs open search and preserve the selected tab on return',
+    (tester) async {
+      await open(tester);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      for (final tab in ['首页', '收藏', '探索', '分类']) {
+        await tester.tap(find.widgetWithText(NavigationDestination, tab));
+        await settle(tester);
+        expect(find.byTooltip('搜索'), findsOneWidget);
+        expect(find.byTooltip('设置'), findsOneWidget);
+        expect(
+          tester.getCenter(find.byTooltip('搜索')).dx,
+          lessThan(tester.getCenter(find.byTooltip('设置')).dx),
+        );
+        expect(find.byType(TextField), findsNothing);
+        await tester.tap(find.byTooltip('搜索'));
+        await tester.pumpAndSettle();
+        expect(find.byType(SearchPage), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        final navigation = tester.widget<NavigationBar>(
+          find.byType(NavigationBar),
+        );
+        expect(
+          (navigation.destinations[navigation.selectedIndex]
+                  as NavigationDestination)
+              .label,
+          tab,
+        );
+        await tester.tap(find.byTooltip('设置'));
+        await tester.pumpAndSettle();
+        expect(find.text('设置'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   Future<void> submit(WidgetTester tester, String query) async {
     await tester.enterText(find.byType(TextField), query);
@@ -384,7 +425,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await open(tester);
-      expect(find.text('暂无搜索记录'), findsOneWidget);
+      expect(find.text('暂无搜索记录'), findsNothing);
       await submit(tester, 'comic');
       expect(find.byType(SearchResultsPage), findsOneWidget);
       expect(find.byType(ComicList), findsOneWidget);
@@ -467,7 +508,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('清空'));
       await tester.pumpAndSettle();
-      expect(find.text('暂无搜索记录'), findsOneWidget);
+      expect(find.text('暂无搜索记录'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );

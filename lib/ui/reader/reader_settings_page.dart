@@ -47,8 +47,6 @@ class ReaderSettingsPage extends ConsumerWidget {
             semanticFormatterCallback: (value) => '预加载 ${value.round()} 页',
             onChanged: (value) => controller.setPreloadPages(value.round()),
           ),
-          const SizedBox(height: 12),
-          const Text('设置对所有漫画生效。本地漫画始终整章预加载，不受预加载页数影响。'),
         ],
       ),
     );

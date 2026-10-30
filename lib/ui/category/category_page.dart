@@ -2,6 +2,7 @@ import 'package:oho/app/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/main_page_actions.dart';
 import 'category_controller.dart';
 import 'category_list_page.dart';
 
@@ -19,13 +20,7 @@ class CategoryPage extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('分类'),
-        actions: [
-          IconButton(
-            tooltip: '设置',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: onOpenSettings,
-          ),
-        ],
+        actions: [MainPageActions(onOpenSettings: onOpenSettings)],
         bottom: view.sources.isEmpty
             ? null
             : PreferredSize(

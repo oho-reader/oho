@@ -6,7 +6,7 @@ import '../ui/explore/explore_page.dart';
 import '../ui/explore/explore_settings_page.dart';
 import '../ui/home/home_page.dart';
 import '../ui/home/home_settings_page.dart';
-import '../ui/search/search_page.dart';
+import '../ui/shared/main_page_actions.dart';
 import '../ui/search/search_settings_page.dart';
 import '../ui/downloads/download_settings_page.dart';
 import '../ui/favorites/favorites_page.dart';
@@ -66,7 +66,6 @@ class _AppShellState extends State<AppShell> {
 
   void _openHomeDestination(HomeDestination destination) {
     final page = switch (destination) {
-      HomeDestination.search => const SearchPage(),
       HomeDestination.history => const HistoryPage(),
       HomeDestination.readLater => const ReadLaterPage(),
       HomeDestination.localComics => const LocalComicsPage(),
@@ -80,18 +79,12 @@ class _AppShellState extends State<AppShell> {
       appBar: _selectedTab == AppTab.home
           ? AppBar(
               title: Text(_selectedTab.label),
-              actions: [
-                IconButton(
-                  tooltip: '设置',
-                  onPressed: _openSettings,
-                  icon: const Icon(Icons.settings_outlined),
-                ),
-              ],
+              actions: [MainPageActions(onOpenSettings: _openSettings)],
             )
           : null,
       body: switch (_selectedTab) {
         AppTab.home => HomePage(onOpen: _openHomeDestination),
-        AppTab.favorites => const FavoritesPage(),
+        AppTab.favorites => FavoritesPage(onOpenSettings: _openSettings),
         AppTab.explore => ExplorePage(onOpenSettings: _openSettings),
         AppTab.category => CategoryPage(onOpenSettings: _openSettings),
       },

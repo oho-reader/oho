@@ -163,12 +163,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                   ],
                 ),
               ),
-              if (catalog == null || catalog.history.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(child: Text('暂无搜索记录')),
-                )
-              else
+              if (catalog != null)
                 for (final query in catalog.history)
                   GestureDetector(
                     onLongPressStart: (details) =>

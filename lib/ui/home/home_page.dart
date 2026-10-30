@@ -6,7 +6,7 @@ import '../../models/home/home.dart';
 import '../shared/comic_cover.dart';
 import 'home_controller.dart';
 
-enum HomeDestination { search, history, readLater, localComics }
+enum HomeDestination { history, readLater, localComics }
 
 class HomePage extends ConsumerWidget {
   const HomePage({super.key, required this.onOpen});
@@ -27,20 +27,6 @@ class HomePage extends ConsumerWidget {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                TextField(
-                  readOnly: true,
-                  showCursor: false,
-                  enableInteractiveSelection: false,
-                  onTap: () => onOpen(HomeDestination.search),
-                  decoration: InputDecoration(
-                    hintText: '搜索漫画',
-                    prefixIcon: const Icon(Icons.search),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
                 for (final card in cards)
                   Padding(
                     key: ValueKey(card),

@@ -10,7 +10,8 @@ void main() {
     await tester.pumpWidget(
       OhoApp(readerSettings: await createReaderSettings()),
     );
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byTooltip('搜索'), findsOneWidget);
     expect(
       tester
           .widgetList<NavigationDestination>(find.byType(NavigationDestination))
@@ -26,15 +27,14 @@ void main() {
         expect(find.byType(TabBar), findsNothing);
       } else {
         expect(find.text(name == '收藏' ? '暂无收藏' : '暂无已启用的漫画源'), findsOneWidget);
-        expect(
-          find.byTooltip('设置'),
-          name == '分类' ? findsOneWidget : findsNothing,
-        );
+        expect(find.byTooltip('设置'), findsOneWidget);
+        expect(find.byTooltip('搜索'), findsOneWidget);
       }
     }
     await tester.tap(find.widgetWithText(NavigationDestination, '首页'));
     await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byTooltip('搜索'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -77,9 +77,10 @@ void main() {
         find.ancestor(of: action, matching: find.byType(AppBar)),
         findsOneWidget,
       );
+      expect(find.byType(TextField), findsNothing);
       expect(
-        tester.getRect(find.byType(TextField)).right,
-        tester.getRect(find.widgetWithText(Card, '历史')).right,
+        find.ancestor(of: find.byTooltip('搜索'), matching: find.byType(AppBar)),
+        findsOneWidget,
       );
       await tester.tap(action);
       await tester.pumpAndSettle();
@@ -140,7 +141,7 @@ void main() {
     );
 
     final entries = [
-      (finder: find.byType(TextField), page: '暂无搜索记录'),
+      (finder: find.byTooltip('搜索'), page: '搜索历史'),
       (finder: find.text('历史'), page: '暂无阅读历史'),
       (finder: find.text('稍后再看'), page: '暂无稍后再看的作品'),
       (finder: find.text('本地'), page: '暂无本地漫画'),
@@ -172,7 +173,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byTooltip('搜索'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -189,6 +191,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, '阅读器'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('设置对所有漫画生效'), findsNothing);
     final modeButton = find.byType(DropdownButton<ReadingMode>);
     final modeRect = tester.getRect(modeButton);
     expect(modeRect.right, 304);
