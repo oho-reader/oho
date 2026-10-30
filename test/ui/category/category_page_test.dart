@@ -79,6 +79,21 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testCategory('Category definitions have no manual refresh controls', (
+    tester,
+  ) async {
+    await tester.pumpWidget(app());
+    await settle(tester);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byTooltip('刷新'), findsNothing);
+    expect(find.byType(RefreshIndicator), findsNothing);
+    final calls = fixture.categoryCalls.length;
+    await tester.drag(find.byType(ListView), const Offset(0, 300));
+    await settle(tester);
+    expect(fixture.categoryCalls.length, calls);
+    expect(find.text('排行'), findsOneWidget);
+  });
+
   testCategory(
     'Source tabs show grouped entries and open a paginated list and details',
     (tester) async {

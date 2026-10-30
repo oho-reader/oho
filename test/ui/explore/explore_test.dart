@@ -13,6 +13,7 @@ import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/explore/explore_settings_page.dart';
 import 'package:oho/ui/settings/settings_page.dart';
 import 'package:oho/ui/shared/comic_list.dart';
+import 'package:oho/ui/shared/comic_pagination_bar.dart';
 
 import '../../support/explore_fixture.dart';
 import '../../support/reader_settings.dart';
@@ -75,6 +76,48 @@ void main() {
     }
     expect(find.byType(CircularProgressIndicator), findsNothing);
     await tester.pumpAndSettle();
+  }
+
+  for (final itemCount in [20, 1, 0]) {
+    testExplore('Refresh follows swipe direction with $itemCount comics', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      fixture.itemCount = itemCount;
+      await openExplore(tester);
+      expect(find.byType(FloatingActionButton), findsNothing);
+      final pagination = tester.getRect(find.byType(ComicPaginationBar));
+      final content = itemCount == 0
+          ? find.text('暂无漫画')
+          : find.byType(ComicList);
+      final calls = fixture.calls.length;
+      await tester.drag(content, const Offset(0, -160));
+      await tester.pumpAndSettle();
+      expect(find.byType(FloatingActionButton), findsNothing);
+      await tester.drag(content, const Offset(0, 80));
+      await tester.pumpAndSettle();
+      final fab = find.byType(FloatingActionButton);
+      expect(fab, findsOneWidget);
+      final rect = tester.getRect(fab);
+      expect(rect.bottom, closeTo(pagination.top - 16, 1));
+      expect(rect.right, closeTo(pagination.right - 16, 1));
+      expect(tester.getRect(find.byType(ComicPaginationBar)), pagination);
+      expect(fixture.calls.length, calls);
+      await tester.drag(content, const Offset(0, -80));
+      await tester.pumpAndSettle();
+      expect(fab, findsNothing);
+      await tester.drag(content, const Offset(0, 80));
+      await tester.pumpAndSettle();
+      expect(fab, findsOneWidget);
+      await tester.tap(find.byTooltip('刷新'));
+      await tester.pumpAndSettle();
+      expect(fixture.calls.length, calls + 1);
+      expect(fixture.calls.last.args['page'], 1);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   testExplore(
@@ -188,6 +231,8 @@ void main() {
       await tester.tap(find.text('下一页'));
       await tester.pumpAndSettle();
       expect(find.text('第2/2页'), findsOneWidget);
+      await tester.drag(find.byType(ComicList), const Offset(0, 80));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('刷新'));
       await tester.pumpAndSettle();
       expect(find.text('第1/2页'), findsOneWidget);

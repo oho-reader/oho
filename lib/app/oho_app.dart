@@ -16,6 +16,16 @@ import '../models/theme/theme.dart';
 import 'providers.dart';
 import 'shell.dart';
 
+ThemeData _buildTheme(ColorScheme colors) => ThemeData(
+  colorScheme: colors,
+  appBarTheme: AppBarThemeData(
+    backgroundColor: colors.surfaceContainer,
+    foregroundColor: colors.onSurface,
+    surfaceTintColor: Colors.transparent,
+    scrolledUnderElevation: 0,
+  ),
+);
+
 class OhoApp extends StatefulWidget {
   const OhoApp({
     super.key,
@@ -117,9 +127,8 @@ class _OhoAppState extends State<OhoApp> {
                 debugShowCheckedModeBanner: false,
                 scaffoldMessengerKey: _messenger,
                 themeMode: ThemeMode.values.byName(settings.mode.name),
-                theme: ThemeData(
-                  colorScheme:
-                      (settings.palette == ThemePalette.dynamicColors
+                theme: _buildTheme(
+                  (settings.palette == ThemePalette.dynamicColors
                           ? lightDynamic
                           : null) ??
                       ColorScheme.fromSeed(
@@ -128,9 +137,8 @@ class _OhoAppState extends State<OhoApp> {
                         ),
                       ),
                 ),
-                darkTheme: ThemeData(
-                  colorScheme:
-                      (settings.palette == ThemePalette.dynamicColors
+                darkTheme: _buildTheme(
+                  (settings.palette == ThemePalette.dynamicColors
                           ? darkDynamic
                           : null) ??
                       ColorScheme.fromSeed(

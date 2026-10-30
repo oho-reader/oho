@@ -38,7 +38,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Browse actions are ordered refresh then settings', (
+  testWidgets('Browse refresh is hidden by default and absent from app bars', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -47,9 +47,21 @@ void main() {
     for (final tab in ['探索', '分类']) {
       await tester.tap(find.widgetWithText(NavigationDestination, tab));
       await tester.pumpAndSettle();
+      expect(find.byType(FloatingActionButton), findsNothing);
+      expect(find.byType(RefreshIndicator), findsNothing);
       expect(
-        tester.getCenter(find.byTooltip('刷新')).dx,
-        lessThan(tester.getCenter(find.byTooltip('设置')).dx),
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byTooltip('刷新'),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(AppBar),
+          matching: find.byTooltip('设置'),
+        ),
+        findsOneWidget,
       );
     }
   });

@@ -21,13 +21,6 @@ class CategoryPage extends ConsumerWidget {
         title: const Text('分类'),
         actions: [
           IconButton(
-            tooltip: '刷新',
-            onPressed: view.source == null || view.loading
-                ? null
-                : controller.refresh,
-            icon: const Icon(Icons.refresh),
-          ),
-          IconButton(
             tooltip: '设置',
             icon: const Icon(Icons.settings_outlined),
             onPressed: onOpenSettings,
@@ -86,62 +79,59 @@ class CategoryPage extends ConsumerWidget {
                   child: Text(view.preferenceError!),
                 ),
               Expanded(
-                child: RefreshIndicator(
-                  onRefresh: controller.refresh,
-                  child: ListView(
-                    key: PageStorageKey('category/${view.source?.id}'),
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(16),
-                    children: [
-                      if (view.error != null) ...[
-                        Text(view.error!),
-                        TextButton(
-                          onPressed: view.loading ? null : controller.refresh,
-                          child: const Text('重试'),
-                        ),
-                      ],
-                      if (!view.loading &&
-                          view.error == null &&
-                          view.groups.every((group) => group.items.isEmpty))
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 48),
-                          child: Center(child: Text('此漫画源暂无分类')),
-                        ),
-                      for (final group in view.groups) ...[
-                        Text(
-                          group.title,
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const SizedBox(height: 16),
-                        Wrap(
-                          spacing: 12,
-                          runSpacing: 12,
-                          children: [
-                            for (final entry in group.items)
-                              FilledButton.tonal(
-                                style: FilledButton.styleFrom(
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                    vertical: 14,
-                                  ),
-                                ),
-                                onPressed: () => Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) =>
-                                        CategoryListPage(entry: entry),
-                                  ),
-                                ),
-                                child: Text(entry.title),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 32),
-                      ],
+                child: ListView(
+                  key: PageStorageKey('category/${view.source?.id}'),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    if (view.error != null) ...[
+                      Text(view.error!),
+                      TextButton(
+                        onPressed: view.loading ? null : controller.refresh,
+                        child: const Text('重试'),
+                      ),
                     ],
-                  ),
+                    if (!view.loading &&
+                        view.error == null &&
+                        view.groups.every((group) => group.items.isEmpty))
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 48),
+                        child: Center(child: Text('此漫画源暂无分类')),
+                      ),
+                    for (final group in view.groups) ...[
+                      Text(
+                        group.title,
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 16),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 12,
+                        children: [
+                          for (final entry in group.items)
+                            FilledButton.tonal(
+                              style: FilledButton.styleFrom(
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                  vertical: 14,
+                                ),
+                              ),
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      CategoryListPage(entry: entry),
+                                ),
+                              ),
+                              child: Text(entry.title),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 32),
+                    ],
+                  ],
                 ),
               ),
             ],
