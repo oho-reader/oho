@@ -9,7 +9,7 @@ class ExploreSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = ref.watch(exploreCatalogProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('探索设置')),
+      appBar: AppBar(title: const Text('探索')),
       body: catalog.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(
@@ -39,24 +39,24 @@ class ExploreSettingsPage extends ConsumerWidget {
                     ),
                   Expanded(
                     child: ReorderableListView.builder(
+                      padding: const EdgeInsets.all(16),
                       buildDefaultDragHandles: false,
                       itemCount: entries.length,
                       onReorderItem: catalog.reorder,
-                      itemBuilder: (context, index) =>
-                          ReorderableDelayedDragStartListener(
-                            key: ValueKey(entries[index].key),
-                            index: index,
-                            child: ListTile(
-                              title: Text(entries[index].label),
-                              trailing: ReorderableDragStartListener(
-                                index: index,
-                                child: const Tooltip(
-                                  message: '拖动排序',
-                                  child: Icon(Icons.drag_handle),
-                                ),
-                              ),
+                      itemBuilder: (context, index) => ListTile(
+                        key: ValueKey(entries[index].key),
+                        leading: ReorderableDragStartListener(
+                          index: index,
+                          child: const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: Tooltip(
+                              message: '拖动排序',
+                              child: Icon(Icons.drag_handle),
                             ),
                           ),
+                        ),
+                        title: Text(entries[index].label),
+                      ),
                     ),
                   ),
                 ],

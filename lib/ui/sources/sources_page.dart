@@ -12,6 +12,8 @@ class SourcesPage extends ConsumerStatefulWidget {
   ConsumerState<SourcesPage> createState() => _SourcesPageState();
 }
 
+enum _SourceAction { toggleEnabled, remove }
+
 class _SourcesPageState extends ConsumerState<SourcesPage> {
   bool _busy = false;
 
@@ -104,6 +106,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                       child: sources.isEmpty
                           ? const Center(child: Text('暂无漫画源'))
                           : ReorderableListView(
+                              padding: const EdgeInsets.all(16),
                               buildDefaultDragHandles: false,
                               onReorderItem: (oldIndex, newIndex) {
                                 if (_busy) return;
@@ -115,68 +118,76 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                               },
                               children: [
                                 for (final (index, source) in sources.indexed)
-                                  ListTile(
+                                  Builder(
                                     key: ValueKey(source.manifest.id),
-                                    title: Text(source.manifest.name),
-                                    subtitle: Text(
-                                      '${source.manifest.id} · ${source.manifest.version}'
-                                      '${source.error == null ? '' : '\n${source.error}'}',
-                                    ),
-                                    isThreeLine: source.error != null,
-                                    onTap: _busy || !source.enabled
-                                        ? null
-                                        : () => _run(() async {
-                                            final plugin = await catalog.load(
-                                              source.manifest.id,
-                                            );
-                                            if (!context.mounted) return;
-                                            await Navigator.of(context).push(
-                                              MaterialPageRoute<void>(
-                                                builder: (_) =>
-                                                    SourceSettingsPage(
-                                                      catalog: catalog,
-                                                      plugin: plugin,
-                                                    ),
-                                              ),
-                                            );
-                                          }),
-                                    leading: Switch(
-                                      value: source.enabled,
-                                      onChanged: _busy
+                                    builder: (context) => ListTile(
+                                      textColor: source.enabled
                                           ? null
-                                          : (value) => _run(
-                                              () => catalog.setEnabled(
-                                                source.manifest.id,
-                                                value,
-                                              ),
-                                            ),
-                                    ),
-                                    trailing: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        ReorderableDragStartListener(
-                                          index: index,
-                                          enabled: !_busy,
-                                          child: const Padding(
-                                            padding: EdgeInsets.all(12),
-                                            child: Tooltip(
-                                              message: '拖动排序',
-                                              child: Icon(Icons.drag_handle),
-                                            ),
-                                          ),
-                                        ),
-                                        IconButton(
-                                          tooltip: '移除',
-                                          icon: const Icon(
-                                            Icons.delete_outline,
-                                          ),
-                                          onPressed: _busy
-                                              ? null
-                                              : () => _run(() async {
-                                                  if (await _confirm(
-                                                    '移除漫画源？',
-                                                    '删除插件、配置和凭据，保留收藏、历史与完整下载。未完成的下载任务将被取消并清理。',
-                                                  )) {
+                                          : Theme.of(context).disabledColor,
+                                      iconColor: source.enabled
+                                          ? null
+                                          : Theme.of(context).disabledColor,
+                                      title: Text(source.manifest.name),
+                                      subtitle: Text(source.manifest.version),
+                                      onLongPress: _busy
+                                          ? null
+                                          : () async {
+                                              final tile = context
+                                                  .findRenderObject();
+                                              final overlay =
+                                                  Overlay.of(context).context
+                                                          .findRenderObject()!
+                                                      as RenderBox;
+                                              final box = tile! as RenderBox;
+                                              final action =
+                                                  await showMenu<_SourceAction>(
+                                                    context: context,
+                                                    position:
+                                                        RelativeRect.fromRect(
+                                                          box.localToGlobal(
+                                                                Offset.zero,
+                                                                ancestor:
+                                                                    overlay,
+                                                              ) &
+                                                              box.size,
+                                                          Offset.zero &
+                                                              overlay.size,
+                                                        ),
+                                                    items: [
+                                                      PopupMenuItem(
+                                                        value: _SourceAction
+                                                            .toggleEnabled,
+                                                        child: Text(
+                                                          source.enabled
+                                                              ? '禁用'
+                                                              : '启用',
+                                                        ),
+                                                      ),
+                                                      const PopupMenuItem(
+                                                        value: _SourceAction
+                                                            .remove,
+                                                        child: Text('移除'),
+                                                      ),
+                                                    ],
+                                                  );
+                                              if (!mounted || action == null) {
+                                                return;
+                                              }
+                                              await _run(() async {
+                                                switch (action) {
+                                                  case _SourceAction
+                                                      .toggleEnabled:
+                                                    await catalog.setEnabled(
+                                                      source.manifest.id,
+                                                      !source.enabled,
+                                                    );
+                                                  case _SourceAction.remove:
+                                                    if (!await _confirm(
+                                                      '移除漫画源？',
+                                                      '删除插件、配置和凭据，保留收藏、历史与完整下载。未完成的下载任务将被取消并清理。',
+                                                    )) {
+                                                      return;
+                                                    }
                                                     await ref
                                                         .read(downloadsProvider)
                                                         ?.cancelSource(
@@ -185,10 +196,38 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                                                     await catalog.remove(
                                                       source.manifest.id,
                                                     );
-                                                  }
-                                                }),
+                                                }
+                                              });
+                                            },
+                                      onTap: _busy || !source.enabled
+                                          ? null
+                                          : () => _run(() async {
+                                              final plugin = await catalog.load(
+                                                source.manifest.id,
+                                              );
+                                              if (!context.mounted) return;
+                                              await Navigator.of(context).push(
+                                                MaterialPageRoute<void>(
+                                                  builder: (_) =>
+                                                      SourceSettingsPage(
+                                                        catalog: catalog,
+                                                        plugin: plugin,
+                                                      ),
+                                                ),
+                                              );
+                                            }),
+                                      leading: ReorderableDragStartListener(
+                                        index: index,
+                                        enabled: !_busy,
+                                        child: const Padding(
+                                          padding: EdgeInsets.all(12),
+                                          child: Tooltip(
+                                            message: '拖动排序',
+                                            child: Icon(Icons.drag_handle),
+                                          ),
                                         ),
-                                      ],
+                                      ),
+                                      trailing: const Icon(Icons.chevron_right),
                                     ),
                                   ),
                               ],

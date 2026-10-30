@@ -383,11 +383,16 @@ void main() {
         matching: find.byIcon(Icons.drag_handle),
       );
       expect(drag, findsOneWidget);
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.text('beta · latest')),
+      expect(
+        tester.getCenter(drag).dx,
+        lessThan(tester.getCenter(find.text('beta · latest')).dx),
       );
-      await tester.pump(const Duration(milliseconds: 600));
-      await gesture.moveBy(const Offset(0, -200));
+      final gesture = await tester.startGesture(tester.getCenter(drag));
+      await gesture.moveBy(const Offset(0, -20));
+      await tester.pump();
+      await gesture.moveTo(
+        tester.getCenter(find.byIcon(Icons.drag_handle).first),
+      );
       await tester.pump(const Duration(milliseconds: 500));
       await gesture.up();
       await tester.pumpAndSettle();

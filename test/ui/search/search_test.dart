@@ -590,11 +590,20 @@ void main() {
       expect(find.byType(ReorderableListView), findsNothing);
       await tester.tap(find.text('漫画源排序'));
       await tester.pumpAndSettle();
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.text('beta')),
+      final handle = find.descendant(
+        of: find.widgetWithText(ListTile, 'beta'),
+        matching: find.byIcon(Icons.drag_handle),
       );
-      await tester.pump(const Duration(milliseconds: 600));
-      await gesture.moveBy(const Offset(0, -200));
+      expect(
+        tester.getCenter(handle).dx,
+        lessThan(tester.getCenter(find.text('beta')).dx),
+      );
+      final gesture = await tester.startGesture(tester.getCenter(handle));
+      await gesture.moveBy(const Offset(0, -20));
+      await tester.pump();
+      await gesture.moveTo(
+        tester.getCenter(find.byIcon(Icons.drag_handle).first),
+      );
       await tester.pump(const Duration(milliseconds: 500));
       await gesture.up();
       await tester.pumpAndSettle();

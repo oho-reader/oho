@@ -245,6 +245,12 @@ void main() {
         child: const MaterialApp(home: SourcesPage()),
       ),
     );
+    await tester.longPress(find.byType(ListTile).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('禁用'));
+    await settlePlugin(tester);
+    await tester.pumpAndSettle();
+    expect(catalog.installed.last.enabled, isFalse);
     final handles = find.byType(ReorderableDragStartListener);
     expect(handles, findsNWidgets(2));
     final target = tester.getCenter(handles.first);
@@ -287,14 +293,68 @@ void main() {
         child: const MaterialApp(home: SourcesPage()),
       ),
     );
+    final tileFinder = find.byType(ListTile);
     expect(find.text('Demo source'), findsOneWidget);
-    await tester.tap(find.byType(Switch));
+    expect(
+      find.text(catalog.installed.single.manifest.version),
+      findsOneWidget,
+    );
+    expect(find.textContaining('example.demo'), findsNothing);
+    expect(find.byType(Switch), findsNothing);
+    expect(find.byIcon(Icons.delete_outline), findsNothing);
+    expect(find.byIcon(Icons.chevron_right), findsOneWidget);
+    expect(
+      tester.getCenter(find.byIcon(Icons.drag_handle)).dx,
+      lessThan(tester.getCenter(find.text('Demo source')).dx),
+    );
+    expect(tester.widget<ListTile>(tileFinder).onTap, isNotNull);
+
+    Future<void> openMenu() async {
+      await tester.longPress(find.text('Demo source'));
+      await tester.pumpAndSettle();
+    }
+
+    await openMenu();
+    expect(find.text('禁用'), findsOneWidget);
+    expect(find.text('移除'), findsOneWidget);
+    await tester.tap(find.text('禁用'));
     await settlePlugin(tester);
+    await tester.pumpAndSettle();
     expect(catalog.installed.single.enabled, isFalse);
-    await tester.tap(find.byType(Switch));
+    final tile = tester.widget<ListTile>(tileFinder);
+    final disabledColor = Theme.of(tester.element(tileFinder)).disabledColor;
+    expect(tile.textColor, disabledColor);
+    expect(tile.iconColor, disabledColor);
+    expect(tile.onTap, isNull);
+    await tester.tap(find.text('Demo source'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SourceSettingsPage), findsNothing);
+    await openMenu();
+    expect(find.text('禁用'), findsNothing);
+    await tester.tap(find.text('启用'));
     await settlePlugin(tester);
+    await tester.pumpAndSettle();
     expect(catalog.installed.single.enabled, isTrue);
-    await tester.tap(find.byTooltip('移除'));
+    expect(tester.widget<ListTile>(tileFinder).textColor, isNull);
+
+    await tester.tap(find.text('Demo source'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SourceSettingsPage), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await settlePlugin(tester);
+
+    await openMenu();
+    await tester.tap(find.text('移除'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('移除漫画源？'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await settlePlugin(tester);
+    await tester.pumpAndSettle();
+    expect(catalog.installed, hasLength(1));
+    await openMenu();
+    await tester.tap(find.text('移除'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('确认'));

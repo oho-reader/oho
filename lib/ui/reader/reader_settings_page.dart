@@ -12,7 +12,7 @@ class ReaderSettingsPage extends ConsumerWidget {
     final settings = ref.watch(readerControllerProvider);
     final controller = ref.read(readerControllerProvider.notifier);
     return Scaffold(
-      appBar: AppBar(title: const Text('阅读器设置')),
+      appBar: AppBar(title: const Text('阅读器')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

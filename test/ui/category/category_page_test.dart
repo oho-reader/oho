@@ -217,11 +217,16 @@ void main() {
         matching: find.byIcon(Icons.drag_handle),
       );
       expect(handle, findsOneWidget);
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.text('beta')),
+      expect(
+        tester.getCenter(handle).dx,
+        lessThan(tester.getCenter(find.text('beta')).dx),
       );
-      await tester.pump(const Duration(milliseconds: 600));
-      await gesture.moveBy(const Offset(0, -200));
+      final gesture = await tester.startGesture(tester.getCenter(handle));
+      await gesture.moveBy(const Offset(0, -20));
+      await tester.pump();
+      await gesture.moveTo(
+        tester.getCenter(find.byIcon(Icons.drag_handle).first),
+      );
       await tester.pump(const Duration(milliseconds: 500));
       await gesture.up();
       await settle(tester);

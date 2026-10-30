@@ -15,7 +15,7 @@ class ThemeSettingsPage extends ConsumerWidget {
       builder: (lightDynamic, darkDynamic) => ListenableBuilder(
         listenable: settings,
         builder: (context, _) => Scaffold(
-          appBar: AppBar(title: const Text('主题设置')),
+          appBar: AppBar(title: const Text('主题')),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [

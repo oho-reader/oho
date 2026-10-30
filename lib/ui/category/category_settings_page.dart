@@ -9,7 +9,7 @@ class CategorySettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = ref.watch(categoryCatalogProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('分类设置')),
+      appBar: AppBar(title: const Text('分类')),
       body: catalog.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(
@@ -43,24 +43,24 @@ class CategorySettingsPage extends ConsumerWidget {
                     child: entries.isEmpty
                         ? const Center(child: Text('暂无已启用的漫画源'))
                         : ReorderableListView.builder(
+                            padding: const EdgeInsets.all(16),
                             buildDefaultDragHandles: false,
                             itemCount: entries.length,
                             onReorderItem: catalog.reorder,
-                            itemBuilder: (context, index) =>
-                                ReorderableDelayedDragStartListener(
-                                  key: ValueKey(entries[index].id),
-                                  index: index,
-                                  child: ListTile(
-                                    title: Text(entries[index].name),
-                                    trailing: ReorderableDragStartListener(
-                                      index: index,
-                                      child: const Tooltip(
-                                        message: '拖动排序',
-                                        child: Icon(Icons.drag_handle),
-                                      ),
-                                    ),
+                            itemBuilder: (context, index) => ListTile(
+                              key: ValueKey(entries[index].id),
+                              leading: ReorderableDragStartListener(
+                                index: index,
+                                child: const Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: Tooltip(
+                                    message: '拖动排序',
+                                    child: Icon(Icons.drag_handle),
                                   ),
                                 ),
+                              ),
+                              title: Text(entries[index].name),
+                            ),
                           ),
                   ),
                 ],

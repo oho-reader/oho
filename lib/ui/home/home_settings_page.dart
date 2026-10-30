@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import 'home_card_settings_page.dart';
 
 class HomeSettingsPage extends ConsumerWidget {
   const HomeSettingsPage({super.key});
@@ -25,35 +26,24 @@ class HomeSettingsPage extends ConsumerWidget {
                 onReorderItem: settings.reorder,
                 itemBuilder: (context, index) {
                   final card = settings.order[index];
-                  return Card.outlined(
+                  return ListTile(
                     key: ValueKey(card),
-                    child: Column(
-                      children: [
-                        ListTile(
-                          leading: ReorderableDragStartListener(
-                            index: index,
-                            child: const Tooltip(
-                              message: '拖动排序',
-                              child: Icon(Icons.drag_handle),
-                            ),
-                          ),
-                          title: Text(card.label),
-                          trailing: Semantics(
-                            label: '显示${card.label}',
-                            child: Switch(
-                              value: settings.isVisible(card),
-                              onChanged: (value) =>
-                                  settings.setVisible(card, value),
-                            ),
-                          ),
+                    leading: ReorderableDragStartListener(
+                      index: index,
+                      child: const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Tooltip(
+                          message: '拖动排序',
+                          child: Icon(Icons.drag_handle),
                         ),
-                        SwitchListTile(
-                          title: const Text('显示缩略图'),
-                          value: settings.showsThumbnails(card),
-                          onChanged: (value) =>
-                              settings.setThumbnails(card, value),
-                        ),
-                      ],
+                      ),
+                    ),
+                    title: Text(card.label),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => HomeCardSettingsPage(card: card),
+                      ),
                     ),
                   );
                 },

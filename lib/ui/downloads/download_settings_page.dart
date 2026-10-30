@@ -10,7 +10,7 @@ class DownloadSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final downloads = ref.watch(downloadsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('下载设置')),
+      appBar: AppBar(title: const Text('下载')),
       body: downloads == null
           ? const Center(child: Text('下载尚未初始化'))
           : ListenableBuilder(

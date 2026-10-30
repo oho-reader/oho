@@ -78,7 +78,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Settings switches are independent and dragging reorders cards', (
+  testWidgets('Home settings reorder cards and open independent display options', (
     tester,
   ) async {
     final settings = HomeSettingsModel();
@@ -91,18 +91,48 @@ void main() {
     );
     expect(find.text('下载'), findsNothing);
     expect(find.text('本地'), findsOneWidget);
-    await tester.tap(find.byType(Switch).first);
+    expect(find.byIcon(Icons.chevron_right), findsNWidgets(3));
+    expect(find.byType(Checkbox), findsNothing);
+    await tester.tap(find.text('历史'));
+    await tester.pumpAndSettle();
+    expect(find.text('历史'), findsOneWidget);
+    expect(find.byType(Checkbox), findsNWidgets(2));
+    await tester.tap(find.text('显示此栏目'));
     await tester.pumpAndSettle();
     expect(settings.isVisible(HomeCard.history), isFalse);
-    await tester.tap(find.text('显示缩略图').first);
+    await tester.tap(find.text('显示缩略图'));
     await tester.pumpAndSettle();
     expect(settings.showsThumbnails(HomeCard.history), isFalse);
     expect(settings.showsThumbnails(HomeCard.readLater), isTrue);
+    expect(settings.isVisible(HomeCard.readLater), isTrue);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('历史'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widgetList<Checkbox>(find.byType(Checkbox)).map((box) => box.value),
+      [false, false],
+    );
+    await tester.tap(find.text('显示此栏目'));
+    await tester.pumpAndSettle();
+    expect(settings.isVisible(HomeCard.history), isTrue);
+    await tester.tap(find.text('显示此栏目'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('稍后再看'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widgetList<Checkbox>(find.byType(Checkbox)).map((box) => box.value),
+      [true, true],
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     final handle = find.byIcon(Icons.drag_handle).first;
     final gesture = await tester.startGesture(tester.getCenter(handle));
     await gesture.moveBy(const Offset(0, 20));
     await tester.pump();
-    await gesture.moveBy(const Offset(0, 300));
+    await gesture.moveBy(const Offset(0, 90));
     await tester.pump(const Duration(milliseconds: 500));
     await gesture.up();
     await tester.pumpAndSettle();
