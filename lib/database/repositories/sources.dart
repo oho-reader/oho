@@ -12,6 +12,14 @@ class SourcesRepository {
     _database.sources,
   )..orderBy([(row) => OrderingTerm.asc(row.id)])).get();
 
+  Future<void> reorder(List<String> ids) => _database.transaction(() async {
+    for (var i = 0; i < ids.length; i++) {
+      await (_database.update(_database.sources)
+            ..where((row) => row.id.equals(ids[i])))
+          .write(SourcesCompanion(sortOrder: Value(i)));
+    }
+  });
+
   Future<void> save(SourceRecord record) =>
       _database.into(_database.sources).insertOnConflictUpdate(record);
 

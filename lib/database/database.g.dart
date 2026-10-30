@@ -2428,8 +2428,26 @@ class $SourcesTable extends Sources
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, manifestJson, scriptName, enabled];
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    manifestJson,
+    scriptName,
+    enabled,
+    sortOrder,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2472,6 +2490,12 @@ class $SourcesTable extends Sources
         enabled.isAcceptableOrUnknown(data['enabled']!, _enabledMeta),
       );
     }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
     return context;
   }
 
@@ -2497,6 +2521,10 @@ class $SourcesTable extends Sources
         DriftSqlType.bool,
         data['${effectivePrefix}enabled'],
       )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
     );
   }
 
@@ -2511,11 +2539,13 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
   final String manifestJson;
   final String scriptName;
   final bool enabled;
+  final int sortOrder;
   const SourceRecord({
     required this.id,
     required this.manifestJson,
     required this.scriptName,
     required this.enabled,
+    required this.sortOrder,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2524,6 +2554,7 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
     map['manifest_json'] = Variable<String>(manifestJson);
     map['script_name'] = Variable<String>(scriptName);
     map['enabled'] = Variable<bool>(enabled);
+    map['sort_order'] = Variable<int>(sortOrder);
     return map;
   }
 
@@ -2533,6 +2564,7 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
       manifestJson: Value(manifestJson),
       scriptName: Value(scriptName),
       enabled: Value(enabled),
+      sortOrder: Value(sortOrder),
     );
   }
 
@@ -2546,6 +2578,7 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
       manifestJson: serializer.fromJson<String>(json['manifestJson']),
       scriptName: serializer.fromJson<String>(json['scriptName']),
       enabled: serializer.fromJson<bool>(json['enabled']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
     );
   }
   @override
@@ -2556,6 +2589,7 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
       'manifestJson': serializer.toJson<String>(manifestJson),
       'scriptName': serializer.toJson<String>(scriptName),
       'enabled': serializer.toJson<bool>(enabled),
+      'sortOrder': serializer.toJson<int>(sortOrder),
     };
   }
 
@@ -2564,11 +2598,13 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
     String? manifestJson,
     String? scriptName,
     bool? enabled,
+    int? sortOrder,
   }) => SourceRecord(
     id: id ?? this.id,
     manifestJson: manifestJson ?? this.manifestJson,
     scriptName: scriptName ?? this.scriptName,
     enabled: enabled ?? this.enabled,
+    sortOrder: sortOrder ?? this.sortOrder,
   );
   SourceRecord copyWithCompanion(SourcesCompanion data) {
     return SourceRecord(
@@ -2580,6 +2616,7 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
           ? data.scriptName.value
           : this.scriptName,
       enabled: data.enabled.present ? data.enabled.value : this.enabled,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
     );
   }
 
@@ -2589,13 +2626,15 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
           ..write('id: $id, ')
           ..write('manifestJson: $manifestJson, ')
           ..write('scriptName: $scriptName, ')
-          ..write('enabled: $enabled')
+          ..write('enabled: $enabled, ')
+          ..write('sortOrder: $sortOrder')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, manifestJson, scriptName, enabled);
+  int get hashCode =>
+      Object.hash(id, manifestJson, scriptName, enabled, sortOrder);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2603,7 +2642,8 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
           other.id == this.id &&
           other.manifestJson == this.manifestJson &&
           other.scriptName == this.scriptName &&
-          other.enabled == this.enabled);
+          other.enabled == this.enabled &&
+          other.sortOrder == this.sortOrder);
 }
 
 class SourcesCompanion extends UpdateCompanion<SourceRecord> {
@@ -2611,12 +2651,14 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
   final Value<String> manifestJson;
   final Value<String> scriptName;
   final Value<bool> enabled;
+  final Value<int> sortOrder;
   final Value<int> rowid;
   const SourcesCompanion({
     this.id = const Value.absent(),
     this.manifestJson = const Value.absent(),
     this.scriptName = const Value.absent(),
     this.enabled = const Value.absent(),
+    this.sortOrder = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SourcesCompanion.insert({
@@ -2624,6 +2666,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
     required String manifestJson,
     required String scriptName,
     this.enabled = const Value.absent(),
+    this.sortOrder = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        manifestJson = Value(manifestJson),
@@ -2633,6 +2676,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
     Expression<String>? manifestJson,
     Expression<String>? scriptName,
     Expression<bool>? enabled,
+    Expression<int>? sortOrder,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2640,6 +2684,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
       if (manifestJson != null) 'manifest_json': manifestJson,
       if (scriptName != null) 'script_name': scriptName,
       if (enabled != null) 'enabled': enabled,
+      if (sortOrder != null) 'sort_order': sortOrder,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2649,6 +2694,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
     Value<String>? manifestJson,
     Value<String>? scriptName,
     Value<bool>? enabled,
+    Value<int>? sortOrder,
     Value<int>? rowid,
   }) {
     return SourcesCompanion(
@@ -2656,6 +2702,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
       manifestJson: manifestJson ?? this.manifestJson,
       scriptName: scriptName ?? this.scriptName,
       enabled: enabled ?? this.enabled,
+      sortOrder: sortOrder ?? this.sortOrder,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2675,6 +2722,9 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
     if (enabled.present) {
       map['enabled'] = Variable<bool>(enabled.value);
     }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2688,6 +2738,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
           ..write('manifestJson: $manifestJson, ')
           ..write('scriptName: $scriptName, ')
           ..write('enabled: $enabled, ')
+          ..write('sortOrder: $sortOrder, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();

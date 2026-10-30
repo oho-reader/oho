@@ -6,6 +6,7 @@ class Sources extends Table {
   TextColumn get manifestJson => text()();
   TextColumn get scriptName => text()();
   BoolColumn get enabled => boolean().withDefault(const Constant(true))();
+  IntColumn get sortOrder => integer().withDefault(const Constant(0))();
   @override
   Set<Column> get primaryKey => {id};
 }

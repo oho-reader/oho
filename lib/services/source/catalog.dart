@@ -196,6 +196,9 @@ class SourceService implements Listenable {
   Future<void>? _closing;
   bool _closed = false;
 
+  Future<void> reorder(List<String> ids) =>
+      _serialize(() => model.reorder(ids));
+
   List<InstalledSource> get installed => model.installed;
   List<SourceExplore> get explore => model.explore;
   List<SearchSource> get searchable => model.searchable;
@@ -391,6 +394,11 @@ class SourceService implements Listenable {
       manifestJson: jsonEncode(candidate.manifest.json),
       scriptName: name,
       enabled: previous?.enabled ?? true,
+      sortOrder:
+          previous?.sortOrder ??
+          (_records.isEmpty
+              ? 0
+              : _records.values.map((row) => row.sortOrder).reduce(max) + 1),
     );
     try {
       await model.save(record);

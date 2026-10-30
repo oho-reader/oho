@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/providers.dart';
@@ -138,15 +139,36 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SearchPage), findsOneWidget);
       expect(catalog.history, ['comic', 'older']);
-      await tester.tap(
-        find.descendant(
-          of: find.widgetWithText(ListTile, 'comic'),
-          matching: find.byTooltip('删除记录'),
-        ),
-      );
+      await tester.longPress(find.widgetWithText(ListTile, 'comic'));
+      await tester.pumpAndSettle();
+      expect(find.text('复制'), findsOneWidget);
+      expect(find.text('删除'), findsOneWidget);
+      await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
       expect(catalog.history, ['older']);
-      await tester.tap(find.text('清空全部'));
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tester.longPress(find.widgetWithText(ListTile, 'older'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('复制'));
+      await tester.pumpAndSettle();
+      expect(copied, 'older');
+      expect(catalog.history, ['older']);
+      await tester.tap(find.byTooltip('清空全部'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('清空'));
       await tester.pumpAndSettle();
@@ -171,6 +193,82 @@ void main() {
       await settle(tester);
       expect(find.text('暂无搜索结果'), findsOneWidget);
       expect(catalog.history, ['comic']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  searchTest(
+    'Entry wraps source buttons, switches groups without searching and submits selected filters',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      fixture.searchFilters['alpha'] = [
+        {
+          'key': 'field',
+          'label': '搜索选项',
+          'type': 'dropdown',
+          'default': 'all',
+          'options': [
+            {'value': 'all', 'label': '全部'},
+            {'value': 'author', 'label': '作者'},
+          ],
+        },
+      ];
+      fixture.searchFilters['beta'] = [
+        {
+          'key': 'order',
+          'label': 'order',
+          'type': 'dropdown',
+          'options': [
+            {'value': 'asc', 'label': '升序'},
+            {'value': 'desc', 'label': '降序'},
+          ],
+        },
+      ];
+      await tester.runAsync(() async {
+        await fixture.install('alpha', ['latest'], replace: true);
+        await fixture.install('beta', ['latest'], replace: true);
+        await fixture.sources.reorder(['beta', 'alpha']);
+      });
+      await open(tester);
+      tester.testTextInput.hide();
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      expect(
+        tester
+            .widgetList<ChoiceChip>(find.byType(ChoiceChip))
+            .take(2)
+            .map((chip) => (chip.label as Text).data),
+        ['beta', 'alpha'],
+      );
+      await tester.enterText(find.byType(TextField), 'comic');
+      await tester.tap(find.text('作者'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('beta'));
+      await tester.pumpAndSettle();
+      expect(find.text('作者'), findsNothing);
+      expect(find.text('order'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'comic',
+      );
+      await tester.tap(find.text('升序'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('alpha'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '作者'))
+            .selected,
+        isTrue,
+      );
+      expect(fixture.searchCalls, isEmpty);
+      await submit(tester, 'comic');
+      expect(fixture.searchCalls.last.args['filters'], {'field': 'author'});
+      await tester.tap(find.text('下一页'));
+      await settle(tester);
+      expect(fixture.searchCalls.last.args['filters'], {'field': 'author'});
       expect(tester.takeException(), isNull);
     },
   );

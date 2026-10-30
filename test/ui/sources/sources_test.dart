@@ -119,6 +119,60 @@ void main() {
     },
   );
 
+  testWidgets('Dragging source handles updates the shared persistent order', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await catalog.install(
+        await SourceImport.read(
+          'second.js',
+          Stream.value(
+            utf8.encode(
+              sourceFixture.replaceAll('example.demo', 'example.second'),
+            ),
+          ),
+        ),
+      );
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sourceCatalogProvider.overrideWithValue(catalog)],
+        child: const MaterialApp(home: SourcesPage()),
+      ),
+    );
+    final handles = find.byType(ReorderableDragStartListener);
+    expect(handles, findsNWidgets(2));
+    final target = tester.getCenter(handles.first);
+    final gesture = await tester.startGesture(tester.getCenter(handles.last));
+    await tester.pump();
+    await gesture.moveTo(target);
+    await tester.pump(const Duration(milliseconds: 500));
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 500));
+    await settlePlugin(tester);
+    await tester.pumpAndSettle();
+    expect(catalog.installed.map((s) => s.manifest.id), [
+      'example.second',
+      'example.demo',
+    ]);
+    final reloaded = SourcesModel(
+      SourcesRepository(database),
+      secrets: MemorySourceSecrets(),
+    );
+    for (final row
+        in await tester.runAsync(() => reloaded.list()) ?? <SourceData>[]) {
+      reloaded.remember(row);
+    }
+    expect(reloaded.installed.map((s) => s.manifest.id), [
+      'example.second',
+      'example.demo',
+    ]);
+    reloaded.dispose();
+    expect(tester.takeException(), isNull);
+    await closeCatalog(tester, catalog);
+    closedInTest = true;
+  });
+
   testWidgets('Source page enables, disables and removes installed plugins', (
     tester,
   ) async {

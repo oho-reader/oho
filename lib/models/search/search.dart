@@ -12,6 +12,7 @@ class SearchCatalogModel extends ChangeNotifier {
     this._store,
     this._history,
     this._selectedId,
+    this._filters,
   );
 
   static const storageKey = 'search.preferences';
@@ -20,6 +21,36 @@ class SearchCatalogModel extends ChangeNotifier {
   final PreferencesRepository _store;
   final List<String> _history;
   String? _selectedId;
+  final Map<String, Map<String, String>> _filters;
+
+  Map<String, Object?> filtersFor(String sourceId) {
+    final source = _entries.where((entry) => entry.id == sourceId).firstOrNull;
+    return Map.unmodifiable({
+      for (final filter in source?.filters ?? <SearchFilter>[])
+        if (filter.options.containsKey(_filters[sourceId]?[filter.key]))
+          filter.key: _filters[sourceId]![filter.key]
+        else if (filter.defaultValue != null)
+          filter.key: filter.defaultValue,
+    });
+  }
+
+  void setFilter(String key, String value) {
+    final source = selected;
+    final filter = source?.filters
+        .where((filter) => filter.key == key)
+        .firstOrNull;
+    if (source == null ||
+        filter == null ||
+        !filter.enabled ||
+        !filter.options.containsKey(value)) {
+      return;
+    }
+    if (filtersFor(source.id)[key] == value) return;
+    (_filters[source.id] ??= {})[key] = value;
+    notifyListeners();
+    unawaited(_save());
+  }
+
   List<SearchSource> _entries = const [];
   Future<void> _pendingWrite = Future.value();
   bool _disposed = false;
@@ -61,6 +92,16 @@ class SearchCatalogModel extends ChangeNotifier {
                 .toList()
           : [],
       data['source'] is String ? data['source'] as String : null,
+      {
+        if (data['filters'] is Map)
+          for (final entry in (data['filters'] as Map).entries)
+            if (entry.key is String && entry.value is Map)
+              entry.key as String: {
+                for (final value in (entry.value as Map).entries)
+                  if (value.key is String && value.value is String)
+                    value.key as String: value.value as String,
+              },
+      },
     );
     catalog._sync();
     sources.addListener(catalog._sync);
@@ -111,7 +152,11 @@ class SearchCatalogModel extends ChangeNotifier {
   }
 
   Future<void> _save() {
-    final snapshot = jsonEncode({'source': _selectedId, 'history': _history});
+    final snapshot = jsonEncode({
+      'source': _selectedId,
+      'history': _history,
+      'filters': _filters,
+    });
     return _pendingWrite = _pendingWrite.then((_) async {
       try {
         await _store.setString(storageKey, snapshot);
@@ -121,7 +166,7 @@ class SearchCatalogModel extends ChangeNotifier {
         }
       } catch (_) {
         if (!_disposed) {
-          _error = '未能保存搜索记录，重启后可能丢失';
+          _error = '未能保存搜索偏好，重启后可能丢失';
           notifyListeners();
         }
       }

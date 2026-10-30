@@ -138,6 +138,83 @@ void main() {
     expect(fixture.searchCalls, isEmpty);
   });
 
+  test('Source-defined filters use defaults, persist per source and discard stale values', () async {
+    fixture.searchFilters['alpha'] = [
+      {
+        'key': 'field',
+        'label': '搜索选项',
+        'type': 'dropdown',
+        'default': 'all',
+        'options': [
+          {'value': 'all', 'label': '全部'},
+          {'value': 'title', 'label': '名称'},
+        ],
+      },
+      {
+        'key': 'order',
+        'label': 'order',
+        'type': 'dropdown',
+        'options': [
+          {'value': 'asc', 'label': '升序'},
+        ],
+      },
+    ];
+    await fixture.install('alpha', ['latest'], replace: true);
+    expect(catalog.filtersFor('alpha'), {'field': 'all'});
+    catalog.setFilter('field', 'title');
+    catalog.setFilter('order', 'invalid');
+    catalog.setFilter('unknown', 'value');
+    catalog.select('beta');
+    expect(catalog.filtersFor('beta'), isEmpty);
+    catalog.select('alpha');
+    expect(catalog.filtersFor('alpha'), {'field': 'title'});
+    await catalog.saved;
+    final loaded = SearchService(
+      fixture.sources,
+      await SearchCatalogModel.load(fixture.sources.model),
+    );
+    expect(loaded.filtersFor('alpha'), {'field': 'title'});
+    loaded.dispose();
+    await catalog.getPage('alpha', 'comic', null);
+    expect(fixture.searchCalls.last.args['filters'], {'field': 'title'});
+    fixture.searchFilters['alpha']![0] = {
+      'key': 'field',
+      'label': '搜索选项',
+      'type': 'dropdown',
+      'default': 'all',
+      'options': [
+        {'value': 'all', 'label': '全部'},
+      ],
+    };
+    await fixture.install('alpha', ['latest'], replace: true);
+    expect(catalog.filtersFor('alpha'), {'field': 'all'});
+    fixture.searchFilters['alpha'] = [];
+    await fixture.install('alpha', ['latest'], replace: true);
+    expect(catalog.filtersFor('alpha'), isEmpty);
+  });
+
+  test('Shared source order persists, survives replacement and excludes disabled sources from search', () async {
+    await fixture.sources.reorder(['beta', 'alpha']);
+    expect(fixture.sources.installed.map((s) => s.manifest.id), [
+      'beta',
+      'alpha',
+    ]);
+    expect(catalog.entries.map((s) => s.id), ['beta', 'alpha']);
+    final rows = await fixture.sources.model.list();
+    expect(rows.singleWhere((s) => s.id == 'beta').sortOrder, 0);
+    expect(rows.singleWhere((s) => s.id == 'alpha').sortOrder, 1);
+    await fixture.install('beta', ['latest'], replace: true);
+    expect(catalog.entries.map((s) => s.id), ['beta', 'alpha']);
+    await fixture.sources.setEnabled('beta', false);
+    expect(catalog.entries.map((s) => s.id), ['alpha']);
+    await fixture.sources.setEnabled('beta', true);
+    expect(catalog.entries.map((s) => s.id), ['beta', 'alpha']);
+    await expectLater(
+      fixture.sources.reorder(['alpha', 'alpha']),
+      throwsA(isA<SourceException>()),
+    );
+  });
+
   test('Corrupted preferences do not prevent searching', () async {
     await SharedPreferencesAsync().setString(SearchService.storageKey, '{bad');
     final loaded = SearchService(

@@ -1,8 +1,7 @@
 import 'package:oho/app/providers.dart';
 
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/comics/comics.dart';
@@ -41,6 +40,33 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     );
   }
 
+  Future<void> _historyMenu(
+    SearchService catalog,
+    String query,
+    Offset position,
+  ) async {
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final local = overlay.globalToLocal(position);
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        local & Size.zero,
+        Offset.zero & overlay.size,
+      ),
+      items: const [
+        PopupMenuItem(value: 'copy', child: Text('复制')),
+        PopupMenuItem(value: 'delete', child: Text('删除')),
+      ],
+    );
+    if (!mounted) return;
+    if (action == 'copy') {
+      await Clipboard.setData(ClipboardData(text: query));
+    } else if (action == 'delete') {
+      catalog.removeHistory(query);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final catalog = ref.watch(searchCatalogProvider);
@@ -63,31 +89,77 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             title: _SearchInput(
               controller: _input,
               autofocus: true,
+              clearable: true,
               enabled: catalog?.selected != null,
               onSubmit: (query) => _submit(catalog, query),
             ),
           ),
-          body: Column(
+          body: ListView(
+            padding: const EdgeInsets.all(16),
             children: [
-              _SourceSelector(catalog: catalog),
+              _SearchSources(catalog: catalog),
+              if (catalog?.selected case final source?)
+                for (final filter in source.filters)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          filter.label,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final option in filter.options.entries)
+                              _SearchChoice(
+                                label: option.value,
+                                selected:
+                                    catalog!.filtersFor(
+                                      source.id,
+                                    )[filter.key] ==
+                                    option.key,
+                                onSelected: filter.enabled
+                                    ? (_) => catalog.setFilter(
+                                        filter.key,
+                                        option.key,
+                                      )
+                                    : null,
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
               if (catalog?.error != null)
                 Padding(
                   padding: const EdgeInsets.all(8),
                   child: Text(catalog!.error!),
                 ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.only(top: 24),
                 child: Row(
                   children: [
-                    const Expanded(child: Text('搜索记录')),
-                    TextButton(
+                    const Icon(Icons.history),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '搜索历史',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '清空全部',
                       onPressed: catalog == null || catalog.history.isEmpty
                           ? null
                           : () async {
                               final clear = await showDialog<bool>(
                                 context: context,
                                 builder: (context) => AlertDialog(
-                                  title: const Text('清空搜索记录？'),
+                                  title: const Text('清空搜索历史？'),
                                   actions: [
                                     TextButton(
                                       onPressed: () =>
@@ -106,37 +178,38 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                 catalog.clearHistory();
                               }
                             },
-                      child: const Text('清空全部'),
+                      icon: const Icon(Icons.delete_sweep_outlined),
                     ),
                   ],
                 ),
               ),
-              Expanded(
-                child: catalog == null || catalog.history.isEmpty
-                    ? const Center(child: Text('暂无搜索记录'))
-                    : ListView.builder(
-                        itemCount: catalog.history.length,
-                        itemBuilder: (context, index) {
-                          final query = catalog.history[index];
-                          return ListTile(
-                            leading: const Icon(Icons.history),
-                            title: Text(
-                              query,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onTap: catalog.selected == null
-                                ? null
-                                : () => _submit(catalog, query),
-                            trailing: IconButton(
-                              tooltip: '删除记录',
-                              onPressed: () => catalog.removeHistory(query),
-                              icon: const Icon(Icons.close),
-                            ),
-                          );
-                        },
+              if (catalog == null || catalog.history.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: Text('暂无搜索记录')),
+                )
+              else
+                for (final query in catalog.history)
+                  GestureDetector(
+                    onLongPressStart: (details) =>
+                        _historyMenu(catalog, query, details.globalPosition),
+                    onSecondaryTapDown: (details) =>
+                        _historyMenu(catalog, query, details.globalPosition),
+                    child: ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16,
                       ),
-              ),
+                      leading: const VerticalDivider(width: 1, thickness: 2),
+                      title: Text(
+                        query,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      onTap: catalog.selected == null
+                          ? null
+                          : () => _submit(catalog, query),
+                    ),
+                  ),
             ],
           ),
         ),
@@ -283,10 +356,12 @@ class _SearchInput extends StatelessWidget {
     required this.enabled,
     required this.onSubmit,
     this.autofocus = false,
+    this.clearable = false,
   });
   final TextEditingController controller;
   final bool enabled;
   final bool autofocus;
+  final bool clearable;
   final ValueChanged<String> onSubmit;
 
   @override
@@ -300,12 +375,68 @@ class _SearchInput extends StatelessWidget {
       hintText: '搜索漫画',
       border: InputBorder.none,
       suffixIcon: IconButton(
-        tooltip: '搜索',
-        onPressed: enabled ? () => onSubmit(controller.text) : null,
-        icon: const Icon(Icons.search),
+        tooltip: clearable ? '清空输入' : '搜索',
+        onPressed: !enabled
+            ? null
+            : clearable
+            ? controller.clear
+            : () => onSubmit(controller.text),
+        icon: Icon(clearable ? Icons.close : Icons.search),
       ),
     ),
   );
+}
+
+class _SearchSources extends StatelessWidget {
+  const _SearchSources({required this.catalog});
+  final SearchService? catalog;
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = catalog?.entries ?? [];
+    if (entries.isEmpty) return const Text('暂无可搜索的漫画源');
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        for (final entry in entries)
+          _SearchChoice(
+            label: entry.name,
+            selected: catalog!.selected?.id == entry.id,
+            onSelected: (_) => catalog!.select(entry.id),
+          ),
+      ],
+    );
+  }
+}
+
+class _SearchChoice extends StatelessWidget {
+  const _SearchChoice({
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+  });
+  final String label;
+  final bool selected;
+  final ValueChanged<bool>? onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: onSelected,
+      showCheckmark: false,
+      selectedColor: colors.primary,
+      backgroundColor: colors.surface,
+      labelStyle: Theme.of(context).textTheme.bodyLarge
+          ?.copyWith(color: selected ? colors.onPrimary : colors.onSurface),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      side: BorderSide(color: selected ? colors.primary : colors.outline),
+    );
+  }
 }
 
 class _SourceSelector extends StatelessWidget {

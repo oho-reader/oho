@@ -143,6 +143,59 @@ void main() {
     },
   );
 
+  test(
+    'Search groups require search, unique keys, choices and valid defaults',
+    () {
+      final core = ['getComic', 'getChapters', 'getChapter', 'resolveImage'];
+      final group = {
+        'key': 'field',
+        'label': '搜索选项',
+        'type': 'dropdown',
+        'default': 'all',
+        'options': [
+          {'value': 'all', 'label': '全部'},
+        ],
+      };
+      Map<String, Object?> description(Object? filters, {bool search = true}) =>
+          {
+            'methods': [...core, if (search) 'search'],
+            'settings': [],
+            'explore': [],
+            'searchFilters': filters,
+          };
+      expect(
+        () => validateSourceDescription(description([group])),
+        returnsNormally,
+      );
+      expect(() => validateSourceDescription(description([])), returnsNormally);
+      for (final filters in [
+        'invalid',
+        [group, group],
+        [
+          {...group, 'default': 'missing'},
+        ],
+        [
+          {...group, 'options': []},
+        ],
+        [
+          {...group, 'type': 'switch'},
+        ],
+        [
+          {...group, 'enabled': 'yes'},
+        ],
+      ]) {
+        expect(
+          () => validateSourceDescription(description(filters)),
+          throwsA(isA<SourceException>()),
+        );
+      }
+      expect(
+        () => validateSourceDescription(description([group], search: false)),
+        throwsA(isA<SourceException>()),
+      );
+    },
+  );
+
   test('Declared capabilities require matching handlers', () {
     final core = ['getComic', 'getChapters', 'getChapter', 'resolveImage'];
     expect(

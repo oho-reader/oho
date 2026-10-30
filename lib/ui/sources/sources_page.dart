@@ -103,10 +103,20 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                     Expanded(
                       child: sources.isEmpty
                           ? const Center(child: Text('暂无漫画源'))
-                          : ListView(
+                          : ReorderableListView(
+                              buildDefaultDragHandles: false,
+                              onReorderItem: (oldIndex, newIndex) {
+                                if (_busy) return;
+                                final ids = sources
+                                    .map((s) => s.manifest.id)
+                                    .toList();
+                                ids.insert(newIndex, ids.removeAt(oldIndex));
+                                _run(() => catalog.reorder(ids));
+                              },
                               children: [
-                                for (final source in sources)
+                                for (final (index, source) in sources.indexed)
                                   ListTile(
+                                    key: ValueKey(source.manifest.id),
                                     title: Text(source.manifest.name),
                                     subtitle: Text(
                                       '${source.manifest.id} · ${source.manifest.version}'
@@ -141,26 +151,44 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                                               ),
                                             ),
                                     ),
-                                    trailing: IconButton(
-                                      tooltip: '移除',
-                                      icon: const Icon(Icons.delete_outline),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => _run(() async {
-                                              if (await _confirm(
-                                                '移除漫画源？',
-                                                '删除插件、配置和凭据，保留收藏、历史与完整下载。未完成的下载任务将被取消并清理。',
-                                              )) {
-                                                await ref
-                                                    .read(downloadsProvider)
-                                                    ?.cancelSource(
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        ReorderableDragStartListener(
+                                          index: index,
+                                          enabled: !_busy,
+                                          child: const Padding(
+                                            padding: EdgeInsets.all(12),
+                                            child: Tooltip(
+                                              message: '拖动排序',
+                                              child: Icon(Icons.drag_handle),
+                                            ),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          tooltip: '移除',
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                          ),
+                                          onPressed: _busy
+                                              ? null
+                                              : () => _run(() async {
+                                                  if (await _confirm(
+                                                    '移除漫画源？',
+                                                    '删除插件、配置和凭据，保留收藏、历史与完整下载。未完成的下载任务将被取消并清理。',
+                                                  )) {
+                                                    await ref
+                                                        .read(downloadsProvider)
+                                                        ?.cancelSource(
+                                                          source.manifest.id,
+                                                        );
+                                                    await catalog.remove(
                                                       source.manifest.id,
                                                     );
-                                                await catalog.remove(
-                                                  source.manifest.id,
-                                                );
-                                              }
-                                            }),
+                                                  }
+                                                }),
+                                        ),
+                                      ],
                                     ),
                                   ),
                               ],

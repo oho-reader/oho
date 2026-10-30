@@ -89,6 +89,52 @@ void main() {
     controller = container.read(provider.notifier);
   });
 
+  test(
+    'Search captures filters for pagination, retry, refresh and edited queries',
+    () async {
+      fixture.searchFilters['alpha'] = [
+        {
+          'key': 'field',
+          'label': '搜索选项',
+          'type': 'dropdown',
+          'default': 'all',
+          'options': [
+            {'value': 'all', 'label': '全部'},
+            {'value': 'title', 'label': '名称'},
+          ],
+        },
+      ];
+      await fixture.install('alpha', ['latest'], replace: true);
+      await settled();
+      catalog.setFilter('field', 'title');
+      controller.search('filtered');
+      await settled();
+      expect(fixture.searchCalls.last.args['filters'], {'field': 'title'});
+      catalog.setFilter('field', 'all');
+      await controller.next();
+      expect(fixture.searchCalls.last.args['filters'], {'field': 'title'});
+      await controller.refresh();
+      expect(fixture.searchCalls.last.args['filters'], {'field': 'title'});
+      var failOnce = true;
+      fixture.onSearch = (source, args) {
+        if (failOnce) {
+          failOnce = false;
+          throw StateError('offline');
+        }
+        return fixture.page(source, {
+          ...args,
+          'target': {'kind': args['query']},
+        });
+      };
+      await controller.next();
+      await controller.retry();
+      expect(fixture.searchCalls.last.args['filters'], {'field': 'title'});
+      controller.search('edited');
+      await settled();
+      expect(fixture.searchCalls.last.args['filters'], {'field': 'all'});
+    },
+  );
+
   test('Source switching uses submitted query and resets pagination', () async {
     await controller.next();
     catalog.select('beta');

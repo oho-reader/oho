@@ -59,6 +59,7 @@ const sourceBootstrap = r'''
       methods,
       settings: plugin.settings || [],
       explore: plugin.explore || [],
+      searchFilters: plugin.searchFilters || [],
     }));
     delete globalThis.defineSource;
     loading = false;

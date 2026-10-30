@@ -24,6 +24,9 @@ class SearchService implements Listenable {
   List<String> get history => model.history;
   SearchSource? get selected => model.selected;
   String? get error => model.error;
+  Map<String, Object?> filtersFor(String sourceId) =>
+      model.filtersFor(sourceId);
+  void setFilter(String key, String value) => model.setFilter(key, value);
   void select(String id) => model.select(id);
   void record(String query) => model.record(query);
   void removeHistory(String query) => model.removeHistory(query);
@@ -50,8 +53,9 @@ class SearchService implements Listenable {
   Future<ComicPage> getPage(
     String sourceId,
     String query,
-    String? cursor,
-  ) async {
+    String? cursor, {
+    Map<String, Object?>? filters,
+  }) async {
     final source = _entries.where((entry) => entry.id == sourceId).firstOrNull;
     if (source == null) {
       throw const SourceException('notFound', '搜索漫画源已更改或不可用，请重新搜索');
@@ -61,7 +65,7 @@ class SearchService implements Listenable {
     final data = await plugin.call('search', {
       'query': query,
       'cursor': cursor,
-      'filters': <String, Object?>{},
+      'filters': Map<String, Object?>.from(filters ?? filtersFor(sourceId)),
     }) as Map;
     _check(source);
     return ComicPage.fromJson(sourceId, data);

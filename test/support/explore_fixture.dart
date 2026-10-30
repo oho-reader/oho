@@ -21,6 +21,7 @@ class ExploreFixture {
   late ExploreService explore;
   final columns = <String, List<String>>{};
   final settings = <Map<String, Object?>>[];
+  final searchFilters = <String, List<Map<String, Object?>>>{};
   final categories = <String, List<Map<String, Object?>>>{};
   final categoryCalls = <String>[];
   FutureOr<Object?> Function(String source)? onCategories;
@@ -121,6 +122,7 @@ class _Runtime implements SourceRuntime {
       'transformImage',
     ],
     'settings': fixture.settings,
+    'searchFilters': fixture.searchFilters[id] ?? [],
     'explore': [
       for (final entry in entries)
         {

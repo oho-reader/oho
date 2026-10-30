@@ -61,11 +61,15 @@ class SearchController extends Notifier<SearchState> {
     _pagination = null;
     final catalog = _catalog;
     final selected = catalog?.selected;
+    final filters = selected == null
+        ? const <String, Object?>{}
+        : catalog!.filtersFor(selected.id);
     final generation = state.pagination.generation + 1;
     final pagination = selected == null || query.isEmpty
         ? null
         : ComicPaginationService(
-            (cursor) => catalog!.getPage(selected.id, query, cursor),
+            (cursor) =>
+                catalog!.getPage(selected.id, query, cursor, filters: filters),
             generation: generation,
           );
     _pagination = pagination;

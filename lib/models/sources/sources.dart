@@ -17,10 +17,34 @@ class InstalledSource {
 
 /// A searchable source and its installation identity.
 class SearchSource {
-  const SearchSource(this.id, this.name, this.revision);
+  const SearchSource(
+    this.id,
+    this.name,
+    this.revision, {
+    this.filters = const [],
+  });
   final String id;
   final String name;
   final String revision;
+  final List<SearchFilter> filters;
+}
+
+/// One source-defined, single-choice search group.
+class SearchFilter {
+  SearchFilter(Map<String, Object?> declaration)
+    : key = declaration['key'] as String,
+      label = declaration['label'] as String,
+      defaultValue = declaration['default'] as String?,
+      enabled = declaration['enabled'] != false,
+      options = Map.unmodifiable({
+        for (final option in declaration['options'] as List)
+          (option as Map)['value'] as String: option['label'] as String,
+      });
+  final String key;
+  final String label;
+  final String? defaultValue;
+  final bool enabled;
+  final Map<String, String> options;
 }
 
 /// An enabled source shown in Category, including sources without categories.
@@ -57,16 +81,19 @@ class SourceData {
     required this.manifestJson,
     required this.scriptName,
     required this.enabled,
+    this.sortOrder = 0,
   });
   final String id;
   final String manifestJson;
   final String scriptName;
   final bool enabled;
-  SourceData copyWith({bool? enabled}) => SourceData(
+  final int sortOrder;
+  SourceData copyWith({bool? enabled, int? sortOrder}) => SourceData(
     id: id,
     manifestJson: manifestJson,
     scriptName: scriptName,
     enabled: enabled ?? this.enabled,
+    sortOrder: sortOrder ?? this.sortOrder,
   );
   SourceManifest get manifest =>
       SourceManifest.parse('/* @oho-source\n$manifestJson\n*/');
@@ -101,8 +128,27 @@ class SourcesModel extends ChangeNotifier {
       _descriptions[id] = Map.unmodifiable(description);
   void clearDescription(String id) => _descriptions.remove(id);
   void changed() => notifyListeners();
+  List<SourceData> get _ordered => _records.values.toList()
+    ..sort((a, b) {
+      final order = a.sortOrder.compareTo(b.sortOrder);
+      return order != 0 ? order : a.id.compareTo(b.id);
+    });
+
+  Future<void> reorder(List<String> ids) async {
+    if (ids.length != _records.length ||
+        ids.toSet().length != ids.length ||
+        !ids.every(_records.containsKey)) {
+      throw const SourceException('invalidData', 'Invalid source order');
+    }
+    await _repository.reorder(ids);
+    for (var i = 0; i < ids.length; i++) {
+      _records[ids[i]] = _records[ids[i]]!.copyWith(sortOrder: i);
+    }
+    notifyListeners();
+  }
+
   List<InstalledSource> get installed => [
-    for (final row in records.values)
+    for (final row in _ordered)
       InstalledSource(
         row.manifest,
         enabled: row.enabled,
@@ -120,10 +166,19 @@ class SourcesModel extends ChangeNotifier {
           ),
   ];
   List<SearchSource> get searchable => [
-    for (final row in records.values)
+    for (final row in _ordered)
       if (row.enabled &&
           (_descriptions[row.id]?['methods'] as List? ?? []).contains('search'))
-        SearchSource(row.id, row.manifest.name, row.scriptName),
+        SearchSource(
+          row.id,
+          row.manifest.name,
+          row.scriptName,
+          filters: [
+            for (final filter
+                in _descriptions[row.id]?['searchFilters'] as List? ?? const [])
+              SearchFilter(Map<String, Object?>.from(filter as Map)),
+          ],
+        ),
   ];
   List<CategorySource> get categorySources => [
     for (final row in records.values)
@@ -137,6 +192,7 @@ class SourcesModel extends ChangeNotifier {
         manifestJson: row.manifestJson,
         scriptName: row.scriptName,
         enabled: row.enabled,
+        sortOrder: row.sortOrder,
       ),
   ];
   Future<void> save(SourceData row) => _repository.save(
@@ -145,6 +201,7 @@ class SourcesModel extends ChangeNotifier {
       manifestJson: row.manifestJson,
       scriptName: row.scriptName,
       enabled: row.enabled,
+      sortOrder: row.sortOrder,
     ),
   );
   Future<void> setEnabled(String id, bool enabled) =>
