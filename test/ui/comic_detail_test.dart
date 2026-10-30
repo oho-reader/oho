@@ -32,6 +32,7 @@ class _Catalog extends ComicsService {
   bool removed = false;
   String? missingChapterId;
   int pages = 0;
+  bool grouped = false;
   final opened = <String>[];
   @override
   Future<ComicDetails> details(
@@ -45,8 +46,8 @@ class _Catalog extends ComicsService {
       'description': 'Description',
       'status': '连载中',
       'tags': [
-        {'kind': 'author', 'name': 'Author'},
-        {'kind': 'genre', 'name': 'Adventure'},
+        {'kind': 'author', 'group': '创作者', 'name': 'Author'},
+        {'kind': 'genre', 'group': '主题', 'name': 'Adventure'},
       ],
     });
   }
@@ -60,7 +61,14 @@ class _Catalog extends ComicsService {
         return {
           'items': [
             for (var i = start; i < start + 10 && i <= 25; i++)
-              {'id': '$i', 'title': 'Chapter $i', 'order': i},
+              {
+                'id': '$i',
+                'title': 'Chapter $i',
+                'order': i,
+                if (grouped && i <= 12) 'group': {'id': 'main', 'title': '正篇'},
+                if (grouped && i > 12 && i <= 24)
+                  'group': {'id': 'extra', 'title': '番外'},
+              },
           ],
           'nextCursor': start + 10 <= 25 ? '${start + 10}' : null,
         };
@@ -127,6 +135,8 @@ void main() {
     WidgetTester tester, {
     Widget? home,
     ComicsService? comics,
+    Brightness brightness = Brightness.light,
+    double textScale = 1,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -137,7 +147,18 @@ void main() {
           readLaterProvider.overrideWithValue(readLater),
           readerSettingsModelProvider.overrideWithValue(settings),
         ],
-        child: MaterialApp(home: home ?? ComicDetailPage(summary: summary)),
+        child: MaterialApp(
+          theme: ThemeData(
+            colorSchemeSeed: Colors.blue,
+            brightness: brightness,
+          ),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: TextScaler.linear(textScale)),
+            child: child!,
+          ),
+          home: home ?? ComicDetailPage(summary: summary),
+        ),
       ),
     );
     await settle(tester);
@@ -230,11 +251,11 @@ void main() {
       expect(catalog.pages, 1);
       final list = find.byType(ListView);
       await tester.scrollUntilVisible(
-        find.text('展开全部章节'),
-        400,
+        find.text('显示全部 (10+)'),
+        200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.text('展开全部章节'));
+      await tester.tap(find.text('显示全部 (10+)'));
       await settle(tester);
       await tester.scrollUntilVisible(
         find.text('Chapter 25'),
@@ -252,20 +273,121 @@ void main() {
       await tester.drag(list, const Offset(0, 5000));
       await settle(tester);
       await tester.scrollUntilVisible(
-        find.text('正序'),
+        find.byTooltip('正序'),
         100,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('正序'));
+      await tester.tap(find.byTooltip('正序'));
       await settle(tester);
-      expect(find.text('倒序'), findsOneWidget);
+      expect(find.byTooltip('倒序'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Chapter 25'),
         150,
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Chapter 25'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'Chapter tabs filter by source group and retain per-group order and expansion',
+    (tester) async {
+      catalog.grouped = true;
+      await mount(tester);
+      expect(catalog.pages, 3);
+      expect(find.text('创作者'), findsOneWidget);
+      expect(find.text('主题'), findsOneWidget);
+      expect(find.text('作者'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.byTooltip('正序'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('正序'));
+      await settle(tester);
+      expect(find.text('Chapter 12'), findsOneWidget);
+      expect(find.text('Chapter 25'), findsNothing);
+      await tester.tap(find.text('番外'));
+      await settle(tester);
+      expect(find.byTooltip('正序'), findsOneWidget);
+      expect(find.text('Chapter 13'), findsOneWidget);
+      expect(find.text('Chapter 12'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('显示全部 (12)'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('显示全部 (12)'));
+      await settle(tester);
+      await tester.scrollUntilVisible(
+        find.text('Chapter 24'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Chapter 24'), findsOneWidget);
+      await tester.tap(find.byTooltip('回到顶部'));
+      await settle(tester);
+      await tester.scrollUntilVisible(
+        find.byTooltip('正序'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('默认'));
+      await settle(tester);
+      expect(find.text('Chapter 25'), findsOneWidget);
+      expect(find.text('Chapter 13'), findsNothing);
+      await tester.tap(find.text('正篇'));
+      await settle(tester);
+      expect(find.byTooltip('倒序'), findsOneWidget);
+      expect(find.text('Chapter 12'), findsOneWidget);
+      await tester.tap(find.text('番外'));
+      await settle(tester);
+      expect(find.byTooltip('正序'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('收起章节'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'Narrow dark layout wraps actions and supports large text without overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await mount(tester, brightness: Brightness.dark, textScale: 1.5);
+      await tester.tap(find.text('稍后再看'));
+      await settle(tester);
+      expect(
+        tester.getTopLeft(find.text('取消稍后再看')).dy,
+        greaterThan(tester.getTopLeft(find.text('收藏')).dy),
+      );
+      expect(find.text('评论'), findsNothing);
+      expect(find.text('分享'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Chapter 1'),
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('默认'), findsNothing);
+      final first = tester.getRect(find.byKey(const ValueKey('1')));
+      final second = tester.getRect(find.byKey(const ValueKey('2')));
+      expect(first.top, second.top);
+      expect(first.right, lessThan(second.left));
+      await tester.tap(find.byTooltip('回到顶部'));
+      await settle(tester);
+      expect(find.byTooltip('回到顶部'), findsNothing);
       expect(tester.takeException(), isNull);
       await finish(tester);
     },
@@ -446,12 +568,12 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       await mount(tester);
       await tester.scrollUntilVisible(
-        find.text('正序'),
+        find.byTooltip('正序'),
         100,
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('正序'));
+      await tester.tap(find.byTooltip('正序'));
       await settle(tester);
       expect(catalog.pages, 3);
       await tester.drag(find.byType(ListView), const Offset(0, 5000));

@@ -29,19 +29,44 @@ class ComicDetailController extends ChangeNotifier {
   late ComicDirectoryService directory;
   bool loadingDetails = false;
   bool loadingChapters = false;
-  bool expanded = false;
-  bool descending = false;
+  String? _selectedGroup;
+  bool _hasSelectedGroup = false;
+  final _expandedGroups = <String?>{};
+  final _descendingGroups = <String?>{};
+
+  Map<String?, String> get chapterGroups => {
+    for (final chapter in directory.items)
+      chapter.groupId: chapter.group ?? '默认',
+  };
+  String? get selectedGroup =>
+      _hasSelectedGroup && chapterGroups.containsKey(_selectedGroup)
+      ? _selectedGroup
+      : chapterGroups.keys.firstOrNull;
+  bool get hasChapterGroups => directory.items.any((c) => c.groupId != null);
+  bool get expanded => _expandedGroups.contains(selectedGroup);
+  bool get descending => _descendingGroups.contains(selectedGroup);
+  Iterable<ComicChapter> get _groupChapters =>
+      directory.items.where((chapter) => chapter.groupId == selectedGroup);
+
+  void selectGroup(String? id) {
+    if (!chapterGroups.containsKey(id) || selectedGroup == id) return;
+    _selectedGroup = id;
+    _hasSelectedGroup = true;
+    _changed();
+  }
+
   Object? detailError;
   Object? chapterError;
   bool _disposed = false;
 
   List<ComicChapter> get visibleChapters {
-    final chapters = directory.items;
+    final chapters = _groupChapters.toList();
     final ordered = descending ? chapters.reversed : chapters;
     return (expanded ? ordered : ordered.take(10)).toList();
   }
 
-  bool get canExpand => directory.items.length > 10 || !directory.complete;
+  int get groupChapterCount => _groupChapters.length;
+  bool get canExpand => groupChapterCount > 10 || !directory.complete;
   void _changed() {
     if (!_disposed) notifyListeners();
   }
@@ -85,6 +110,10 @@ class ComicDetailController extends ChangeNotifier {
         do {
           await target.loadNext();
         } while (!_disposed && target.items.length < 10 && !target.complete);
+        // Discover every group before presenting tabs or per-group counts.
+        if (!_disposed && target.items.any((c) => c.groupId != null)) {
+          await target.loadAll();
+        }
       }
     } catch (error) {
       if (!_disposed) chapterError = error;
@@ -95,7 +124,11 @@ class ComicDetailController extends ChangeNotifier {
   }
 
   void toggleExpanded() {
-    expanded = !expanded;
+    if (expanded) {
+      _expandedGroups.remove(selectedGroup);
+    } else {
+      _expandedGroups.add(selectedGroup);
+    }
     _changed();
   }
 
@@ -108,7 +141,7 @@ class ComicDetailController extends ChangeNotifier {
       _changed();
       try {
         await directory.loadAll();
-        if (!_disposed) descending = true;
+        if (!_disposed) _descendingGroups.add(selectedGroup);
       } catch (error) {
         if (!_disposed) chapterError = error;
       } finally {
@@ -116,7 +149,11 @@ class ComicDetailController extends ChangeNotifier {
         _changed();
       }
     } else {
-      descending = !descending;
+      if (descending) {
+        _descendingGroups.remove(selectedGroup);
+      } else {
+        _descendingGroups.add(selectedGroup);
+      }
       _changed();
     }
   }

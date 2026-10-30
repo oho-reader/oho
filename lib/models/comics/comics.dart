@@ -3,6 +3,36 @@ import 'dart:typed_data';
 
 import '../sources/api.dart';
 
+/// Source-defined metadata. Group names are presentation labels, not enums.
+class ComicTag {
+  const ComicTag({
+    required this.kind,
+    required this.name,
+    this.group,
+    this.target,
+  });
+
+  ComicTag.fromJson(Map data)
+    : kind = data['kind'] as String,
+      name = data['name'] as String,
+      group = data['group'] as String?,
+      target = data['target'] == null
+          ? null
+          : Map<String, Object?>.unmodifiable(data['target'] as Map);
+
+  final String kind;
+  final String name;
+  final String? group;
+  final Map<String, Object?>? target;
+
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'name': name,
+    if (group != null) 'group': group,
+    if (target != null) 'target': target,
+  };
+}
+
 /// List metadata shared by imported comics and source-provided comics.
 class ComicSummary {
   const ComicSummary({
@@ -10,7 +40,6 @@ class ComicSummary {
     required this.id,
     required this.title,
     this.coverUrl,
-    this.authors = const [],
     this.tags = const [],
   });
 
@@ -18,21 +47,32 @@ class ComicSummary {
     : id = data['id'] as String,
       title = data['title'] as String,
       coverUrl = data['coverUrl'] as String?,
-      authors = [
-        for (final tag in data['tags'] as List? ?? const [])
-          if ((tag as Map)['kind'] == 'author') tag['name'] as String,
-      ],
       tags = [
         for (final tag in data['tags'] as List? ?? const [])
-          if ((tag as Map)['kind'] != 'author') tag['name'] as String,
+          ComicTag.fromJson(tag as Map),
       ];
 
   final String sourceId;
   final String id;
   final String title;
   final String? coverUrl;
-  final List<String> authors;
-  final List<String> tags;
+  final List<ComicTag> tags;
+  List<String> get authors => [
+    for (final tag in tags)
+      if (tag.kind == 'author') tag.name,
+  ];
+  List<String> get tagNames => [
+    for (final tag in tags)
+      if (tag.kind != 'author') tag.name,
+  ];
+  Map<String, List<ComicTag>> get tagGroups {
+    final groups = <String, List<ComicTag>>{};
+    for (final tag in tags) {
+      (groups[tag.group ?? '标签'] ??= []).add(tag);
+    }
+    return groups;
+  }
+
   ComicIdentity get identity => ComicIdentity(sourceId, id);
 }
 
@@ -56,11 +96,7 @@ class ComicDetails {
         'id': previous.id,
         'title': previous.title,
         'coverUrl': previous.coverUrl,
-        'tags': [
-          for (final author in previous.authors)
-            {'kind': 'author', 'name': author},
-          for (final tag in previous.tags) {'kind': 'genre', 'name': tag},
-        ],
+        'tags': [for (final tag in previous.tags) tag.toJson()],
         ...data,
       }),
       description: data.containsKey('description')
@@ -79,16 +115,19 @@ class ComicChapter {
     required this.title,
     required this.order,
     this.group,
+    this.groupId,
   });
   ComicChapter.fromJson(Map data)
     : id = data['id'] as String,
       title = data['title'] as String,
       order = data['order'] as num,
-      group = (data['group'] as Map?)?['title'] as String?;
+      group = (data['group'] as Map?)?['title'] as String?,
+      groupId = (data['group'] as Map?)?['id'] as String?;
   final String id;
   final String title;
   final num order;
   final String? group;
+  final String? groupId;
 }
 
 /// Stable comic identity, independent of any list or reading entry point.

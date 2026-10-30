@@ -169,7 +169,7 @@ void main() {
         'status': '连载中',
       });
       expect(details.summary.authors, ['Author']);
-      expect(details.summary.tags, ['Tag']);
+      expect(details.summary.tagNames, ['Tag']);
       final refreshed = ComicDetails.merge(details.summary, {
         'id': 'comic',
         'title': 'Updated',
@@ -191,6 +191,54 @@ void main() {
       expect(
         () => ComicDetails.merge(summary, {'id': 'wrong', 'title': 'Wrong'}),
         throwsA(isA<SourceException>()),
+      );
+    },
+  );
+
+  test(
+    'Source tag groups, semantics, targets and ordering survive detail merges',
+    () {
+      final tags = [
+        {
+          'kind': 'parody',
+          'name': 'Series',
+          'group': '原作',
+          'target': {'kind': 'tag', 'id': 'series'},
+        },
+        {'kind': 'author', 'name': 'Artist', 'group': '制作'},
+        {'kind': 'custom', 'name': 'Other series', 'group': '原作'},
+        {'kind': 'custom', 'name': 'Ungrouped'},
+      ];
+      final summary = ComicSummary.fromJson('first-source', {
+        'id': 'comic',
+        'title': 'Title',
+        'tags': tags,
+      });
+      final merged = ComicDetails.merge(summary, {
+        'id': 'comic',
+        'title': 'Updated',
+      });
+      expect(merged.summary.tags.map((tag) => tag.toJson()), tags);
+      expect(merged.summary.tagGroups.keys, ['原作', '制作', '标签']);
+      expect(merged.summary.tagGroups['原作']!.map((tag) => tag.name), [
+        'Series',
+        'Other series',
+      ]);
+      final other = ComicSummary.fromJson('second-source', {
+        'id': 'comic',
+        'title': 'Title',
+        'tags': [
+          {'kind': 'author', 'name': 'Artist', 'group': 'artist'},
+        ],
+      });
+      expect(other.tagGroups.keys, ['artist']);
+      expect(
+        ComicDetails.merge(merged.summary, {
+          'id': 'comic',
+          'title': 'Title',
+          'tags': [],
+        }).summary.tagGroups,
+        isEmpty,
       );
     },
   );

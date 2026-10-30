@@ -48,6 +48,42 @@ void main() {
     },
   );
 
+  test('Tag groups are optional source-defined non-empty strings', () {
+    for (final method in ['getComic', 'search', 'getList']) {
+      Object result(Object? tags) {
+        final comic = {'id': 'comic', 'title': 'Title', 'tags': tags};
+        return method == 'getComic'
+            ? comic
+            : {
+                'items': [comic],
+                'nextCursor': null,
+              };
+      }
+
+      expect(
+        () => validateSourceResult(
+          method,
+          result([
+            {'kind': 'custom', 'name': 'One', 'group': '任意分类'},
+            {'kind': 'author', 'name': 'Two'},
+          ]),
+        ),
+        returnsNormally,
+      );
+      for (final group in <Object?>['', ' ', 1, {}, null]) {
+        expect(
+          () => validateSourceResult(
+            method,
+            result([
+              {'kind': 'custom', 'name': 'One', 'group': group},
+            ]),
+          ),
+          throwsA(isA<SourceException>()),
+        );
+      }
+    }
+  });
+
   test('Category groups validate titles, items and object targets', () {
     expect(
       () => validateSourceResult('getCategories', [

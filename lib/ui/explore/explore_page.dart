@@ -127,9 +127,9 @@ class ExplorePage extends ConsumerWidget {
                                           .textTheme
                                           .bodyMedium,
                                     ),
-                                  if (comic.tags.isNotEmpty)
+                                  if (comic.tagNames.isNotEmpty)
                                     Text(
-                                      comic.tags.join(' · '),
+                                      comic.tagNames.join(' · '),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: Theme.of(context)

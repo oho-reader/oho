@@ -35,6 +35,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
   bool _opening = false;
   bool _editingFavorite = false;
   bool _editingReadLater = false;
+  bool _scrolled = false;
 
   ComicDetailController get _controller =>
       ref.read(comicDetailControllerProvider(widget.summary));
@@ -47,6 +48,8 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
 
   void _loadNearEnd() {
     if (!mounted || !_scroll.hasClients) return;
+    final scrolled = _scroll.offset > 180;
+    if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
     final controller = _controller;
     if (controller.expanded &&
         !controller.loadingChapters &&
@@ -160,14 +163,27 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         final chapters = controller.visibleChapters;
         WidgetsBinding.instance.addPostFrameCallback((_) => _loadNearEnd());
         return Scaffold(
-          appBar: AppBar(title: const Text('漫画详情')),
+          appBar: AppBar(
+            title: _scrolled ? Text(controller.details.summary.title) : null,
+          ),
+          floatingActionButton: _scrolled
+              ? FloatingActionButton.small(
+                  tooltip: '回到顶部',
+                  onPressed: () => _scroll.animateTo(
+                    0,
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOut,
+                  ),
+                  child: const Icon(Icons.arrow_upward),
+                )
+              : null,
           body: RefreshIndicator(
             onRefresh: controller.refresh,
             child: ListView.builder(
               controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: 24),
-              itemCount: chapters.length + 2,
+              padding: const EdgeInsets.only(bottom: 96),
+              itemCount: (chapters.length + 1) ~/ 2 + 2,
               itemBuilder: (context, index) {
                 if (index == 0) {
                   return _header(
@@ -181,7 +197,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         !favorites.hasError,
                   );
                 }
-                if (index == chapters.length + 1) {
+                if (index == (chapters.length + 1) ~/ 2 + 1) {
                   return Column(
                     children: [
                       if (controller.loadingChapters)
@@ -204,20 +220,43 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                       if (controller.canExpand || controller.expanded)
                         TextButton(
                           onPressed: controller.toggleExpanded,
-                          child: Text(controller.expanded ? '收起章节' : '展开全部章节'),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                controller.expanded
+                                    ? Icons.expand_less
+                                    : Icons.expand_more,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                controller.expanded
+                                    ? '收起章节'
+                                    : '显示全部 (${controller.groupChapterCount}${controller.directory.complete ? '' : '+'})',
+                              ),
+                            ],
+                          ),
                         ),
                     ],
                   );
                 }
-                final chapter = chapters[index - 1];
-                final selected = previous?.chapterId == chapter.id;
-                return ListTile(
-                  key: ValueKey(chapter.id),
-                  title: Text(chapter.title),
-                  subtitle: chapter.group == null ? null : Text(chapter.group!),
-                  selected: selected,
-                  trailing: selected ? const Icon(Icons.history) : null,
-                  onTap: _opening ? null : () => _open(chapter.id),
+                final first = (index - 1) * 2;
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: _chapterButton(chapters[first], previous),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: first + 1 < chapters.length
+                            ? _chapterButton(chapters[first + 1], previous)
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
                 );
               },
             ),
@@ -237,6 +276,11 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
   ) {
     final details = controller.details;
     final summary = details.summary;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final groups = summary.tagGroups;
+    final canDownload =
+        ref.watch(downloadsProvider) != null && summary.sourceId != 'local';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
@@ -246,11 +290,14 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               SizedBox(
-                width: 112,
-                height: 160,
-                child: _DetailCover(
-                  key: ValueKey('${summary.coverUrl}/${controller.catalog}'),
-                  load: () => controller.catalog.cover(summary),
+                width: 104,
+                height: 148,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: _DetailCover(
+                    key: ValueKey('${summary.coverUrl}/${controller.catalog}'),
+                    load: () => controller.catalog.cover(summary),
+                  ),
                 ),
               ),
               const SizedBox(width: 16),
@@ -267,10 +314,6 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                       summary.sourceId,
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
-                    if (details.status?.isNotEmpty == true) ...[
-                      const SizedBox(height: 8),
-                      Text(details.status!),
-                    ],
                   ],
                 ),
               ),
@@ -281,32 +324,8 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             spacing: 12,
             runSpacing: 8,
             children: [
-              FilledButton.icon(
-                onPressed: _opening || historyLoading ? null : () => _open(),
-                icon: const Icon(Icons.play_arrow),
-                label: Text(
-                  _opening
-                      ? '打开中…'
-                      : previous == null
-                      ? '开始阅读'
-                      : '继续阅读',
-                ),
-              ),
-              if (ref.watch(downloadsProvider) != null &&
-                  summary.sourceId != 'local')
-                OutlinedButton.icon(
-                  onPressed: () => openChapterDownloadPage(
-                    context,
-                    comic: summary,
-                    directory: controller.catalog.directory(
-                      controller.identity,
-                    ),
-                    downloads: ref.read(downloadsProvider)!,
-                  ),
-                  icon: const Icon(Icons.download_outlined),
-                  label: const Text('下载'),
-                ),
               OutlinedButton.icon(
+                style: _secondaryActionStyle,
                 onPressed: !favoritesReady || _editingFavorite
                     ? null
                     : () => _favorite(isFavorite),
@@ -314,6 +333,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                 label: Text(isFavorite ? '已收藏' : '收藏'),
               ),
               OutlinedButton.icon(
+                style: _secondaryActionStyle,
                 onPressed: !queueReady || _editingReadLater
                     ? null
                     : () => _toggleReadLater(queued),
@@ -324,49 +344,77 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
               ),
             ],
           ),
-          if (previous != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Text(
-                '上次阅读：${previous.title} · 第 ${previous.pageIndex + 1} 页',
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              if (canDownload) ...[
+                Expanded(
+                  child: FilledButton.icon(
+                    style: _primaryActionStyle,
+                    onPressed: () => openChapterDownloadPage(
+                      context,
+                      comic: summary,
+                      directory: controller.catalog.directory(
+                        controller.identity,
+                      ),
+                      downloads: ref.read(downloadsProvider)!,
+                    ),
+                    icon: const Icon(Icons.download_outlined),
+                    label: const Text('下载'),
+                  ),
+                ),
+                const SizedBox(width: 12),
+              ],
+              Expanded(
+                child: FilledButton.icon(
+                  style: _primaryActionStyle,
+                  onPressed: _opening || historyLoading ? null : () => _open(),
+                  icon: const Icon(Icons.play_circle_outline),
+                  label: Text(
+                    _opening
+                        ? '打开中…'
+                        : previous == null
+                        ? '开始阅读'
+                        : '继续阅读',
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (previous != null) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: colors.surfaceContainer,
+                borderRadius: BorderRadius.circular(24),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.history, color: colors.primary, size: 20),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '上次阅读：${previous.title} · 第 ${previous.pageIndex + 1} 页',
+                    ),
+                  ),
+                ],
               ),
             ),
+          ],
           if (controller.loadingDetails) const LinearProgressIndicator(),
           if (controller.detailError != null)
             _Retry(
               message: '信息加载失败：${controller.detailError}',
               onRetry: controller.loadDetails,
             ),
-          const SizedBox(height: 16),
-          if (summary.authors.isNotEmpty) ...[
-            Text('作者', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final author in summary.authors) Chip(label: Text(author)),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
-          if (summary.tags.isNotEmpty) ...[
-            Text('标签', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final tag in summary.tags) Chip(label: Text(tag)),
-              ],
-            ),
-            const SizedBox(height: 16),
-          ],
+
           if (details.description?.isNotEmpty == true) ...[
-            Text('简介', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 8),
+            _sectionHeading('简介'),
             Text(
               details.description!,
+              style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
               maxLines: _descriptionExpanded ? null : 4,
               overflow: _descriptionExpanded
                   ? TextOverflow.visible
@@ -378,7 +426,19 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
               child: Text(_descriptionExpanded ? '收起简介' : '展开简介'),
             ),
           ],
-          const Divider(),
+          if (groups.isNotEmpty || details.status?.isNotEmpty == true) ...[
+            _sectionHeading('信息'),
+            for (final (index, entry) in groups.entries.indexed)
+              _metadataRow(entry.key, [
+                for (final tag in entry.value) tag.name,
+              ], index),
+            if (details.status?.isNotEmpty == true)
+              _metadataRow('状态', [details.status!], groups.length),
+          ],
+          const Padding(
+            padding: EdgeInsets.only(top: 20, bottom: 12),
+            child: Divider(),
+          ),
           Row(
             children: [
               Expanded(
@@ -387,7 +447,8 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
-              TextButton.icon(
+              IconButton(
+                tooltip: controller.descending ? '倒序' : '正序',
                 onPressed: controller.loadingChapters
                     ? null
                     : controller.toggleOrder,
@@ -396,9 +457,139 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                       ? Icons.arrow_upward
                       : Icons.arrow_downward,
                 ),
-                label: Text(controller.descending ? '倒序' : '正序'),
               ),
             ],
+          ),
+          if (controller.hasChapterGroups)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final entry in controller.chapterGroups.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Semantics(
+                        selected: entry.key == controller.selectedGroup,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: entry.key == controller.selectedGroup
+                                    ? colors.primary
+                                    : Colors.transparent,
+                                width: 3,
+                              ),
+                            ),
+                          ),
+                          child: TextButton(
+                            onPressed: () => controller.selectGroup(entry.key),
+                            style: TextButton.styleFrom(
+                              foregroundColor:
+                                  entry.key == controller.selectedGroup
+                                  ? colors.primary
+                                  : colors.onSurfaceVariant,
+                              shape: const RoundedRectangleBorder(),
+                            ),
+                            child: Text(entry.value),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+
+  ButtonStyle get _secondaryActionStyle => OutlinedButton.styleFrom(
+    minimumSize: const Size(0, 42),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+    shape: const StadiumBorder(),
+    foregroundColor: Theme.of(context).colorScheme.onSurface,
+  );
+
+  ButtonStyle get _primaryActionStyle => FilledButton.styleFrom(
+    minimumSize: const Size(0, 48),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    shape: const StadiumBorder(),
+  );
+
+  Widget _sectionHeading(String title) => Padding(
+    padding: const EdgeInsets.only(top: 20, bottom: 16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(),
+        const SizedBox(height: 16),
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
+      ],
+    ),
+  );
+
+  Widget _metadataRow(String title, List<String> values, int index) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = [
+      (colors.primaryContainer, colors.onPrimaryContainer),
+      (colors.tertiaryContainer, colors.onTertiaryContainer),
+      (colors.secondaryContainer, colors.onSecondaryContainer),
+    ];
+    final color = palette[index % palette.length];
+    Widget pill(String text, Color background, Color foreground) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Text(text, style: TextStyle(color: foreground)),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          pill(title, color.$1, color.$2),
+          for (final value in values)
+            pill(value, colors.surfaceContainer, colors.onSurface),
+        ],
+      ),
+    );
+  }
+
+  Widget _chapterButton(ComicChapter chapter, HistoryEntry? previous) {
+    final colors = Theme.of(context).colorScheme;
+    final selected = previous?.chapterId == chapter.id;
+    return TextButton(
+      key: ValueKey(chapter.id),
+      onPressed: _opening ? null : () => _open(chapter.id),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(double.infinity, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        backgroundColor: selected
+            ? colors.primaryContainer
+            : colors.surfaceContainer,
+        foregroundColor: selected
+            ? colors.onPrimaryContainer
+            : colors.onSurface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (selected) ...[
+            const Icon(Icons.history, size: 18),
+            const SizedBox(width: 6),
+          ],
+          Flexible(
+            child: Text(
+              chapter.title,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),

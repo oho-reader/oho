@@ -98,9 +98,9 @@ class CategoryListPage extends ConsumerWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
-                                  if (comic.tags.isNotEmpty)
+                                  if (comic.tagNames.isNotEmpty)
                                     Text(
-                                      comic.tags.join(' · '),
+                                      comic.tagNames.join(' · '),
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
                                       style: Theme.of(context)

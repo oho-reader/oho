@@ -142,6 +142,7 @@ void validateSourceResult(String method, Object? result) {
         final data = sourceObject(tag, 'tag');
         sourceString(data['kind'], 'tag.kind');
         sourceString(data['name'], 'tag.name');
+        if (data.containsKey('group')) sourceString(data['group'], 'tag.group');
         if (data['target'] != null) sourceObject(data['target'], 'tag.target');
       }
     }

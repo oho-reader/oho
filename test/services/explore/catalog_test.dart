@@ -72,7 +72,7 @@ void main() {
         'filters': {'sort': 'new'},
       });
       expect(page.items.first.authors, ['Author 0']);
-      expect(page.items.first.tags, ['Adventure']);
+      expect(page.items.first.tagNames, ['Adventure']);
       expect(page.items.first.coverUrl, isNull);
       final last = await fixture.explore.getPage(entry, page.nextCursor);
       expect(fixture.calls.last.args['cursor'], 'second');
