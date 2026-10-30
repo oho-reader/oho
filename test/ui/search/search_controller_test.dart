@@ -161,7 +161,7 @@ void main() {
     expect(fixture.searchCalls.length, calls + 1);
     expect(fixture.searchCalls.last.args, {
       'query': 'edited',
-      'cursor': null,
+      'page': 1,
       'filters': {'field': 'title'},
     });
     expect(view().index, 0);
@@ -185,7 +185,7 @@ void main() {
     expect(search().sourceId, 'beta');
     expect(view().index, 0);
     expect(fixture.searchCalls.last.args['query'], 'comic');
-    expect(fixture.searchCalls.last.args['cursor'], isNull);
+    expect(fixture.searchCalls.last.args['page'], 1);
     expect(view().current!.items.first.title, 'beta comic first 0');
   });
 
@@ -200,7 +200,7 @@ void main() {
     response.complete(
       fixture.page('alpha', {
         'target': {'kind': 'comic'},
-        'cursor': 'second',
+        'page': 2,
       }),
     );
     await old;
@@ -253,25 +253,29 @@ void main() {
       await controller.retry();
       expect(view().index, 1);
       expect(fixture.searchCalls, hasLength(calls + 1));
-      expect(fixture.searchCalls.last.args['cursor'], 'second');
+      expect(fixture.searchCalls.last.args['page'], 2);
     },
   );
 
   test(
-    'Repeated search cursors terminate through the shared pagination module',
+    'Search jumps directly to an uncached page and preserves the source total',
     () async {
       fixture.onSearch = (_, _) => {
         'items': [
           {'id': 'new', 'title': 'New comic'},
         ],
-        'nextCursor': 'second',
-        'totalPages': 5,
+        'totalPages': 50,
       };
-      await controller.next();
-      expect(view().index, 1);
-      expect(view().canNext, isFalse);
-      controller.previous();
-      expect(view().current!.totalPages, 2);
+      await controller.refresh();
+      final calls = fixture.searchCalls.length;
+      await controller.jumpTo(40);
+      expect(view().index, 39);
+      expect(view().canNext, isTrue);
+      expect(fixture.searchCalls, hasLength(calls + 1));
+      expect(fixture.searchCalls.last.args['page'], 40);
+      await controller.previous();
+      expect(view().totalPages, 50);
+      expect(fixture.searchCalls.last.args['page'], 39);
     },
   );
 }

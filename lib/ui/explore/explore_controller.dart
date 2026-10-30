@@ -30,15 +30,21 @@ class ExploreController extends Notifier<ExploreViewState> {
   ExploreService? _catalog;
   final _pagination = <String, ComicPaginationService>{};
   bool _active = true;
+  ComicPaginationState? _inactiveSelection;
+  String? _selectedKey;
 
   /// Catalog changes may arrive after this page was removed or covered.
   void setActive(bool active) {
     if (_active == active) return;
     _active = active;
-    if (active) _scheduleLoad();
+    if (active) {
+      _scheduleLoad(retryState: _inactiveSelection);
+    } else {
+      _inactiveSelection = _selected?.state;
+    }
   }
 
-  void _scheduleLoad() {
+  void _scheduleLoad({ComicPaginationState? retryState}) {
     scheduleMicrotask(() {
       if (!ref.mounted || !_active) return;
       final key = state.selectedKey;
@@ -46,7 +52,11 @@ class ExploreController extends Notifier<ExploreViewState> {
       final tab = state.tabs[key];
       if (tab == null) {
         select(key);
-      } else if (tab.error != null && !tab.loading) {
+      } else if (identical(tab, retryState) &&
+          tab.error != null &&
+          !tab.loading) {
+        // Only retry the error that was visible before leaving. Closing a jump
+        // dialog must not retry a newly failed target request a second time.
         unawaited(retry());
       }
     });
@@ -64,12 +74,16 @@ class ExploreController extends Notifier<ExploreViewState> {
     });
     final catalog = ref.watch(exploreCatalogProvider).value;
     _catalog = catalog;
-    if (catalog == null) return const ExploreViewState();
+    if (catalog == null) {
+      _selectedKey = null;
+      return const ExploreViewState();
+    }
     void changed() => _reconcile();
     catalog.model.addListener(changed);
     ref.onDispose(() => catalog.model.removeListener(changed));
     final entries = catalog.entries;
     final selected = entries.firstOrNull?.key;
+    _selectedKey = selected;
     if (selected != null) _scheduleLoad();
     return ExploreViewState(entries: entries, selectedKey: selected);
   }
@@ -87,6 +101,7 @@ class ExploreController extends Notifier<ExploreViewState> {
     final selected = entries.any((entry) => entry.key == state.selectedKey)
         ? state.selectedKey
         : entries.firstOrNull?.key;
+    _selectedKey = selected;
     state = ExploreViewState(
       entries: entries,
       selectedKey: selected,
@@ -101,6 +116,7 @@ class ExploreController extends Notifier<ExploreViewState> {
 
   void select(String key) {
     if (!state.entries.any((entry) => entry.key == key)) return;
+    _selectedKey = key;
     state = ExploreViewState(
       entries: state.entries,
       selectedKey: key,
@@ -110,7 +126,7 @@ class ExploreController extends Notifier<ExploreViewState> {
     final entry = state.entries.firstWhere((entry) => entry.key == key);
     final catalog = _catalog!;
     final pagination = ComicPaginationService(
-      (cursor) => catalog.getPage(entry, cursor),
+      (page) => catalog.getPage(entry, page),
     );
     _pagination[key] = pagination;
     pagination.addListener(() {
@@ -123,10 +139,11 @@ class ExploreController extends Notifier<ExploreViewState> {
     unawaited(pagination.load());
   }
 
-  ComicPaginationService? get _selected => _pagination[state.selectedKey];
+  ComicPaginationService? get _selected => _pagination[_selectedKey];
 
   Future<void> next() async => await _selected?.next();
-  void previous() => _selected?.previous();
+  Future<void> previous() async => await _selected?.previous();
+  Future<void> jumpTo(int page) async => await _selected?.jumpTo(page);
   Future<void> refresh() async => await _selected?.refresh();
   Future<void> retry() async => await _selected?.retry();
 }

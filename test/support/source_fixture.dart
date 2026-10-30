@@ -122,15 +122,17 @@ class _Runtime implements SourceRuntime {
         };
       case 'search':
         return {
-          'items': (args['query'] as String).toLowerCase().contains('demo')
+          'items':
+              args['page'] == 1 &&
+                  (args['query'] as String).toLowerCase().contains('demo')
               ? [_comic]
               : [],
-          'nextCursor': null,
+          'totalPages': 1,
         };
       case 'getList':
         return {
-          'items': [_comic],
-          'nextCursor': null,
+          'items': args['page'] == 1 ? [_comic] : [],
+          'totalPages': 1,
         };
       case 'resolveCover':
         return {

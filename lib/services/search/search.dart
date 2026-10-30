@@ -57,7 +57,7 @@ class SearchService implements Listenable {
   Future<ComicPage> getPage(
     String sourceId,
     String query,
-    String? cursor, {
+    int page, {
     Map<String, Object?>? filters,
   }) async {
     final source = _entries.where((entry) => entry.id == sourceId).firstOrNull;
@@ -68,7 +68,7 @@ class SearchService implements Listenable {
     final plugin = await _sources.load(sourceId);
     final data = await plugin.call('search', {
       'query': query,
-      'cursor': cursor,
+      'page': page,
       'filters': Map<String, Object?>.from(filters ?? filtersFor(sourceId)),
     }) as Map;
     _check(source);

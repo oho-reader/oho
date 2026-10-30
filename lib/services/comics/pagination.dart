@@ -3,11 +3,9 @@ import 'package:flutter/foundation.dart';
 import '../../models/comics/pagination.dart';
 export '../../models/comics/pagination.dart';
 
-/// Owns one transient comic list: cached pages, requests and failure recovery.
-///
+/// Owns one transient comic list: sparse cached pages and direct page requests.
 /// Replace and dispose the list when its query, source or revision changes.
 /// Disposal invalidates outstanding results without cancelling source transport.
-/// Callers retain ownership of visibility and when to start loading.
 class ComicPaginationService implements Listenable {
   ComicPaginationService(
     this._fetchPage, {
@@ -16,139 +14,96 @@ class ComicPaginationService implements Listenable {
   }) : model = model ?? ComicPaginationModel(generation: generation);
 
   final ComicPaginationModel model;
+  final Future<ComicPage> Function(int page) _fetchPage;
+  bool _closed = false;
+  bool _refreshFailed = false;
+
+  ComicPaginationState get state => model.state;
   @override
   void addListener(VoidCallback listener) => model.addListener(listener);
   @override
   void removeListener(VoidCallback listener) => model.removeListener(listener);
-  final Future<ComicPage> Function(String? cursor) _fetchPage;
-  ComicPaginationState get _state => model.state;
-  bool _closed = false;
-  int? _failedIndex;
-  bool _refreshFailed = false;
-
-  ComicPaginationState get state => _state;
 
   Future<void> load() async {
-    if (_state.pages.isEmpty) await _fetch(0);
+    if (state.pages.isEmpty && state.error == null) await _fetch(0);
   }
 
   Future<void> next() async {
-    if (_closed || !_state.canNext) return;
-    final index = _state.index + 1;
-    if (index < _state.pages.length) {
-      _show(index);
+    if (state.canNext) await jumpTo(state.index + 2);
+  }
+
+  Future<void> previous() async {
+    if (state.canPrevious) await jumpTo(state.index);
+  }
+
+  /// Reject invalid page numbers without changing state or requesting data.
+  Future<void> jumpTo(int page) async {
+    if (_closed ||
+        state.loading ||
+        page < 1 ||
+        (state.totalPages != null && page > state.totalPages!)) {
+      return;
+    }
+    final index = page - 1;
+    if (state.pages.containsKey(index)) {
+      _refreshFailed = false;
+      model.publish(
+        ComicPaginationState(
+          pages: state.pages,
+          index: index,
+          totalPages: state.totalPages,
+          generation: state.generation,
+        ),
+      );
     } else {
       await _fetch(index);
     }
   }
 
-  void previous() {
-    if (_closed || _state.loading || _state.index == 0) return;
-    _show(_state.index - 1);
-  }
-
   Future<void> refresh() => _fetch(0, refresh: true);
 
   Future<void> retry() async {
-    final index = _failedIndex;
-    if (index != null) await _fetch(index, refresh: _refreshFailed);
-  }
-
-  void _show(int index) {
-    _failedIndex = null;
-    _refreshFailed = false;
-    _publish(
-      ComicPaginationState(
-        pages: _state.pages,
-        index: index,
-        generation: _state.generation,
-      ),
-    );
-  }
-
-  void _publish(ComicPaginationState value) {
-    model.publish(value);
+    if (state.error != null) {
+      await _fetch(state.index, refresh: _refreshFailed);
+    }
   }
 
   Future<void> _fetch(int index, {bool refresh = false}) async {
-    if (_closed || _state.loading) return;
-    final old = _state;
+    if (_closed || state.loading) return;
+    final old = state;
+    final pages = Map<int, ComicPage>.of(old.pages)..remove(index);
     final loading = ComicPaginationState(
-      pages: old.pages,
-      index: old.index,
+      pages: Map.unmodifiable(pages),
+      index: index,
+      totalPages: old.totalPages,
       loading: true,
       generation: old.generation,
     );
-    _failedIndex = null;
     _refreshFailed = false;
-    _publish(loading);
-    bool current() => !_closed && identical(_state, loading);
+    model.publish(loading);
+    bool current() => !_closed && identical(state, loading);
     try {
-      final page = await _fetchPage(
-        index == 0 ? null : old.pages[index - 1].nextCursor,
-      );
+      final page = await _fetchPage(index + 1);
       if (!current()) return;
-      final previous = refresh ? <ComicPage>[] : old.pages.take(index).toList();
-      final seen = {
-        for (final cached in previous)
-          for (final comic in cached.items) comic.identity.key,
-      };
-      // Empty or entirely repeated extra pages terminate the existing list.
-      // Partially repeated pages retain the source's original content and order.
-      if (previous.isNotEmpty &&
-          page.items.every((comic) => seen.contains(comic.identity.key))) {
-        _publish(
-          ComicPaginationState(
-            pages: List.unmodifiable([
-              for (var i = 0; i < previous.length; i++)
-                ComicPage(
-                  items: previous[i].items,
-                  nextCursor: i == previous.length - 1
-                      ? null
-                      : previous[i].nextCursor,
-                  totalPages: previous.length,
-                ),
-            ]),
-            index: old.index,
-            generation: old.generation,
-          ),
-        );
-        return;
-      }
-      final total = page.totalPages ?? previous.firstOrNull?.totalPages;
-      final ended =
-          page.items.isEmpty ||
-          page.nextCursor == null ||
-          (total != null && index + 1 >= total) ||
-          previous.any((cached) => cached.nextCursor == page.nextCursor);
-      final normalizedTotal = ended ? index + 1 : total;
-      _publish(
+      // Empty and repeated content are real source results, not evidence of a
+      // last page. Only an explicit total limits navigation.
+      final total = page.totalPages ?? (refresh ? null : old.totalPages);
+      model.publish(
         ComicPaginationState(
-          pages: List.unmodifiable([
-            for (final cached in previous)
-              ComicPage(
-                items: cached.items,
-                nextCursor: cached.nextCursor,
-                totalPages: normalizedTotal,
-              ),
-            ComicPage(
-              items: page.items,
-              nextCursor: ended ? null : page.nextCursor,
-              totalPages: normalizedTotal,
-            ),
-          ]),
+          pages: Map.unmodifiable({if (!refresh) ...pages, index: page}),
           index: index,
+          totalPages: total,
           generation: old.generation + (refresh ? 1 : 0),
         ),
       );
     } catch (error) {
       if (!current()) return;
-      _failedIndex = index;
       _refreshFailed = refresh;
-      _publish(
+      model.publish(
         ComicPaginationState(
-          pages: old.pages,
-          index: old.index,
+          pages: loading.pages,
+          index: index,
+          totalPages: old.totalPages,
           error: '$error',
           generation: old.generation,
         ),

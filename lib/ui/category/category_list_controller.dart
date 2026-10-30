@@ -23,7 +23,7 @@ class CategoryListController extends Notifier<ComicPaginationState> {
     _pagination = null;
     if (catalog == null) return const ComicPaginationState();
     final pagination = ComicPaginationService(
-      (cursor) => catalog.getPage(entry, cursor),
+      (page) => catalog.getPage(entry, page),
     );
     _pagination = pagination;
     pagination.addListener(() => state = pagination.state);
@@ -37,7 +37,8 @@ class CategoryListController extends Notifier<ComicPaginationState> {
   }
 
   Future<void> next() async => await _pagination?.next();
-  void previous() => _pagination?.previous();
+  Future<void> previous() async => await _pagination?.previous();
+  Future<void> jumpTo(int page) async => await _pagination?.jumpTo(page);
   Future<void> refresh() async => await _pagination?.refresh();
   Future<void> retry() async => await _pagination?.retry();
 }

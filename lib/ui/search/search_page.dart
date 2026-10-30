@@ -12,6 +12,7 @@ import '../../services/search/search.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
+import '../shared/comic_pagination_bar.dart';
 import 'search_controller.dart';
 import 'search_settings_page.dart';
 
@@ -362,27 +363,11 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        top: false,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            TextButton(
-              onPressed:
-                  page == null || pagination.loading || pagination.index == 0
-                  ? null
-                  : controller.previous,
-              child: const Text('上一页'),
-            ),
-            Text(
-              '第${pagination.index + 1}${page?.totalPages == null ? '' : '/${page!.totalPages}'}页',
-            ),
-            TextButton(
-              onPressed: pagination.canNext ? controller.next : null,
-              child: const Text('下一页'),
-            ),
-          ],
-        ),
+      bottomNavigationBar: ComicPaginationBar(
+        state: pagination,
+        onPrevious: controller.previous,
+        onNext: controller.next,
+        onJump: controller.jumpTo,
       ),
     );
   }

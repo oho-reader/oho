@@ -1,0 +1,138 @@
+import 'package:flutter/material.dart';
+
+import '../../models/comics/pagination.dart';
+
+/// Shared list navigation and page-number validation for every comic list.
+class ComicPaginationBar extends StatefulWidget {
+  const ComicPaginationBar({
+    super.key,
+    required this.state,
+    required this.onPrevious,
+    required this.onNext,
+    required this.onJump,
+  });
+
+  final ComicPaginationState state;
+  final VoidCallback onPrevious;
+  final VoidCallback onNext;
+  final ValueChanged<int> onJump;
+
+  @override
+  State<ComicPaginationBar> createState() => _ComicPaginationBarState();
+}
+
+class _ComicPaginationBarState extends State<ComicPaginationBar> {
+  Future<void> _jump() async {
+    final snapshot = widget.state;
+    final page = await showDialog<int>(
+      context: context,
+      builder: (_) => _PageDialog(
+        currentPage: snapshot.index + 1,
+        totalPages: snapshot.totalPages,
+      ),
+    );
+    // A source/query change while the dialog was open invalidates its range.
+    if (!mounted || page == null || !identical(widget.state, snapshot)) return;
+    widget.onJump(page);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = widget.state;
+    return SafeArea(
+      top: false,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          TextButton(
+            onPressed: state.canPrevious ? widget.onPrevious : null,
+            child: const Text('上一页'),
+          ),
+          TextButton(
+            onPressed:
+                state.loading || (state.current == null && state.error == null)
+                ? null
+                : _jump,
+            child: Text(
+              '第${state.index + 1}${state.totalPages == null ? '' : '/${state.totalPages}'}页',
+            ),
+          ),
+          TextButton(
+            onPressed: state.canNext ? widget.onNext : null,
+            child: const Text('下一页'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PageDialog extends StatefulWidget {
+  const _PageDialog({required this.currentPage, required this.totalPages});
+  final int currentPage;
+  final int? totalPages;
+
+  @override
+  State<_PageDialog> createState() => _PageDialogState();
+}
+
+class _PageDialogState extends State<_PageDialog> {
+  final _form = GlobalKey<FormState>();
+  late final _input = TextEditingController(text: '${widget.currentPage}')
+    ..selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: '${widget.currentPage}'.length,
+    );
+
+  void _submit() {
+    if (_form.currentState!.validate()) {
+      Navigator.pop(context, int.parse(_input.text.trim()));
+    }
+  }
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('跳转到指定页'),
+    content: Form(
+      key: _form,
+      child: TextFormField(
+        controller: _input,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        textInputAction: TextInputAction.done,
+        decoration: InputDecoration(
+          labelText: '目标页数',
+          helperText: widget.totalPages == null
+              ? null
+              : '共${widget.totalPages}页',
+        ),
+        validator: (value) {
+          final text = value?.trim() ?? '';
+          final page = RegExp(r'^[0-9]+$').hasMatch(text)
+              ? int.tryParse(text)
+              : null;
+          if (page == null ||
+              page < 1 ||
+              (widget.totalPages != null && page > widget.totalPages!)) {
+            return '无效的页码';
+          }
+          return null;
+        },
+        onFieldSubmitted: (_) => _submit(),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('取消'),
+      ),
+      TextButton(onPressed: _submit, child: const Text('确认')),
+    ],
+  );
+}

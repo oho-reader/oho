@@ -2,45 +2,47 @@ import 'package:flutter/foundation.dart';
 
 import 'comics.dart';
 
-/// A source-provided comic list page, before or after pagination normalization.
+/// A source-provided comic list page, addressed by a one-based page number.
 class ComicPage {
-  ComicPage({
-    required Iterable<ComicSummary> items,
-    this.nextCursor,
-    this.totalPages,
-  }) : items = List.unmodifiable(items);
+  ComicPage({required Iterable<ComicSummary> items, this.totalPages})
+    : items = List.unmodifiable(items);
 
   factory ComicPage.fromJson(String sourceId, Map data) => ComicPage(
     items: [
       for (final item in data['items'] as List)
         ComicSummary.fromJson(sourceId, item as Map),
     ],
-    nextCursor: data['nextCursor'] as String?,
     totalPages: data['totalPages'] as int?,
   );
 
   final List<ComicSummary> items;
-  final String? nextCursor;
   final int? totalPages;
 }
 
-/// An immutable view of a list's pagination, shared by callers and tests.
+/// Sparse cached pages keyed by zero-based index, including the requested index
+/// when loading or showing an error. Missing pages are never fetched implicitly.
 class ComicPaginationState {
   const ComicPaginationState({
-    this.pages = const [],
+    this.pages = const {},
     this.index = 0,
+    this.totalPages,
     this.loading = false,
     this.error,
     this.generation = 0,
   });
 
-  final List<ComicPage> pages;
+  final Map<int, ComicPage> pages;
   final int index;
+  final int? totalPages;
   final bool loading;
   final String? error;
   final int generation;
-  ComicPage? get current => pages.isEmpty ? null : pages[index];
-  bool get canNext => !loading && current?.nextCursor != null;
+  ComicPage? get current => pages[index];
+  bool get canPrevious => !loading && index > 0;
+  bool get canNext =>
+      !loading &&
+      (current != null || error != null) &&
+      (totalPages == null || index + 1 < totalPages!);
 }
 
 /// The sole published state for one transient comic list.

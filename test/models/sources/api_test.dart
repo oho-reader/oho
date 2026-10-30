@@ -9,8 +9,10 @@ void main() {
         ('getComic', {'id': 'x'}),
         ('getComic', {'id': 'x', 'title': 'Title', 'coverUrl': 'file:///x'}),
         ('getComic', {'id': 'x', 'title': 'Title', 'description': 1}),
-        ('search', {'items': [], 'nextCursor': ''}),
-        ('search', {'items': [], 'nextCursor': null, 'totalPages': 0}),
+        ('getChapters', {'items': [], 'nextCursor': ''}),
+        ('getChapters', {'items': []}),
+        ('search', {'items': [], 'totalPages': 0}),
+        ('getList', {'items': [], 'totalPages': 1.5}),
         ('getChapter', {'title': 'Chapter', 'pages': []}),
         (
           'getChapter',
@@ -48,6 +50,19 @@ void main() {
     },
   );
 
+  test('Comic pages need no cursor and may omit their total', () {
+    for (final method in ['search', 'getList']) {
+      expect(
+        () => validateSourceResult(method, {'items': []}),
+        returnsNormally,
+      );
+      expect(
+        () => validateSourceResult(method, {'items': [], 'totalPages': 10}),
+        returnsNormally,
+      );
+    }
+  });
+
   test('Tag groups are optional source-defined non-empty strings', () {
     for (final method in ['getComic', 'search', 'getList']) {
       Object result(Object? tags) {
@@ -56,7 +71,6 @@ void main() {
             ? comic
             : {
                 'items': [comic],
-                'nextCursor': null,
               };
       }
 

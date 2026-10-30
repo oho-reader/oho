@@ -4,293 +4,261 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/services/comics/pagination.dart';
 import 'package:oho/models/comics/comics.dart';
 
-ComicPage page(List<String> ids, {String? next, int? total}) => ComicPage(
+ComicPage page(List<String> ids, {int? total}) => ComicPage(
   items: [
     for (final id in ids) ComicSummary(sourceId: 'example', id: id, title: id),
   ],
-  nextCursor: next,
   totalPages: total,
 );
 
 void main() {
   late ComicPaginationService pagination;
-  late List<String?> calls;
-  late Future<ComicPage> Function(String? cursor) fetch;
+  late List<int> calls;
+  late Future<ComicPage> Function(int page) fetch;
 
   setUp(() {
     calls = [];
-    fetch = (cursor) async => cursor == null
-        ? page(['a', 'b'], next: 'second', total: 5)
-        : page(['c'], total: 2);
-    pagination = ComicPaginationService((cursor) {
-      calls.add(cursor);
-      return fetch(cursor);
+    fetch = (number) async => page(['page-$number'], total: 20);
+    pagination = ComicPaginationService((number) {
+      calls.add(number);
+      return fetch(number);
     });
   });
   tearDown(() => pagination.dispose());
 
-  test('Construction is lazy; pages are cached for backward and forward navigation', () async {
-    expect(calls, isEmpty);
-    expect(pagination.state.current, isNull);
-    pagination.previous();
-    await pagination.next();
-    await pagination.retry();
-    expect(calls, isEmpty);
-    await pagination.load();
-    expect(pagination.state.current!.items.map((comic) => comic.id), [
-      'a',
-      'b',
-    ]);
-    await pagination.next();
-    expect(pagination.state.index, 1);
-    pagination.previous();
-    expect(pagination.state.index, 0);
-    await pagination.next();
-    await pagination.next();
-    await pagination.load();
-    expect(pagination.state.index, 1);
-    expect(calls, [null, 'second']);
-  });
-
   test(
-    'A discovered last page updates the total on all cached pages',
+    'Lazy loading and direct sparse jumps never request intermediate pages',
     () async {
-      await pagination.load();
+      await pagination.previous();
       await pagination.next();
-      expect(pagination.state.pages.map((page) => page.totalPages), [2, 2]);
-      expect(pagination.state.canNext, isFalse);
-      pagination.previous();
-      expect(pagination.state.current!.totalPages, 2);
-      expect(pagination.state.canNext, isTrue);
-    },
-  );
-
-  test('A changed nonterminal total updates all cached pages', () async {
-    await pagination.load();
-    fetch = (_) async => page(['c'], next: 'third', total: 4);
-    await pagination.next();
-    expect(pagination.state.pages.map((page) => page.totalPages), [4, 4]);
-    fetch = (_) async => page(['d'], next: 'fourth');
-    await pagination.next();
-    expect(pagination.state.pages.map((page) => page.totalPages), [4, 4, 4]);
-  });
-
-  test(
-    'Successful refresh replaces the cache and advances generation',
-    () async {
-      await pagination.load();
-      await pagination.next();
-      fetch = (_) async => page(['fresh'], next: 'new-cursor');
-      await pagination.refresh();
-      expect(calls, [null, 'second', null]);
-      expect(pagination.state.index, 0);
-      expect(pagination.state.pages, hasLength(1));
-      expect(pagination.state.current!.items.single.id, 'fresh');
-      expect(pagination.state.generation, 1);
-      await pagination.next();
-      expect(calls.last, 'new-cursor');
-    },
-  );
-
-  test(
-    'Failure retains the old page; retry requests the same opaque cursor',
-    () async {
-      await pagination.load();
-      fetch = (_) => throw StateError('offline');
-      await pagination.next();
-      expect(pagination.state.index, 0);
-      expect(pagination.state.current!.items, hasLength(2));
-      expect(pagination.state.error, contains('offline'));
-      expect(pagination.state.loading, isFalse);
-      fetch = (_) async => page(['c']);
       await pagination.retry();
-      expect(calls, [null, 'second', 'second']);
-      expect(pagination.state.index, 1);
-      expect(pagination.state.error, isNull);
-      final count = calls.length;
-      await pagination.retry();
-      expect(calls, hasLength(count));
+      expect(calls, isEmpty);
+      await pagination.load();
+      await pagination.jumpTo(15);
+      expect(calls, [1, 15]);
+      expect(pagination.state.index, 14);
+      expect(pagination.state.pages.keys, [0, 14]);
+      expect(pagination.state.current!.items.single.id, 'page-15');
+      await pagination.jumpTo(1);
+      await pagination.jumpTo(15);
+      expect(calls, [1, 15]);
+      await pagination.previous();
+      expect(calls, [1, 15, 14]);
+      expect(pagination.state.index, 13);
+      await pagination.next();
+      expect(calls, [1, 15, 14]);
     },
   );
 
   test(
-    'Failed refresh preserves cache and generation; retry still refreshes',
+    'Rejects invalid ranges without changing state or requesting data',
     () async {
       await pagination.load();
-      await pagination.next();
       final old = pagination.state;
-      fetch = (_) async => throw StateError('refresh failed');
-      await pagination.refresh();
-      expect(pagination.state.pages, same(old.pages));
-      expect(pagination.state.index, 1);
-      expect(pagination.state.generation, old.generation);
-      fetch = (_) async => page(['fresh']);
-      await pagination.retry();
-      expect(calls, [null, 'second', null, null]);
-      expect(pagination.state.pages, hasLength(1));
-      expect(pagination.state.index, 0);
-      expect(pagination.state.generation, old.generation + 1);
-      expect(pagination.state.error, isNull);
-    },
-  );
-
-  test(
-    'Initial failure can retry; empty first pages are valid terminal results',
-    () async {
-      fetch = (_) async => throw StateError('initial failure');
-      await pagination.load();
-      expect(pagination.state.pages, isEmpty);
-      expect(pagination.state.error, contains('initial failure'));
-      fetch = (_) async => page([], next: 'bad-next', total: 5);
-      await pagination.retry();
-      expect(pagination.state.current!.items, isEmpty);
-      expect(pagination.state.current!.totalPages, 1);
+      for (final number in [-1, 0, 21]) {
+        await pagination.jumpTo(number);
+        expect(pagination.state, same(old));
+      }
+      expect(calls, [1]);
+      await pagination.jumpTo(20);
+      await pagination.next();
+      expect(calls, [1, 20]);
       expect(pagination.state.canNext, isFalse);
     },
   );
 
-  for (final ids in <List<String>>[
-    [],
-    ['b', 'a'],
-  ]) {
-    test(
-      'Empty or entirely repeated extra page $ids ends on the existing last page',
-      () async {
-        await pagination.load();
-        fetch = (_) async => page(['c'], next: 'third', total: 5);
-        await pagination.next();
-        fetch = (_) async => page(ids, next: 'fourth', total: 8);
-        await pagination.next();
-        expect(pagination.state.index, 1);
-        expect(pagination.state.pages, hasLength(2));
-        expect(pagination.state.current!.items.single.id, 'c');
-        expect(pagination.state.current!.nextCursor, isNull);
-        expect(pagination.state.pages.map((page) => page.totalPages), [2, 2]);
-        await pagination.next();
-        expect(calls, [null, 'second', 'third']);
-      },
-    );
-  }
+  test(
+    'Unknown total permits any positive page, including after empty results',
+    () async {
+      fetch = (_) async => page([]);
+      await pagination.load();
+      await pagination.jumpTo(500);
+      expect(calls, [1, 500]);
+      expect(pagination.state.index, 499);
+      expect(pagination.state.current!.items, isEmpty);
+      expect(pagination.state.totalPages, isNull);
+      expect(pagination.state.canNext, isTrue);
+      await pagination.next();
+      expect(calls, [1, 500, 501]);
+    },
+  );
 
   test(
-    'Partially repeated pages preserve the source content and order',
+    'Empty target page preserves its number and source-provided total',
     () async {
       await pagination.load();
-      fetch = (_) async => page(['b', 'c', 'b'], next: 'third');
-      await pagination.next();
-      expect(pagination.state.current!.items.map((comic) => comic.id), [
+      fetch = (_) async => page([], total: 3);
+      await pagination.jumpTo(15);
+      expect(pagination.state.index, 14);
+      expect(pagination.state.current!.items, isEmpty);
+      expect(pagination.state.totalPages, 3);
+      expect(pagination.state.canPrevious, isTrue);
+      await pagination.jumpTo(2);
+      expect(calls, [1, 15, 2]);
+    },
+  );
+
+  test(
+    'Source content, including repeats and ordering, is preserved',
+    () async {
+      fetch = (_) async => page(['b', 'a', 'b']);
+      await pagination.load();
+      await pagination.jumpTo(9);
+      expect(pagination.state.index, 8);
+      expect(pagination.state.current!.items.map((item) => item.id), [
         'b',
-        'c',
+        'a',
         'b',
       ]);
+      expect(pagination.state.totalPages, isNull);
       expect(pagination.state.canNext, isTrue);
     },
   );
 
-  test('Duplicate detection uses comic identity, not titles', () async {
-    await pagination.load();
-    fetch = (_) async => ComicPage(
-      items: [const ComicSummary(sourceId: 'other', id: 'a', title: 'a')],
-    );
-    await pagination.next();
-    expect(pagination.state.index, 1);
-    expect(pagination.state.current!.items.single.sourceId, 'other');
-  });
-
-  test('Repeated cursors terminate even when the page has new items', () async {
-    await pagination.load();
-    fetch = (_) async => page(['c'], next: 'third', total: 5);
-    await pagination.next();
-    fetch = (_) async => page(['d'], next: 'second', total: 5);
-    await pagination.next();
-    expect(pagination.state.index, 2);
-    expect(pagination.state.canNext, isFalse);
-    expect(pagination.state.pages.map((page) => page.totalPages), [3, 3, 3]);
-  });
-
   test(
-    'Declared total ends pagination even when a cursor is returned',
+    'Explicit totals survive cached navigation and responses omitting totals',
     () async {
-      fetch = (_) async => page(['a'], next: 'bad-next', total: 1);
       await pagination.load();
-      await pagination.next();
-      expect(pagination.state.canNext, isFalse);
-      expect(calls, [null]);
-      expect(pagination.state.current!.nextCursor, isNull);
+      fetch = (_) async => page(['new'], total: 18);
+      await pagination.jumpTo(10);
+      await pagination.jumpTo(1);
+      expect(pagination.state.totalPages, 18);
+      fetch = (_) async => page(['other']);
+      await pagination.jumpTo(3);
+      expect(pagination.state.totalPages, 18);
     },
   );
 
-  test('Concurrent commands do not start duplicate work or change the current page', () async {
+  test(
+    'Jump failure stays on the target with no stale items; retry requests it',
+    () async {
+      await pagination.load();
+      fetch = (_) async => throw StateError('offline');
+      await pagination.jumpTo(12);
+      expect(pagination.state.index, 11);
+      expect(pagination.state.current, isNull);
+      expect(pagination.state.error, contains('offline'));
+      expect(pagination.state.canPrevious, isTrue);
+      expect(pagination.state.canNext, isTrue);
+      fetch = (number) async => page(['page-$number']);
+      await pagination.retry();
+      expect(calls, [1, 12, 12]);
+      expect(pagination.state.current!.items.single.id, 'page-12');
+      expect(pagination.state.error, isNull);
+      await pagination.retry();
+      expect(calls, [1, 12, 12]);
+    },
+  );
+
+  test('A cached page remains reachable after a failed jump', () async {
     await pagination.load();
-    final response = Completer<ComicPage>();
-    fetch = (_) => response.future;
-    final next = pagination.next();
-    expect(pagination.state.loading, isTrue);
-    expect(pagination.state.current!.items, hasLength(2));
-    await pagination.next();
-    await pagination.refresh();
-    await pagination.retry();
-    pagination.previous();
-    expect(calls, [null, 'second']);
-    expect(pagination.state.index, 0);
-    response.complete(page(['c']));
-    await next;
-    expect(pagination.state.index, 1);
-    expect(pagination.state.loading, isFalse);
+    fetch = (_) async => throw StateError('offline');
+    await pagination.jumpTo(8);
+    await pagination.jumpTo(1);
+    expect(pagination.state.error, isNull);
+    expect(pagination.state.current!.items.single.id, 'page-1');
+    expect(calls, [1, 8]);
   });
+
+  test('Initial errors retry page one', () async {
+    fetch = (_) async => throw StateError('initial failure');
+    await pagination.load();
+    expect(pagination.state.pages, isEmpty);
+    fetch = (_) async => page([]);
+    await pagination.retry();
+    expect(calls, [1, 1]);
+    expect(pagination.state.current!.items, isEmpty);
+    expect(pagination.state.error, isNull);
+  });
+
+  test('Refresh replaces sparse cache, resets unknown total and advances generation', () async {
+    await pagination.load();
+    await pagination.jumpTo(10);
+    fetch = (_) async => page(['fresh']);
+    await pagination.refresh();
+    expect(calls, [1, 10, 1]);
+    expect(pagination.state.pages.keys, [0]);
+    expect(pagination.state.index, 0);
+    expect(pagination.state.totalPages, isNull);
+    expect(pagination.state.generation, 1);
+  });
+
+  test(
+    'Failed refresh stays on page one and retry still replaces the cache',
+    () async {
+      await pagination.load();
+      await pagination.jumpTo(10);
+      fetch = (_) async => throw StateError('refresh failed');
+      await pagination.refresh();
+      expect(pagination.state.index, 0);
+      expect(pagination.state.current, isNull);
+      expect(pagination.state.pages.keys, [9]);
+      fetch = (_) async => page(['fresh']);
+      await pagination.retry();
+      expect(calls, [1, 10, 1, 1]);
+      expect(pagination.state.pages.keys, [0]);
+      expect(pagination.state.generation, 1);
+    },
+  );
+
+  test(
+    'Concurrent commands cannot duplicate work or change the target',
+    () async {
+      await pagination.load();
+      final response = Completer<ComicPage>();
+      fetch = (_) => response.future;
+      final request = pagination.jumpTo(8);
+      expect(pagination.state.loading, isTrue);
+      expect(pagination.state.index, 7);
+      expect(pagination.state.current, isNull);
+      await pagination.jumpTo(3);
+      await pagination.next();
+      await pagination.previous();
+      await pagination.refresh();
+      await pagination.retry();
+      expect(calls, [1, 8]);
+      response.complete(page(['eight']));
+      await request;
+      expect(pagination.state.current!.items.single.id, 'eight');
+      expect(pagination.state.loading, isFalse);
+    },
+  );
 
   for (final fails in [false, true]) {
-    test(
-      'Replacing a disposed list ignores late ${fails ? 'failure' : 'success'}',
-      () async {
-        await pagination.load();
-        final old = pagination;
-        final response = Completer<ComicPage>();
-        fetch = (_) => response.future;
-        final next = old.next();
-        var notifications = 0;
-        old.addListener(() => notifications++);
-        old.dispose();
-        pagination = ComicPaginationService((_) async => page(['new query']));
-        await pagination.load();
-        if (fails) {
-          response.completeError(StateError('old query failed'));
-        } else {
-          response.complete(page(['old query']));
-        }
-        await next;
-        await old.refresh();
-        await old.next();
-        await old.load();
-        await old.retry();
-        old.previous();
-        expect(notifications, 0);
-        expect(pagination.state.current!.items.single.id, 'new query');
-        expect(pagination.state.error, isNull);
-        expect(calls, [null, 'second']);
-      },
-    );
+    test('Disposal ignores late ${fails ? 'failure' : 'success'}', () async {
+      await pagination.load();
+      final response = Completer<ComicPage>();
+      fetch = (_) => response.future;
+      final request = pagination.jumpTo(8);
+      var notifications = 0;
+      pagination.addListener(() => notifications++);
+      pagination.dispose();
+      if (fails) {
+        response.completeError(StateError('old query'));
+      } else {
+        response.complete(page(['old query']));
+      }
+      await request;
+      await pagination.refresh();
+      await pagination.jumpTo(1);
+      expect(notifications, 0);
+      expect(calls, [1, 8]);
+    });
   }
 
-  test(
-    'Published page lists, comic lists and old snapshots remain immutable',
-    () async {
-      final items = [
-        const ComicSummary(sourceId: 'example', id: 'a', title: 'a'),
-      ];
-      final sourcePage = ComicPage(items: items, nextCursor: 'second');
-      items.clear();
-      fetch = (_) async => sourcePage;
-      await pagination.load();
-      final first = pagination.state;
-      expect(() => first.pages.clear(), throwsUnsupportedError);
-      expect(() => first.current!.items.clear(), throwsUnsupportedError);
-      fetch = (_) async => page(['b']);
-      await pagination.next();
-      expect(first.pages, hasLength(1));
-      expect(first.current!.items.single.id, 'a');
-      expect(first.current!.nextCursor, 'second');
-      expect(first.current!.totalPages, isNull);
-    },
-  );
+  test('Cache, item lists and old snapshots remain immutable', () async {
+    final items = [
+      const ComicSummary(sourceId: 'example', id: 'a', title: 'a'),
+    ];
+    final result = ComicPage(items: items);
+    items.clear();
+    fetch = (_) async => result;
+    await pagination.load();
+    final first = pagination.state;
+    expect(() => first.pages.clear(), throwsUnsupportedError);
+    expect(() => first.current!.items.clear(), throwsUnsupportedError);
+    await pagination.jumpTo(10);
+    expect(first.pages.keys, [0]);
+    expect(first.current!.items.single.id, 'a');
+  });
 }

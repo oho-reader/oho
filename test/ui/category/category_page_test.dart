@@ -111,6 +111,33 @@ void main() {
     },
   );
 
+  testCategory('Page label opens a validated direct-jump dialog', (
+    tester,
+  ) async {
+    fixture.onList = (source, args) => {
+      ...fixture.page(source, args) as Map,
+      'totalPages': 50,
+    };
+    await tester.pumpWidget(app());
+    await settle(tester);
+    await tester.tap(find.text('排行'));
+    await settle(tester);
+    final calls = fixture.calls.length;
+    await tester.tap(find.text('第1/50页'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '51');
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    expect(find.text('无效的页码'), findsOneWidget);
+    expect(fixture.calls, hasLength(calls));
+    await tester.enterText(find.byType(TextFormField), '40');
+    await tester.tap(find.text('确认'));
+    await settle(tester);
+    expect(find.text('第40/50页'), findsOneWidget);
+    expect(fixture.calls, hasLength(calls + 1));
+    expect(fixture.calls.last.args['page'], 40);
+  });
+
   testCategory(
     'Category settings reorder tabs without changing selection or Explore',
     (tester) async {
@@ -186,7 +213,7 @@ void main() {
     await tester.drag(find.byType(ComicList), const Offset(0, 400));
     await settle(tester);
     expect(fixture.calls.length, before + 1);
-    expect(fixture.calls.last.args['cursor'], isNull);
+    expect(fixture.calls.last.args['page'], 1);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

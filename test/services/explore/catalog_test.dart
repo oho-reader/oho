@@ -62,21 +62,20 @@ void main() {
   });
 
   test(
-    'List requests preserve target, opaque cursor and declared filter defaults',
+    'List requests preserve target, page number and declared filter defaults',
     () async {
       final entry = fixture.explore.entries.first;
-      final page = await fixture.explore.getPage(entry, null);
+      final page = await fixture.explore.getPage(entry, 1);
       expect(fixture.calls.single.args, {
         'target': {'kind': 'latest'},
-        'cursor': null,
+        'page': 1,
         'filters': {'sort': 'new'},
       });
       expect(page.items.first.authors, ['Author 0']);
       expect(page.items.first.tagNames, ['Adventure']);
       expect(page.items.first.coverUrl, isNull);
-      final last = await fixture.explore.getPage(entry, page.nextCursor);
-      expect(fixture.calls.last.args['cursor'], 'second');
-      expect(last.nextCursor, isNull);
+      final last = await fixture.explore.getPage(entry, 2);
+      expect(fixture.calls.last.args['page'], 2);
       expect(last.totalPages, 2);
     },
   );
@@ -92,7 +91,7 @@ void main() {
           started.complete();
           return response.future;
         };
-        final pending = fixture.explore.getPage(entry, null);
+        final pending = fixture.explore.getPage(entry, 1);
         await started.future;
         if (change == 'replacement') {
           await fixture.install('alpha', ['latest', 'popular'], replace: true);
@@ -119,13 +118,13 @@ void main() {
       'target': entry.target,
     }, entry.revision);
     await expectLater(
-      fixture.explore.getPage(missing, null),
+      fixture.explore.getPage(missing, 1),
       throwsA(isA<SourceException>()),
     );
     expect(fixture.calls, isEmpty);
     await fixture.install('alpha', ['latest', 'popular'], replace: true);
     await expectLater(
-      fixture.explore.getPage(entry, null),
+      fixture.explore.getPage(entry, 1),
       throwsA(isA<SourceException>()),
     );
     expect(fixture.calls, isEmpty);

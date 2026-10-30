@@ -79,9 +79,9 @@ class ExploreFixture {
     'items': [
       for (var i = 0; i < itemCount; i++)
         {
-          'id': '${args['cursor'] ?? 'first'}-$i',
+          'id': '${args['page'] == 1 ? 'first' : 'second'}-$i',
           'title':
-              '$source ${(args['target'] as Map)['kind']} ${args['cursor'] ?? 'first'} $i',
+              '$source ${(args['target'] as Map)['kind']} ${args['page'] == 1 ? 'first' : 'second'} $i',
           'description': 'Details must stay hidden',
           'tags': [
             {'kind': 'author', 'name': 'Author $i'},
@@ -89,7 +89,6 @@ class ExploreFixture {
           ],
         },
     ],
-    'nextCursor': args['cursor'] == null ? 'second' : null,
     'totalPages': 2,
   };
 

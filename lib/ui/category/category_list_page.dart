@@ -10,6 +10,7 @@ import '../../models/comics/comics.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
+import '../shared/comic_pagination_bar.dart';
 import 'category_list_controller.dart';
 
 class CategoryListPage extends ConsumerWidget {
@@ -114,28 +115,12 @@ class CategoryListPage extends ConsumerWidget {
                       ),
               ),
             ),
-            if (page != null)
-              SafeArea(
-                top: false,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    TextButton(
-                      onPressed: state.loading || state.index == 0
-                          ? null
-                          : controller.previous,
-                      child: const Text('上一页'),
-                    ),
-                    Text(
-                      '第${state.index + 1}${page.totalPages == null ? '' : '/${page.totalPages}'}页',
-                    ),
-                    TextButton(
-                      onPressed: state.canNext ? controller.next : null,
-                      child: const Text('下一页'),
-                    ),
-                  ],
-                ),
-              ),
+            ComicPaginationBar(
+              state: state,
+              onPrevious: controller.previous,
+              onNext: controller.next,
+              onJump: controller.jumpTo,
+            ),
           ],
         ),
       ),

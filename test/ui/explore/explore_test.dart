@@ -122,6 +122,38 @@ void main() {
     },
   );
 
+  testExplore('Jump errors and empty pages retain target navigation', (
+    tester,
+  ) async {
+    fixture.onList = (source, args) => {
+      ...fixture.page(source, args) as Map,
+      'totalPages': 50,
+    };
+    await openExplore(tester);
+    final count = fixture.calls.length;
+    fixture.onList = (_, _) => throw StateError('jump failed');
+    await tester.tap(find.text('第1/50页'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '40');
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('jump failed'), findsOneWidget);
+    expect(find.text('第40/50页'), findsOneWidget);
+    expect(find.text('alpha latest first 0'), findsNothing);
+    expect(fixture.calls, hasLength(count + 1));
+    expect(fixture.calls.last.args['page'], 40);
+    fixture.onList = (_, _) => {'items': [], 'totalPages': 50};
+    await tester.tap(find.text('第40/50页'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField), '41');
+    await tester.tap(find.text('确认'));
+    await tester.pumpAndSettle();
+    expect(find.text('第41/50页'), findsOneWidget);
+    expect(find.text('暂无漫画'), findsOneWidget);
+    expect(find.textContaining('jump failed'), findsNothing);
+    expect(fixture.calls.last.args['page'], 41);
+  });
+
   testExplore(
     'Columns keep scroll and page positions; refresh returns to page one',
     (tester) async {

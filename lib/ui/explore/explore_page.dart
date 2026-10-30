@@ -10,6 +10,7 @@ import '../../services/explore/explore.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
+import '../shared/comic_pagination_bar.dart';
 import 'explore_controller.dart';
 
 class ExplorePage extends ConsumerWidget {
@@ -81,22 +82,20 @@ class ExplorePage extends ConsumerWidget {
         data: (catalog) {
           if (view.entries.isEmpty) return const SizedBox.expand();
           final page = tab?.current;
-          if (page == null) {
-            if (tab?.error != null) {
-              return _ErrorMessage(
-                message: tab!.error!,
-                onRetry: controller.retry,
-              );
-            }
+          if (tab == null) {
             return const Center(child: CircularProgressIndicator());
           }
           return Column(
             children: [
-              if (tab!.loading) const LinearProgressIndicator(),
+              if (tab.loading && page != null) const LinearProgressIndicator(),
               if (tab.error != null)
                 _ErrorMessage(message: tab.error!, onRetry: controller.retry),
               Expanded(
-                child: page.items.isEmpty
+                child: page == null
+                    ? tab.loading
+                          ? const Center(child: CircularProgressIndicator())
+                          : const SizedBox.expand()
+                    : page.items.isEmpty
                     ? const Center(child: Text('暂无漫画'))
                     : ComicList(
                         key: PageStorageKey(
@@ -142,26 +141,12 @@ class ExplorePage extends ConsumerWidget {
                         ],
                       ),
               ),
-              SafeArea(
-                top: false,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
-                    TextButton(
-                      onPressed: tab.loading || tab.index == 0
-                          ? null
-                          : controller.previous,
-                      child: const Text('上一页'),
-                    ),
-                    Text(
-                      '第${tab.index + 1}${page.totalPages == null ? '' : '/${page.totalPages}'}页',
-                    ),
-                    TextButton(
-                      onPressed: tab.canNext ? controller.next : null,
-                      child: const Text('下一页'),
-                    ),
-                  ],
-                ),
+              ComicPaginationBar(
+                key: ValueKey(view.selectedKey),
+                state: tab,
+                onPrevious: controller.previous,
+                onNext: controller.next,
+                onJump: controller.jumpTo,
               ),
             ],
           );

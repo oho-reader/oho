@@ -154,10 +154,11 @@ void validateSourceResult(String method, Object? result) {
     case 'search' || 'getList' || 'getChapters':
       final page = sourceObject(result, 'page');
       final items = _list(page['items'], 'page.items');
-      if (!page.containsKey('nextCursor') ||
-          (page['nextCursor'] != null &&
-              (page['nextCursor'] is! String ||
-                  (page['nextCursor'] as String).isEmpty))) {
+      if (method == 'getChapters' &&
+          (!page.containsKey('nextCursor') ||
+              (page['nextCursor'] != null &&
+                  (page['nextCursor'] is! String ||
+                      (page['nextCursor'] as String).isEmpty)))) {
         throw const SourceException(
           'invalidData',
           'nextCursor must be a string or null',

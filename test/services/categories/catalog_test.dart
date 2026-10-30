@@ -29,18 +29,18 @@ void main() {
       final groups = await catalog.getCategories(catalog.selected!);
       expect(groups.map((group) => group.title), ['推荐', '主题']);
       final entry = groups.first.items.single;
-      final page = await catalog.getPage(entry, null);
+      final page = await catalog.getPage(entry, 1);
       expect(page.items.first.sourceId, 'alpha');
       expect(fixture.calls.single.args, {
         'target': {
           'kind': 'ranking',
           'extra': [1, 'two'],
         },
-        'cursor': null,
+        'page': 1,
         'filters': {},
       });
-      await catalog.getPage(entry, page.nextCursor);
-      expect(fixture.calls.last.args['cursor'], 'second');
+      await catalog.getPage(entry, 2);
+      expect(fixture.calls.last.args['page'], 2);
     },
   );
 
@@ -59,7 +59,7 @@ void main() {
         .single;
     await fixture.install('beta', ['latest'], replace: true);
     await expectLater(
-      catalog.getPage(entry, null),
+      catalog.getPage(entry, 1),
       throwsA(isA<SourceException>()),
     );
     await fixture.sources.setEnabled('beta', false);

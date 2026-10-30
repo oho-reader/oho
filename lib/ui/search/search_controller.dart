@@ -70,8 +70,8 @@ class SearchController extends Notifier<SearchState> {
     final pagination = selected == null || query.isEmpty
         ? null
         : ComicPaginationService(
-            (cursor) =>
-                catalog!.getPage(selected.id, query, cursor, filters: filters),
+            (page) =>
+                catalog!.getPage(selected.id, query, page, filters: filters),
             generation: generation,
           );
     _pagination = pagination;
@@ -109,7 +109,8 @@ class SearchController extends Notifier<SearchState> {
   }
 
   Future<void> next() async => await _pagination?.next();
-  void previous() => _pagination?.previous();
+  Future<void> previous() async => await _pagination?.previous();
+  Future<void> jumpTo(int page) async => await _pagination?.jumpTo(page);
   Future<void> refresh() async => await _pagination?.refresh();
   Future<void> retry() async => await _pagination?.retry();
 }

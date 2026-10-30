@@ -109,7 +109,7 @@ void main() {
   }
 
   test(
-    'Pagination caches previous pages; refresh starts at null cursor',
+    'Pagination caches previous pages; refresh starts at page one',
     () async {
       final entry = await openList();
       final provider = categoryListControllerProvider(entry);
@@ -123,51 +123,55 @@ void main() {
       await controller.refresh();
       expect(container.read(provider).index, 0);
       expect(container.read(provider).pages, hasLength(1));
-      expect(fixture.calls.last.args['cursor'], isNull);
+      expect(fixture.calls.last.args['page'], 1);
     },
   );
 
   test(
-    'Next-page and refresh failures retain items and retry correct request',
+    'Next-page and refresh failures stay on target and retry correct page',
     () async {
       final entry = await openList();
       final provider = categoryListControllerProvider(entry);
       final controller = container.read(provider.notifier);
       fixture.onList = (_, _) => throw StateError('offline');
       await controller.next();
-      expect(container.read(provider).current!.items, isNotEmpty);
+      expect(container.read(provider).current, isNull);
+      expect(container.read(provider).index, 1);
       expect(container.read(provider).error, contains('offline'));
       fixture.onList = null;
       await controller.retry();
-      expect(fixture.calls.last.args['cursor'], 'second');
+      expect(fixture.calls.last.args['page'], 2);
       expect(container.read(provider).index, 1);
       fixture.onList = (_, _) => throw StateError('offline');
       await controller.refresh();
-      expect(container.read(provider).index, 1);
+      expect(container.read(provider).index, 0);
       fixture.onList = null;
       await controller.retry();
-      expect(fixture.calls.last.args['cursor'], isNull);
+      expect(fixture.calls.last.args['page'], 1);
       expect(container.read(provider).index, 0);
     },
   );
 
-  test('A discovered last page updates every cached category page', () async {
-    final entry = await openList();
-    final provider = categoryListControllerProvider(entry);
-    final controller = container.read(provider.notifier);
-    fixture.onList = (source, args) => {
-      ...fixture.page(source, args) as Map,
-      'totalPages': 5,
-    };
-    await controller.refresh();
-    await controller.next();
-    controller.previous();
-    expect(container.read(provider).current!.totalPages, 2);
-    expect(container.read(provider).pages.map((page) => page.totalPages), [
-      2,
-      2,
-    ]);
-  });
+  test(
+    'Direct jumps retain the explicit total across cached navigation',
+    () async {
+      final entry = await openList();
+      final provider = categoryListControllerProvider(entry);
+      final controller = container.read(provider.notifier);
+      fixture.onList = (source, args) => {
+        ...fixture.page(source, args) as Map,
+        'totalPages': 5,
+      };
+      await controller.refresh();
+      final calls = fixture.calls.length;
+      await controller.jumpTo(5);
+      expect(fixture.calls, hasLength(calls + 1));
+      expect(fixture.calls.last.args['page'], 5);
+      expect(container.read(provider).index, 4);
+      await controller.jumpTo(1);
+      expect(container.read(provider).totalPages, 5);
+    },
+  );
 
   test('Rebuilding a category list discards the old in-flight page', () async {
     final entry = await openList();
@@ -181,10 +185,7 @@ void main() {
     await settle();
     expect(container.read(provider).index, 0);
     pending.complete(
-      fixture.page(entry.source.id, {
-        'target': entry.target,
-        'cursor': 'second',
-      }),
+      fixture.page(entry.source.id, {'target': entry.target, 'page': 2}),
     );
     await old;
     expect(container.read(provider).index, 0);
@@ -206,10 +207,7 @@ void main() {
       await container.read(categoryCatalogProvider.future);
       await settle();
       pending.complete(
-        fixture.page(entry.source.id, {
-          'target': entry.target,
-          'cursor': 'second',
-        }),
+        fixture.page(entry.source.id, {'target': entry.target, 'page': 2}),
       );
       await old;
       expect(container.read(provider).index, 0);
@@ -218,16 +216,15 @@ void main() {
     },
   );
 
-  test(
-    'Repeated cursors or entirely duplicate pages terminate pagination',
-    () async {
-      final entry = await openList();
-      final provider = categoryListControllerProvider(entry);
-      fixture.onList = (source, args) =>
-          fixture.page(source, {'target': args['target'], 'cursor': null});
-      await container.read(provider.notifier).next();
-      expect(container.read(provider).index, 0);
-      expect(container.read(provider).canNext, isFalse);
-    },
-  );
+  test('Empty unknown-total results stay on the requested page', () async {
+    final entry = await openList();
+    final provider = categoryListControllerProvider(entry);
+    fixture.onList = (_, _) => {'items': []};
+    final controller = container.read(provider.notifier);
+    await controller.refresh();
+    await controller.jumpTo(30);
+    expect(container.read(provider).index, 29);
+    expect(container.read(provider).current!.items, isEmpty);
+    expect(container.read(provider).canNext, isTrue);
+  });
 }

@@ -87,6 +87,36 @@ void main() {
     await settle(tester);
   }
 
+  searchTest(
+    'Unknown-total jump validates positives and shows an empty target',
+    (tester) async {
+      fixture.onSearch = (_, _) => {
+        'items': [
+          {'id': 'first', 'title': 'First comic'},
+        ],
+      };
+      await open(tester);
+      await submit(tester, 'comic');
+      final count = fixture.searchCalls.length;
+      await tester.tap(find.text('第1页'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), '0');
+      await tester.tap(find.text('确认'));
+      await tester.pumpAndSettle();
+      expect(fixture.searchCalls, hasLength(count));
+      expect(find.byType(AlertDialog), findsOneWidget);
+      fixture.onSearch = (_, _) => {'items': []};
+      await tester.enterText(find.byType(TextFormField), '400');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await settle(tester);
+      expect(fixture.searchCalls, hasLength(count + 1));
+      expect(fixture.searchCalls.last.args['page'], 400);
+      expect(find.text('第400页'), findsOneWidget);
+      expect(find.text('暂无搜索结果'), findsOneWidget);
+      expect(find.text('First comic'), findsNothing);
+    },
+  );
+
   Future<void> toggleFilter(WidgetTester tester) async {
     await tester.tap(find.byTooltip('搜索选项'));
     await tester.pumpAndSettle();
@@ -195,7 +225,7 @@ void main() {
       expect(fixture.searchCalls.last.source, 'beta');
       expect(fixture.searchCalls.last.args, {
         'query': 'edited',
-        'cursor': null,
+        'page': 1,
         'filters': {'order': 'desc'},
       });
       expect(find.text('第1/2页'), findsOneWidget);

@@ -44,12 +44,12 @@ class ExploreService implements Listenable {
     }
   }
 
-  Future<ComicPage> getPage(SourceExplore entry, String? cursor) async {
+  Future<ComicPage> getPage(SourceExplore entry, int page) async {
     _check(entry);
     final plugin = await _sources.load(entry.sourceId);
     final data = await plugin.call('getList', {
       'target': entry.target,
-      'cursor': cursor,
+      'page': page,
       'filters': entry.filters,
     }) as Map;
     _check(entry);

@@ -77,19 +77,18 @@ void main() {
   );
 
   test(
-    'Search passes keyword, opaque cursor and empty filters to source',
+    'Search passes keyword, page number and empty filters to source',
     () async {
-      final first = await catalog.getPage('alpha', 'comic', null);
+      final first = await catalog.getPage('alpha', 'comic', 1);
       expect(fixture.searchCalls.single.args, {
         'query': 'comic',
-        'cursor': null,
+        'page': 1,
         'filters': <String, Object?>{},
       });
       expect(first.items.first.sourceId, 'alpha');
       expect(first.items.first.authors, ['Author 0']);
-      final last = await catalog.getPage('alpha', 'comic', first.nextCursor);
-      expect(fixture.searchCalls.last.args['cursor'], 'second');
-      expect(last.nextCursor, isNull);
+      final last = await catalog.getPage('alpha', 'comic', 2);
+      expect(fixture.searchCalls.last.args['page'], 2);
       expect(last.totalPages, 2);
     },
   );
@@ -104,7 +103,7 @@ void main() {
           started.complete();
           return response.future;
         };
-        final pending = catalog.getPage('alpha', 'comic', null);
+        final pending = catalog.getPage('alpha', 'comic', 1);
         await started.future;
         if (change == 'replacement') {
           await fixture.install('alpha', ['latest', 'popular'], replace: true);
@@ -132,7 +131,7 @@ void main() {
     fixture.nonSearchable.add('alpha');
     await fixture.install('alpha', ['latest'], replace: true);
     await expectLater(
-      catalog.getPage('alpha', 'comic', null),
+      catalog.getPage('alpha', 'comic', 1),
       throwsA(isA<SourceException>().having((e) => e.code, 'code', 'notFound')),
     );
     expect(fixture.searchCalls, isEmpty);
@@ -175,7 +174,7 @@ void main() {
     );
     expect(loaded.filtersFor('alpha'), {'field': 'title'});
     loaded.dispose();
-    await catalog.getPage('alpha', 'comic', null);
+    await catalog.getPage('alpha', 'comic', 1);
     expect(fixture.searchCalls.last.args['filters'], {'field': 'title'});
     fixture.searchFilters['alpha']![0] = {
       'key': 'field',

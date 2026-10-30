@@ -14,15 +14,13 @@ void main() {
   late ExploreFixture fixture;
   late ProviderContainer container;
   late ExploreController controller;
+  ExploreViewState view() => container.read(exploreControllerProvider);
 
   Future<void> settled() async {
     for (var i = 0; i < 100; i++) {
       await Future<void>.delayed(Duration.zero);
       await container.pump();
-      if (container.read(exploreControllerProvider).selected?.loading ==
-          false) {
-        return;
-      }
+      if (view().selected?.loading == false) return;
     }
     fail('Explore request did not settle');
   }
@@ -47,151 +45,142 @@ void main() {
   });
 
   test(
-    'Only selected columns load; switching and backward pagination reuse pages',
+    'Only selected columns load; switching and cached navigation reuse pages',
     () async {
       expect(fixture.calls, hasLength(1));
       final firstKey = fixture.explore.entries.first.key;
       final otherKey = fixture.explore.entries[1].key;
       await controller.next();
-      expect(container.read(exploreControllerProvider).selected!.index, 1);
       controller.select(otherKey);
       await settled();
       expect(fixture.calls, hasLength(3));
       controller.select(firstKey);
-      expect(container.read(exploreControllerProvider).selected!.index, 1);
-      controller.previous();
-      expect(container.read(exploreControllerProvider).selected!.index, 0);
+      expect(view().selected!.index, 1);
+      await controller.previous();
+      expect(view().selected!.index, 0);
       await controller.next();
       expect(fixture.calls, hasLength(3));
       await controller.refresh();
-      expect(container.read(exploreControllerProvider).selected!.index, 0);
-      expect(
-        container.read(exploreControllerProvider).selected!.pages,
-        hasLength(1),
-      );
-      expect(container.read(exploreControllerProvider).selected!.generation, 1);
-      expect(fixture.calls.last.args['cursor'], isNull);
+      expect(view().selected!.index, 0);
+      expect(view().selected!.pages, hasLength(1));
+      expect(view().selected!.generation, 1);
+      expect(fixture.calls.last.args['page'], 1);
     },
   );
 
-  test(
-    'A failed next page retains old items and retries the same opaque cursor',
-    () async {
-      var failOnce = true;
-      fixture.onList = (source, args) {
-        if (failOnce) {
-          failOnce = false;
-          throw StateError('offline');
-        }
-        return fixture.page(source, args);
-      };
-      await controller.next();
-      final failed = container.read(exploreControllerProvider).selected!;
-      expect(failed.index, 0);
-      expect(failed.current!.items, isNotEmpty);
-      expect(failed.error, contains('offline'));
-      await controller.retry();
-      expect(container.read(exploreControllerProvider).selected!.index, 1);
-      expect(fixture.calls.last.args['cursor'], 'second');
-    },
-  );
-
-  test('Sorting keeps selection; disabling the selected source falls back to first column', () async {
-    final selected = container.read(exploreControllerProvider).selectedKey;
-    await fixture.explore.reorder(2, 0);
-    expect(container.read(exploreControllerProvider).selectedKey, selected);
-    await fixture.sources.setEnabled('alpha', false);
-    await settled();
-    expect(
-      container.read(exploreControllerProvider).entries.single.sourceId,
-      'beta',
-    );
-    await fixture.sources.setEnabled('beta', false);
-    await container.pump();
-    expect(container.read(exploreControllerProvider).selectedKey, isNull);
-    expect(container.read(exploreControllerProvider).entries, isEmpty);
+  test('Uncached jump makes exactly one request for the target page', () async {
+    fixture.onList = (source, args) => {
+      ...fixture.page(source, args) as Map,
+      'totalPages': 50,
+    };
+    await controller.refresh();
+    final count = fixture.calls.length;
+    await controller.jumpTo(40);
+    expect(view().selected!.index, 39);
+    expect(fixture.calls, hasLength(count + 1));
+    expect(fixture.calls.last.args['page'], 40);
+    await controller.previous();
+    expect(fixture.calls.last.args['page'], 39);
   });
 
   test(
-    'Disabled sources and late responses cannot resurrect removed columns',
+    'Failed jump stays on target, hides old content and retries the same page',
+    () async {
+      fixture.onList = (_, _) => throw StateError('offline');
+      await controller.jumpTo(2);
+      expect(view().selected!.index, 1);
+      expect(view().selected!.current, isNull);
+      expect(view().selected!.error, contains('offline'));
+      fixture.onList = null;
+      await controller.retry();
+      expect(view().selected!.index, 1);
+      expect(fixture.calls.last.args['page'], 2);
+    },
+  );
+
+  test(
+    'Sorting keeps selection; disabling selected source falls back',
+    () async {
+      final selected = view().selectedKey;
+      await fixture.explore.reorder(2, 0);
+      expect(view().selectedKey, selected);
+      await fixture.sources.setEnabled('alpha', false);
+      await settled();
+      expect(view().entries.single.sourceId, 'beta');
+      await fixture.sources.setEnabled('beta', false);
+      await container.pump();
+      expect(view().selectedKey, isNull);
+      expect(view().entries, isEmpty);
+    },
+  );
+
+  test(
+    'Disabled source late responses cannot resurrect removed columns',
     () async {
       final response = Completer<Object?>();
-      fixture.onList = (source, args) => response.future;
+      fixture.onList = (_, _) => response.future;
       final request = controller.next();
       await Future<void>.delayed(Duration.zero);
+      fixture.onList = null;
       await fixture.sources.setEnabled('alpha', false);
       response.complete(
         fixture.page('alpha', {
           'target': {'kind': 'latest'},
-          'cursor': 'second',
+          'page': 2,
         }),
       );
       await request;
       await settled();
-      expect(
-        container
-            .read(exploreControllerProvider)
-            .entries
-            .every((e) => e.sourceId == 'beta'),
-        isTrue,
-      );
-      expect(container.read(exploreControllerProvider).tabs.keys, [
-        fixture.explore.entries.single.key,
-      ]);
+      expect(view().entries.every((entry) => entry.sourceId == 'beta'), isTrue);
+      expect(view().tabs.keys, [fixture.explore.entries.single.key]);
     },
   );
 
-  test('Switching columns preserves a background pagination request', () async {
+  test('Switching columns preserves a background page request', () async {
     final firstKey = fixture.explore.entries.first.key;
     final otherKey = fixture.explore.entries[1].key;
     final response = Completer<Object?>();
-    fixture.onList = (source, args) => args['cursor'] == 'second'
-        ? response.future
-        : fixture.page(source, args);
-    final old = controller.next();
+    fixture.onList = (source, args) =>
+        args['page'] == 2 ? response.future : fixture.page(source, args);
+    final request = controller.next();
     await Future<void>.delayed(Duration.zero);
     controller.select(otherKey);
     await settled();
     response.complete(
       fixture.page('alpha', {
         'target': {'kind': 'latest'},
-        'cursor': 'second',
+        'page': 2,
       }),
     );
-    await old;
-    expect(container.read(exploreControllerProvider).selectedKey, otherKey);
+    await request;
+    expect(view().selectedKey, otherKey);
     controller.select(firstKey);
-    expect(container.read(exploreControllerProvider).selected!.index, 1);
+    expect(view().selected!.index, 1);
     expect(fixture.calls, hasLength(3));
   });
 
   test(
-    'Source replacement discards pending results but keeps the selected column',
+    'Source replacement discards pending results but keeps selected column',
     () async {
-      final selected = container.read(exploreControllerProvider).selectedKey;
-      final revision = container
-          .read(exploreControllerProvider)
-          .entries
-          .first
-          .revision;
+      final selected = view().selectedKey;
+      final revision = view().entries.first.revision;
       final response = Completer<Object?>();
       fixture.onList = (_, _) => response.future;
-      final old = controller.next();
+      final request = controller.next();
       await Future<void>.delayed(Duration.zero);
       fixture.onList = null;
       await fixture.install('alpha', ['latest', 'popular'], replace: true);
       await settled();
       response.completeError(StateError('late replaced source failure'));
-      await old;
-      final view = container.read(exploreControllerProvider);
-      expect(view.selectedKey, selected);
-      expect(view.entries.first.revision, isNot(revision));
-      expect(view.selected!.index, 0);
-      expect(view.selected!.error, isNull);
+      await request;
+      expect(view().selectedKey, selected);
+      expect(view().entries.first.revision, isNot(revision));
+      expect(view().selected!.index, 0);
+      expect(view().selected!.error, isNull);
     },
   );
 
-  test('Retry after a timeout rebuilds the runtime without resetting other pages or double fetching', () async {
+  test('Timeout retry rebuilds runtime without double fetching', () async {
     var failOnce = true;
     fixture.onList = (source, args) {
       if (failOnce) {
@@ -201,105 +190,56 @@ void main() {
       return fixture.page(source, args);
     };
     await controller.next();
-    expect(
-      container.read(exploreControllerProvider).selected!.error,
-      contains('timeout'),
-    );
+    expect(view().selected!.error, contains('timeout'));
     await controller.retry();
     await settled();
-    expect(container.read(exploreControllerProvider).selected!.index, 1);
+    expect(view().selected!.index, 1);
     expect(fixture.calls, hasLength(3));
   });
 
-  test(
-    'A declared single page disables next even if the source returns a cursor',
-    () async {
-      fixture.onList = (source, args) => {
-        ...fixture.page(source, args) as Map,
-        'totalPages': 1,
-        'nextCursor': 'incorrect-next',
-      };
-      await controller.refresh();
-      final calls = fixture.calls.length;
-      await controller.next();
-      expect(container.read(exploreControllerProvider).selected!.index, 0);
-      expect(fixture.calls, hasLength(calls));
-    },
-  );
-
-  test(
-    'Repeated content with advancing cursors cannot produce duplicate pages',
-    () async {
-      fixture.onList = (source, args) => {
-        ...fixture.page(source, {'target': args['target'], 'cursor': null})
-            as Map,
-        'totalPages': 5,
-        'nextCursor': 'cursor-${fixture.calls.length}',
-      };
-      await controller.refresh();
-      await controller.next();
-      final tab = container.read(exploreControllerProvider).selected!;
-      expect(tab.index, 0);
-      expect(tab.pages, hasLength(1));
-      expect(tab.current!.nextCursor, isNull);
-      final calls = fixture.calls.length;
-      await controller.next();
-      expect(fixture.calls, hasLength(calls));
-    },
-  );
-
-  test('An empty extra page stops on the last nonempty page', () async {
-    fixture.onList = (_, _) => {
-      'items': [],
-      'nextCursor': 'bad-next',
-      'totalPages': 5,
+  test('Explicit single-page total disables next', () async {
+    fixture.onList = (source, args) => {
+      ...fixture.page(source, args) as Map,
+      'totalPages': 1,
     };
+    await controller.refresh();
+    final count = fixture.calls.length;
     await controller.next();
-    final tab = container.read(exploreControllerProvider).selected!;
-    expect(tab.index, 0);
-    expect(tab.current!.items, isNotEmpty);
-    expect(tab.current!.totalPages, 1);
-    expect(tab.canNext, isFalse);
+    expect(view().selected!.index, 0);
+    expect(fixture.calls, hasLength(count));
   });
 
   test(
-    'A repeated cursor cannot cause an endless loop even with different items',
+    'Empty unknown-total page stays on target and allows another jump',
     () async {
-      fixture.onList = (source, args) => {
-        ...fixture.page(source, args) as Map,
-        'nextCursor': 'second',
-        'totalPages': 5,
-      };
-      await controller.next();
-      final tab = container.read(exploreControllerProvider).selected!;
-      expect(tab.index, 1);
-      expect(tab.canNext, isFalse);
-      final calls = fixture.calls.length;
-      await controller.next();
-      expect(fixture.calls, hasLength(calls));
+      fixture.onList = (_, _) => {'items': []};
+      await controller.refresh();
+      await controller.jumpTo(20);
+      expect(view().selected!.index, 19);
+      expect(view().selected!.current!.items, isEmpty);
+      expect(view().selected!.totalPages, isNull);
+      expect(view().selected!.canNext, isTrue);
     },
   );
 
-  test(
-    'A discovered last page updates the total on cached earlier pages',
-    () async {
-      fixture.onList = (source, args) => {
-        ...fixture.page(source, args) as Map,
-        'totalPages': 5,
-      };
-      await controller.refresh();
-      await controller.next();
-      expect(
-        container.read(exploreControllerProvider).selected!.current!.totalPages,
-        2,
-      );
-      controller.previous();
-      expect(
-        container.read(exploreControllerProvider).selected!.current!.totalPages,
-        2,
-      );
-    },
-  );
+  test('Reactivation retries only an unchanged preexisting error', () async {
+    controller.setActive(false);
+    fixture.onList = (_, _) => throw StateError('jump failed');
+    await controller.jumpTo(2);
+    final count = fixture.calls.length;
+    controller.setActive(true);
+    await container.pump();
+    await settled();
+    expect(fixture.calls, hasLength(count));
+    expect(view().selected!.error, contains('jump failed'));
+    controller.setActive(false);
+    fixture.onList = null;
+    controller.setActive(true);
+    await container.pump();
+    await settled();
+    expect(fixture.calls, hasLength(count + 1));
+    expect(view().selected!.error, isNull);
+  });
 
   test('Concurrent next calls issue only one request', () async {
     final response = Completer<Object?>();
@@ -311,10 +251,10 @@ void main() {
     response.complete(
       fixture.page('alpha', {
         'target': {'kind': 'latest'},
-        'cursor': 'second',
+        'page': 2,
       }),
     );
     await Future.wait([first, second]);
-    expect(container.read(exploreControllerProvider).selected!.index, 1);
+    expect(view().selected!.index, 1);
   });
 }
