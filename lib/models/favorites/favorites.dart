@@ -1,10 +1,13 @@
+import 'dart:convert';
+
 import '../../database/repositories/favorites.dart';
 import '../comics/comics.dart';
 
 class FavoriteItem {
-  const FavoriteItem(this.identity, this.title);
+  const FavoriteItem(this.identity, this.title, {this.summary});
   final ComicIdentity identity;
   final String title;
+  final ComicSummary? summary;
 }
 
 // Immutable business values, independent of Drift-generated row types.
@@ -32,12 +35,24 @@ class FavoritesSnapshot {
     this.comics = const [],
     this.memberships = const [],
     this.defaultListId,
+    this.summaries = const {},
+    this.customOrders = const {},
   });
 
   final List<FavoriteList> lists;
   final List<FavoriteComic> comics;
   final List<FavoriteMembership> memberships;
   final int? defaultListId;
+  final Map<String, ComicSummary> summaries;
+  final Map<int, List<String>> customOrders;
+
+  ComicSummary summary(FavoriteComic comic) =>
+      summaries[comic.identity.key] ??
+      ComicSummary(
+        sourceId: comic.source,
+        id: comic.comicId,
+        title: comic.title,
+      );
 
   bool contains(ComicIdentity comic) =>
       comics.any((entry) => entry.identity.key == comic.key);
@@ -82,6 +97,22 @@ class Favorites {
           addedAt: row.addedAt,
         ),
     ],
+    summaries: {
+      for (final row in records.comics)
+        if (row.metadata != null)
+          ComicIdentity(row.source, row.comicId).key: ComicSummary.fromJson(
+            row.source,
+            jsonDecode(row.metadata!) as Map,
+          ),
+    },
+    customOrders: {
+      for (final list in records.lists)
+        list.id:
+            (records.memberships.where((m) => m.listId == list.id).toList()
+                  ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)))
+                .map((m) => ComicIdentity(m.source, m.comicId).key)
+                .toList(),
+    },
     defaultListId: records.defaultListId,
   );
 
@@ -91,7 +122,7 @@ class Favorites {
   String _name(String value) {
     final name = value.trim();
     if (name.isEmpty) throw ArgumentError('列表名称不能为空');
-    if (name == '全部收藏') throw ArgumentError('不能使用特殊列表名称');
+    if (name == '全部收藏' || name == '全部') throw ArgumentError('不能使用特殊列表名称');
     return name;
   }
 
@@ -111,15 +142,16 @@ class Favorites {
         ),
       ),
       listIds,
+      metadata: _metadata(items),
     );
   }
 
   Future<void> setLists(FavoriteItem item, Set<int> listIds) =>
-      _repository.setLists((
-        source: item.identity.source,
-        id: item.identity.id,
-        title: item.title,
-      ), listIds);
+      _repository.setLists(
+        (source: item.identity.source, id: item.identity.id, title: item.title),
+        listIds,
+        metadata: _metadata([item]),
+      );
 
   Future<void> remove(Iterable<ComicIdentity> comics, {int? listId}) =>
       _repository.remove(
@@ -127,4 +159,43 @@ class Favorites {
         listId: listId,
       );
   Future<void> deleteList(int id) => _repository.deleteList(id);
+  Future<void> reorderLists(List<int> ids) => _repository.reorderLists(ids);
+  Future<void> reorderComics(int id, List<String> keys) =>
+      _repository.reorderComics(id, keys);
+  Future<String?> view(String key) => _repository.view(key);
+  Future<void> saveView(String key, String data) =>
+      _repository.saveView(key, data);
+
+  Map<String, String> _metadata(Iterable<FavoriteItem> items) => {
+    for (final item in items)
+      if (item.summary case final summary?)
+        item.identity.key: jsonEncode({
+          'id': summary.id,
+          'title': summary.title,
+          'coverUrl': summary.coverUrl,
+          'tags': [for (final tag in summary.tags) tag.toJson()],
+        }),
+  };
+
+  /// Called only after every remote page has been fetched. Target creation and
+  /// membership writes share one transaction, so failures leave no partial copy.
+  Future<int> copyToLocal(
+    List<FavoriteItem> items, {
+    int? listId,
+    String? name,
+  }) {
+    if (listId == null && name == null) throw ArgumentError('请选择目标文件夹');
+    return _repository.copyToLocal(
+      items.map(
+        (item) => (
+          source: item.identity.source,
+          id: item.identity.id,
+          title: item.title,
+        ),
+      ),
+      listId: listId,
+      name: name == null ? null : _name(name),
+      metadata: _metadata(items),
+    );
+  }
 }

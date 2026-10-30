@@ -11,6 +11,7 @@ import 'package:oho/ui/favorites/favorite_selection_page.dart';
 import 'package:oho/models/favorites/favorites.dart';
 import 'package:oho/models/history/history.dart';
 import 'package:oho/ui/favorites/favorites_page.dart';
+import 'package:oho/ui/shared/comic_list.dart';
 
 import '../../support/reader_settings.dart';
 import '../../support/test_app.dart';
@@ -75,6 +76,17 @@ void main() {
     await settle(tester);
   }
 
+  Future<void> reorderFirst(WidgetTester tester) async {
+    final handle = find.byIcon(Icons.drag_handle).first;
+    final gesture = await tester.startGesture(tester.getCenter(handle));
+    await gesture.moveBy(const Offset(0, 20));
+    await tester.pump();
+    await gesture.moveBy(const Offset(0, 100));
+    await tester.pump(const Duration(milliseconds: 500));
+    await gesture.up();
+    await tester.pumpAndSettle();
+  }
+
   Future<void> deleteFirst(WidgetTester tester) async {
     await tester.longPress(find.text('First'));
     await tester.pumpAndSettle();
@@ -86,6 +98,77 @@ void main() {
   }
 
   testWidgets(
+    'Toolbar filters by reading state, searches current folder and remembers grid mode',
+    (tester) async {
+      await start(tester);
+      expect(find.text('收藏'), findsWidgets);
+      expect(find.byTooltip('文件夹菜单'), findsNothing);
+      await tester.tap(find.byTooltip('筛选与排序'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckboxListTile, '读完'));
+      await tester.tap(find.widgetWithText(CheckboxListTile, '未读完'));
+      await tester.tap(find.text('应用'));
+      await settle(tester);
+      expect(find.text('First'), findsNothing);
+      expect(find.text('Second'), findsOneWidget);
+      await tester.tap(find.byTooltip('切换网格'));
+      await settle(tester);
+      expect(find.byType(ComicGrid), findsOneWidget);
+      await chooseList(tester, 'B');
+      expect(find.byType(ComicGrid), findsNothing);
+      await chooseList(tester, '全部');
+      expect(find.byType(ComicGrid), findsOneWidget);
+      expect(find.text('First'), findsNothing);
+      await tester.tap(find.byTooltip('搜索当前文件夹'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'absent');
+      await settle(tester);
+      expect(find.text('没有符合条件的漫画'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+    },
+  );
+
+  testWidgets(
+    'Custom comic and folder ordering use settings-style drag handles and save independently',
+    (tester) async {
+      await start(tester);
+      await chooseList(tester, 'A');
+      await tester.tap(find.byTooltip('文件夹菜单'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('漫画自定义排序'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.drag_handle), findsNWidgets(2));
+      await reorderFirst(tester);
+      await tester.tap(find.text('保存'));
+      await settle(tester);
+      final snapshot = (await tester.runAsync(favorites.load))!;
+      expect(snapshot.customOrders[a], [
+        second.identity.key,
+        first.identity.key,
+      ]);
+      expect(snapshot.customOrders[b], [first.identity.key]);
+      await tester.tap(find.byTooltip('打开文件夹'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('本地文件夹菜单'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('文件夹排序'));
+      await tester.pumpAndSettle();
+      await reorderFirst(tester);
+      await tester.tap(find.text('保存'));
+      await settle(tester);
+      expect((await tester.runAsync(favorites.load))!.lists.map((l) => l.id), [
+        b,
+        a,
+      ]);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+    },
+  );
+
+  testWidgets(
     'Drawer, all-list deduplication, badges and membership deletion',
     (tester) async {
       await start(tester);
@@ -94,9 +177,9 @@ void main() {
       expect(find.text('5/10'), findsOneWidget);
       expect(find.text('0/10'), findsNothing);
       expect(find.textContaining('第1章'), findsNothing);
-      expect(find.byIcon(Icons.favorite), findsNWidgets(2));
+      expect(find.byIcon(Icons.bookmark), findsNWidgets(2));
       expect(
-        tester.getTopLeft(find.byIcon(Icons.favorite).last).dx,
+        tester.getTopLeft(find.byIcon(Icons.bookmark).last).dx,
         lessThan(tester.getTopLeft(find.text('5/10')).dx),
       );
       expect(find.byType(AppBar), findsOneWidget);
@@ -118,7 +201,7 @@ void main() {
         (await tester.runAsync(() => history.find(first.identity)))!.pageIndex,
         4,
       );
-      await chooseList(tester, '全部收藏');
+      await chooseList(tester, '全部');
       expect(find.text('Second'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       await settle(tester);
@@ -130,9 +213,7 @@ void main() {
     await start(tester);
     expect(find.text('First'), findsOneWidget);
     expect(find.text('Second'), findsNothing);
-    await tester.tap(find.byIcon(Icons.menu));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('B菜单'));
+    await tester.tap(find.byTooltip('文件夹菜单'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('重命名'));
     await tester.pumpAndSettle();
@@ -140,18 +221,16 @@ void main() {
     await tester.tap(find.text('保存'));
     await settle(tester);
     expect(find.text('Renamed'), findsWidgets);
-    await tester.tap(find.byTooltip('Renamed菜单'));
+    await tester.tap(find.byTooltip('文件夹菜单'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('删除列表'));
+    await tester.tap(find.text('删除文件夹'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
     await settle(tester);
     final snapshot = (await tester.runAsync(favorites.load))!;
     expect(snapshot.defaultListId, isNull);
     expect(snapshot.lists.map((list) => list.name), ['A']);
-    // Changing the active list may close the drawer as its scaffold is replaced.
-    if (find.text('收藏列表').evaluate().isNotEmpty) {
-      await tester.binding.handlePopRoute();
-      await settle(tester);
-    }
     expect(find.text('Second'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
     expect(tester.takeException(), isNull);
@@ -171,7 +250,7 @@ void main() {
       );
       await tester.tap(find.text('历史'));
       await settle(tester);
-      expect(find.byIcon(Icons.favorite), findsOneWidget);
+      expect(find.byIcon(Icons.bookmark), findsOneWidget);
       expect(find.text('第1章-第5页'), findsOneWidget);
       await tester.longPress(find.text('First'));
       await tester.pumpAndSettle();

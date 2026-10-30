@@ -1,0 +1,154 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/providers.dart';
+import '../../models/comics/comics.dart';
+import '../../services/categories/categories.dart';
+import '../category/category_list_page.dart';
+import '../search/search_page.dart';
+
+class TagPill extends StatelessWidget {
+  const TagPill({
+    super.key,
+    required this.text,
+    this.index = 0,
+    this.onPressed,
+  });
+  final String text;
+  final int index;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final palette = [
+      (colors.primaryContainer, colors.onPrimaryContainer),
+      (colors.secondaryContainer, colors.onSecondaryContainer),
+      (colors.tertiaryContainer, colors.onTertiaryContainer),
+    ];
+    final color = palette[index % palette.length];
+    final label = Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color.$2),
+    );
+    return Material(
+      color: color.$1,
+      borderRadius: BorderRadius.circular(10),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          child: label,
+        ),
+      ),
+    );
+  }
+}
+
+/// Same theme-derived pills in every comic list and detail metadata group.
+class ComicTags extends ConsumerWidget {
+  const ComicTags({
+    super.key,
+    required this.comic,
+    this.compact = true,
+    this.colorIndex,
+  });
+  final ComicSummary comic;
+  final bool compact;
+  final int? colorIndex;
+
+  Future<void> _open(BuildContext context, WidgetRef ref, ComicTag tag) async {
+    try {
+      if (tag.target != null) {
+        final catalog = await ref.read(categoryCatalogProvider.future);
+        final source = catalog?.entries
+            .where((s) => s.id == comic.sourceId)
+            .firstOrNull;
+        if (source != null && context.mounted) {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => CategoryListPage(
+                entry: CategoryEntry(source, tag.name, tag.target!),
+              ),
+            ),
+          );
+        }
+      } else {
+        final search = await ref.read(searchCatalogProvider.future);
+        if (search?.entries.any((s) => s.id == comic.sourceId) != true ||
+            !context.mounted) {
+          return;
+        }
+        search!.select(comic.sourceId);
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => SearchPage(initialQuery: tag.name),
+          ),
+        );
+      }
+    } catch (error) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('无法打开标签：$error')));
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sources = ref.watch(sourceCatalogProvider)?.model;
+    final canSearch =
+        sources?.searchable.any((s) => s.id == comic.sourceId) == true;
+    final groups = comic.tagGroups.keys.toList();
+    final pills = <Widget>[
+      for (final tag in comic.tags)
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 180),
+          child: TagPill(
+            text: tag.name,
+            index: colorIndex ?? groups.indexOf(tag.group ?? '标签'),
+            onPressed: tag.target != null || canSearch
+                ? () => _open(context, ref, tag)
+                : null,
+          ),
+        ),
+    ];
+    if (!compact) return Wrap(spacing: 4, runSpacing: 4, children: pills);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final visible = <Widget>[];
+        final style = DefaultTextStyle.of(context).style
+            .merge(Theme.of(context).textTheme.labelMedium);
+        var row = 1;
+        var usedWidth = 0.0;
+        for (final (index, tag) in comic.tags.indexed) {
+          final painter = TextPainter(
+            text: TextSpan(text: tag.name, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            locale: Localizations.maybeLocaleOf(context),
+            maxLines: 1,
+          )..layout();
+          final width = math.min(
+            math.min(180.0, constraints.maxWidth),
+            painter.width.ceilToDouble() + 18,
+          );
+          painter.dispose();
+          final gap = usedWidth == 0 ? 0.0 : 4.0;
+          if (usedWidth + gap + width > constraints.maxWidth) {
+            if (++row > 2) break;
+            usedWidth = 0;
+          }
+          usedWidth += (usedWidth == 0 ? 0 : 4) + width;
+          visible.add(SizedBox(width: width, child: pills[index]));
+        }
+        return Wrap(spacing: 4, runSpacing: 4, children: visible);
+      },
+    );
+  }
+}

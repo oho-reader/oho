@@ -12,19 +12,21 @@ import '../../services/search/search.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
+import '../shared/comic_tags.dart';
 import '../shared/comic_pagination_bar.dart';
 import 'search_controller.dart';
 import 'search_settings_page.dart';
 
 class SearchPage extends ConsumerStatefulWidget {
-  const SearchPage({super.key});
+  const SearchPage({super.key, this.initialQuery = ''});
+  final String initialQuery;
 
   @override
   ConsumerState<SearchPage> createState() => _SearchPageState();
 }
 
 class _SearchPageState extends ConsumerState<SearchPage> {
-  final _input = TextEditingController();
+  late final _input = TextEditingController(text: widget.initialQuery);
 
   @override
   void dispose() {
@@ -333,25 +335,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                             comic: comic,
                           ),
                           onOpen: () => openComicDetail(context, comic),
-                          footer: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (comic.authors.isNotEmpty)
-                                Text(
-                                  comic.authors.join('、'),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodyMedium,
-                                ),
-                              if (comic.tagNames.isNotEmpty)
-                                Text(
-                                  comic.tagNames.join(' · '),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                            ],
-                          ),
+                          footer: ComicTags(comic: comic),
                         ),
                     ],
                   ),

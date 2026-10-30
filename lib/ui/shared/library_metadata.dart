@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../models/favorites/favorites.dart';
 import '../../models/history/history.dart';
+import '../../services/source/catalog.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
 import 'comic_list.dart';
@@ -23,6 +24,12 @@ class LibraryView extends ConsumerWidget {
       context,
       LibraryMetadata(
         store: ref.watch(favoritesProvider),
+        sources: ref.watch(sourceCatalogProvider),
+        onAdded: () {
+          if (!context.mounted) return;
+          ref.invalidate(networkFavoriteFoldersProvider);
+          ref.invalidate(networkFavoriteComicsProvider);
+        },
         favorites: favorites.asData?.value ?? const FavoritesSnapshot(),
         history: history.asData?.value ?? const [],
         loading: favorites.isLoading || history.isLoading,
@@ -38,10 +45,14 @@ class LibraryMetadata {
     required this.favorites,
     required this.history,
     required this.loading,
+    this.sources,
+    this.onAdded,
     this.error,
   });
 
   final Favorites? store;
+  final SourceService? sources;
+  final VoidCallback? onAdded;
   final FavoritesSnapshot favorites;
   final List<HistoryEntry> history;
   final bool loading;
@@ -58,8 +69,10 @@ class LibraryMetadata {
           cover: entry.cover,
           onOpen: entry.onOpen,
           footer: entry.footer,
+          subtitle: entry.subtitle,
           chapters: entry.chapters,
           isFavorite:
+              entry.isFavorite ||
               entry.identity != null && favorites.contains(entry.identity!),
           coverLabel: progress[entry.identity?.key] == null
               ? entry.coverLabel
@@ -74,10 +87,17 @@ class LibraryMetadata {
   ) {
     final target = store;
     if (target == null) return null;
-    return (ids) => openAddToFavorites(context, target, [
-      for (final entry in entries)
-        if (entry.selectionIds.any(ids.contains) && entry.identity != null)
-          FavoriteItem(entry.identity!, entry.title),
-    ]);
+    return (ids) async {
+      try {
+        return await openAddToFavorites(context, target, [
+          for (final entry in entries)
+            if (entry.selectionIds.any(ids.contains) && entry.identity != null)
+              FavoriteItem(entry.identity!, entry.title),
+        ], sources: sources);
+      } finally {
+        // A website may acknowledge only part of a bulk write before failing.
+        onAdded?.call();
+      }
+    };
   }
 }

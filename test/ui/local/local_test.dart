@@ -206,7 +206,7 @@ void main() {
     );
     await settle(tester);
     expect(find.text('1/1'), findsOneWidget);
-    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    expect(find.byIcon(Icons.bookmark), findsOneWidget);
     expect(find.textContaining('第1章'), findsNothing);
     await tester.longPress(find.text('second'));
     await tester.pumpAndSettle();
@@ -230,7 +230,7 @@ void main() {
           .where((entry) => entry.isFavorite),
       hasLength(2),
     );
-    expect(find.byIcon(Icons.favorite), findsNWidgets(2));
+    expect(find.byIcon(Icons.bookmark), findsNWidgets(2));
     expect(
       await tester.runAsync(
         () => File('${directory.path}/${third.id}/0.page').exists(),

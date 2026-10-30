@@ -166,7 +166,22 @@ void main() {
       expect(author.maxLines, 1);
       expect(author.overflow, TextOverflow.ellipsis);
       final tag = tester.widget<Text>(find.text('Adventure').first);
-      expect(tag.maxLines, 2);
+      expect(tag.maxLines, 1);
+      expect(tag.overflow, TextOverflow.ellipsis);
+      final tagMaterial = tester.widget<Material>(
+        find
+            .ancestor(
+              of: find.text('Adventure').first,
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      expect(
+        tagMaterial.color,
+        Theme.of(tester.element(find.text('Adventure').first))
+            .colorScheme
+            .primaryContainer,
+      );
       await tester.tap(find.text('alpha latest first 0'));
       await tester.pumpAndSettle();
       expect(find.byType(ComicDetailPage), findsOneWidget);

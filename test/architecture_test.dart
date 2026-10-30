@@ -68,6 +68,7 @@ void main() {
             final businessInterfaces = {
               'lib/services/categories/categories.dart',
               'lib/services/explore/explore.dart',
+              'lib/services/favorites/network_favorites.dart',
               'lib/services/search/search.dart',
               'lib/services/comics/comics.dart',
               'lib/services/comics/local.dart',

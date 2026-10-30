@@ -10,6 +10,7 @@ import '../../models/comics/comics.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
+import '../shared/comic_tags.dart';
 import '../shared/comic_pagination_bar.dart';
 import '../shared/source_filter_sheet.dart';
 import 'category_list_controller.dart';
@@ -112,26 +113,7 @@ class CategoryListPage extends ConsumerWidget {
                                 comic: comic,
                               ),
                               onOpen: () => openComicDetail(context, comic),
-                              footer: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  if (comic.authors.isNotEmpty)
-                                    Text(
-                                      comic.authors.join('、'),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  if (comic.tagNames.isNotEmpty)
-                                    Text(
-                                      comic.tagNames.join(' · '),
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall,
-                                    ),
-                                ],
-                              ),
+                              footer: ComicTags(comic: comic),
                             ),
                         ],
                       ),

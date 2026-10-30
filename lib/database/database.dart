@@ -20,6 +20,7 @@ part 'database.g.dart';
     FavoriteComics,
     FavoriteMemberships,
     FavoriteSettings,
+    FavoriteViews,
     Sources,
     SourceSettings,
     SourceState,
@@ -33,7 +34,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(super.executor);
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   // Development policy: reset old schemas instead of maintaining migrations.
   @override

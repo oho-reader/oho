@@ -1384,8 +1384,20 @@ class $FavoriteListsTable extends FavoriteLists
     requiredDuringInsert: true,
     defaultConstraints: GeneratedColumn.constraintIsAlways('UNIQUE'),
   );
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, name];
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, name, sortOrder];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1409,6 +1421,12 @@ class $FavoriteListsTable extends FavoriteLists
     } else if (isInserting) {
       context.missing(_nameMeta);
     }
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
     return context;
   }
 
@@ -1426,6 +1444,10 @@ class $FavoriteListsTable extends FavoriteLists
         DriftSqlType.string,
         data['${effectivePrefix}name'],
       )!,
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
     );
   }
 
@@ -1438,17 +1460,27 @@ class $FavoriteListsTable extends FavoriteLists
 class FavoriteList extends DataClass implements Insertable<FavoriteList> {
   final int id;
   final String name;
-  const FavoriteList({required this.id, required this.name});
+  final int sortOrder;
+  const FavoriteList({
+    required this.id,
+    required this.name,
+    required this.sortOrder,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['name'] = Variable<String>(name);
+    map['sort_order'] = Variable<int>(sortOrder);
     return map;
   }
 
   FavoriteListsCompanion toCompanion(bool nullToAbsent) {
-    return FavoriteListsCompanion(id: Value(id), name: Value(name));
+    return FavoriteListsCompanion(
+      id: Value(id),
+      name: Value(name),
+      sortOrder: Value(sortOrder),
+    );
   }
 
   factory FavoriteList.fromJson(
@@ -1459,6 +1491,7 @@ class FavoriteList extends DataClass implements Insertable<FavoriteList> {
     return FavoriteList(
       id: serializer.fromJson<int>(json['id']),
       name: serializer.fromJson<String>(json['name']),
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
     );
   }
   @override
@@ -1467,15 +1500,21 @@ class FavoriteList extends DataClass implements Insertable<FavoriteList> {
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'name': serializer.toJson<String>(name),
+      'sortOrder': serializer.toJson<int>(sortOrder),
     };
   }
 
-  FavoriteList copyWith({int? id, String? name}) =>
-      FavoriteList(id: id ?? this.id, name: name ?? this.name);
+  FavoriteList copyWith({int? id, String? name, int? sortOrder}) =>
+      FavoriteList(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        sortOrder: sortOrder ?? this.sortOrder,
+      );
   FavoriteList copyWithCompanion(FavoriteListsCompanion data) {
     return FavoriteList(
       id: data.id.present ? data.id.value : this.id,
       name: data.name.present ? data.name.value : this.name,
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
     );
   }
 
@@ -1483,42 +1522,59 @@ class FavoriteList extends DataClass implements Insertable<FavoriteList> {
   String toString() {
     return (StringBuffer('FavoriteList(')
           ..write('id: $id, ')
-          ..write('name: $name')
+          ..write('name: $name, ')
+          ..write('sortOrder: $sortOrder')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, name);
+  int get hashCode => Object.hash(id, name, sortOrder);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is FavoriteList && other.id == this.id && other.name == this.name);
+      (other is FavoriteList &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.sortOrder == this.sortOrder);
 }
 
 class FavoriteListsCompanion extends UpdateCompanion<FavoriteList> {
   final Value<int> id;
   final Value<String> name;
+  final Value<int> sortOrder;
   const FavoriteListsCompanion({
     this.id = const Value.absent(),
     this.name = const Value.absent(),
+    this.sortOrder = const Value.absent(),
   });
   FavoriteListsCompanion.insert({
     this.id = const Value.absent(),
     required String name,
+    this.sortOrder = const Value.absent(),
   }) : name = Value(name);
   static Insertable<FavoriteList> custom({
     Expression<int>? id,
     Expression<String>? name,
+    Expression<int>? sortOrder,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (name != null) 'name': name,
+      if (sortOrder != null) 'sort_order': sortOrder,
     });
   }
 
-  FavoriteListsCompanion copyWith({Value<int>? id, Value<String>? name}) {
-    return FavoriteListsCompanion(id: id ?? this.id, name: name ?? this.name);
+  FavoriteListsCompanion copyWith({
+    Value<int>? id,
+    Value<String>? name,
+    Value<int>? sortOrder,
+  }) {
+    return FavoriteListsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      sortOrder: sortOrder ?? this.sortOrder,
+    );
   }
 
   @override
@@ -1530,6 +1586,9 @@ class FavoriteListsCompanion extends UpdateCompanion<FavoriteList> {
     if (name.present) {
       map['name'] = Variable<String>(name.value);
     }
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
     return map;
   }
 
@@ -1537,7 +1596,8 @@ class FavoriteListsCompanion extends UpdateCompanion<FavoriteList> {
   String toString() {
     return (StringBuffer('FavoriteListsCompanion(')
           ..write('id: $id, ')
-          ..write('name: $name')
+          ..write('name: $name, ')
+          ..write('sortOrder: $sortOrder')
           ..write(')'))
         .toString();
   }
@@ -1578,6 +1638,17 @@ class $FavoriteComicsTable extends FavoriteComics
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _metadataMeta = const VerificationMeta(
+    'metadata',
+  );
+  @override
+  late final GeneratedColumn<String> metadata = GeneratedColumn<String>(
+    'metadata',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _addedAtMeta = const VerificationMeta(
     'addedAt',
   );
@@ -1590,7 +1661,13 @@ class $FavoriteComicsTable extends FavoriteComics
     requiredDuringInsert: true,
   );
   @override
-  List<GeneratedColumn> get $columns => [source, comicId, title, addedAt];
+  List<GeneratedColumn> get $columns => [
+    source,
+    comicId,
+    title,
+    metadata,
+    addedAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1627,6 +1704,12 @@ class $FavoriteComicsTable extends FavoriteComics
     } else if (isInserting) {
       context.missing(_titleMeta);
     }
+    if (data.containsKey('metadata')) {
+      context.handle(
+        _metadataMeta,
+        metadata.isAcceptableOrUnknown(data['metadata']!, _metadataMeta),
+      );
+    }
     if (data.containsKey('added_at')) {
       context.handle(
         _addedAtMeta,
@@ -1656,6 +1739,10 @@ class $FavoriteComicsTable extends FavoriteComics
         DriftSqlType.string,
         data['${effectivePrefix}title'],
       )!,
+      metadata: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}metadata'],
+      ),
       addedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}added_at'],
@@ -1673,11 +1760,13 @@ class FavoriteComic extends DataClass implements Insertable<FavoriteComic> {
   final String source;
   final String comicId;
   final String title;
+  final String? metadata;
   final int addedAt;
   const FavoriteComic({
     required this.source,
     required this.comicId,
     required this.title,
+    this.metadata,
     required this.addedAt,
   });
   @override
@@ -1686,6 +1775,9 @@ class FavoriteComic extends DataClass implements Insertable<FavoriteComic> {
     map['source'] = Variable<String>(source);
     map['comic_id'] = Variable<String>(comicId);
     map['title'] = Variable<String>(title);
+    if (!nullToAbsent || metadata != null) {
+      map['metadata'] = Variable<String>(metadata);
+    }
     map['added_at'] = Variable<int>(addedAt);
     return map;
   }
@@ -1695,6 +1787,9 @@ class FavoriteComic extends DataClass implements Insertable<FavoriteComic> {
       source: Value(source),
       comicId: Value(comicId),
       title: Value(title),
+      metadata: metadata == null && nullToAbsent
+          ? const Value.absent()
+          : Value(metadata),
       addedAt: Value(addedAt),
     );
   }
@@ -1708,6 +1803,7 @@ class FavoriteComic extends DataClass implements Insertable<FavoriteComic> {
       source: serializer.fromJson<String>(json['source']),
       comicId: serializer.fromJson<String>(json['comicId']),
       title: serializer.fromJson<String>(json['title']),
+      metadata: serializer.fromJson<String?>(json['metadata']),
       addedAt: serializer.fromJson<int>(json['addedAt']),
     );
   }
@@ -1718,6 +1814,7 @@ class FavoriteComic extends DataClass implements Insertable<FavoriteComic> {
       'source': serializer.toJson<String>(source),
       'comicId': serializer.toJson<String>(comicId),
       'title': serializer.toJson<String>(title),
+      'metadata': serializer.toJson<String?>(metadata),
       'addedAt': serializer.toJson<int>(addedAt),
     };
   }
@@ -1726,11 +1823,13 @@ class FavoriteComic extends DataClass implements Insertable<FavoriteComic> {
     String? source,
     String? comicId,
     String? title,
+    Value<String?> metadata = const Value.absent(),
     int? addedAt,
   }) => FavoriteComic(
     source: source ?? this.source,
     comicId: comicId ?? this.comicId,
     title: title ?? this.title,
+    metadata: metadata.present ? metadata.value : this.metadata,
     addedAt: addedAt ?? this.addedAt,
   );
   FavoriteComic copyWithCompanion(FavoriteComicsCompanion data) {
@@ -1738,6 +1837,7 @@ class FavoriteComic extends DataClass implements Insertable<FavoriteComic> {
       source: data.source.present ? data.source.value : this.source,
       comicId: data.comicId.present ? data.comicId.value : this.comicId,
       title: data.title.present ? data.title.value : this.title,
+      metadata: data.metadata.present ? data.metadata.value : this.metadata,
       addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
     );
   }
@@ -1748,13 +1848,14 @@ class FavoriteComic extends DataClass implements Insertable<FavoriteComic> {
           ..write('source: $source, ')
           ..write('comicId: $comicId, ')
           ..write('title: $title, ')
+          ..write('metadata: $metadata, ')
           ..write('addedAt: $addedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(source, comicId, title, addedAt);
+  int get hashCode => Object.hash(source, comicId, title, metadata, addedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1762,6 +1863,7 @@ class FavoriteComic extends DataClass implements Insertable<FavoriteComic> {
           other.source == this.source &&
           other.comicId == this.comicId &&
           other.title == this.title &&
+          other.metadata == this.metadata &&
           other.addedAt == this.addedAt);
 }
 
@@ -1769,12 +1871,14 @@ class FavoriteComicsCompanion extends UpdateCompanion<FavoriteComic> {
   final Value<String> source;
   final Value<String> comicId;
   final Value<String> title;
+  final Value<String?> metadata;
   final Value<int> addedAt;
   final Value<int> rowid;
   const FavoriteComicsCompanion({
     this.source = const Value.absent(),
     this.comicId = const Value.absent(),
     this.title = const Value.absent(),
+    this.metadata = const Value.absent(),
     this.addedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -1782,6 +1886,7 @@ class FavoriteComicsCompanion extends UpdateCompanion<FavoriteComic> {
     required String source,
     required String comicId,
     required String title,
+    this.metadata = const Value.absent(),
     required int addedAt,
     this.rowid = const Value.absent(),
   }) : source = Value(source),
@@ -1792,6 +1897,7 @@ class FavoriteComicsCompanion extends UpdateCompanion<FavoriteComic> {
     Expression<String>? source,
     Expression<String>? comicId,
     Expression<String>? title,
+    Expression<String>? metadata,
     Expression<int>? addedAt,
     Expression<int>? rowid,
   }) {
@@ -1799,6 +1905,7 @@ class FavoriteComicsCompanion extends UpdateCompanion<FavoriteComic> {
       if (source != null) 'source': source,
       if (comicId != null) 'comic_id': comicId,
       if (title != null) 'title': title,
+      if (metadata != null) 'metadata': metadata,
       if (addedAt != null) 'added_at': addedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -1808,6 +1915,7 @@ class FavoriteComicsCompanion extends UpdateCompanion<FavoriteComic> {
     Value<String>? source,
     Value<String>? comicId,
     Value<String>? title,
+    Value<String?>? metadata,
     Value<int>? addedAt,
     Value<int>? rowid,
   }) {
@@ -1815,6 +1923,7 @@ class FavoriteComicsCompanion extends UpdateCompanion<FavoriteComic> {
       source: source ?? this.source,
       comicId: comicId ?? this.comicId,
       title: title ?? this.title,
+      metadata: metadata ?? this.metadata,
       addedAt: addedAt ?? this.addedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -1832,6 +1941,9 @@ class FavoriteComicsCompanion extends UpdateCompanion<FavoriteComic> {
     if (title.present) {
       map['title'] = Variable<String>(title.value);
     }
+    if (metadata.present) {
+      map['metadata'] = Variable<String>(metadata.value);
+    }
     if (addedAt.present) {
       map['added_at'] = Variable<int>(addedAt.value);
     }
@@ -1847,6 +1959,7 @@ class FavoriteComicsCompanion extends UpdateCompanion<FavoriteComic> {
           ..write('source: $source, ')
           ..write('comicId: $comicId, ')
           ..write('title: $title, ')
+          ..write('metadata: $metadata, ')
           ..write('addedAt: $addedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -1860,6 +1973,18 @@ class $FavoriteMembershipsTable extends FavoriteMemberships
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
   $FavoriteMembershipsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sortOrderMeta = const VerificationMeta(
+    'sortOrder',
+  );
+  @override
+  late final GeneratedColumn<int> sortOrder = GeneratedColumn<int>(
+    'sort_order',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
   static const VerificationMeta _listIdMeta = const VerificationMeta('listId');
   @override
   late final GeneratedColumn<int> listId = GeneratedColumn<int>(
@@ -1901,7 +2026,13 @@ class $FavoriteMembershipsTable extends FavoriteMemberships
     requiredDuringInsert: true,
   );
   @override
-  List<GeneratedColumn> get $columns => [listId, source, comicId, addedAt];
+  List<GeneratedColumn> get $columns => [
+    sortOrder,
+    listId,
+    source,
+    comicId,
+    addedAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1914,6 +2045,12 @@ class $FavoriteMembershipsTable extends FavoriteMemberships
   }) {
     final context = VerificationContext();
     final data = instance.toColumns(true);
+    if (data.containsKey('sort_order')) {
+      context.handle(
+        _sortOrderMeta,
+        sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
+      );
+    }
     if (data.containsKey('list_id')) {
       context.handle(
         _listIdMeta,
@@ -1955,6 +2092,10 @@ class $FavoriteMembershipsTable extends FavoriteMemberships
   FavoriteMembership map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return FavoriteMembership(
+      sortOrder: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}sort_order'],
+      )!,
       listId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}list_id'],
@@ -1982,11 +2123,13 @@ class $FavoriteMembershipsTable extends FavoriteMemberships
 
 class FavoriteMembership extends DataClass
     implements Insertable<FavoriteMembership> {
+  final int sortOrder;
   final int listId;
   final String source;
   final String comicId;
   final int addedAt;
   const FavoriteMembership({
+    required this.sortOrder,
     required this.listId,
     required this.source,
     required this.comicId,
@@ -1995,6 +2138,7 @@ class FavoriteMembership extends DataClass
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    map['sort_order'] = Variable<int>(sortOrder);
     map['list_id'] = Variable<int>(listId);
     map['source'] = Variable<String>(source);
     map['comic_id'] = Variable<String>(comicId);
@@ -2004,6 +2148,7 @@ class FavoriteMembership extends DataClass
 
   FavoriteMembershipsCompanion toCompanion(bool nullToAbsent) {
     return FavoriteMembershipsCompanion(
+      sortOrder: Value(sortOrder),
       listId: Value(listId),
       source: Value(source),
       comicId: Value(comicId),
@@ -2017,6 +2162,7 @@ class FavoriteMembership extends DataClass
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return FavoriteMembership(
+      sortOrder: serializer.fromJson<int>(json['sortOrder']),
       listId: serializer.fromJson<int>(json['listId']),
       source: serializer.fromJson<String>(json['source']),
       comicId: serializer.fromJson<String>(json['comicId']),
@@ -2027,6 +2173,7 @@ class FavoriteMembership extends DataClass
   Map<String, dynamic> toJson({ValueSerializer? serializer}) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
+      'sortOrder': serializer.toJson<int>(sortOrder),
       'listId': serializer.toJson<int>(listId),
       'source': serializer.toJson<String>(source),
       'comicId': serializer.toJson<String>(comicId),
@@ -2035,11 +2182,13 @@ class FavoriteMembership extends DataClass
   }
 
   FavoriteMembership copyWith({
+    int? sortOrder,
     int? listId,
     String? source,
     String? comicId,
     int? addedAt,
   }) => FavoriteMembership(
+    sortOrder: sortOrder ?? this.sortOrder,
     listId: listId ?? this.listId,
     source: source ?? this.source,
     comicId: comicId ?? this.comicId,
@@ -2047,6 +2196,7 @@ class FavoriteMembership extends DataClass
   );
   FavoriteMembership copyWithCompanion(FavoriteMembershipsCompanion data) {
     return FavoriteMembership(
+      sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
       listId: data.listId.present ? data.listId.value : this.listId,
       source: data.source.present ? data.source.value : this.source,
       comicId: data.comicId.present ? data.comicId.value : this.comicId,
@@ -2057,6 +2207,7 @@ class FavoriteMembership extends DataClass
   @override
   String toString() {
     return (StringBuffer('FavoriteMembership(')
+          ..write('sortOrder: $sortOrder, ')
           ..write('listId: $listId, ')
           ..write('source: $source, ')
           ..write('comicId: $comicId, ')
@@ -2066,11 +2217,12 @@ class FavoriteMembership extends DataClass
   }
 
   @override
-  int get hashCode => Object.hash(listId, source, comicId, addedAt);
+  int get hashCode => Object.hash(sortOrder, listId, source, comicId, addedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is FavoriteMembership &&
+          other.sortOrder == this.sortOrder &&
           other.listId == this.listId &&
           other.source == this.source &&
           other.comicId == this.comicId &&
@@ -2078,12 +2230,14 @@ class FavoriteMembership extends DataClass
 }
 
 class FavoriteMembershipsCompanion extends UpdateCompanion<FavoriteMembership> {
+  final Value<int> sortOrder;
   final Value<int> listId;
   final Value<String> source;
   final Value<String> comicId;
   final Value<int> addedAt;
   final Value<int> rowid;
   const FavoriteMembershipsCompanion({
+    this.sortOrder = const Value.absent(),
     this.listId = const Value.absent(),
     this.source = const Value.absent(),
     this.comicId = const Value.absent(),
@@ -2091,6 +2245,7 @@ class FavoriteMembershipsCompanion extends UpdateCompanion<FavoriteMembership> {
     this.rowid = const Value.absent(),
   });
   FavoriteMembershipsCompanion.insert({
+    this.sortOrder = const Value.absent(),
     required int listId,
     required String source,
     required String comicId,
@@ -2101,6 +2256,7 @@ class FavoriteMembershipsCompanion extends UpdateCompanion<FavoriteMembership> {
        comicId = Value(comicId),
        addedAt = Value(addedAt);
   static Insertable<FavoriteMembership> custom({
+    Expression<int>? sortOrder,
     Expression<int>? listId,
     Expression<String>? source,
     Expression<String>? comicId,
@@ -2108,6 +2264,7 @@ class FavoriteMembershipsCompanion extends UpdateCompanion<FavoriteMembership> {
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
+      if (sortOrder != null) 'sort_order': sortOrder,
       if (listId != null) 'list_id': listId,
       if (source != null) 'source': source,
       if (comicId != null) 'comic_id': comicId,
@@ -2117,6 +2274,7 @@ class FavoriteMembershipsCompanion extends UpdateCompanion<FavoriteMembership> {
   }
 
   FavoriteMembershipsCompanion copyWith({
+    Value<int>? sortOrder,
     Value<int>? listId,
     Value<String>? source,
     Value<String>? comicId,
@@ -2124,6 +2282,7 @@ class FavoriteMembershipsCompanion extends UpdateCompanion<FavoriteMembership> {
     Value<int>? rowid,
   }) {
     return FavoriteMembershipsCompanion(
+      sortOrder: sortOrder ?? this.sortOrder,
       listId: listId ?? this.listId,
       source: source ?? this.source,
       comicId: comicId ?? this.comicId,
@@ -2135,6 +2294,9 @@ class FavoriteMembershipsCompanion extends UpdateCompanion<FavoriteMembership> {
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
+    if (sortOrder.present) {
+      map['sort_order'] = Variable<int>(sortOrder.value);
+    }
     if (listId.present) {
       map['list_id'] = Variable<int>(listId.value);
     }
@@ -2156,6 +2318,7 @@ class FavoriteMembershipsCompanion extends UpdateCompanion<FavoriteMembership> {
   @override
   String toString() {
     return (StringBuffer('FavoriteMembershipsCompanion(')
+          ..write('sortOrder: $sortOrder, ')
           ..write('listId: $listId, ')
           ..write('source: $source, ')
           ..write('comicId: $comicId, ')
@@ -2371,6 +2534,214 @@ class FavoriteSettingsCompanion extends UpdateCompanion<FavoriteSetting> {
     return (StringBuffer('FavoriteSettingsCompanion(')
           ..write('id: $id, ')
           ..write('defaultListId: $defaultListId')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $FavoriteViewsTable extends FavoriteViews
+    with TableInfo<$FavoriteViewsTable, FavoriteView> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $FavoriteViewsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dataMeta = const VerificationMeta('data');
+  @override
+  late final GeneratedColumn<String> data = GeneratedColumn<String>(
+    'data',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [key, data];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'favorite_views';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<FavoriteView> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('data')) {
+      context.handle(
+        _dataMeta,
+        this.data.isAcceptableOrUnknown(data['data']!, _dataMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dataMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  FavoriteView map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return FavoriteView(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      data: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}data'],
+      )!,
+    );
+  }
+
+  @override
+  $FavoriteViewsTable createAlias(String alias) {
+    return $FavoriteViewsTable(attachedDatabase, alias);
+  }
+}
+
+class FavoriteView extends DataClass implements Insertable<FavoriteView> {
+  final String key;
+  final String data;
+  const FavoriteView({required this.key, required this.data});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['data'] = Variable<String>(data);
+    return map;
+  }
+
+  FavoriteViewsCompanion toCompanion(bool nullToAbsent) {
+    return FavoriteViewsCompanion(key: Value(key), data: Value(data));
+  }
+
+  factory FavoriteView.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return FavoriteView(
+      key: serializer.fromJson<String>(json['key']),
+      data: serializer.fromJson<String>(json['data']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'data': serializer.toJson<String>(data),
+    };
+  }
+
+  FavoriteView copyWith({String? key, String? data}) =>
+      FavoriteView(key: key ?? this.key, data: data ?? this.data);
+  FavoriteView copyWithCompanion(FavoriteViewsCompanion data) {
+    return FavoriteView(
+      key: data.key.present ? data.key.value : this.key,
+      data: data.data.present ? data.data.value : this.data,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FavoriteView(')
+          ..write('key: $key, ')
+          ..write('data: $data')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, data);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is FavoriteView &&
+          other.key == this.key &&
+          other.data == this.data);
+}
+
+class FavoriteViewsCompanion extends UpdateCompanion<FavoriteView> {
+  final Value<String> key;
+  final Value<String> data;
+  final Value<int> rowid;
+  const FavoriteViewsCompanion({
+    this.key = const Value.absent(),
+    this.data = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  FavoriteViewsCompanion.insert({
+    required String key,
+    required String data,
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       data = Value(data);
+  static Insertable<FavoriteView> custom({
+    Expression<String>? key,
+    Expression<String>? data,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (data != null) 'data': data,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  FavoriteViewsCompanion copyWith({
+    Value<String>? key,
+    Value<String>? data,
+    Value<int>? rowid,
+  }) {
+    return FavoriteViewsCompanion(
+      key: key ?? this.key,
+      data: data ?? this.data,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (data.present) {
+      map['data'] = Variable<String>(data.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('FavoriteViewsCompanion(')
+          ..write('key: $key, ')
+          ..write('data: $data, ')
+          ..write('rowid: $rowid')
           ..write(')'))
         .toString();
   }
@@ -3962,6 +4333,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $FavoriteSettingsTable favoriteSettings = $FavoriteSettingsTable(
     this,
   );
+  late final $FavoriteViewsTable favoriteViews = $FavoriteViewsTable(this);
   late final $SourcesTable sources = $SourcesTable(this);
   late final $SourceSettingsTable sourceSettings = $SourceSettingsTable(this);
   late final $SourceStateTable sourceState = $SourceStateTable(this);
@@ -3980,6 +4352,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     favoriteComics,
     favoriteMemberships,
     favoriteSettings,
+    favoriteViews,
     sources,
     sourceSettings,
     sourceState,

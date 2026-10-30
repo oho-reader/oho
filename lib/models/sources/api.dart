@@ -117,6 +117,15 @@ const sourceMethods = {
   'search',
   'getList',
   'getCategories',
+  'getFavoriteFolders',
+  'getFavoriteComics',
+  'createFavoriteFolder',
+  'renameFavoriteFolder',
+  'deleteFavoriteFolder',
+  'addFavorite',
+  'removeFavorite',
+  'reorderFavoriteFolders',
+  'reorderFavoriteComics',
   'getSettings',
   'onAction',
   'onSettingChanged',
@@ -149,6 +158,70 @@ void validateSourceResult(String method, Object? result) {
   }
 
   switch (method) {
+    case 'getFavoriteFolders':
+      final ids = <String>{};
+      for (final value in _list(result, 'favorite folders')) {
+        final folder = sourceObject(value, 'favorite folder');
+        final id = sourceString(folder['id'], 'folder.id');
+        if (!ids.add(id)) {
+          throw const SourceException('invalidData', 'Duplicate folder id');
+        }
+        sourceString(folder['name'], 'folder.name');
+        if (folder['count'] != null &&
+            (folder['count'] is! int || (folder['count'] as int) < 0)) {
+          throw const SourceException('invalidData', 'Invalid folder count');
+        }
+        for (final capability in _list(
+          folder['capabilities'] ?? [],
+          'capabilities',
+        )) {
+          if (!{
+            'rename',
+            'delete',
+            'add',
+            'remove',
+            'reorder',
+          }.contains(capability)) {
+            throw const SourceException(
+              'invalidData',
+              'Invalid folder capability',
+            );
+          }
+        }
+        final sorts = <String>{};
+        for (final value in _list(folder['sorts'] ?? [], 'sorts')) {
+          final sort = sourceObject(value, 'sort');
+          if (!sorts.add(sourceString(sort['value'], 'sort.value'))) {
+            throw const SourceException('invalidData', 'Duplicate sort');
+          }
+          sourceString(sort['label'], 'sort.label');
+        }
+      }
+    case 'getFavoriteComics':
+      final page = sourceObject(result, 'favorite page');
+      _positive(page['totalPages'], 'totalPages');
+      for (final item in _list(page['items'], 'items')) {
+        comic(item);
+        final date = (item as Map)['addedAt'];
+        if (date != null &&
+            (date is! String || DateTime.tryParse(date) == null)) {
+          throw const SourceException('invalidData', 'Invalid addedAt');
+        }
+      }
+    case 'createFavoriteFolder':
+      sourceString(sourceObject(result, 'created folder')['id'], 'folder.id');
+    case 'renameFavoriteFolder' ||
+        'deleteFavoriteFolder' ||
+        'addFavorite' ||
+        'removeFavorite' ||
+        'reorderFavoriteFolders' ||
+        'reorderFavoriteComics':
+      if (result != null) {
+        throw const SourceException(
+          'invalidData',
+          'Favorite mutations must return null after success',
+        );
+      }
     case 'getComic':
       comic(result);
     case 'search' || 'getList' || 'getChapters':
@@ -312,6 +385,31 @@ void validateSourceDescription(Map<String, Object?> description) {
   }
   if (methods.contains('getCategories') && !methods.contains('getList')) {
     throw const SourceException('invalidPlugin', 'Categories require getList');
+  }
+  final favorites = description['favorites'];
+  if (favorites != null) {
+    final options = sourceObject(favorites, 'favorites');
+    if (!methods.contains('getFavoriteFolders') ||
+        !methods.contains('getFavoriteComics')) {
+      throw const SourceException(
+        'invalidPlugin',
+        'Favorites require read hooks',
+      );
+    }
+    for (final flag in ['create', 'reorderFolders']) {
+      if (options[flag] != null && options[flag] is! bool) {
+        throw const SourceException('invalidPlugin', 'Invalid favorites flag');
+      }
+    }
+    if ((options['create'] == true &&
+            !methods.contains('createFavoriteFolder')) ||
+        (options['reorderFolders'] == true &&
+            !methods.contains('reorderFavoriteFolders'))) {
+      throw const SourceException(
+        'invalidPlugin',
+        'Missing favorite mutation hook',
+      );
+    }
   }
   final listFilters = description['listFilters'];
   if (listFilters != null) {

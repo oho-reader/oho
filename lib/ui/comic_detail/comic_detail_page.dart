@@ -8,11 +8,14 @@ import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
 import '../../models/favorites/favorites.dart';
 import '../../models/history/history.dart';
+import '../../services/favorites/network_favorites.dart';
+import '../favorites/network_favorite_selection_page.dart';
 import '../downloads/chapter_download_page.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
 import '../read_later/read_later_controller.dart';
 import '../shared/comic_cover.dart';
+import '../shared/comic_tags.dart';
 import '../favorites/favorite_selection_page.dart';
 import 'comic_detail_controller.dart';
 
@@ -105,11 +108,44 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       final item = FavoriteItem(
         controller.identity,
         controller.details.summary.title,
+        summary: controller.details.summary,
       );
+      final sources = ref.read(sourceCatalogProvider);
+      if (sources?.model.favoriteSources.any(
+            (s) => s.id == item.identity.source,
+          ) ==
+          true) {
+        final network = await chooseNetworkFavoriteDestination(context);
+        if (network == null || !mounted) return;
+        if (network) {
+          final plugin = await sources!.load(item.identity.source);
+          if (!mounted) return;
+          await Navigator.of(context).push(
+            MaterialPageRoute<bool>(
+              builder: (_) => NetworkFavoriteSelectionPage(
+                service: NetworkFavorites(plugin),
+                items: [item],
+                editing: true,
+              ),
+            ),
+          );
+          if (mounted) {
+            ref.invalidate(networkFavoriteFoldersProvider);
+            ref.invalidate(networkFavoriteComicsProvider);
+          }
+          return;
+        }
+      }
+      if (!mounted) return;
       if (isFavorite) {
         await openEditFavoriteLists(context, store, item);
       } else {
         await openAddToFavorites(context, store, [item]);
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('收藏操作失败：$error')));
       }
     } finally {
       if (mounted) setState(() => _editingFavorite = false);
@@ -329,7 +365,10 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                 onPressed: !favoritesReady || _editingFavorite
                     ? null
                     : () => _favorite(isFavorite),
-                icon: Icon(isFavorite ? Icons.bookmark : Icons.bookmark_border),
+                icon: Icon(
+                  isFavorite ? Icons.bookmark : Icons.bookmark_border,
+                  color: favoritesReady ? colors.primary : null,
+                ),
                 label: Text(isFavorite ? '已收藏' : '收藏'),
               ),
               OutlinedButton.icon(
@@ -429,11 +468,28 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
           if (groups.isNotEmpty || details.status?.isNotEmpty == true) ...[
             _sectionHeading('信息'),
             for (final (index, entry) in groups.entries.indexed)
-              _metadataRow(entry.key, [
-                for (final tag in entry.value) tag.name,
-              ], index),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(entry.key, style: theme.textTheme.labelLarge),
+                    const SizedBox(height: 6),
+                    ComicTags(
+                      comic: ComicSummary(
+                        sourceId: summary.sourceId,
+                        id: summary.id,
+                        title: summary.title,
+                        tags: entry.value,
+                      ),
+                      compact: false,
+                      colorIndex: index,
+                    ),
+                  ],
+                ),
+              ),
             if (details.status?.isNotEmpty == true)
-              _metadataRow('状态', [details.status!], groups.length),
+              TagPill(text: details.status!, index: groups.length),
           ],
           const Padding(
             padding: EdgeInsets.only(top: 20, bottom: 12),
@@ -528,36 +584,6 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       ],
     ),
   );
-
-  Widget _metadataRow(String title, List<String> values, int index) {
-    final colors = Theme.of(context).colorScheme;
-    final palette = [
-      (colors.primaryContainer, colors.onPrimaryContainer),
-      (colors.tertiaryContainer, colors.onTertiaryContainer),
-      (colors.secondaryContainer, colors.onSecondaryContainer),
-    ];
-    final color = palette[index % palette.length];
-    Widget pill(String text, Color background, Color foreground) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Text(text, style: TextStyle(color: foreground)),
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          pill(title, color.$1, color.$2),
-          for (final value in values)
-            pill(value, colors.surfaceContainer, colors.onSurface),
-        ],
-      ),
-    );
-  }
 
   Widget _chapterButton(ComicChapter chapter, HistoryEntry? previous) {
     final colors = Theme.of(context).colorScheme;

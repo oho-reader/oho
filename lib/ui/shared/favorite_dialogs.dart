@@ -42,6 +42,7 @@ class _ListEditorState extends State<_ListEditor> {
       final name = _name.text.trim();
       if (name.isEmpty) throw ArgumentError('列表名称不能为空');
       if (name == '全部收藏' ||
+          name == '全部' ||
           snapshot.lists.any(
             (list) => list.name == name && list.id != widget.list?.id,
           )) {
@@ -66,12 +67,12 @@ class _ListEditorState extends State<_ListEditor> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_saving,
     child: AlertDialog(
-      title: Text(widget.list == null ? '新建列表' : '重命名列表'),
+      title: Text(widget.list == null ? '新建文件夹' : '重命名文件夹'),
       content: TextField(
         controller: _name,
         autofocus: true,
         enabled: !_saving,
-        decoration: InputDecoration(labelText: '列表名称', errorText: _error),
+        decoration: InputDecoration(labelText: '文件夹名称', errorText: _error),
         onSubmitted: (_) => _save(),
       ),
       actions: [

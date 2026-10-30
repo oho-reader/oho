@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/comics/comics.dart';
+import 'comic_cover_badge.dart';
 
 class ComicListEntry {
   const ComicListEntry({
@@ -10,6 +11,7 @@ class ComicListEntry {
     required this.onOpen,
     this.coverLabel,
     this.footer,
+    this.subtitle,
     this.identity,
     this.isFavorite = false,
     this.chapters = const [],
@@ -21,6 +23,7 @@ class ComicListEntry {
   final VoidCallback? onOpen;
   final String? coverLabel;
   final Widget? footer;
+  final Widget? subtitle;
   final ComicIdentity? identity;
   final bool isFavorite;
   final List<ComicChapterSelection> chapters;
@@ -54,6 +57,11 @@ class ComicListPage extends StatefulWidget {
     this.onAddToFavorites,
     this.confirmDelete = true,
     this.drawer,
+    this.header,
+    this.grid = false,
+    this.showSelectionAction = true,
+    this.canDelete = true,
+    this.onRefresh,
   });
 
   final String title;
@@ -70,6 +78,11 @@ class ComicListPage extends StatefulWidget {
   final Future<bool> Function(Set<String>)? onAddToFavorites;
   final bool confirmDelete;
   final Widget? drawer;
+  final Widget? header;
+  final bool grid;
+  final bool showSelectionAction;
+  final bool canDelete;
+  final Future<void> Function()? onRefresh;
 
   @override
   State<ComicListPage> createState() => _ComicListPageState();
@@ -209,7 +222,8 @@ class _ComicListPageState extends State<ComicListPage> {
         }
       },
       itemBuilder: (_) => [
-        const PopupMenuItem(value: 'delete', child: Text('删除')),
+        if (widget.canDelete)
+          const PopupMenuItem(value: 'delete', child: Text('删除')),
         if (widget.onAddToFavorites != null)
           const PopupMenuItem(value: 'favorite', child: Text('添加到收藏')),
       ],
@@ -233,6 +247,14 @@ class _ComicListPageState extends State<ComicListPage> {
       );
     }
     if (widget.entries.isEmpty) return Center(child: Text(widget.emptyText));
+    if (widget.grid) {
+      return ComicGrid(
+        entries: widget.entries,
+        selectedIds: _selecting ? _selected : null,
+        onSelect: _selecting ? _toggle : null,
+        onLongPress: _longPress,
+      );
+    }
     return ComicList(
       entries: widget.entries,
       selectedIds: _selecting ? _selected : null,
@@ -241,22 +263,24 @@ class _ComicListPageState extends State<ComicListPage> {
       onToggleExpanded: (id) => setState(() {
         if (!_expanded.add(id)) _expanded.remove(id);
       }),
-      onLongPress: (id) {
-        if (_selecting) {
-          _toggle(id);
-        } else {
-          setState(() {
-            _selecting = true;
-            final entry = widget.entries.firstWhere((entry) => entry.id == id);
-            if (entry.chapters.length > 1) {
-              _expanded.add(id);
-            } else {
-              _selected.addAll(entry.selectionIds);
-            }
-          });
-        }
-      },
+      onLongPress: _longPress,
     );
+  }
+
+  void _longPress(String id) {
+    if (_selecting) {
+      _toggle(id);
+      return;
+    }
+    setState(() {
+      _selecting = true;
+      final entry = widget.entries.firstWhere((entry) => entry.id == id);
+      if (entry.chapters.length > 1) {
+        _expanded.add(id);
+      } else {
+        _selected.addAll(entry.selectionIds);
+      }
+    });
   }
 
   @override
@@ -275,6 +299,7 @@ class _ComicListPageState extends State<ComicListPage> {
               drawer: _selecting ? null : widget.drawer,
               drawerEnableOpenDragGesture: false,
               appBar: AppBar(
+                automaticallyImplyLeading: widget.header == null,
                 leading: _selecting
                     ? IconButton(
                         tooltip: '取消选择',
@@ -289,7 +314,8 @@ class _ComicListPageState extends State<ComicListPage> {
                     ? _selectionActions()
                     : [
                         ...widget.actions,
-                        if (widget.entries.isNotEmpty)
+                        if (widget.showSelectionAction &&
+                            widget.entries.isNotEmpty)
                           IconButton(
                             tooltip: '选择',
                             onPressed: () => setState(() => _selecting = true),
@@ -297,7 +323,19 @@ class _ComicListPageState extends State<ComicListPage> {
                           ),
                       ],
               ),
-              body: _body(),
+              body: Column(
+                children: [
+                  if (!_selecting && widget.header != null) widget.header!,
+                  Expanded(
+                    child: widget.onRefresh == null
+                        ? _body()
+                        : RefreshIndicator(
+                            onRefresh: widget.onRefresh!,
+                            child: _body(),
+                          ),
+                  ),
+                ],
+              ),
             ),
           ),
           if (busy != null) ...[
@@ -324,6 +362,100 @@ class _ComicListPageState extends State<ComicListPage> {
       ),
     );
   }
+}
+
+class ComicGrid extends StatelessWidget {
+  const ComicGrid({
+    super.key,
+    required this.entries,
+    this.selectedIds,
+    this.onSelect,
+    this.onLongPress,
+  });
+  final List<ComicListEntry> entries;
+  final Set<String>? selectedIds;
+  final ValueChanged<String>? onSelect;
+  final ValueChanged<String>? onLongPress;
+
+  @override
+  Widget build(BuildContext context) => GridView.builder(
+    physics: const AlwaysScrollableScrollPhysics(),
+    padding: const EdgeInsets.all(16),
+    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: 180,
+      mainAxisExtent: 280,
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 16,
+    ),
+    itemCount: entries.length,
+    itemBuilder: (context, index) {
+      final entry = entries[index];
+      final selected = selectedIds?.contains(entry.id) == true;
+      return Material(
+        key: ValueKey(entry.id),
+        color: selected
+            ? Theme.of(context).colorScheme.secondaryContainer
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onSelect == null ? entry.onOpen : () => onSelect!(entry.id),
+          onLongPress: () => onLongPress?.call(entry.id),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                height: 160,
+                width: double.infinity,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: FittedBox(fit: BoxFit.cover, child: entry.cover),
+                    ),
+                    if (entry.isFavorite || entry.coverLabel != null)
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        child: ComicCoverBadge(
+                          isFavorite: entry.isFavorite,
+                          label: entry.coverLabel,
+                        ),
+                      ),
+                    if (selectedIds != null)
+                      Positioned(
+                        top: 4,
+                        right: 4,
+                        child: Icon(
+                          selected
+                              ? Icons.check_circle
+                              : Icons.radio_button_unchecked,
+                          color: Theme.of(context).colorScheme.primary,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                entry.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              if (entry.subtitle != null) Flexible(child: entry.subtitle!),
+              if (entry.footer != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: entry.footer!,
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 }
 
 /// Shared list presentation. Selection and page-level actions belong to callers.
@@ -389,42 +521,9 @@ class ComicList extends StatelessWidget {
                               Positioned(
                                 top: 0,
                                 left: 0,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.blue.withValues(alpha: 0.9),
-                                    borderRadius: const BorderRadius.only(
-                                      bottomRight: Radius.circular(6),
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (entry.isFavorite)
-                                        const Icon(
-                                          Icons.favorite,
-                                          size: 16,
-                                          color: Colors.white,
-                                        ),
-                                      if (entry.isFavorite &&
-                                          entry.coverLabel != null)
-                                        const SizedBox(width: 4),
-                                      if (entry.coverLabel != null)
-                                        Text(
-                                          entry.coverLabel!,
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .labelMedium
-                                              ?.copyWith(
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.bold,
-                                              ),
-                                        ),
-                                    ],
-                                  ),
+                                child: ComicCoverBadge(
+                                  isFavorite: entry.isFavorite,
+                                  label: entry.coverLabel,
                                 ),
                               ),
                           ],
@@ -443,8 +542,17 @@ class ComicList extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
+                              if (entry.subtitle != null) ...[
+                                const SizedBox(height: 6),
+                                Expanded(
+                                  child: Align(
+                                    alignment: Alignment.topLeft,
+                                    child: entry.subtitle!,
+                                  ),
+                                ),
+                              ],
                               if (entry.footer != null) ...[
-                                const Spacer(),
+                                if (entry.subtitle == null) const Spacer(),
                                 entry.footer!,
                               ],
                             ],

@@ -2,6 +2,103 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/models/sources/api.dart';
 
 void main() {
+  test('Network favorites require explicit read and mutation capabilities', () {
+    const required = ['getComic', 'getChapters', 'getChapter', 'resolveImage'];
+    final valid = <String, Object?>{
+      'methods': [...required, 'getFavoriteFolders', 'getFavoriteComics'],
+      'settings': [],
+      'explore': [],
+      'favorites': {},
+    };
+    expect(() => validateSourceDescription(valid), returnsNormally);
+    for (final invalid in [
+      {...valid, 'methods': required},
+      {
+        ...valid,
+        'favorites': {'create': true},
+      },
+      {
+        ...valid,
+        'favorites': {'reorderFolders': true},
+      },
+      {
+        ...valid,
+        'favorites': {'create': 'yes'},
+      },
+    ]) {
+      expect(
+        () => validateSourceDescription(invalid),
+        throwsA(isA<SourceException>()),
+      );
+    }
+    for (final (method, result) in <(String, Object?)>[
+      (
+        'getFavoriteFolders',
+        [
+          {'id': 'x', 'name': 'Folder'},
+          {'id': 'x', 'name': 'Duplicate'},
+        ],
+      ),
+      (
+        'getFavoriteFolders',
+        [
+          {'id': 'x', 'name': 'Folder', 'count': -1},
+        ],
+      ),
+      (
+        'getFavoriteFolders',
+        [
+          {
+            'id': 'x',
+            'name': 'Folder',
+            'capabilities': ['localOrder'],
+          },
+        ],
+      ),
+      (
+        'getFavoriteFolders',
+        [
+          {
+            'id': 'x',
+            'name': 'Folder',
+            'sorts': [
+              {'value': 'sort'},
+            ],
+          },
+        ],
+      ),
+      ('getFavoriteComics', {'items': []}),
+      ('getFavoriteComics', {'items': [], 'totalPages': 0}),
+      (
+        'getFavoriteComics',
+        {
+          'items': [
+            {'id': 'c', 'title': 'Comic', 'addedAt': 'invalid'},
+          ],
+          'totalPages': 1,
+        },
+      ),
+      ('createFavoriteFolder', {'id': ''}),
+      ('deleteFavoriteFolder', {'success': false}),
+    ]) {
+      expect(
+        () => validateSourceResult(method, result),
+        throwsA(isA<SourceException>()),
+        reason: '$method $result',
+      );
+    }
+    expect(
+      () => validateSourceResult('getFavoriteComics', {
+        'items': [],
+        'totalPages': 1,
+      }),
+      returnsNormally,
+    );
+    expect(
+      () => validateSourceResult('deleteFavoriteFolder', null),
+      returnsNormally,
+    );
+  });
   test('List filters require getList and valid dropdown declarations', () {
     const required = ['getComic', 'getChapters', 'getChapter', 'resolveImage'];
     final filter = {

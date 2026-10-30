@@ -1,19 +1,70 @@
 import 'package:flutter/material.dart';
 
 import '../../models/favorites/favorites.dart';
+import '../../services/source/catalog.dart';
+import '../../services/favorites/network_favorites.dart';
+import 'network_favorite_selection_page.dart';
 import '../shared/favorite_dialogs.dart';
 
 Future<bool> openAddToFavorites(
   BuildContext context,
   Favorites store,
-  List<FavoriteItem> items,
-) async =>
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => FavoriteSelectionPage(store: store, items: items),
+  List<FavoriteItem> items, {
+  SourceService? sources,
+}) async {
+  final source = items.map((item) => item.identity.source).toSet();
+  if (sources != null &&
+      source.length == 1 &&
+      sources.model.favoriteSources.any((s) => s.id == source.single)) {
+    final network = await chooseNetworkFavoriteDestination(context);
+    if (network == null || !context.mounted) return false;
+    if (network) {
+      final plugin = await sources.load(source.single);
+      if (!context.mounted) return false;
+      return await Navigator.of(context).push<bool>(
+            MaterialPageRoute(
+              builder: (_) => NetworkFavoriteSelectionPage(
+                service: NetworkFavorites(plugin),
+                items: items,
+              ),
+            ),
+          ) ??
+          false;
+    }
+  }
+  if (!context.mounted) return false;
+  return await Navigator.of(context).push<bool>(
+        MaterialPageRoute(
+          builder: (_) => FavoriteSelectionPage(store: store, items: items),
+        ),
+      ) ??
+      false;
+}
+
+Future<bool?> chooseNetworkFavoriteDestination(BuildContext context) =>
+    showModalBottomSheet<bool>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: Icon(
+                Icons.bookmark,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              title: const Text('本地收藏'),
+              onTap: () => Navigator.pop(context, false),
+            ),
+            ListTile(
+              leading: const Icon(Icons.cloud),
+              title: const Text('网络收藏'),
+              onTap: () => Navigator.pop(context, true),
+            ),
+          ],
+        ),
       ),
-    ) ??
-    false;
+    );
 
 Future<bool> openEditFavoriteLists(
   BuildContext context,

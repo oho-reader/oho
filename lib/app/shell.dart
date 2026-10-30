@@ -21,7 +21,7 @@ import '../ui/theme/theme_settings_page.dart';
 // Stable identities; display order is determined by the shell's tab list.
 enum AppTab {
   home('首页', Icons.home_outlined),
-  favorites('收藏', Icons.favorite_outline),
+  favorites('收藏', Icons.bookmark_border),
   explore('探索', Icons.explore_outlined),
   category('分类', Icons.category_outlined);
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../database.dart';
@@ -35,9 +37,12 @@ class FavoritesRepository {
       .asyncMap((_) => load());
 
   Future<FavoritesRecords> load() => _database.transaction(() async {
-    final lists = await (_database.select(
-      _database.favoriteLists,
-    )..orderBy([(t) => OrderingTerm.asc(t.id)])).get();
+    final lists =
+        await (_database.select(_database.favoriteLists)..orderBy([
+              (t) => OrderingTerm.asc(t.sortOrder),
+              (t) => OrderingTerm.asc(t.id),
+            ]))
+            .get();
     final comics =
         await (_database.select(_database.favoriteComics)..orderBy([
               (t) => OrderingTerm.desc(t.addedAt),
@@ -59,9 +64,77 @@ class FavoritesRepository {
     );
   });
 
-  Future<int> createList(String name) => _database
-      .into(_database.favoriteLists)
-      .insert(FavoriteListsCompanion.insert(name: name));
+  Future<int> createList(String name) => _database.transaction(() async {
+    final lists = await _database.select(_database.favoriteLists).get();
+    final order =
+        lists.fold<int>(-1, (n, row) => row.sortOrder > n ? row.sortOrder : n) +
+        1;
+    return _database
+        .into(_database.favoriteLists)
+        .insert(
+          FavoriteListsCompanion.insert(name: name, sortOrder: Value(order)),
+        );
+  });
+
+  Future<void> reorderLists(List<int> ids) => _database.transaction(() async {
+    final lists = await _database.select(_database.favoriteLists).get();
+    if (ids.toSet().length != ids.length ||
+        ids.length != lists.length ||
+        !ids.toSet().containsAll(lists.map((l) => l.id))) {
+      throw StateError('收藏文件夹已变化，请重新打开排序');
+    }
+    for (final (index, id) in ids.indexed) {
+      await (_database.update(_database.favoriteLists)
+            ..where((t) => t.id.equals(id)))
+          .write(FavoriteListsCompanion(sortOrder: Value(index)));
+    }
+  });
+
+  Future<void> reorderComics(int listId, List<String> keys) =>
+      _database.transaction(() async {
+        await _checkLists({listId});
+        final rows = await (_database.select(
+          _database.favoriteMemberships,
+        )..where((t) => t.listId.equals(listId))).get();
+        final identities = {
+          for (final row in rows) _key(row.source, row.comicId): row,
+        };
+        if (keys.toSet().length != keys.length ||
+            keys.length != rows.length ||
+            !keys.toSet().containsAll(identities.keys)) {
+          throw StateError('收藏内容已变化，请重新打开排序');
+        }
+        for (final (index, key) in keys.indexed) {
+          final row = identities[key]!;
+          await (_database.update(_database.favoriteMemberships)..where(
+                (t) =>
+                    t.listId.equals(listId) &
+                    t.source.equals(row.source) &
+                    t.comicId.equals(row.comicId),
+              ))
+              .write(FavoriteMembershipsCompanion(sortOrder: Value(index)));
+        }
+      });
+
+  String _key(String source, String id) => jsonEncode([source, id]);
+
+  Future<String?> view(String key) async => (await (_database.select(
+    _database.favoriteViews,
+  )..where((t) => t.key.equals(key))).getSingleOrNull())?.data;
+  Future<void> saveView(String key, String data) => _database
+      .into(_database.favoriteViews)
+      .insertOnConflictUpdate(FavoriteView(key: key, data: data));
+
+  Future<int> copyToLocal(
+    Iterable<({String source, String id, String title})> items, {
+    int? listId,
+    String? name,
+    Map<String, String> metadata = const {},
+  }) => _database.transaction(() async {
+    final target = listId ?? await createList(name!);
+    await add(items, {target}, metadata: metadata);
+    return target;
+  });
 
   Future<void> renameList(int id, String name) async {
     await (_database.update(_database.favoriteLists)
@@ -85,9 +158,16 @@ class FavoritesRepository {
 
   Future<void> add(
     Iterable<({String source, String id, String title})> items,
-    Set<int> listIds,
-  ) => _database.transaction(() async {
+    Set<int> listIds, {
+    Map<String, String> metadata = const {},
+  }) => _database.transaction(() async {
     await _checkLists(listIds);
+    final members = await _database.select(_database.favoriteMemberships).get();
+    final next = <int, int>{};
+    for (final member in members) {
+      final value = member.sortOrder + 1;
+      if (value > (next[member.listId] ?? 0)) next[member.listId] = value;
+    }
     for (final item in items) {
       await _database
           .into(_database.favoriteComics)
@@ -96,6 +176,7 @@ class FavoritesRepository {
               source: item.source,
               comicId: item.id,
               title: item.title,
+              metadata: metadata[_key(item.source, item.id)],
               addedAt: _timestamp(),
             ),
             mode: InsertMode.insertOrIgnore,
@@ -106,6 +187,11 @@ class FavoritesRepository {
             .insert(
               FavoriteMembership(
                 listId: listId,
+                sortOrder: next.update(
+                  listId,
+                  (value) => value + 1,
+                  ifAbsent: () => 0,
+                ),
                 source: item.source,
                 comicId: item.id,
                 addedAt: _timestamp(),
@@ -118,8 +204,9 @@ class FavoritesRepository {
 
   Future<void> setLists(
     ({String source, String id, String title}) item,
-    Set<int> listIds,
-  ) => _database.transaction(() async {
+    Set<int> listIds, {
+    Map<String, String> metadata = const {},
+  }) => _database.transaction(() async {
     await _checkLists(listIds);
     await (_database.delete(_database.favoriteMemberships)..where(
           (t) =>
@@ -128,7 +215,7 @@ class FavoritesRepository {
               t.listId.isNotIn(listIds),
         ))
         .go();
-    if (listIds.isNotEmpty) await add([item], listIds);
+    if (listIds.isNotEmpty) await add([item], listIds, metadata: metadata);
     await _cleanOrphans();
   });
 

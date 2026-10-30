@@ -217,6 +217,12 @@ class SourcesModel extends ChangeNotifier {
       SearchFilter(Map<String, Object?>.from(filter as Map)),
   ];
 
+  List<CategorySource> get favoriteSources => [
+    for (final row in _ordered)
+      if (row.enabled && _descriptions[row.id]?['favorites'] != null)
+        CategorySource(row.id, row.manifest.name, _revision(row)),
+  ];
+
   List<CategorySource> get categorySources => [
     for (final row in records.values)
       if (row.enabled)

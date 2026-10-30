@@ -22,6 +22,83 @@ void main() {
   });
   tearDown(() => database.close());
 
+  test(
+    'Folder and comic order persist independently; appended comics stay last',
+    () async {
+      final a = await store.createList('A');
+      final b = await store.createList('B');
+      await store.reorderLists([b, a]);
+      await store.add([first, second], {a, b});
+      await store.reorderComics(a, [second.identity.key, first.identity.key]);
+      var snapshot = await store.load();
+      expect(snapshot.lists.map((l) => l.id), [b, a]);
+      expect(snapshot.customOrders[a], [
+        second.identity.key,
+        first.identity.key,
+      ]);
+      expect(snapshot.customOrders[b], [
+        first.identity.key,
+        second.identity.key,
+      ]);
+      const third = FavoriteItem(ComicIdentity('online', 'third'), 'Third');
+      await store.add([third], {a});
+      snapshot = await store.load();
+      expect(snapshot.customOrders[a], [
+        second.identity.key,
+        first.identity.key,
+        third.identity.key,
+      ]);
+      await expectLater(store.reorderLists([a, a]), throwsStateError);
+      await expectLater(
+        store.reorderComics(a, [first.identity.key]),
+        throwsStateError,
+      );
+      expect((await store.load()).customOrders[a], snapshot.customOrders[a]);
+      await store.saveView('local/$a', '{"grid":true}');
+      expect(
+        await Favorites(FavoritesRepository(database)).view('local/$a'),
+        '{"grid":true}',
+      );
+    },
+  );
+
+  test(
+    'Copy transaction creates or merges atomically and preserves metadata',
+    () async {
+      const summary = ComicSummary(
+        sourceId: 'online',
+        id: 'one',
+        title: 'Second',
+        tags: [ComicTag(kind: 'genre', name: 'Adventure')],
+      );
+      const item = FavoriteItem(
+        ComicIdentity('online', 'one'),
+        'Second',
+        summary: summary,
+      );
+      final id = await store.copyToLocal([item, item], name: 'Copied');
+      var snapshot = await store.load();
+      expect(snapshot.inList(id), hasLength(1));
+      expect(
+        snapshot.summary(snapshot.comics.single).tags.single.name,
+        'Adventure',
+      );
+      final before = snapshot.comics.single.addedAt;
+      await store.copyToLocal([item], listId: id);
+      expect((await store.load()).comics.single.addedAt, before);
+      await expectLater(
+        store.copyToLocal([first], name: 'Copied'),
+        throwsA(anything),
+      );
+      expect((await store.load()).comics, snapshot.comics);
+      await expectLater(
+        store.copyToLocal([first], listId: -1),
+        throwsStateError,
+      );
+      expect((await store.load()).lists, snapshot.lists);
+    },
+  );
+
   test('Editing memberships is atomic and preserves retained membership timestamps', () async {
     final a = await store.createList('A');
     final b = await store.createList('B');
