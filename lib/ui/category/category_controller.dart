@@ -3,20 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/categories.dart';
-import '../../models/sources.dart';
-
-final categoryCatalogProvider = FutureProvider<CategoryCatalog?>((ref) async {
-  final sources = ref.watch(sourceCatalogProvider);
-  if (sources == null) return null;
-  final catalog = await CategoryCatalog.load(sources);
-  if (!ref.mounted) {
-    catalog.dispose();
-    return null;
-  }
-  ref.onDispose(catalog.dispose);
-  return catalog;
-});
+import '../../services/categories/categories.dart';
+import '../../models/sources/sources.dart';
 
 class CategoryState {
   const CategoryState({
@@ -39,7 +27,7 @@ final categoryControllerProvider =
     NotifierProvider<CategoryController, CategoryState>(CategoryController.new);
 
 class CategoryController extends Notifier<CategoryState> {
-  CategoryCatalog? _catalog;
+  CategoryService? _catalog;
   int _request = 0;
   bool _active = true;
 
@@ -82,8 +70,8 @@ class CategoryController extends Notifier<CategoryState> {
       }
     }
 
-    catalog.addListener(changed);
-    ref.onDispose(() => catalog.removeListener(changed));
+    catalog.model.addListener(changed);
+    ref.onDispose(() => catalog.model.removeListener(changed));
     scheduleMicrotask(() {
       if (ref.mounted) _reset();
     });

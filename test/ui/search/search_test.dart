@@ -3,9 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/app/shell.dart';
-import 'package:oho/models/search.dart';
+import 'package:oho/services/search/search.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
-import 'package:oho/ui/search/search_controller.dart';
 import 'package:oho/ui/search/search_page.dart';
 import 'package:oho/ui/shared/comic_list.dart';
 
@@ -13,11 +12,14 @@ import '../../support/explore_fixture.dart';
 
 void main() {
   late ExploreFixture fixture;
-  late SearchCatalog catalog;
+  late SearchService catalog;
   setUp(() async {
     fixture = ExploreFixture();
     await fixture.initialize();
-    catalog = await SearchCatalog.load(fixture.sources);
+    catalog = SearchService(
+      fixture.sources,
+      await SearchCatalogModel.load(fixture.sources.model),
+    );
   });
 
   void searchTest(String name, Future<void> Function(WidgetTester) body) {

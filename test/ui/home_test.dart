@@ -8,11 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/history.dart';
-import 'package:oho/models/comics.dart';
-import 'package:oho/models/history.dart';
-import 'package:oho/models/downloads.dart';
-import 'package:oho/models/home.dart';
-import 'package:oho/models/reader.dart';
+import 'package:oho/services/comics/comics.dart';
+import 'package:oho/models/history/history.dart';
+import 'package:oho/models/downloads/downloads.dart';
+import 'package:oho/models/home/home.dart';
+import 'package:oho/models/reader/reader.dart';
 import 'package:oho/ui/downloads/downloads_controller.dart';
 import 'package:oho/ui/local/local_controller.dart';
 import 'package:oho/ui/home/home_controller.dart';
@@ -22,7 +22,7 @@ import 'package:oho/ui/shared/comic_cover.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
-class _Comics extends Comics {
+class _Comics extends ComicsService {
   int requests = 0;
   @override
   Future<Uint8List> thumbnail(ComicSummary summary) async {

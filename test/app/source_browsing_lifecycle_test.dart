@@ -1,18 +1,17 @@
+import 'package:oho/app/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/oho_app.dart';
-import 'package:oho/models/categories.dart';
-import 'package:oho/models/reader.dart';
-import 'package:oho/ui/category/category_controller.dart';
-import 'package:oho/ui/explore/explore_controller.dart';
+import 'package:oho/services/categories/categories.dart';
+import 'package:oho/models/reader/reader.dart';
 
 import '../support/category_fixture.dart';
 import '../support/reader_settings.dart';
 
 void main() {
   late CategoryFixture fixture;
-  late CategoryCatalog categories;
+  late CategoryService categories;
   late ReaderSettingsModel settings;
   var closed = false;
 
@@ -30,7 +29,10 @@ void main() {
     for (final source in [...fixture.sources.installed]) {
       await fixture.sources.remove(source.manifest.id);
     }
-    categories = await CategoryCatalog.load(fixture.sources);
+    categories = CategoryService(
+      fixture.sources,
+      await CategoryCatalogModel.load(fixture.sources.model),
+    );
     Future<void> requireConfigured() async {
       final url = await fixture.host!('settings.get', {'key': 'baseUrl'});
       if (url == '') throw StateError('服务器尚未配置');

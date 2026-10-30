@@ -4,15 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/database.dart';
 import '../database/repositories/read_later.dart';
-import '../models/read_later.dart';
-import '../models/downloads.dart';
-import '../models/history.dart';
-import '../models/home.dart';
-import '../models/favorites.dart';
-import '../models/comics.dart';
-import '../models/reader.dart';
-import '../models/sources.dart';
-import '../models/theme.dart';
+import '../models/read_later/read_later.dart';
+import '../services/downloads/downloads.dart';
+import '../models/history/history.dart';
+import '../models/home/home.dart';
+import '../models/favorites/favorites.dart';
+import '../services/comics/comics.dart';
+import '../models/reader/reader.dart';
+import '../services/source/catalog.dart';
+import '../models/theme/theme.dart';
 import 'providers.dart';
 import 'shell.dart';
 
@@ -33,12 +33,12 @@ class OhoApp extends StatefulWidget {
   final ReaderSettingsModel readerSettings;
   final ThemeSettingsModel? themeSettings;
   final HomeSettingsModel? homeSettings;
-  final LocalCatalog? localComics;
+  final LocalComicsService? localComics;
   final History? history;
   final Favorites? favorites;
   final AppDatabase? database;
-  final SourceCatalog? sources;
-  final Downloads? downloads;
+  final SourceService? sources;
+  final DownloadService? downloads;
 
   @override
   State<OhoApp> createState() => _OhoAppState();

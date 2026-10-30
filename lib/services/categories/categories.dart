@@ -1,0 +1,103 @@
+import 'package:flutter/foundation.dart';
+
+import '../../models/categories/categories.dart';
+import '../source/catalog.dart';
+import '../../models/comics/comics.dart';
+import '../comics/pagination.dart';
+export '../../models/categories/categories.dart';
+
+class CategoryService implements Listenable {
+  CategoryService(this._sources, this.model) {
+    model.addListener(_syncCovers);
+  }
+  final SourceService _sources;
+
+  /// Ownership of the injected model transfers to this service.
+  final CategoryCatalogModel model;
+  bool _disposed = false;
+  final _covers = <(String, String, String), Future<Uint8List>>{};
+  static const storageKey = CategoryCatalogModel.storageKey;
+  List<CategorySource> get entries => model.entries;
+  List<CategorySource> get _entries => model.entries;
+  Future<void> get saved => model.saved;
+  static const orderStorageKey = CategoryCatalogModel.orderStorageKey;
+  CategorySource? get selected => model.selected;
+  String? get error => model.error;
+  void select(String id) => model.select(id);
+  Future<void> reorder(int oldIndex, int newIndex) =>
+      model.reorder(oldIndex, newIndex);
+
+  @override
+  void addListener(VoidCallback listener) => model.addListener(listener);
+  @override
+  void removeListener(VoidCallback listener) => model.removeListener(listener);
+  void _syncCovers() {
+    final revisions = {for (final entry in entries) entry.id: entry.revision};
+    _covers.removeWhere((key, _) => revisions[key.$1] != key.$2);
+  }
+
+  void _check(CategorySource source) {
+    if (!_entries.any(
+      (entry) => entry.id == source.id && entry.revision == source.revision,
+    )) {
+      throw const SourceException('notFound', '漫画源已更改或不可用，请返回分类页');
+    }
+  }
+
+  Future<List<CategoryGroup>> getCategories(CategorySource source) async {
+    _check(source);
+    final plugin = await _sources.load(source.id);
+    if (!plugin.supports('getCategories')) return const [];
+    final data = await plugin.call('getCategories') as List;
+    _check(source);
+    return [
+      for (final group in data.cast<Map>())
+        CategoryGroup(group['title'] as String, [
+          for (final item in (group['items'] as List).cast<Map>())
+            CategoryEntry(
+              source,
+              item['title'] as String,
+              item['target'] as Map,
+            ),
+        ]),
+    ];
+  }
+
+  Future<ComicPage> getPage(CategoryEntry entry, String? cursor) async {
+    _check(entry.source);
+    final plugin = await _sources.load(entry.source.id);
+    final data = await plugin.call('getList', {
+      'target': entry.target,
+      'cursor': cursor,
+      'filters': <String, Object?>{},
+    }) as Map;
+    _check(entry.source);
+    return ComicPage.fromJson(entry.source.id, data);
+  }
+
+  Future<Uint8List> readCover(CategoryEntry entry, ComicSummary comic) {
+    _check(entry.source);
+    final key = (entry.source.id, entry.source.revision, comic.coverUrl!);
+    return _covers.putIfAbsent(key, () {
+      final future = () async {
+        final plugin = await _sources.load(entry.source.id);
+        return plugin.readCover(comic.coverUrl!);
+      }();
+      future.then<void>(
+        (_) {},
+        onError: (Object _, StackTrace _) {
+          if (identical(_covers[key], future)) _covers.remove(key);
+        },
+      );
+      return future;
+    });
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    model.removeListener(_syncCovers);
+    _covers.clear();
+    model.dispose();
+  }
+}

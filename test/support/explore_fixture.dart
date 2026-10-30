@@ -6,9 +6,9 @@ import 'dart:typed_data';
 import 'package:drift/native.dart';
 import 'package:oho/database/database.dart';
 import 'package:oho/database/repositories/sources.dart';
-import 'package:oho/models/explore.dart';
-import 'package:oho/models/sources.dart';
-import 'package:oho/services/source/api.dart';
+import 'package:oho/services/explore/explore.dart';
+import 'package:oho/services/source/catalog.dart';
+import 'package:oho/models/sources/api.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -17,8 +17,8 @@ import 'source_secrets.dart';
 class ExploreFixture {
   late Directory directory;
   late AppDatabase database;
-  late SourceCatalog sources;
-  late ExploreCatalog explore;
+  late SourceService sources;
+  late ExploreService explore;
   final columns = <String, List<String>>{};
   final settings = <Map<String, Object?>>[];
   final categories = <String, List<Map<String, Object?>>>{};
@@ -42,10 +42,9 @@ class ExploreFixture {
         InMemorySharedPreferencesAsync.withData({});
     directory = await Directory.systemTemp.createTemp('oho_explore_');
     database = AppDatabase.withExecutor(NativeDatabase.memory());
-    sources = SourceCatalog(
-      SourcesRepository(database),
+    sources = SourceService(
+      SourcesModel(SourcesRepository(database), secrets: MemorySourceSecrets()),
       directory,
-      secrets: MemorySourceSecrets(),
       runtimeFactory: (script, host) async {
         this.host = host;
         return _Runtime(this, SourceManifest.parse(script).id);
@@ -54,7 +53,10 @@ class ExploreFixture {
     await sources.initialize();
     await install('alpha', ['latest', 'popular']);
     await install('beta', ['latest']);
-    explore = await ExploreCatalog.load(sources);
+    explore = ExploreService(
+      sources,
+      await ExploreCatalogModel.load(sources.model),
+    );
     await explore.saved;
   }
 

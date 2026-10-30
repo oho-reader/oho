@@ -1,7 +1,6 @@
+import 'package:oho/app/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import 'explore_controller.dart';
 
 class ExploreSettingsPage extends ConsumerWidget {
   const ExploreSettingsPage({super.key});
@@ -28,7 +27,7 @@ class ExploreSettingsPage extends ConsumerWidget {
         data: (catalog) {
           if (catalog == null) return const SizedBox.expand();
           return ListenableBuilder(
-            listenable: catalog,
+            listenable: catalog.model,
             builder: (context, _) {
               final entries = catalog.entries;
               return Column(

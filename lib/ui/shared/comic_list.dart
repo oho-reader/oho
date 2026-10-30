@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../models/comics.dart';
+import '../../models/comics/comics.dart';
 
 class ComicListEntry {
   const ComicListEntry({

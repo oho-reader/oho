@@ -1,15 +1,19 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/database.dart';
-import '../models/downloads.dart';
-import '../models/favorites.dart';
-import '../models/history.dart';
-import '../models/home.dart';
-import '../models/comics.dart';
-import '../models/reader.dart';
-import '../models/read_later.dart';
-import '../models/sources.dart';
-import '../models/theme.dart';
+import '../database/repositories/preferences.dart';
+import '../services/categories/categories.dart';
+import '../services/explore/explore.dart';
+import '../services/search/search.dart';
+import '../services/downloads/downloads.dart';
+import '../models/favorites/favorites.dart';
+import '../models/history/history.dart';
+import '../models/home/home.dart';
+import '../services/comics/comics.dart';
+import '../models/reader/reader.dart';
+import '../models/read_later/read_later.dart';
+import '../services/source/catalog.dart';
+import '../models/theme/theme.dart';
 
 // The application owns these resources; providers expose, but do not close them.
 final databaseProvider = Provider<AppDatabase>(
@@ -21,24 +25,89 @@ final readerSettingsModelProvider = Provider<ReaderSettingsModel>(
 );
 
 final themeSettingsModelProvider = Provider<ThemeSettingsModel>((ref) {
-  final model = ThemeSettingsModel();
+  final model = ThemeSettingsModel(
+    store: ref.watch(preferencesRepositoryProvider),
+  );
   ref.onDispose(model.dispose);
   return model;
 });
 
 final homeSettingsModelProvider = Provider<HomeSettingsModel>((ref) {
-  final model = HomeSettingsModel();
+  final model = HomeSettingsModel(
+    store: ref.watch(preferencesRepositoryProvider),
+  );
   ref.onDispose(model.dispose);
   return model;
 });
 
-final sourceCatalogProvider = Provider<SourceCatalog?>((ref) => null);
-final localCatalogProvider = Provider<LocalCatalog?>((ref) => null);
-final downloadsProvider = Provider<Downloads?>((ref) => null);
+final preferencesRepositoryProvider = Provider<PreferencesRepository>(
+  (ref) => PreferencesRepository(),
+);
+
+final sourceCatalogProvider = Provider<SourceService?>((ref) => null);
+final sourcesModelProvider = Provider<SourcesModel?>(
+  (ref) => ref.watch(sourceCatalogProvider)?.model,
+);
+final downloadsModelProvider = Provider<DownloadsModel?>(
+  (ref) => ref.watch(downloadsProvider)?.model,
+);
+final localComicsModelProvider = Provider<LocalComicsModel?>(
+  (ref) => ref.watch(localCatalogProvider)?.model,
+);
+
+final exploreCatalogProvider = FutureProvider<ExploreService?>((ref) async {
+  final sources = ref.watch(sourceCatalogProvider);
+  if (sources == null) return null;
+  final model = await ExploreCatalogModel.load(
+    sources.model,
+    ref.watch(preferencesRepositoryProvider),
+  );
+  final service = ExploreService(sources, model);
+  if (!ref.mounted) {
+    service.dispose();
+    return null;
+  }
+  ref.onDispose(service.dispose);
+  return service;
+});
+
+final categoryCatalogProvider = FutureProvider<CategoryService?>((ref) async {
+  final sources = ref.watch(sourceCatalogProvider);
+  if (sources == null) return null;
+  final model = await CategoryCatalogModel.load(
+    sources.model,
+    ref.watch(preferencesRepositoryProvider),
+  );
+  final service = CategoryService(sources, model);
+  if (!ref.mounted) {
+    service.dispose();
+    return null;
+  }
+  ref.onDispose(service.dispose);
+  return service;
+});
+
+final searchCatalogProvider = FutureProvider<SearchService?>((ref) async {
+  final sources = ref.watch(sourceCatalogProvider);
+  if (sources == null) return null;
+  final model = await SearchCatalogModel.load(
+    sources.model,
+    ref.watch(preferencesRepositoryProvider),
+  );
+  final service = SearchService(sources, model);
+  if (!ref.mounted) {
+    service.dispose();
+    return null;
+  }
+  ref.onDispose(service.dispose);
+  return service;
+});
+final localCatalogProvider = Provider<LocalComicsService?>((ref) => null);
+final downloadsProvider = Provider<DownloadService?>((ref) => null);
 
 /// The same comic interface is used by local lists, Explore and details.
-final comicsProvider = Provider<Comics>(
-  (ref) => Comics(
+final comicsProvider = Provider<ComicsService>(
+  (ref) => ComicsService(
     local: ref.watch(localCatalogProvider),
     sources: ref.watch(sourceCatalogProvider),
     downloads: ref.watch(downloadsProvider),

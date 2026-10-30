@@ -3,20 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/comic_pagination.dart';
-import '../../models/search.dart';
-
-final searchCatalogProvider = FutureProvider<SearchCatalog?>((ref) async {
-  final sources = ref.watch(sourceCatalogProvider);
-  if (sources == null) return null;
-  final catalog = await SearchCatalog.load(sources);
-  if (!ref.mounted) {
-    catalog.dispose();
-    return null;
-  }
-  ref.onDispose(catalog.dispose);
-  return catalog;
-});
+import '../../services/comics/pagination.dart';
+import '../../services/search/search.dart';
 
 final searchControllerProvider = NotifierProvider.autoDispose
     .family<SearchController, SearchState, String>(SearchController.new);
@@ -38,8 +26,8 @@ class SearchState {
 class SearchController extends Notifier<SearchState> {
   SearchController(this.initialQuery);
   final String initialQuery;
-  SearchCatalog? _catalog;
-  ComicPagination? _pagination;
+  SearchService? _catalog;
+  ComicPaginationService? _pagination;
 
   @override
   SearchState build() {
@@ -59,8 +47,8 @@ class SearchController extends Notifier<SearchState> {
         _reset(state.query);
       }
 
-      catalog.addListener(changed);
-      ref.onDispose(() => catalog.removeListener(changed));
+      catalog.model.addListener(changed);
+      ref.onDispose(() => catalog.model.removeListener(changed));
       scheduleMicrotask(() {
         if (ref.mounted && identical(_catalog, catalog)) _reset(initialQuery);
       });
@@ -76,7 +64,7 @@ class SearchController extends Notifier<SearchState> {
     final generation = state.pagination.generation + 1;
     final pagination = selected == null || query.isEmpty
         ? null
-        : ComicPagination(
+        : ComicPaginationService(
             (cursor) => catalog!.getPage(selected.id, query, cursor),
             generation: generation,
           );

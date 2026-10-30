@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/providers.dart';
-import 'package:oho/models/reader.dart';
+import 'package:oho/models/reader/reader.dart';
 import 'package:oho/ui/reader/reader_controller.dart';
 
 import '../../support/reader_settings.dart';

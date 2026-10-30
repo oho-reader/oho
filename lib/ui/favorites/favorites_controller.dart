@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/comics.dart';
-import '../../models/favorites.dart';
+import '../../models/comics/comics.dart';
+import '../../models/favorites/favorites.dart';
 
 final favoritesSnapshotProvider = StreamProvider.autoDispose<FavoritesSnapshot>(
   (ref) {

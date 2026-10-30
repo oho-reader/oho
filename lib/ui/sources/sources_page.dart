@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/sources.dart';
+import '../../services/source/catalog.dart';
 import 'source_settings_page.dart';
 
 class SourcesPage extends ConsumerStatefulWidget {
@@ -50,7 +50,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
       ) ??
       false;
 
-  Future<void> _import(SourceCatalog catalog) => _run(() async {
+  Future<void> _import(SourceService catalog) => _run(() async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['js'],
@@ -94,7 +94,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
       body: catalog == null
           ? const Center(child: Text('漫画源尚未初始化'))
           : ListenableBuilder(
-              listenable: catalog,
+              listenable: catalog.model,
               builder: (context, _) {
                 final sources = catalog.installed;
                 return Column(

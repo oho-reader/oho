@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../models/comics.dart';
+import '../../services/comics/comics.dart';
 
 Future<String?> showReaderChapters(
   BuildContext context,
-  ComicDirectory directory,
+  ComicDirectoryService directory,
   String current,
 ) => showDialog<String>(
   context: context,
@@ -13,7 +13,7 @@ Future<String?> showReaderChapters(
 
 class _ChapterDialog extends StatefulWidget {
   const _ChapterDialog({required this.directory, required this.current});
-  final ComicDirectory directory;
+  final ComicDirectoryService directory;
   final String current;
   @override
   State<_ChapterDialog> createState() => _ChapterDialogState();

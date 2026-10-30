@@ -2,7 +2,7 @@ import 'package:dynamic_color/test_utils.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/oho_app.dart';
-import 'package:oho/models/theme.dart';
+import 'package:oho/models/theme/theme.dart';
 import 'package:oho/ui/theme/theme_settings_page.dart';
 
 import '../../support/reader_settings.dart';

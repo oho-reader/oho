@@ -6,12 +6,12 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/oho_app.dart';
-import 'package:oho/models/comics.dart';
-import 'package:oho/models/reader.dart';
+import 'package:oho/services/comics/comics.dart';
+import 'package:oho/models/reader/reader.dart';
 import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/history.dart';
 import 'package:oho/database/repositories/local.dart';
-import 'package:oho/models/history.dart';
+import 'package:oho/models/history/history.dart';
 import 'package:oho/ui/reader/viewport.dart';
 import 'package:oho/app/navigation.dart';
 import 'package:oho/ui/reader/reader_page.dart';
@@ -56,7 +56,7 @@ void main() {
   late Directory directory;
   late AppDatabase database;
   late History history;
-  late LocalCatalog store;
+  late LocalComicsService store;
   late LocalComic comic;
   late ReaderSettingsModel settings;
   late List<int> png;
@@ -82,10 +82,9 @@ void main() {
     directory = await Directory.systemTemp.createTemp('oho_history_flow_');
     database = AppDatabase.withExecutor(NativeDatabase.memory());
     history = History(HistoryRepository(database));
-    store = LocalCatalog(
-      LocalCatalogRepository(database),
+    store = LocalComicsService(
+      LocalComicsModel(LocalCatalogRepository(database), history: history),
       directory,
-      history: history,
     );
     await store.initialize();
     comic = await store.importArchive(
@@ -340,7 +339,7 @@ void main() {
               opened = ReadingNavigation(history: delayed).open(
                 context,
                 comic: ComicIdentity.local(comic.id),
-                chapterDirectory: Comics(local: store)
+                chapterDirectory: ComicsService(local: store)
                     .directory(ComicIdentity.local(comic.id)),
                 loadChapter: (_) => store.chapter(comic),
               );
@@ -399,7 +398,7 @@ void main() {
               onPressed: () => ReadingNavigation(history: history).open(
                 context,
                 comic: ComicIdentity.local(comic.id),
-                chapterDirectory: ComicDirectory(
+                chapterDirectory: ComicDirectoryService(
                   (_) => throw StateError(
                     'Explicit selection must not load the directory',
                   ),

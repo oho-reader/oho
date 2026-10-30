@@ -2,14 +2,14 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/oho_app.dart';
-import 'package:oho/models/comics.dart';
-import 'package:oho/models/reader.dart';
+import 'package:oho/models/comics/comics.dart';
+import 'package:oho/models/reader/reader.dart';
 import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/favorites.dart';
 import 'package:oho/database/repositories/history.dart';
 import 'package:oho/ui/favorites/favorite_selection_page.dart';
-import 'package:oho/models/favorites.dart';
-import 'package:oho/models/history.dart';
+import 'package:oho/models/favorites/favorites.dart';
+import 'package:oho/models/history/history.dart';
 import 'package:oho/ui/favorites/favorites_page.dart';
 
 import '../../support/reader_settings.dart';

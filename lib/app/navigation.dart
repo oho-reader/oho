@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../models/comics.dart';
-import '../models/history.dart';
-import '../models/reader.dart';
-import '../models/read_later.dart';
+import '../services/comics/comics.dart';
+import '../models/history/history.dart';
+import '../services/reader/reader.dart';
+import '../models/read_later/read_later.dart';
 import '../ui/reader/chapter_dialog.dart';
 import '../ui/reader/reader_page.dart';
 import '../ui/reader/reader_settings_page.dart';
@@ -27,7 +27,7 @@ class ReadingNavigation {
     required ComicIdentity comic,
     ComicSummary? summary,
     required FutureOr<ReadingChapter> Function(String chapterId) loadChapter,
-    required ComicDirectory chapterDirectory,
+    required ComicDirectoryService chapterDirectory,
     String? explicitChapterId,
     ReadingResumePolicy resumePolicy = ReadingResumePolicy.requireSavedChapter,
     Future<String?> Function(String chapterId, int direction)? adjacentChapter,
@@ -100,7 +100,7 @@ class _ReadingRoute extends StatefulWidget {
     this.adjacent,
     this.directory,
   });
-  final ComicDirectory? directory;
+  final ComicDirectoryService? directory;
   final ReadingSession initial;
   final Future<ReadingSession> Function(String id) prepare;
   final Future<String?> Function(String id, int direction)? adjacent;

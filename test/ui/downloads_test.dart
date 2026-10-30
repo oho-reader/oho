@@ -10,10 +10,10 @@ import 'package:oho/app/providers.dart';
 import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/downloads.dart';
 import 'package:oho/database/repositories/history.dart';
-import 'package:oho/models/comics.dart';
-import 'package:oho/models/downloads.dart';
-import 'package:oho/models/history.dart';
-import 'package:oho/models/reader.dart';
+import 'package:oho/services/comics/comics.dart';
+import 'package:oho/services/downloads/downloads.dart';
+import 'package:oho/models/history/history.dart';
+import 'package:oho/models/reader/reader.dart';
 import 'package:oho/ui/downloads/chapter_download_page.dart';
 import 'package:oho/ui/downloads/downloads_page.dart';
 import 'package:oho/ui/local/local_page.dart';
@@ -47,7 +47,7 @@ const chapters = [
 void main() {
   late Directory folder;
   late AppDatabase db;
-  late Downloads downloads;
+  late DownloadService downloads;
   late ReaderSettingsModel settings;
   late History history;
   late Uint8List bytes;
@@ -69,8 +69,8 @@ void main() {
     db = AppDatabase.withExecutor(NativeDatabase.memory());
     await db.open();
     history = History(HistoryRepository(db));
-    downloads = Downloads(
-      DownloadsRepository(db),
+    downloads = DownloadService(
+      DownloadsModel(DownloadsRepository(db)),
       folder,
       loadChapter: (_, id) async =>
           _Chapter(chapters.firstWhere((c) => c.id == id).title, bytes),
@@ -115,7 +115,7 @@ void main() {
   testWidgets(
     'download page paginates, selects chapters and prevents duplicates',
     (tester) async {
-      final directory = ComicDirectory(
+      final directory = ComicDirectoryService(
         (cursor) async => {
           'items': [
             if (cursor == null)

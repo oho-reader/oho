@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/home.dart';
+import '../../models/home/home.dart';
 import '../shared/comic_cover.dart';
 import 'home_controller.dart';
 

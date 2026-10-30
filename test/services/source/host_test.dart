@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/services/source/api.dart';
+import 'package:oho/models/sources/api.dart';
 import 'package:oho/services/source/host.dart';
 
 void main() {

@@ -1,8 +1,10 @@
+import 'package:oho/app/providers.dart';
+
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/models/categories.dart';
+import 'package:oho/services/categories/categories.dart';
 import 'package:oho/ui/category/category_controller.dart';
 import 'package:oho/ui/category/category_list_controller.dart';
 
@@ -11,7 +13,7 @@ import '../../support/category_fixture.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late CategoryFixture fixture;
-  late CategoryCatalog catalog;
+  late CategoryService catalog;
   late ProviderContainer container;
 
   Future<void> settle() async {
@@ -24,7 +26,10 @@ void main() {
   setUp(() async {
     fixture = CategoryFixture();
     await fixture.initialize();
-    catalog = await CategoryCatalog.load(fixture.sources);
+    catalog = CategoryService(
+      fixture.sources,
+      await CategoryCatalogModel.load(fixture.sources.model),
+    );
     container = ProviderContainer(
       overrides: [categoryCatalogProvider.overrideWith((ref) async => catalog)],
     );

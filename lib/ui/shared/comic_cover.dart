@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
-import '../../models/comics.dart';
+import '../../services/comics/comics.dart';
 
 class ComicCover extends StatelessWidget {
   const ComicCover({super.key, this.image, this.loading = false});
@@ -49,7 +49,7 @@ class ComicThumbnail extends StatefulWidget {
     required this.content,
     required this.summary,
   });
-  final Comics? content;
+  final ComicsService? content;
   final ComicSummary summary;
   @override
   State<ComicThumbnail> createState() => _ComicThumbnailState();

@@ -14,7 +14,7 @@ class DownloadSettingsPage extends ConsumerWidget {
       body: downloads == null
           ? const Center(child: Text('下载尚未初始化'))
           : ListenableBuilder(
-              listenable: downloads,
+              listenable: downloads.model,
               builder: (context, _) => ListView(
                 children: [
                   SwitchListTile(

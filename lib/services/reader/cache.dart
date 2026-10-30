@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
-import '../../models/comics.dart';
+import '../comics/comics.dart';
 
 /// Decoded pages belong to the reading session, never to viewport widgets.
 /// Successful pages survive navigation, mode changes and Flutter cache eviction.

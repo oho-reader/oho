@@ -1,10 +1,12 @@
+import 'package:oho/app/providers.dart';
+
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/models/comic_pagination.dart';
-import 'package:oho/models/search.dart';
-import 'package:oho/models/sources.dart';
+import 'package:oho/services/comics/pagination.dart';
+import 'package:oho/services/search/search.dart';
+import 'package:oho/models/sources/sources.dart';
 import 'package:oho/ui/search/search_controller.dart';
 
 import '../../support/explore_fixture.dart';
@@ -12,7 +14,7 @@ import '../../support/explore_fixture.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late ExploreFixture fixture;
-  late SearchCatalog catalog;
+  late SearchService catalog;
   late ProviderContainer container;
   late SearchController controller;
   final provider = searchControllerProvider('comic');
@@ -31,7 +33,10 @@ void main() {
   setUp(() async {
     fixture = ExploreFixture();
     await fixture.initialize();
-    catalog = await SearchCatalog.load(fixture.sources);
+    catalog = SearchService(
+      fixture.sources,
+      await SearchCatalogModel.load(fixture.sources.model),
+    );
     container = ProviderContainer(
       overrides: [searchCatalogProvider.overrideWith((ref) async => catalog)],
     );

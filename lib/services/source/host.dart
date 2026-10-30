@@ -7,7 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:html/parser.dart' as html;
 
-import 'api.dart';
+import '../../models/sources/api.dart';
 
 typedef SourceReadValue = Future<Object?> Function(
   String namespace,

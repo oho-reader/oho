@@ -1,10 +1,12 @@
+import 'package:oho/app/providers.dart';
+
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../models/comics.dart';
-import '../../models/search.dart';
+import '../../models/comics/comics.dart';
+import '../../services/search/search.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
@@ -26,7 +28,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     super.dispose();
   }
 
-  void _submit(SearchCatalog? catalog, String query) {
+  void _submit(SearchService? catalog, String query) {
     query = query.trim();
     if (query.isEmpty || catalog?.selected == null) return;
     _input.text = query;
@@ -308,7 +310,7 @@ class _SearchInput extends StatelessWidget {
 
 class _SourceSelector extends StatelessWidget {
   const _SourceSelector({required this.catalog});
-  final SearchCatalog? catalog;
+  final SearchService? catalog;
 
   @override
   Widget build(BuildContext context) {
@@ -359,7 +361,7 @@ class _SearchError extends StatelessWidget {
 
 class _SearchCover extends StatefulWidget {
   const _SearchCover({super.key, required this.catalog, required this.comic});
-  final SearchCatalog catalog;
+  final SearchService catalog;
   final ComicSummary comic;
 
   @override

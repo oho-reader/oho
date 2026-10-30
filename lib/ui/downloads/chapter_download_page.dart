@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
-import '../../models/comics.dart';
-import '../../models/downloads.dart';
+import '../../services/comics/comics.dart';
+import '../../services/downloads/downloads.dart';
 
 Future<void> openChapterDownloadPage(
   BuildContext context, {
   required ComicSummary comic,
-  required ComicDirectory directory,
-  required Downloads downloads,
+  required ComicDirectoryService directory,
+  required DownloadService downloads,
 }) => Navigator.of(context).push<void>(
   MaterialPageRoute(
     builder: (_) => ChapterDownloadPage(
@@ -27,8 +27,8 @@ class ChapterDownloadPage extends StatefulWidget {
   });
 
   final ComicSummary comic;
-  final ComicDirectory directory;
-  final Downloads downloads;
+  final ComicDirectoryService directory;
+  final DownloadService downloads;
 
   @override
   State<ChapterDownloadPage> createState() => _ChapterDownloadPageState();
@@ -51,7 +51,7 @@ class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
   @override
   void initState() {
     super.initState();
-    widget.downloads.addListener(_changed);
+    widget.downloads.model.addListener(_changed);
     _load();
   }
 
@@ -61,7 +61,7 @@ class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
 
   @override
   void dispose() {
-    widget.downloads.removeListener(_changed);
+    widget.downloads.model.removeListener(_changed);
     super.dispose();
   }
 

@@ -6,9 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/navigation.dart';
 import '../../app/providers.dart';
-import '../../models/comics.dart';
-import '../../models/downloads.dart';
-import '../../models/reader.dart';
+import '../../models/comics/comics.dart';
+import '../../services/downloads/downloads.dart';
+import '../../services/reader/reader.dart';
 import '../downloads/downloads_controller.dart';
 import '../downloads/downloads_page.dart';
 import '../favorites/favorites_controller.dart';
@@ -204,7 +204,7 @@ class _DownloadedCover extends StatefulWidget {
     required this.downloads,
     required this.content,
   });
-  final Downloads downloads;
+  final DownloadService downloads;
   final DownloadContent content;
   @override
   State<_DownloadedCover> createState() => _DownloadedCoverState();

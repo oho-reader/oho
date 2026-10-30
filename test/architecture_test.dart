@@ -46,12 +46,14 @@ void main() {
     for (final entry in Directory('lib').listSync().whereType<Directory>()) {
       expect(directories, contains(p.basename(entry.path)), reason: entry.path);
     }
-    for (final file in dartFiles('lib/services')) {
-      expect(
-        p.split(p.relative(file.path, from: 'lib/services')).length,
-        greaterThanOrEqualTo(2),
-        reason: file.path,
-      );
+    for (final directory in ['lib/models', 'lib/services']) {
+      for (final file in dartFiles(directory)) {
+        expect(
+          p.split(p.relative(file.path, from: directory)).length,
+          greaterThanOrEqualTo(2),
+          reason: file.path,
+        );
+      }
     }
   });
 
@@ -63,14 +65,38 @@ void main() {
           forbidDirectories(file, uri, ['lib/database']);
           final target = targetPath(file, uri);
           if (p.isWithin('lib/services', target)) {
+            final businessInterfaces = {
+              'lib/services/categories/categories.dart',
+              'lib/services/explore/explore.dart',
+              'lib/services/search/search.dart',
+              'lib/services/comics/comics.dart',
+              'lib/services/comics/local.dart',
+              'lib/services/comics/directory.dart',
+              'lib/services/comics/pagination.dart',
+              'lib/services/downloads/downloads.dart',
+              'lib/services/source/catalog.dart',
+            }.map(p.normalize);
             expect(
-              p.isWithin('lib/services/reader', target),
+              p.isWithin('lib/services/reader', target) ||
+                  businessInterfaces.contains(target),
               isTrue,
               reason: '${file.path}: $uri',
             );
           }
           expect(uri, isNot('dart:io'), reason: file.path);
-          expect(uri.startsWith('package:drift/'), isFalse, reason: file.path);
+          for (final package in [
+            'drift',
+            'shared_preferences',
+            'flutter_secure_storage',
+            'dio',
+            'http',
+          ]) {
+            expect(
+              uri.startsWith('package:$package/'),
+              isFalse,
+              reason: file.path,
+            );
+          }
         }
       }
     },
@@ -112,10 +138,37 @@ void main() {
             isFalse,
             reason: file.path,
           );
-          if (directory == 'lib/services') {
+          if (directory == 'lib/models') {
+            forbidDirectories(file, uri, ['lib/services']);
+            expect(uri, isNot('dart:io'), reason: file.path);
+            for (final package in [
+              'dio',
+              'http',
+              'cookie_jar',
+              'connectivity_plus',
+              'path_provider',
+              'jsf',
+            ]) {
+              expect(
+                uri.startsWith('package:$package/'),
+                isFalse,
+                reason: file.path,
+              );
+            }
+          } else {
             forbidDirectories(file, uri, ['lib/database']);
             expect(
               uri.startsWith('package:drift/'),
+              isFalse,
+              reason: file.path,
+            );
+          }
+          for (final package in [
+            'shared_preferences',
+            'flutter_secure_storage',
+          ]) {
+            expect(
+              uri.startsWith('package:$package/'),
               isFalse,
               reason: file.path,
             );
@@ -135,6 +188,58 @@ void main() {
           );
         }
       }
+    }
+  });
+
+  test('Storage plugins are confined to repositories and source tests use fake runtimes', () {
+    for (final file in dartFiles('lib')) {
+      for (final uri in imports(file)) {
+        if (uri.startsWith('package:shared_preferences/') ||
+            uri.startsWith('package:flutter_secure_storage/')) {
+          expect(
+            p.isWithin('lib/database/repositories', p.normalize(file.path)),
+            isTrue,
+            reason: '${file.path}: $uri',
+          );
+        }
+      }
+    }
+    for (final file in dartFiles('test')) {
+      for (final uri in imports(file)) {
+        expect(uri.startsWith('package:jsf/'), isFalse, reason: file.path);
+        expect(
+          targetPath(file, uri),
+          isNot(p.normalize('lib/services/source/jsf_runtime.dart')),
+          reason: file.path,
+        );
+      }
+    }
+  });
+
+  test('Business and execution libraries have no circular dependencies', () {
+    final files = {
+      for (final directory in ['lib/models', 'lib/services'])
+        for (final file in dartFiles(directory)) p.normalize(file.path): file,
+    };
+    final visited = <String>{};
+    final active = <String>{};
+    void visit(String path) {
+      expect(
+        active,
+        isNot(contains(path)),
+        reason: 'Import cycle: ${[...active, path].join(' -> ')}',
+      );
+      if (!visited.add(path)) return;
+      active.add(path);
+      for (final uri in imports(files[path]!)) {
+        final target = targetPath(files[path]!, uri);
+        if (files.containsKey(target)) visit(target);
+      }
+      active.remove(path);
+    }
+
+    for (final path in files.keys) {
+      visit(path);
     }
   });
 

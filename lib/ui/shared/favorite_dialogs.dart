@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../models/favorites.dart';
+import '../../models/favorites/favorites.dart';
 
 Future<int?> showFavoriteListEditor(
   BuildContext context,

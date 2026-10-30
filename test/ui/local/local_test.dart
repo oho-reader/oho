@@ -8,10 +8,10 @@ import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/favorites.dart';
 import 'package:oho/database/repositories/history.dart';
 import 'package:oho/database/repositories/local.dart';
-import 'package:oho/models/comics.dart';
-import 'package:oho/models/reader.dart';
-import 'package:oho/models/favorites.dart';
-import 'package:oho/models/history.dart';
+import 'package:oho/services/comics/comics.dart';
+import 'package:oho/models/reader/reader.dart';
+import 'package:oho/models/favorites/favorites.dart';
+import 'package:oho/models/history/history.dart';
 import 'package:oho/ui/local/local_page.dart';
 import 'package:oho/ui/reader/reader_page.dart';
 import 'package:oho/ui/reader/viewport.dart';
@@ -25,7 +25,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory directory;
   late AppDatabase database;
-  late LocalCatalog store;
+  late LocalComicsService store;
   late ReaderSettingsModel settings;
   late List<int> png;
 
@@ -44,7 +44,10 @@ void main() {
     directory = await Directory.systemTemp.createTemp('oho_local_page_');
     database = AppDatabase.withExecutor(NativeDatabase.memory());
     await database.open();
-    store = LocalCatalog(LocalCatalogRepository(database), directory);
+    store = LocalComicsService(
+      LocalComicsModel(LocalCatalogRepository(database)),
+      directory,
+    );
     await store.initialize();
     settings = await createReaderSettings();
     for (final title in ['first', 'second', 'third']) {
@@ -172,10 +175,9 @@ void main() {
   ) async {
     final favorites = Favorites(FavoritesRepository(database));
     final history = History(HistoryRepository(database));
-    final liveStore = LocalCatalog(
-      LocalCatalogRepository(database),
+    final liveStore = LocalComicsService(
+      LocalComicsModel(LocalCatalogRepository(database), history: history),
       directory,
-      history: history,
     );
     late LocalComic third;
     late int listId;

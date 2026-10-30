@@ -1,3 +1,5 @@
+import 'package:oho/app/providers.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,8 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/oho_app.dart';
-import 'package:oho/models/reader.dart';
-import 'package:oho/ui/explore/explore_controller.dart';
+import 'package:oho/models/reader/reader.dart';
 import 'package:oho/ui/explore/explore_page.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/explore/explore_settings_page.dart';

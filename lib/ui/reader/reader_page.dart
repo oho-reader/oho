@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/navigation.dart';
-import '../../models/comics.dart';
-import '../../models/reader.dart';
+import '../../models/comics/comics.dart';
+import '../../services/reader/reader.dart';
 import '../../services/reader/cache.dart';
 import 'reader_controller.dart';
 import 'viewport.dart';

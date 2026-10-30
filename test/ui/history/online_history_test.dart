@@ -9,10 +9,10 @@ import 'package:oho/app/providers.dart';
 import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/history.dart';
 import 'package:oho/database/repositories/favorites.dart';
-import 'package:oho/models/comics.dart';
-import 'package:oho/models/history.dart';
-import 'package:oho/models/favorites.dart';
-import 'package:oho/models/reader.dart';
+import 'package:oho/services/comics/comics.dart';
+import 'package:oho/models/history/history.dart';
+import 'package:oho/models/favorites/favorites.dart';
+import 'package:oho/models/reader/reader.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/history/history_page.dart';
 import 'package:oho/ui/favorites/favorites_page.dart';
@@ -33,7 +33,7 @@ final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
 );
 
-class _OnlineComics extends Comics {
+class _OnlineComics extends ComicsService {
   @override
   Future<ComicDetails> details(
     ComicSummary summary, {
@@ -42,7 +42,7 @@ class _OnlineComics extends Comics {
   @override
   Future<Uint8List> cover(ComicSummary summary) async => _png;
   @override
-  ComicDirectory directory(ComicIdentity comic) => ComicDirectory(
+  ComicDirectoryService directory(ComicIdentity comic) => ComicDirectoryService(
     (_) async => {
       'items': [
         {'id': 'main', 'title': _title, 'order': 1},
@@ -55,7 +55,7 @@ class _OnlineComics extends Comics {
       _Chapter();
 }
 
-class _CoverlessComics extends Comics {
+class _CoverlessComics extends ComicsService {
   static const summary = ComicSummary(
     sourceId: 'alpha',
     id: 'coverless',
@@ -69,7 +69,7 @@ class _CoverlessComics extends Comics {
   }) async => ComicDetails(_CoverlessComics.summary);
 
   @override
-  ComicDirectory directory(ComicIdentity comic) =>
+  ComicDirectoryService directory(ComicIdentity comic) =>
       _OnlineComics().directory(comic);
 
   @override

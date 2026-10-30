@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/navigation.dart';
 import '../../app/providers.dart';
-import '../../models/comics.dart';
+import '../../services/comics/comics.dart';
 import '../comic_detail/comic_detail_page.dart';
 import 'comic_cover.dart';
 
@@ -12,7 +12,7 @@ class LibraryContent {
   bool _opening = false;
 
   Widget cover(
-    Comics? content,
+    ComicsService? content,
     ComicIdentity identity, {
     ComicSummary? summary,
   }) => identity.source == 'local'
@@ -31,7 +31,7 @@ class LibraryContent {
   Future<void> open(
     BuildContext context,
     WidgetRef ref,
-    Comics? content,
+    ComicsService? content,
     ComicIdentity identity, {
     String? title,
   }) async {

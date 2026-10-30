@@ -3,21 +3,9 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/comic_pagination.dart';
-import '../../models/explore.dart';
-import '../../models/sources.dart';
-
-final exploreCatalogProvider = FutureProvider<ExploreCatalog?>((ref) async {
-  final sources = ref.watch(sourceCatalogProvider);
-  if (sources == null) return null;
-  final catalog = await ExploreCatalog.load(sources);
-  if (!ref.mounted) {
-    catalog.dispose();
-    return null;
-  }
-  ref.onDispose(catalog.dispose);
-  return catalog;
-});
+import '../../services/comics/pagination.dart';
+import '../../services/explore/explore.dart';
+import '../../models/sources/sources.dart';
 
 /// Retained across shell navigation, without persisting fetched pages to disk.
 final exploreControllerProvider =
@@ -39,8 +27,8 @@ class ExploreViewState {
 }
 
 class ExploreController extends Notifier<ExploreViewState> {
-  ExploreCatalog? _catalog;
-  final _pagination = <String, ComicPagination>{};
+  ExploreService? _catalog;
+  final _pagination = <String, ComicPaginationService>{};
   bool _active = true;
 
   /// Catalog changes may arrive after this page was removed or covered.
@@ -78,8 +66,8 @@ class ExploreController extends Notifier<ExploreViewState> {
     _catalog = catalog;
     if (catalog == null) return const ExploreViewState();
     void changed() => _reconcile();
-    catalog.addListener(changed);
-    ref.onDispose(() => catalog.removeListener(changed));
+    catalog.model.addListener(changed);
+    ref.onDispose(() => catalog.model.removeListener(changed));
     final entries = catalog.entries;
     final selected = entries.firstOrNull?.key;
     if (selected != null) _scheduleLoad();
@@ -121,7 +109,7 @@ class ExploreController extends Notifier<ExploreViewState> {
     if (!_active || _pagination.containsKey(key)) return;
     final entry = state.entries.firstWhere((entry) => entry.key == key);
     final catalog = _catalog!;
-    final pagination = ComicPagination(
+    final pagination = ComicPaginationService(
       (cursor) => catalog.getPage(entry, cursor),
     );
     _pagination[key] = pagination;
@@ -135,7 +123,7 @@ class ExploreController extends Notifier<ExploreViewState> {
     unawaited(pagination.load());
   }
 
-  ComicPagination? get _selected => _pagination[state.selectedKey];
+  ComicPaginationService? get _selected => _pagination[state.selectedKey];
 
   Future<void> next() async => await _selected?.next();
   void previous() => _selected?.previous();

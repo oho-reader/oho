@@ -1,14 +1,15 @@
+import 'package:oho/app/providers.dart';
+
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../models/categories.dart';
-import '../../models/comics.dart';
+import '../../services/categories/categories.dart';
+import '../../models/comics/comics.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
-import 'category_controller.dart';
 import 'category_list_controller.dart';
 
 class CategoryListPage extends ConsumerWidget {
@@ -149,7 +150,7 @@ class _CategoryCover extends StatefulWidget {
     required this.entry,
     required this.comic,
   });
-  final CategoryCatalog catalog;
+  final CategoryService catalog;
   final CategoryEntry entry;
   final ComicSummary comic;
   @override

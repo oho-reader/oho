@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../models/reader.dart';
+import '../../models/reader/reader.dart';
 import 'reader_controller.dart';
 
 class ReaderSettingsPage extends ConsumerWidget {

@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/comics.dart';
+import '../../services/comics/comics.dart';
 
 final comicDetailControllerProvider = Provider.autoDispose
     .family<ComicDetailController, ComicSummary>((ref, summary) {
@@ -23,10 +23,10 @@ class ComicDetailController extends ChangeNotifier {
     : details = ComicDetails(summary) {
     directory = catalog.directory(identity);
   }
-  final Comics catalog;
+  final ComicsService catalog;
   ComicDetails details;
   ComicIdentity get identity => details.summary.identity;
-  late ComicDirectory directory;
+  late ComicDirectoryService directory;
   bool loadingDetails = false;
   bool loadingChapters = false;
   bool expanded = false;

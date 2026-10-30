@@ -1,7 +1,6 @@
+import 'package:oho/app/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import 'category_controller.dart';
 
 class CategorySettingsPage extends ConsumerWidget {
   const CategorySettingsPage({super.key});
@@ -30,7 +29,7 @@ class CategorySettingsPage extends ConsumerWidget {
             return const Center(child: Text('暂无已启用的漫画源'));
           }
           return ListenableBuilder(
-            listenable: catalog,
+            listenable: catalog.model,
             builder: (context, _) {
               final entries = catalog.entries;
               return Column(

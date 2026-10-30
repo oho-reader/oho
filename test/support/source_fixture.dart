@@ -1,4 +1,4 @@
-import 'package:oho/services/source/api.dart';
+import 'package:oho/models/sources/api.dart';
 
 /// Only the manifest is consumed by catalog tests; no JavaScript is executed.
 const sourceFixture = '''

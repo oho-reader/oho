@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/comics.dart';
-import '../../models/home.dart';
+import '../../models/comics/comics.dart';
+import '../../models/home/home.dart';
 import '../downloads/downloads_controller.dart';
 import '../local/local_controller.dart';
 

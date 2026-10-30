@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/favorites.dart';
+import '../../models/favorites/favorites.dart';
 import '../history/history_controller.dart';
 import '../local/local_controller.dart';
 import '../shared/comic_list.dart';

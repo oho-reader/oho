@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/history.dart';
+import '../../models/history/history.dart';
 
 final historyEntriesProvider = StreamProvider.autoDispose<List<HistoryEntry>>((
   ref,

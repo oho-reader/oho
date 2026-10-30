@@ -1,10 +1,12 @@
+import 'package:oho/app/providers.dart';
+
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../models/comics.dart';
-import '../../models/explore.dart';
+import '../../models/comics/comics.dart';
+import '../../services/explore/explore.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
@@ -189,7 +191,7 @@ class _ErrorMessage extends StatelessWidget {
 
 class _SourceCover extends StatefulWidget {
   const _SourceCover({super.key, required this.catalog, required this.comic});
-  final ExploreCatalog catalog;
+  final ExploreService catalog;
   final ComicSummary comic;
 
   @override

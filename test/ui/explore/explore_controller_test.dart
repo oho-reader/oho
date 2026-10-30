@@ -1,8 +1,10 @@
+import 'package:oho/app/providers.dart';
+
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/models/sources.dart';
+import 'package:oho/models/sources/sources.dart';
 import 'package:oho/ui/explore/explore_controller.dart';
 
 import '../../support/explore_fixture.dart';

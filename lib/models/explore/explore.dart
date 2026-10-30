@@ -1,0 +1,97 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../database/repositories/preferences.dart';
+import '../sources/sources.dart';
+
+class ExploreCatalogModel extends ChangeNotifier {
+  ExploreCatalogModel._(this._sources, this._store, this._order);
+
+  static const storageKey = 'explore.order';
+  final SourcesModel _sources;
+  final PreferencesRepository _store;
+  final List<String> _order;
+  List<SourceExplore> _entries = const [];
+  Future<void> _pendingWrite = Future.value();
+  bool _disposed = false;
+  String? _error;
+
+  List<SourceExplore> get entries => List.unmodifiable(_entries);
+  String? get error => _error;
+  Future<void> get saved => _pendingWrite;
+
+  static Future<ExploreCatalogModel> load(
+    SourcesModel sources, [
+    PreferencesRepository? store,
+  ]) async {
+    store ??= PreferencesRepository();
+    final raw = await store.getStringList(storageKey) ?? [];
+    final catalog = ExploreCatalogModel._(sources, store, raw.toSet().toList());
+    catalog._sync();
+    sources.addListener(catalog._sync);
+    return catalog;
+  }
+
+  void _sync() {
+    final available = _sources.explore;
+    var added = false;
+    for (final entry in available) {
+      if (!_order.contains(entry.key)) {
+        _order.add(entry.key);
+        added = true;
+      }
+    }
+    available.sort(
+      (a, b) => _order.indexOf(a.key).compareTo(_order.indexOf(b.key)),
+    );
+    final changed =
+        available.length != _entries.length ||
+        List.generate(available.length, (i) => i).any(
+          (i) =>
+              available[i].key != _entries[i].key ||
+              available[i].revision != _entries[i].revision,
+        );
+    _entries = available;
+    if (added) unawaited(_save());
+    if (changed) notifyListeners();
+  }
+
+  Future<void> reorder(int oldIndex, int newIndex) {
+    final visible = [..._entries];
+    visible.insert(newIndex, visible.removeAt(oldIndex));
+    final keys = _entries.map((entry) => entry.key).toSet();
+    var index = 0;
+    for (var i = 0; i < _order.length; i++) {
+      if (keys.contains(_order[i])) _order[i] = visible[index++].key;
+    }
+    _entries = visible;
+    notifyListeners();
+    return _save();
+  }
+
+  Future<void> _save() {
+    final snapshot = List<String>.of(_order);
+    return _pendingWrite = _pendingWrite.then((_) async {
+      try {
+        await _store.setStringList(storageKey, snapshot);
+        if (!_disposed) {
+          _error = null;
+          notifyListeners();
+        }
+      } catch (_) {
+        if (!_disposed) {
+          _error = '未能保存探索排序，重启后可能丢失';
+          notifyListeners();
+        }
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _sources.removeListener(_sync);
+    super.dispose();
+  }
+}

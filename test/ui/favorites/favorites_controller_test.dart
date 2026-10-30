@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/favorites.dart';
-import 'package:oho/models/favorites.dart';
+import 'package:oho/models/favorites/favorites.dart';
 import 'package:oho/ui/favorites/favorites_controller.dart';
 
 class ControlledFavorites extends Favorites {

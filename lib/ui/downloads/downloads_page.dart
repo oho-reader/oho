@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/downloads.dart';
+import '../../models/downloads/downloads.dart';
 
 class DownloadsPage extends ConsumerWidget {
   const DownloadsPage({super.key});
@@ -31,7 +31,7 @@ class DownloadsPage extends ConsumerWidget {
       );
     }
     return ListenableBuilder(
-      listenable: downloads,
+      listenable: downloads.model,
       builder: (context, _) {
         final groups = <String, List<DownloadTask>>{};
         for (final task in downloads.tasks) {

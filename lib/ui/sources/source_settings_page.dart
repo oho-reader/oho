@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../models/sources.dart';
+import '../../services/source/catalog.dart';
 
 class SourceSettingsPage extends StatefulWidget {
   const SourceSettingsPage({
@@ -8,7 +8,7 @@ class SourceSettingsPage extends StatefulWidget {
     required this.catalog,
     required this.plugin,
   });
-  final SourceCatalog catalog;
+  final SourceService catalog;
   final SourcePlugin plugin;
   @override
   State<SourceSettingsPage> createState() => _SourceSettingsPageState();

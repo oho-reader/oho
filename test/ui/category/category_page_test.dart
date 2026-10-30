@@ -2,8 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/providers.dart';
-import 'package:oho/models/categories.dart';
-import 'package:oho/ui/category/category_controller.dart';
+import 'package:oho/services/categories/categories.dart';
 import 'package:oho/ui/category/category_list_page.dart';
 import 'package:oho/ui/category/category_page.dart';
 import 'package:oho/ui/category/category_settings_page.dart';
@@ -14,13 +13,16 @@ import '../../support/category_fixture.dart';
 
 void main() {
   late CategoryFixture fixture;
-  late CategoryCatalog catalog;
+  late CategoryService catalog;
   var closed = false;
   setUp(() async {
     closed = false;
     fixture = CategoryFixture();
     await fixture.initialize();
-    catalog = await CategoryCatalog.load(fixture.sources);
+    catalog = CategoryService(
+      fixture.sources,
+      await CategoryCatalogModel.load(fixture.sources.model),
+    );
   });
   Future<void> close() async {
     if (closed) return;

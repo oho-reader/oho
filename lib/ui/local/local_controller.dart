@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/comics.dart';
+import '../../models/comics/comics.dart';
 
 final localComicsProvider = StreamProvider.autoDispose<List<LocalComic>>((ref) {
   final catalog = ref.watch(localCatalogProvider);
-  return catalog?.watch() ?? Stream.value(const []);
+  return catalog?.model.watch() ?? Stream.value(const []);
 });
 
 final localControllerProvider =

@@ -1,10 +1,11 @@
+import 'package:oho/app/providers.dart';
+
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../models/categories.dart';
-import '../../models/comic_pagination.dart';
-import 'category_controller.dart';
+import '../../services/categories/categories.dart';
+import '../../services/comics/pagination.dart';
 
 final categoryListControllerProvider = NotifierProvider.autoDispose
     .family<CategoryListController, ComicPaginationState, CategoryEntry>(
@@ -14,14 +15,14 @@ final categoryListControllerProvider = NotifierProvider.autoDispose
 class CategoryListController extends Notifier<ComicPaginationState> {
   CategoryListController(this.entry);
   final CategoryEntry entry;
-  ComicPagination? _pagination;
+  ComicPaginationService? _pagination;
 
   @override
   ComicPaginationState build() {
     final catalog = ref.watch(categoryCatalogProvider).value;
     _pagination = null;
     if (catalog == null) return const ComicPaginationState();
-    final pagination = ComicPagination(
+    final pagination = ComicPaginationService(
       (cursor) => catalog.getPage(entry, cursor),
     );
     _pagination = pagination;

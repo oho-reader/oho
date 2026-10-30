@@ -9,14 +9,17 @@ import '../database/repositories/favorites.dart';
 import '../database/repositories/history.dart';
 import '../database/repositories/local.dart';
 import '../database/repositories/sources.dart';
-import '../models/downloads.dart';
-import '../models/favorites.dart';
-import '../models/history.dart';
-import '../models/home.dart';
-import '../models/comics.dart';
-import '../models/reader.dart';
-import '../models/sources.dart';
-import '../models/theme.dart';
+import '../database/repositories/preferences.dart';
+import '../database/repositories/source_secrets.dart';
+import '../services/downloads/downloads.dart';
+import '../models/favorites/favorites.dart';
+import '../models/history/history.dart';
+import '../models/home/home.dart';
+import '../services/comics/comics.dart';
+import '../models/reader/reader.dart';
+import '../services/source/catalog.dart';
+import '../services/source/jsf_runtime.dart';
+import '../models/theme/theme.dart';
 
 /// Application-owned dependencies, all using the same SQLite connection.
 class AppDependencies {
@@ -36,41 +39,45 @@ class AppDependencies {
   final ReaderSettingsModel readerSettings;
   final ThemeSettingsModel themeSettings;
   final HomeSettingsModel homeSettings;
-  final LocalCatalog? localComics;
+  final LocalComicsService? localComics;
   final History history;
   final Favorites favorites;
-  final SourceCatalog sources;
-  final Downloads downloads;
+  final SourceService sources;
+  final DownloadService downloads;
   Future<void>? _closing;
 
   static Future<AppDependencies> load() async {
     final database = AppDatabase();
-    SourceCatalog? sources;
-    Downloads? downloads;
+    SourceService? sources;
+    DownloadService? downloads;
     try {
       await database.open();
+      final preferences = PreferencesRepository();
       final history = History(HistoryRepository(database));
       final support = await getApplicationSupportDirectory();
-      final local = LocalCatalog(
-        LocalCatalogRepository(database),
+      final local = LocalComicsService(
+        LocalComicsModel(LocalCatalogRepository(database), history: history),
         Directory(p.join(support.path, 'local_comics')),
-        history: history,
       );
       await local.initialize();
-      sources = SourceCatalog(
-        SourcesRepository(database),
+      sources = SourceService(
+        SourcesModel(
+          SourcesRepository(database),
+          secrets: SecureSourceSecrets(),
+        ),
         Directory(p.join(support.path, 'sources')),
+        runtimeFactory: JsfSourceRuntime.start,
       );
       await sources.initialize();
-      downloads = Downloads(
-        DownloadsRepository(database),
+      downloads = DownloadService(
+        DownloadsModel(DownloadsRepository(database), preferences: preferences),
         Directory(p.join(support.path, 'downloads')),
-        loadChapter: Comics(sources: sources).chapter,
+        loadChapter: ComicsService(sources: sources).chapter,
       );
       await downloads.initialize();
-      final readerSettings = await ReaderSettingsModel.load();
-      final themeSettings = await ThemeSettingsModel.load();
-      final homeSettings = await HomeSettingsModel.load();
+      final readerSettings = await ReaderSettingsModel.load(preferences);
+      final themeSettings = await ThemeSettingsModel.load(preferences);
+      final homeSettings = await HomeSettingsModel.load(preferences);
       return AppDependencies._(
         database,
         readerSettings,
@@ -83,9 +90,15 @@ class AppDependencies {
         downloads,
       );
     } catch (_) {
-      await downloads?.close();
-      await sources?.close();
-      await database.close();
+      try {
+        await downloads?.close();
+      } finally {
+        try {
+          await sources?.close();
+        } finally {
+          await database.close();
+        }
+      }
       rethrow;
     }
   }
@@ -99,8 +112,14 @@ class AppDependencies {
     await themeSettings.saved;
     homeSettings.dispose();
     await homeSettings.saved;
-    await downloads.close();
-    await sources.close();
-    await database.close();
+    try {
+      await downloads.close();
+    } finally {
+      try {
+        await sources.close();
+      } finally {
+        await database.close();
+      }
+    }
   }
 }

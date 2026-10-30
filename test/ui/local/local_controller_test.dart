@@ -7,20 +7,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/local.dart';
-import 'package:oho/models/comics.dart';
+import 'package:oho/services/comics/comics.dart';
 import 'package:oho/ui/local/local_controller.dart';
 import 'package:oho/ui/shared/content_controller.dart';
 
-class ControlledCatalog extends LocalCatalog {
-  ControlledCatalog(AppDatabase database)
-    : super(LocalCatalogRepository(database), Directory('unused'));
-
+class ControlledLocalModel extends LocalComicsModel {
+  ControlledLocalModel(AppDatabase database)
+    : super(LocalCatalogRepository(database));
   final records = StreamController<List<LocalComic>>.broadcast();
-  final importing = Completer<LocalComic>();
-  int imports = 0;
-
   @override
   Stream<List<LocalComic>> watch() => records.stream;
+}
+
+class ControlledCatalog extends LocalComicsService {
+  ControlledCatalog(AppDatabase database)
+    : super(ControlledLocalModel(database), Directory('unused'));
+
+  StreamController<List<LocalComic>> get records =>
+      (model as ControlledLocalModel).records;
+  final importing = Completer<LocalComic>();
+  int imports = 0;
 
   @override
   Future<LocalComic> importArchive(String name, Stream<List<int>> contents) {

@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/models/comics.dart';
+import 'package:oho/models/comics/comics.dart';
 import 'package:oho/services/reader/cache.dart';
 
 class TestChapter implements ReadingChapter {

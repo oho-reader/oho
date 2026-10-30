@@ -4,14 +4,14 @@ import 'dart:ui' as ui;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/models/comics.dart';
-import 'package:oho/models/reader.dart';
+import 'package:oho/services/comics/comics.dart';
+import 'package:oho/models/reader/reader.dart';
 import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/favorites.dart';
 import 'package:oho/database/repositories/history.dart';
 import 'package:oho/database/repositories/local.dart';
-import 'package:oho/models/favorites.dart';
-import 'package:oho/models/history.dart';
+import 'package:oho/models/favorites/favorites.dart';
+import 'package:oho/models/history/history.dart';
 import 'package:oho/ui/favorites/favorites_page.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/history/history_page.dart';
@@ -26,7 +26,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory directory;
   late AppDatabase database;
-  late LocalCatalog store;
+  late LocalComicsService store;
   late Favorites favorites;
   late History history;
   late ReaderSettingsModel settings;
@@ -52,7 +52,10 @@ void main() {
     history = History(HistoryRepository(database));
     favorites = Favorites(FavoritesRepository(database));
     // Keep local file deletion independent so unavailable history can be tested.
-    store = LocalCatalog(LocalCatalogRepository(database), directory);
+    store = LocalComicsService(
+      LocalComicsModel(LocalCatalogRepository(database)),
+      directory,
+    );
     await store.initialize();
     comic = await store.importArchive(
       'comic.cbz',

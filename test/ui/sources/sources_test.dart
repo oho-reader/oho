@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/database/database.dart';
 import 'package:oho/database/repositories/sources.dart';
-import 'package:oho/models/sources.dart';
+import 'package:oho/services/source/catalog.dart';
 import 'package:oho/ui/sources/source_settings_page.dart';
 import 'package:oho/ui/sources/sources_page.dart';
 
@@ -26,7 +26,7 @@ Future<void> settlePlugin(WidgetTester tester) async {
   fail('Plugin operation did not finish');
 }
 
-Future<void> closeCatalog(WidgetTester tester, SourceCatalog catalog) async {
+Future<void> closeCatalog(WidgetTester tester, SourceService catalog) async {
   await tester.pumpWidget(const SizedBox.shrink());
   var closed = false;
   final closing = catalog.close().then((_) => closed = true);
@@ -48,16 +48,15 @@ Future<void> closeCatalog(WidgetTester tester, SourceCatalog catalog) async {
 void main() {
   late Directory directory;
   late AppDatabase database;
-  late SourceCatalog catalog;
+  late SourceService catalog;
   var closedInTest = false;
   setUp(() async {
     closedInTest = false;
     directory = await Directory.systemTemp.createTemp('oho_source_ui_');
     database = AppDatabase.withExecutor(NativeDatabase.memory());
-    catalog = SourceCatalog(
-      SourcesRepository(database),
+    catalog = SourceService(
+      SourcesModel(SourcesRepository(database), secrets: MemorySourceSecrets()),
       directory,
-      secrets: MemorySourceSecrets(),
       runtimeFactory: SourceFixture().start,
     );
     await catalog.initialize();

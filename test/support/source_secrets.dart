@@ -1,4 +1,4 @@
-import 'package:oho/services/source/secrets.dart';
+import 'package:oho/database/repositories/source_secrets.dart';
 
 class MemorySourceSecrets implements SourceSecrets {
   final values = <String, String>{};

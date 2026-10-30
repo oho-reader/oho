@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:jsf/jsf.dart';
 
-import 'api.dart';
+import '../../models/sources/api.dart';
 import 'bootstrap.dart';
 
 /// One worker/runtime per loaded source. This is the only jsf-dependent file.

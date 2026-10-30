@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../models/favorites.dart';
+import '../../models/favorites/favorites.dart';
 import '../shared/favorite_dialogs.dart';
 
 Future<bool> openAddToFavorites(

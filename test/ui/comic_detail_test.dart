@@ -9,14 +9,14 @@ import 'package:oho/app/providers.dart';
 import 'package:oho/database/repositories/favorites.dart';
 import 'package:oho/database/repositories/history.dart';
 import 'package:oho/database/repositories/read_later.dart';
-import 'package:oho/models/read_later.dart';
+import 'package:oho/models/read_later/read_later.dart';
 import 'package:oho/ui/read_later/read_later_page.dart';
 import 'package:oho/database/repositories/local.dart';
-import 'package:oho/models/comics.dart';
-import 'package:oho/models/favorites.dart';
-import 'package:oho/models/history.dart';
-import 'package:oho/models/reader.dart';
-import 'package:oho/models/sources.dart';
+import 'package:oho/services/comics/comics.dart';
+import 'package:oho/models/favorites/favorites.dart';
+import 'package:oho/models/history/history.dart';
+import 'package:oho/models/reader/reader.dart';
+import 'package:oho/services/source/catalog.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/reader/reader_page.dart';
 import 'package:oho/ui/favorites/favorites_page.dart';
@@ -25,8 +25,8 @@ import '../support/explore_fixture.dart';
 import '../support/local_archive.dart';
 import '../support/reader_settings.dart';
 
-class _Catalog extends Comics {
-  _Catalog(SourceCatalog sources) : super(sources: sources);
+class _Catalog extends ComicsService {
+  _Catalog(SourceService sources) : super(sources: sources);
   bool failDetails = false;
   bool failChapters = false;
   bool removed = false;
@@ -52,8 +52,8 @@ class _Catalog extends Comics {
   }
 
   @override
-  ComicDirectory directory(ComicIdentity comic) =>
-      ComicDirectory((cursor) async {
+  ComicDirectoryService directory(ComicIdentity comic) =>
+      ComicDirectoryService((cursor) async {
         if (failChapters) throw StateError('chapter offline');
         pages++;
         final start = cursor == null ? 1 : int.parse(cursor);
@@ -126,7 +126,7 @@ void main() {
   Future<void> mount(
     WidgetTester tester, {
     Widget? home,
-    Comics? comics,
+    ComicsService? comics,
   }) async {
     await tester.pumpWidget(
       ProviderScope(
@@ -381,13 +381,13 @@ void main() {
   );
 
   testWidgets(
-    'The same detail page displays and reads an imported comic through Comics',
+    'The same detail page displays and reads an imported comic through ComicsService',
     (tester) async {
-      late LocalCatalog local;
+      late LocalComicsService local;
       late LocalComic imported;
       await tester.runAsync(() async {
-        local = LocalCatalog(
-          LocalCatalogRepository(fixture.database),
+        local = LocalComicsService(
+          LocalComicsModel(LocalCatalogRepository(fixture.database)),
           Directory('${fixture.directory.path}/local'),
         );
         await local.initialize();
@@ -399,7 +399,7 @@ void main() {
       });
       await mount(
         tester,
-        comics: Comics(local: local),
+        comics: ComicsService(local: local),
         home: ComicDetailPage(summary: imported.summary),
       );
       expect(find.text('Local'), findsWidgets);

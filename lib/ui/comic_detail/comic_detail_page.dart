@@ -5,9 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/navigation.dart';
 import '../../app/providers.dart';
-import '../../models/comics.dart';
-import '../../models/favorites.dart';
-import '../../models/history.dart';
+import '../../models/comics/comics.dart';
+import '../../models/favorites/favorites.dart';
+import '../../models/history/history.dart';
 import '../downloads/chapter_download_page.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';

@@ -4,14 +4,14 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/models/comics.dart';
+import 'package:oho/services/comics/comics.dart';
 import 'package:oho/ui/shared/comic_cover.dart';
 
 final _png = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
 );
 
-class _Comics extends Comics {
+class _Comics extends ComicsService {
   _Comics(this.bytes);
   final Future<Uint8List?> bytes;
   @override

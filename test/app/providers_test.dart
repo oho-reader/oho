@@ -6,7 +6,7 @@ import 'package:oho/app/oho_app.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/app/shell.dart';
 import 'package:oho/database/database.dart' show AppDatabase;
-import 'package:oho/models/reader.dart';
+import 'package:oho/models/reader/reader.dart';
 
 import '../support/reader_settings.dart';
 

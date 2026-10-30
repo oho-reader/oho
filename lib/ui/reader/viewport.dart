@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
-import '../../models/reader.dart';
+import '../../models/reader/reader.dart';
 import '../../services/reader/cache.dart';
 import 'image.dart';
 import 'zoom.dart';
