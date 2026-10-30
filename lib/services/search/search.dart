@@ -30,6 +30,8 @@ class SearchService implements Listenable {
   bool applySelection(String sourceId, Map<String, String> filters) =>
       model.applySelection(sourceId, filters);
   void select(String id) => model.select(id);
+  Future<void> reorder(int oldIndex, int newIndex) =>
+      model.reorder(oldIndex, newIndex);
   void record(String query) => model.record(query);
   void removeHistory(String query) => model.removeHistory(query);
   void clearHistory() => model.clearHistory();

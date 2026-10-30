@@ -10,6 +10,7 @@ class SettingsPage extends StatelessWidget {
     required this.onOpenDownloadSettings,
     required this.onOpenThemeSettings,
     required this.onOpenHomeSettings,
+    required this.onOpenSearchSettings,
   });
 
   final VoidCallback onOpenSources;
@@ -19,6 +20,7 @@ class SettingsPage extends StatelessWidget {
   final VoidCallback onOpenDownloadSettings;
   final VoidCallback onOpenThemeSettings;
   final VoidCallback onOpenHomeSettings;
+  final VoidCallback onOpenSearchSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +57,12 @@ class SettingsPage extends StatelessWidget {
             title: const Text('分类'),
             trailing: const Icon(Icons.chevron_right),
             onTap: onOpenCategorySettings,
+          ),
+          ListTile(
+            leading: const Icon(Icons.search),
+            title: const Text('搜索'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: onOpenSearchSettings,
           ),
           ListTile(
             leading: const Icon(Icons.chrome_reader_mode_outlined),

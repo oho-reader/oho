@@ -1,0 +1,66 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/providers.dart';
+
+class SearchSourceOrderPage extends ConsumerWidget {
+  const SearchSourceOrderPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final catalog = ref.watch(searchCatalogProvider);
+    return Scaffold(
+      appBar: AppBar(title: const Text('漫画源排序')),
+      body: catalog.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => Center(
+          child: TextButton(
+            onPressed: () => ref.invalidate(searchCatalogProvider),
+            child: const Text('读取漫画源失败，点击重试'),
+          ),
+        ),
+        data: (catalog) => catalog == null
+            ? const Center(child: Text('暂无可搜索的漫画源'))
+            : ListenableBuilder(
+                listenable: catalog,
+                builder: (context, _) {
+                  final entries = catalog.entries;
+                  return Column(
+                    children: [
+                      if (catalog.error case final message?)
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(message),
+                        ),
+                      Expanded(
+                        child: entries.isEmpty
+                            ? const Center(child: Text('暂无可搜索的漫画源'))
+                            : ReorderableListView.builder(
+                                buildDefaultDragHandles: false,
+                                itemCount: entries.length,
+                                onReorderItem: catalog.reorder,
+                                itemBuilder: (context, index) =>
+                                    ReorderableDelayedDragStartListener(
+                                      key: ValueKey(entries[index].id),
+                                      index: index,
+                                      child: ListTile(
+                                        title: Text(entries[index].name),
+                                        trailing: ReorderableDragStartListener(
+                                          index: index,
+                                          child: const Tooltip(
+                                            message: '拖动排序',
+                                            child: Icon(Icons.drag_handle),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                              ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+      ),
+    );
+  }
+}

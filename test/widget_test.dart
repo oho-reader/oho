@@ -75,8 +75,16 @@ void main() {
         tester
             .widgetList<ListTile>(find.byType(ListTile))
             .map((tile) => (tile.title! as Text).data),
-        ['首页', '主题', '下载', '探索', '分类', '阅读器', '漫画源'],
+        ['首页', '主题', '下载', '探索', '分类', '搜索', '阅读器', '漫画源'],
       );
+      await tester.tap(find.widgetWithText(ListTile, '搜索'));
+      await tester.pumpAndSettle();
+      expect(find.text('过滤规则'), findsOneWidget);
+      expect(find.text('漫画源排序'), findsOneWidget);
+      expect(find.text('添加规则'), findsNothing);
+      await tester.tap(find.text('过滤规则'));
+      await tester.pumpAndSettle();
+      expect(find.text('添加规则'), findsOneWidget);
     },
   );
 

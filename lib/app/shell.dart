@@ -7,6 +7,7 @@ import '../ui/explore/explore_settings_page.dart';
 import '../ui/home/home_page.dart';
 import '../ui/home/home_settings_page.dart';
 import '../ui/search/search_page.dart';
+import '../ui/search/search_settings_page.dart';
 import '../ui/downloads/download_settings_page.dart';
 import '../ui/favorites/favorites_page.dart';
 import '../ui/history/history_page.dart';
@@ -60,6 +61,7 @@ class _AppShellState extends State<AppShell> {
     onOpenDownloadSettings: () => _openPage(const DownloadSettingsPage()),
     onOpenThemeSettings: () => _openPage(const ThemeSettingsPage()),
     onOpenHomeSettings: () => _openPage(const HomeSettingsPage()),
+    onOpenSearchSettings: () => _openPage(const SearchSettingsPage()),
   );
 
   void _openHomeDestination(HomeDestination destination) {

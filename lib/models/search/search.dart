@@ -13,6 +13,7 @@ class SearchCatalogModel extends ChangeNotifier {
     this._history,
     this._selectedId,
     this._filters,
+    this._order,
   );
 
   static const storageKey = 'search.preferences';
@@ -22,6 +23,7 @@ class SearchCatalogModel extends ChangeNotifier {
   final List<String> _history;
   String? _selectedId;
   final Map<String, Map<String, String>> _filters;
+  final List<String> _order;
 
   Map<String, Object?> filtersFor(String sourceId) {
     final source = _entries.where((entry) => entry.id == sourceId).firstOrNull;
@@ -121,6 +123,9 @@ class SearchCatalogModel extends ChangeNotifier {
                     value.key as String: value.value as String,
               },
       },
+      data['order'] is List
+          ? (data['order'] as List).whereType<String>().toSet().toList()
+          : [],
     );
     catalog._sync();
     sources.addListener(catalog._sync);
@@ -129,6 +134,18 @@ class SearchCatalogModel extends ChangeNotifier {
 
   void _sync() {
     final entries = _sources.searchable;
+    // Unseen sources use a stable default, never the source manager's order.
+    entries.sort((a, b) => a.id.compareTo(b.id));
+    var added = false;
+    for (final entry in entries) {
+      if (!_order.contains(entry.id)) {
+        _order.add(entry.id);
+        added = true;
+      }
+    }
+    entries.sort(
+      (a, b) => _order.indexOf(a.id).compareTo(_order.indexOf(b.id)),
+    );
     final changed =
         entries.length != _entries.length ||
         List.generate(entries.length, (i) => i).any(
@@ -138,7 +155,21 @@ class SearchCatalogModel extends ChangeNotifier {
         );
     _entries = entries;
     if (selected == null) _selectedId = entries.firstOrNull?.id;
+    if (added) unawaited(_save());
     if (changed) notifyListeners();
+  }
+
+  Future<void> reorder(int oldIndex, int newIndex) {
+    final visible = [..._entries];
+    visible.insert(newIndex, visible.removeAt(oldIndex));
+    final ids = _entries.map((entry) => entry.id).toSet();
+    var index = 0;
+    for (var i = 0; i < _order.length; i++) {
+      if (ids.contains(_order[i])) _order[i] = visible[index++].id;
+    }
+    _entries = visible;
+    notifyListeners();
+    return _save();
   }
 
   void select(String id) {
@@ -175,6 +206,7 @@ class SearchCatalogModel extends ChangeNotifier {
       'source': _selectedId,
       'history': _history,
       'filters': _filters,
+      'order': _order,
     });
     return _pendingWrite = _pendingWrite.then((_) async {
       try {

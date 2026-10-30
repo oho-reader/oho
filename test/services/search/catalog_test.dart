@@ -193,16 +193,24 @@ void main() {
     expect(catalog.filtersFor('alpha'), isEmpty);
   });
 
-  test('Shared source order persists, survives replacement and excludes disabled sources from search', () async {
+  test('Independent search order persists across source changes and temporarily hidden sources', () async {
     await fixture.sources.reorder(['beta', 'alpha']);
     expect(fixture.sources.installed.map((s) => s.manifest.id), [
       'beta',
       'alpha',
     ]);
+    expect(catalog.entries.map((s) => s.id), ['alpha', 'beta']);
+    await catalog.reorder(0, 1);
     expect(catalog.entries.map((s) => s.id), ['beta', 'alpha']);
+    expect(catalog.selected!.id, 'alpha');
+    await fixture.sources.reorder(['alpha', 'beta']);
+    expect(catalog.entries.map((s) => s.id), ['beta', 'alpha']);
+    final loaded = await SearchCatalogModel.load(fixture.sources.model);
+    expect(loaded.entries.map((s) => s.id), ['beta', 'alpha']);
+    loaded.dispose();
     final rows = await fixture.sources.model.list();
-    expect(rows.singleWhere((s) => s.id == 'beta').sortOrder, 0);
-    expect(rows.singleWhere((s) => s.id == 'alpha').sortOrder, 1);
+    expect(rows.singleWhere((s) => s.id == 'beta').sortOrder, 1);
+    expect(rows.singleWhere((s) => s.id == 'alpha').sortOrder, 0);
     await fixture.install('beta', ['latest'], replace: true);
     expect(catalog.entries.map((s) => s.id), ['beta', 'alpha']);
     await fixture.sources.setEnabled('beta', false);
@@ -213,6 +221,30 @@ void main() {
       fixture.sources.reorder(['alpha', 'alpha']),
       throwsA(isA<SourceException>()),
     );
+  });
+
+  test('Initial search order ignores source manager order; newly added sources append', () async {
+    await fixture.sources.reorder(['beta', 'alpha']);
+    await SharedPreferencesAsync().setString(SearchService.storageKey, '{}');
+    final loaded = await SearchCatalogModel.load(fixture.sources.model);
+    expect(loaded.entries.map((source) => source.id), ['alpha', 'beta']);
+    await loaded.reorder(0, 1);
+    await fixture.install('aardvark', ['latest']);
+    expect(loaded.entries.map((source) => source.id), [
+      'beta',
+      'alpha',
+      'aardvark',
+    ]);
+    await fixture.sources.setEnabled('beta', false);
+    await loaded.reorder(0, 1);
+    await fixture.sources.setEnabled('beta', true);
+    expect(loaded.entries.map((source) => source.id), [
+      'beta',
+      'aardvark',
+      'alpha',
+    ]);
+    await loaded.saved;
+    loaded.dispose();
   });
 
   test('Corrupted preferences do not prevent searching', () async {

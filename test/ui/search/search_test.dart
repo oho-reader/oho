@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/app/shell.dart';
+import 'package:oho/models/search/search_settings.dart';
 import 'package:oho/services/search/search.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/search/search_page.dart';
@@ -86,6 +87,15 @@ void main() {
     await settle(tester);
   }
 
+  Future<void> toggleFilter(WidgetTester tester) async {
+    await tester.tap(find.byTooltip('搜索选项'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('确认'));
+    await settle(tester);
+  }
+
   Future<void> configureFilters(WidgetTester tester) async {
     fixture.searchFilters['alpha'] = [
       {
@@ -125,7 +135,7 @@ void main() {
       await submit(tester, 'comic');
       for (final dismiss in ['close', 'barrier', 'back']) {
         final calls = fixture.searchCalls.length;
-        await tester.tap(find.byTooltip('筛选条件'));
+        await tester.tap(find.byTooltip('搜索选项'));
         await tester.pumpAndSettle();
         await tester.tap(find.text('作者'));
         await tester.tap(find.text('beta'));
@@ -164,7 +174,7 @@ void main() {
       await tester.enterText(find.byType(TextField), ' edited ');
       tester.testTextInput.hide();
       final calls = fixture.searchCalls.length;
-      await tester.tap(find.byTooltip('筛选条件'));
+      await tester.tap(find.byTooltip('搜索选项'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('beta'));
       await tester.pumpAndSettle();
@@ -217,7 +227,7 @@ void main() {
       await submit(tester, 'comic');
       await tester.tap(find.byTooltip('清空输入'));
       final calls = fixture.searchCalls.length;
-      await tester.tap(find.byTooltip('筛选条件'));
+      await tester.tap(find.byTooltip('搜索选项'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('beta'));
       await tester.tap(find.text('确认'));
@@ -255,7 +265,9 @@ void main() {
       expect(tester.getRect(find.text('下一页')).bottom, greaterThan(bottom.top));
       final response = Completer<Object?>();
       fixture.onSearch = (_, _) => response.future;
-      await tester.tap(find.byTooltip('刷新'));
+      expect(find.byTooltip('刷新'), findsNothing);
+      await tester.tap(find.byType(TextField));
+      await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pump();
       expect(find.text('上一页'), findsOneWidget);
       expect(find.text('下一页'), findsOneWidget);
@@ -299,7 +311,7 @@ void main() {
       await open(tester);
       await submit(tester, 'comic');
       final calls = fixture.searchCalls.length;
-      await tester.tap(find.byTooltip('筛选条件'));
+      await tester.tap(find.byTooltip('搜索选项'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('beta'));
       await tester.pumpAndSettle();
@@ -309,6 +321,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('选项组11').hitTestable(), findsOneWidget);
+      expect(find.text('过滤').hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).subtitle,
+        isNull,
+      );
+      expect(
+        tester.getRect(find.byType(SwitchListTile)).top,
+        greaterThan(tester.getRect(find.byType(SingleChildScrollView)).bottom),
+      );
       expect(find.text('确认').hitTestable(), findsOneWidget);
       await tester.runAsync(() => fixture.sources.setEnabled('beta', false));
       await tester.pumpAndSettle();
@@ -349,7 +370,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'unsubmitted');
       tester.testTextInput.hide();
       expect(find.byType(DropdownButton<String>), findsNothing);
-      await tester.tap(find.byTooltip('筛选条件'));
+      await tester.tap(find.byTooltip('搜索选项'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('beta'));
       await tester.pumpAndSettle();
@@ -484,7 +505,7 @@ void main() {
             .widgetList<ChoiceChip>(find.byType(ChoiceChip))
             .take(2)
             .map((chip) => (chip.label as Text).data),
-        ['beta', 'alpha'],
+        ['alpha', 'beta'],
       );
       await tester.enterText(find.byType(TextField), 'comic');
       await tester.tap(find.text('作者'));
@@ -513,6 +534,209 @@ void main() {
       await tester.tap(find.text('下一页'));
       await settle(tester);
       expect(fixture.searchCalls.last.args['filters'], {'field': 'author'});
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  searchTest(
+    'Search settings reorder sources without searching or changing source manager order',
+    (tester) async {
+      await open(tester);
+      await submit(tester, 'comic');
+      final calls = fixture.searchCalls.length;
+      await tester.tap(find.byTooltip('搜索选项'));
+      await tester.pumpAndSettle();
+      expect(find.text('搜索设置'), findsNothing);
+      expect(
+        find.ancestor(of: find.byTooltip('搜索设置'), matching: find.byType(Row)),
+        findsWidgets,
+      );
+      expect(
+        tester.getCenter(find.text('搜索选项')).dy,
+        tester.getCenter(find.byTooltip('搜索设置')).dy,
+      );
+      await tester.tap(find.byTooltip('搜索设置'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ReorderableListView), findsNothing);
+      await tester.tap(find.text('漫画源排序'));
+      await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('beta')),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await gesture.moveBy(const Offset(0, -200));
+      await tester.pump(const Duration(milliseconds: 500));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(catalog.entries.map((entry) => entry.id), ['beta', 'alpha']);
+      expect(catalog.selected!.id, 'alpha');
+      expect(fixture.sources.installed.map((source) => source.manifest.id), [
+        'alpha',
+        'beta',
+      ]);
+      expect(fixture.searchCalls, hasLength(calls));
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('过滤规则'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widgetList<ChoiceChip>(find.byType(ChoiceChip))
+            .map((chip) => (chip.label as Text).data),
+        ['beta', 'alpha'],
+      );
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widgetList<ChoiceChip>(find.byType(ChoiceChip))
+            .map((chip) => (chip.label as Text).data),
+        ['beta', 'alpha'],
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  searchTest(
+    'Filter drafts only apply on confirm; closing, barrier and back discard changes',
+    (tester) async {
+      await tester.runAsync(() async {
+        final settings = await SearchSettingsModel.load();
+        await settings.add(
+          SearchFilterRule(keyword: 'Author', scope: SearchFilterScope.tags),
+        );
+        settings.dispose();
+      });
+      await open(tester);
+      await submit(tester, 'comic');
+      final calls = fixture.searchCalls.length;
+      for (final dismiss in ['close', 'barrier', 'back']) {
+        await tester.tap(find.byTooltip('搜索选项'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+          isTrue,
+        );
+        await tester.tap(find.byType(SwitchListTile));
+        await tester.pumpAndSettle();
+        expect(find.text('隐藏了 20 项', skipOffstage: false), findsOneWidget);
+        if (dismiss == 'close') {
+          await tester.tap(find.byTooltip('关闭'));
+        } else if (dismiss == 'barrier') {
+          await tester.tapAt(const Offset(4, 4));
+        } else {
+          await tester.binding.handlePopRoute();
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('隐藏了 20 项'), findsOneWidget);
+        expect(fixture.searchCalls, hasLength(calls));
+      }
+      await toggleFilter(tester);
+      expect(find.textContaining('隐藏了'), findsNothing);
+      expect(find.text('alpha comic first 0'), findsOneWidget);
+      expect(fixture.searchCalls, hasLength(calls));
+      await tester.tap(find.byTooltip('搜索选项'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isFalse,
+      );
+      await tester.tap(find.byType(SwitchListTile));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('隐藏了', skipOffstage: false), findsNothing);
+      await tester.tap(find.text('确认'));
+      await tester.pumpAndSettle();
+      expect(find.text('隐藏了 20 项'), findsOneWidget);
+      expect(fixture.searchCalls, hasLength(calls));
+    },
+  );
+
+  searchTest(
+    'Global filters include authors, preserve paging and bypass only for this page',
+    (tester) async {
+      await tester.runAsync(() async {
+        final settings = await SearchSettingsModel.load();
+        await settings.add(
+          SearchFilterRule(keyword: 'Author', scope: SearchFilterScope.tags),
+        );
+        settings.dispose();
+      });
+      await open(tester);
+      await submit(tester, 'comic');
+      expect(find.text('隐藏了 20 项'), findsOneWidget);
+      expect(tester.widget<ComicList>(find.byType(ComicList)).entries, isEmpty);
+      expect(find.text('暂无搜索结果'), findsNothing);
+      expect(fixture.searchCalls, hasLength(1));
+      await tester.tap(find.text('下一页'));
+      await settle(tester);
+      expect(find.text('第2/2页'), findsOneWidget);
+      expect(fixture.searchCalls, hasLength(2));
+      expect(find.byType(Switch), findsNothing);
+      await toggleFilter(tester);
+      expect(find.textContaining('隐藏了'), findsNothing);
+      expect(find.text('alpha comic second 0'), findsOneWidget);
+      expect(fixture.searchCalls, hasLength(2));
+      await submit(tester, 'new');
+      expect(find.text('alpha new first 0'), findsOneWidget);
+      await tester.tap(find.byTooltip('搜索选项'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isFalse,
+      );
+      await tester.tap(find.byTooltip('搜索设置'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('过滤规则'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('删除规则'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isFalse,
+      );
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SearchResultsPage)),
+      );
+      final settings = container.read(searchSettingsModelProvider).value!;
+      settings.add(
+        SearchFilterRule(keyword: 'new', scope: SearchFilterScope.title),
+      );
+      await tester.pumpAndSettle();
+      final calls = fixture.searchCalls.length;
+      await toggleFilter(tester);
+      expect(find.text('隐藏了 20 项'), findsOneWidget);
+      expect(fixture.searchCalls, hasLength(calls));
+      settings.update(0, SearchFilterRule(keyword: 'nonexistent'));
+      await tester.pumpAndSettle();
+      expect(find.text('alpha new first 0'), findsOneWidget);
+      expect(find.textContaining('隐藏了'), findsNothing);
+      settings.update(
+        0,
+        SearchFilterRule(keyword: 'Author', scope: SearchFilterScope.tags),
+      );
+      await tester.pumpAndSettle();
+      await toggleFilter(tester);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await submit(tester, 'comic');
+      expect(find.text('隐藏了 20 项'), findsOneWidget);
+      await tester.tap(find.byTooltip('搜索选项'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
+        isTrue,
+      );
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );

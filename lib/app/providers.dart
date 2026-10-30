@@ -14,6 +14,7 @@ import '../models/reader/reader.dart';
 import '../models/read_later/read_later.dart';
 import '../services/source/catalog.dart';
 import '../models/theme/theme.dart';
+import '../models/search/search_settings.dart';
 
 // The application owns these resources; providers expose, but do not close them.
 final databaseProvider = Provider<AppDatabase>(
@@ -36,6 +37,20 @@ final homeSettingsModelProvider = Provider<HomeSettingsModel>((ref) {
   final model = HomeSettingsModel(
     store: ref.watch(preferencesRepositoryProvider),
   );
+  ref.onDispose(model.dispose);
+  return model;
+});
+
+final searchSettingsModelProvider = FutureProvider<SearchSettingsModel>((
+  ref,
+) async {
+  final model = await SearchSettingsModel.load(
+    ref.watch(preferencesRepositoryProvider),
+  );
+  if (!ref.mounted) {
+    model.dispose();
+    throw StateError('Search settings provider was disposed');
+  }
   ref.onDispose(model.dispose);
   return model;
 });

@@ -1,0 +1,35 @@
+import 'package:flutter/material.dart';
+
+import 'search_filter_settings_page.dart';
+import 'search_source_order_page.dart';
+
+class SearchSettingsPage extends StatelessWidget {
+  const SearchSettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('搜索')),
+    body: ListView(
+      children: [
+        ListTile(
+          title: const Text('漫画源排序'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const SearchSourceOrderPage(),
+            ),
+          ),
+        ),
+        ListTile(
+          title: const Text('过滤规则'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => const SearchFilterSettingsPage(),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}

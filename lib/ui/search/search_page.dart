@@ -1,16 +1,19 @@
 import 'package:oho/app/providers.dart';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/comics/comics.dart';
+import '../../models/search/search_settings.dart';
 import '../../models/sources/sources.dart' show SearchSource;
 import '../../services/search/search.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
 import 'search_controller.dart';
+import 'search_settings_page.dart';
 
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key});
@@ -204,6 +207,7 @@ class SearchResultsPage extends ConsumerStatefulWidget {
 
 class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
   late final _input = TextEditingController(text: widget.initialQuery);
+  bool _filterEnabled = true;
 
   @override
   void dispose() {
@@ -213,12 +217,39 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final settings = ref.watch(searchSettingsModelProvider);
+    return settings.when(
+      loading: () => Scaffold(
+        appBar: AppBar(),
+        body: const Center(child: CircularProgressIndicator()),
+      ),
+      error: (error, _) => Scaffold(
+        appBar: AppBar(),
+        body: _SearchError(
+          message: '读取搜索设置失败：$error',
+          onRetry: () => ref.invalidate(searchSettingsModelProvider),
+        ),
+      ),
+      data: (settings) => ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) => _buildResults(context, settings),
+      ),
+    );
+  }
+
+  Widget _buildResults(BuildContext context, SearchSettingsModel settings) {
     final provider = searchControllerProvider(widget.initialQuery);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
     final catalog = ref.watch(searchCatalogProvider).value;
     final pagination = state.pagination;
     final page = pagination.current;
+    final items =
+        page?.items
+            .where((comic) => !_filterEnabled || !settings.hides(comic))
+            .toList() ??
+        <ComicSummary>[];
+    final hiddenCount = (page?.items.length ?? 0) - items.length;
     return Scaffold(
       appBar: AppBar(
         title: _SearchInput(
@@ -232,7 +263,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
         ),
         actions: [
           IconButton(
-            tooltip: '筛选条件',
+            tooltip: '搜索选项',
             icon: const Icon(Icons.tune),
             onPressed: catalog == null || catalog.entries.isEmpty
                 ? null
@@ -242,10 +273,21 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                       context: context,
                       builder: (_) => _SearchConditionsDialog(
                         catalog: catalog,
+                        filterEnabled: _filterEnabled,
                         canSubmit: () => _input.text.trim().isNotEmpty,
                       ),
                     );
                     if (!mounted || selection == null) return;
+                    final onlyFilterChanged =
+                        selection.filterEnabled != _filterEnabled &&
+                        _input.text.trim() == state.query &&
+                        selection.sourceId == state.sourceId &&
+                        mapEquals(
+                          selection.filters,
+                          catalog.filtersFor(selection.sourceId),
+                        );
+                    setState(() => _filterEnabled = selection.filterEnabled);
+                    if (onlyFilterChanged) return;
                     controller.search(
                       _input.text,
                       sourceId: selection.sourceId,
@@ -253,17 +295,18 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                     );
                   },
           ),
-          IconButton(
-            tooltip: '刷新',
-            onPressed: state.sourceId == null || pagination.loading
-                ? null
-                : controller.refresh,
-            icon: const Icon(Icons.refresh),
-          ),
         ],
       ),
       body: Column(
         children: [
+          if (hiddenCount > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text('隐藏了 $hiddenCount 项'),
+              ),
+            ),
           if (pagination.loading && page != null)
             const LinearProgressIndicator(),
           if (pagination.error != null)
@@ -282,7 +325,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                       '${state.sourceId}/${state.query}/${pagination.index}/${pagination.generation}',
                     ),
                     entries: [
-                      for (final comic in page.items)
+                      for (final comic in items)
                         ComicListEntry(
                           id: comic.id,
                           title: comic.title,
@@ -486,18 +529,21 @@ class _SearchFilterGroups extends StatelessWidget {
 }
 
 class _SearchSelection {
-  const _SearchSelection(this.sourceId, this.filters);
+  const _SearchSelection(this.sourceId, this.filters, this.filterEnabled);
   final String sourceId;
   final Map<String, String> filters;
+  final bool filterEnabled;
 }
 
 class _SearchConditionsDialog extends StatefulWidget {
   const _SearchConditionsDialog({
     required this.catalog,
     required this.canSubmit,
+    required this.filterEnabled,
   });
   final SearchService catalog;
   final bool Function() canSubmit;
+  final bool filterEnabled;
 
   @override
   State<_SearchConditionsDialog> createState() =>
@@ -506,6 +552,7 @@ class _SearchConditionsDialog extends StatefulWidget {
 
 class _SearchConditionsDialogState extends State<_SearchConditionsDialog> {
   late String? _sourceId = widget.catalog.selected?.id;
+  late bool _filterEnabled = widget.filterEnabled;
   final _drafts = <String, Map<String, String>>{};
   String? _error;
 
@@ -543,7 +590,21 @@ class _SearchConditionsDialogState extends State<_SearchConditionsDialog> {
                       icon: const Icon(Icons.close),
                     ),
                     const SizedBox(width: 12),
-                    Text('设置', style: Theme.of(context).textTheme.titleLarge),
+                    Expanded(
+                      child: Text(
+                        '搜索选项',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: '搜索设置',
+                      icon: const Icon(Icons.settings_outlined),
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SearchSettingsPage(),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -587,7 +648,14 @@ class _SearchConditionsDialogState extends State<_SearchConditionsDialog> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 16),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('过滤'),
+                  value: _filterEnabled,
+                  onChanged: (value) => setState(() => _filterEnabled = value),
+                ),
+                const SizedBox(height: 8),
                 Center(
                   child: FilledButton(
                     onPressed: source == null
@@ -602,6 +670,7 @@ class _SearchConditionsDialogState extends State<_SearchConditionsDialog> {
                               _SearchSelection(
                                 source.id,
                                 Map.of(_values(source.id)),
+                                _filterEnabled,
                               ),
                             );
                           },
