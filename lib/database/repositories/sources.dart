@@ -72,6 +72,20 @@ class SourcesRepository {
         );
   }
 
+  Future<void> saveSettings(
+    String sourceId,
+    Map<String, ({Object? value, bool secret})> values,
+  ) => _database.transaction(() async {
+    for (final entry in values.entries) {
+      await saveSetting(
+        sourceId,
+        entry.key,
+        entry.value.value,
+        secret: entry.value.secret,
+      );
+    }
+  });
+
   Future<Object?> state(String sourceId, String key) async {
     final row =
         await (_database.select(_database.sourceState)..where(

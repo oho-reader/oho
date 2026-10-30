@@ -167,6 +167,59 @@ void main() {
     expect(fixture.calls, hasLength(1));
   });
 
+  testFlow(
+    'Confirmed settings invalidate previously loaded Explore and Category',
+    (tester) async {
+      final installing = fixture.install('alpha', ['latest']);
+      await settle(tester);
+      await installing;
+      final configuring = fixture.sources.setSetting(
+        'alpha',
+        'baseUrl',
+        'https://first.example',
+      );
+      await settle(tester);
+      await configuring;
+      await tab(tester, '探索');
+      expect(find.text('alpha latest first 0'), findsOneWidget);
+      await tab(tester, '分类');
+      expect(find.text('排行'), findsOneWidget);
+      await tab(tester, '首页');
+      fixture.onList = (source, args) => {
+        'items': [
+          {'id': 'new', 'title': '新服务器漫画'},
+        ],
+        'totalPages': 1,
+      };
+      fixture.onCategories = (_) => [
+        {
+          'title': '新服务器分类',
+          'items': [
+            {
+              'title': '新分类',
+              'target': {'kind': 'new'},
+            },
+          ],
+        },
+      ];
+      final saving = fixture.sources.setSetting(
+        'alpha',
+        'baseUrl',
+        'https://second.example',
+      );
+      await settle(tester);
+      await saving;
+      final beforeLists = fixture.calls.length;
+      final beforeCategories = fixture.categoryCalls.length;
+      await tab(tester, '探索');
+      expect(find.text('新服务器漫画'), findsOneWidget);
+      expect(fixture.calls.length, beforeLists + 1);
+      await tab(tester, '分类');
+      expect(find.text('新分类'), findsOneWidget);
+      expect(fixture.categoryCalls.length, beforeCategories + 1);
+    },
+  );
+
   testFlow('Reentering a page retries an earlier unconfigured-source error', (
     tester,
   ) async {

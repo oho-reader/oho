@@ -14,6 +14,7 @@ import 'package:oho/ui/explore/explore_settings_page.dart';
 import 'package:oho/ui/settings/settings_page.dart';
 import 'package:oho/ui/shared/comic_list.dart';
 import 'package:oho/ui/shared/comic_pagination_bar.dart';
+import 'package:oho/models/explore/explore.dart';
 
 import '../../support/explore_fixture.dart';
 import '../../support/reader_settings.dart';
@@ -26,6 +27,16 @@ void main() {
     closed = false;
     readerSettings = await createReaderSettings();
     fixture = ExploreFixture();
+    fixture.listFilters.add({
+      'key': 'sort',
+      'label': '排序',
+      'type': 'dropdown',
+      'default': 'new',
+      'options': [
+        {'value': 'new', 'label': '最新'},
+        {'value': 'popular', 'label': '热门'},
+      ],
+    });
     await fixture.initialize();
   });
   tearDown(() async {
@@ -77,6 +88,60 @@ void main() {
     expect(find.byType(CircularProgressIndicator), findsNothing);
     await tester.pumpAndSettle();
   }
+
+  testExplore(
+    'Column filters apply atomically, reset pagination and persist independently',
+    (tester) async {
+      await openExplore(tester);
+      await tester.tap(find.text('下一页'));
+      await tester.pumpAndSettle();
+      final before = fixture.calls.length;
+      await tester.tap(find.byTooltip('筛选与排序'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, '热门'));
+      await tester.pump();
+      expect(fixture.calls.length, before);
+      await tester.tap(find.text('应用'));
+      await tester.pumpAndSettle();
+      expect(fixture.calls.length, before + 1);
+      expect(fixture.calls.last.args['page'], 1);
+      expect(fixture.calls.last.args['filters'], {'sort': 'popular'});
+      expect(find.text('第1/2页'), findsOneWidget);
+      await tester.tap(find.text('下一页'));
+      await tester.pumpAndSettle();
+      expect(fixture.calls.last.args['filters'], {'sort': 'popular'});
+      await tester.tap(find.text('alpha · popular'));
+      await tester.pumpAndSettle();
+      expect(fixture.calls.last.args['filters'], {'sort': 'new'});
+      await tester.tap(find.text('alpha · latest'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('筛选与排序'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '热门'))
+            .selected,
+        isTrue,
+      );
+      await tester.tap(find.widgetWithText(ChoiceChip, '最新'));
+      await tester.pump();
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 10; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      await tester.runAsync(() => fixture.explore.saved);
+      final reloaded = await tester.runAsync(
+        () => ExploreCatalogModel.load(fixture.sources.model),
+      );
+      expect(reloaded!.filtersFor(reloaded.entries.first)['sort'], 'popular');
+      reloaded.dispose();
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final itemCount in [20, 1, 0]) {
     testExplore('Refresh follows swipe direction with $itemCount comics', (

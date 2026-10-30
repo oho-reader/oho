@@ -49,15 +49,17 @@ void main() {
   late Directory directory;
   late AppDatabase database;
   late SourceService catalog;
+  late SourceFixture fixture;
   var closedInTest = false;
   setUp(() async {
     closedInTest = false;
     directory = await Directory.systemTemp.createTemp('oho_source_ui_');
     database = AppDatabase.withExecutor(NativeDatabase.memory());
+    fixture = SourceFixture();
     catalog = SourceService(
       SourcesModel(SourcesRepository(database), secrets: MemorySourceSecrets()),
       directory,
-      runtimeFactory: SourceFixture().start,
+      runtimeFactory: fixture.start,
     );
     await catalog.initialize();
     const script = sourceFixture;
@@ -72,7 +74,7 @@ void main() {
   });
 
   testWidgets(
-    'Declared components save settings, hide secrets and execute source actions',
+    'Settings are drafts; actions preview them and only confirmation commits',
     (tester) async {
       final plugin = await tester.runAsync(() => catalog.load('example.demo'));
       await tester.pumpWidget(
@@ -83,10 +85,8 @@ void main() {
       await settlePlugin(tester);
       expect(find.text('Image CDN'), findsOneWidget);
       expect(find.text('0'), findsOneWidget);
-      await tester.tap(find.text('Test plugin'));
-      await settlePlugin(tester);
-      expect(find.text('1'), findsOneWidget);
-      expect(find.text('Plugin is working'), findsOneWidget);
+      expect(find.textContaining('能力：'), findsNothing);
+      expect(find.textContaining('example.demo ·'), findsNothing);
       await tester.tap(find.byType(Switch));
       await settlePlugin(tester);
       expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
@@ -100,19 +100,124 @@ void main() {
             .value,
         'https://cdn.example.org',
       );
-      await tester.tap(find.text('Access token'));
-      await tester.pumpAndSettle();
+      final token = find.byKey(const ValueKey('token'));
+      expect(tester.widget<TextField>(token).obscureText, isTrue);
+      await tester.enterText(token, 'hidden-token');
       expect(
-        tester.widget<TextField>(find.byType(TextField)).obscureText,
+        await tester.runAsync(() => plugin.settingValue('cdn')),
+        'https://example.org',
+      );
+      expect(
+        await tester.runAsync(() => plugin.settingValue('highQuality')),
         isTrue,
       );
-      await tester.enterText(find.byType(TextField), 'hidden-token');
-      await tester.tap(find.text('保存'));
+      expect(await tester.runAsync(() => plugin.settingValue('token')), isNull);
+      final revision = catalog.explore.single.revision;
+      await tester.tap(find.text('Test plugin'));
       await settlePlugin(tester);
-      await tester.pumpAndSettle();
-      expect(find.text('hidden-token'), findsNothing);
-      expect(find.text('已设置'), findsOneWidget);
+      expect(find.text('Plugin is working'), findsOneWidget);
+      expect(fixture.actionValues, {
+        'cdn': 'https://cdn.example.org',
+        'highQuality': false,
+        'token': 'hidden-token',
+      });
+      expect(await tester.runAsync(() => plugin.settingValue('token')), isNull);
+      expect(
+        await tester.runAsync(
+          () => catalog.model.state('example.demo', 'testCount'),
+        ),
+        isNull,
+      );
+      expect(catalog.explore.single.revision, revision);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      await tester.tap(find.text('确认更改'));
+      await settlePlugin(tester);
+      expect(
+        await tester.runAsync(() => plugin.settingValue('cdn')),
+        'https://cdn.example.org',
+      );
+      expect(
+        await tester.runAsync(() => plugin.settingValue('highQuality')),
+        isFalse,
+      );
+      expect(
+        await tester.runAsync(() => plugin.settingValue('token')),
+        'hidden-token',
+      );
+      expect(catalog.explore.single.revision, isNot(revision));
+      expect(tester.widget<TextField>(token).obscureText, isTrue);
+      await tester.tap(find.byTooltip('显示'));
+      await tester.pump();
+      expect(tester.widget<TextField>(token).obscureText, isFalse);
 
+      expect(tester.takeException(), isNull);
+      await closeCatalog(tester, catalog);
+      closedInTest = true;
+    },
+  );
+
+  testWidgets(
+    'Leaving drafts prompts to discard; failed tests do not block confirmation',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final plugin = (await tester.runAsync(
+        () => catalog.load('example.demo'),
+      ))!;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        SourceSettingsPage(catalog: catalog, plugin: plugin),
+                  ),
+                ),
+                child: const Text('打开设置'),
+              ),
+            ),
+          ),
+        ),
+      );
+      Future<void> open() async {
+        await tester.tap(find.text('打开设置'));
+        await tester.pumpAndSettle();
+        await settlePlugin(tester);
+      }
+
+      final token = find.byKey(const ValueKey('token'));
+      await open();
+      await tester.enterText(token, 'discard-me');
+      await tester.pump();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('放弃未保存的更改？'), findsOneWidget);
+      await tester.tap(find.text('继续编辑'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(token).controller!.text, 'discard-me');
+      expect(await tester.runAsync(() => plugin.settingValue('token')), isNull);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('放弃更改'));
+      await tester.pumpAndSettle();
+      expect(find.text('打开设置'), findsOneWidget);
+      await open();
+      expect(tester.widget<TextField>(token).controller!.text, isEmpty);
+      await tester.enterText(token, 'confirmed-despite-offline');
+      fixture.failAction = true;
+      await tester.tap(find.text('Test plugin'));
+      await settlePlugin(tester);
+      expect(find.textContaining('Connection failed'), findsOneWidget);
+      await tester.tap(find.text('确认更改'));
+      await settlePlugin(tester);
+      expect(
+        await tester.runAsync(() => plugin.settingValue('token')),
+        'confirmed-despite-offline',
+      );
       expect(tester.takeException(), isNull);
       await closeCatalog(tester, catalog);
       closedInTest = true;

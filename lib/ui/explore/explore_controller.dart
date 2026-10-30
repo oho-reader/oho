@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/foundation.dart';
 
 import '../../app/providers.dart';
 import '../../services/comics/pagination.dart';
@@ -29,6 +30,22 @@ class ExploreViewState {
 class ExploreController extends Notifier<ExploreViewState> {
   ExploreService? _catalog;
   final _pagination = <String, ComicPaginationService>{};
+  final _filters = <String, Map<String, String>>{};
+
+  Map<String, String> get filters {
+    final entry = state.entries
+        .where((entry) => entry.key == state.selectedKey)
+        .firstOrNull;
+    return entry == null ? const {} : _catalog!.model.filtersFor(entry);
+  }
+
+  void setFilters(Map<String, String> values) {
+    final entry = state.entries
+        .where((entry) => entry.key == state.selectedKey)
+        .firstOrNull;
+    if (entry != null) _catalog!.model.setFilters(entry, values);
+  }
+
   bool _active = true;
   ComicPaginationState? _inactiveSelection;
   String? _selectedKey;
@@ -71,6 +88,7 @@ class ExploreController extends Notifier<ExploreViewState> {
         pagination.dispose();
       }
       _pagination.clear();
+      _filters.clear();
     });
     final catalog = ref.watch(exploreCatalogProvider).value;
     _catalog = catalog;
@@ -93,10 +111,19 @@ class ExploreController extends Notifier<ExploreViewState> {
     final previous = {for (final entry in state.entries) entry.key: entry};
     final retained = {
       for (final entry in entries)
-        if (previous[entry.key]?.revision == entry.revision) entry.key,
+        if (previous[entry.key]?.revision == entry.revision &&
+            (!_pagination.containsKey(entry.key) ||
+                mapEquals(
+                  _filters[entry.key],
+                  _catalog!.model.filtersFor(entry),
+                )))
+          entry.key,
     };
     for (final key in _pagination.keys.toList()) {
-      if (!retained.contains(key)) _pagination.remove(key)!.dispose();
+      if (!retained.contains(key)) {
+        _pagination.remove(key)!.dispose();
+        _filters.remove(key);
+      }
     }
     final selected = entries.any((entry) => entry.key == state.selectedKey)
         ? state.selectedKey
@@ -125,8 +152,10 @@ class ExploreController extends Notifier<ExploreViewState> {
     if (!_active || _pagination.containsKey(key)) return;
     final entry = state.entries.firstWhere((entry) => entry.key == key);
     final catalog = _catalog!;
+    final filters = catalog.model.filtersFor(entry);
+    _filters[key] = filters;
     final pagination = ComicPaginationService(
-      (page) => catalog.getPage(entry, page),
+      (page) => catalog.getPage(entry, page, filters: filters),
     );
     _pagination[key] = pagination;
     pagination.addListener(() {

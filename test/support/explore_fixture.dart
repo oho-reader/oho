@@ -21,6 +21,7 @@ class ExploreFixture {
   late ExploreService explore;
   final columns = <String, List<String>>{};
   final settings = <Map<String, Object?>>[];
+  final listFilters = <Map<String, Object?>>[];
   final searchFilters = <String, List<Map<String, Object?>>>{};
   final categories = <String, List<Map<String, Object?>>>{};
   final categoryCalls = <String>[];
@@ -109,6 +110,7 @@ class _Runtime implements SourceRuntime {
 
   @override
   Map<String, Object?> get description => {
+    'listFilters': fixture.listFilters,
     'methods': [
       'getComic',
       'getChapters',
@@ -128,17 +130,18 @@ class _Runtime implements SourceRuntime {
           'id': entry,
           'title': entry,
           'target': {'kind': entry},
-          'filters': [
-            {
-              'key': 'sort',
-              'label': 'Sort',
-              'type': 'dropdown',
-              'default': 'new',
-              'options': [
-                {'value': 'new', 'label': 'New'},
-              ],
-            },
-          ],
+          if (fixture.listFilters.isEmpty)
+            'filters': [
+              {
+                'key': 'sort',
+                'label': 'Sort',
+                'type': 'dropdown',
+                'default': 'new',
+                'options': [
+                  {'value': 'new', 'label': 'New'},
+                ],
+              },
+            ],
         },
     ],
   };

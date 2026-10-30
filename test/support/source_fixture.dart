@@ -15,18 +15,21 @@ const sourceFixture = '''
 /// Replaces the engine seam, while keeping the real catalog, host and storage.
 class SourceFixture {
   bool failStart = false;
+  bool failAction = false;
+  Map<String, Object?>? actionValues;
 
   Future<SourceRuntime> start(String script, SourceHostCall host) async {
     if (failStart) {
       throw const SourceException('loadFailed', 'Fixture runtime rejected');
     }
-    return _Runtime(host);
+    return _Runtime(host, this);
   }
 }
 
 class _Runtime implements SourceRuntime {
-  _Runtime(this._host);
+  _Runtime(this._host, this.fixture);
   final SourceHostCall _host;
+  final SourceFixture fixture;
   bool _closed = false;
 
   static const _settings = <Map<String, Object?>>[
@@ -152,6 +155,13 @@ class _Runtime implements SourceRuntime {
       case 'onAction':
         if (args['key'] != 'test') {
           throw const SourceException('unsupported', 'Unknown action');
+        }
+        fixture.actionValues = {
+          for (final key in ['cdn', 'highQuality', 'token'])
+            key: await _host('settings.get', {'key': key}),
+        };
+        if (fixture.failAction) {
+          throw const SourceException('requestFailed', 'Connection failed');
         }
         await _host('store.set', {
           'namespace': 'state',

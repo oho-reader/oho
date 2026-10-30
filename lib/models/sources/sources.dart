@@ -49,15 +49,34 @@ class SearchFilter {
 
 /// An enabled source shown in Category, including sources without categories.
 class CategorySource {
-  const CategorySource(this.id, this.name, this.revision);
+  const CategorySource(
+    this.id,
+    this.name,
+    this.revision, {
+    this.filters = const [],
+  });
   final String id;
   final String name;
   final String revision;
+  final List<SearchFilter> filters;
 }
 
 class SourceExplore {
-  SourceExplore(this.manifest, Map<String, Object?> declaration, this.revision)
-    : _declaration = Map.unmodifiable(declaration);
+  SourceExplore(
+    this.manifest,
+    Map<String, Object?> declaration,
+    this.revision, {
+    List<SearchFilter> filters = const [],
+  }) : _declaration = Map.unmodifiable(declaration),
+       _commonFilters = filters;
+  final List<SearchFilter> _commonFilters;
+  List<SearchFilter> get filterGroups => _declaration.containsKey('filters')
+      ? [
+          for (final filter in _declaration['filters'] as List)
+            if ((filter as Map)['type'] == 'dropdown')
+              SearchFilter(Map<String, Object?>.from(filter)),
+        ]
+      : _commonFilters;
   final SourceManifest manifest;
   final Map<String, Object?> _declaration;
   final String revision;
@@ -108,12 +127,24 @@ class SourcesModel extends ChangeNotifier {
   final Map<String, SourceData> _records = {};
   final Map<String, String> _errors = {};
   final Map<String, Map<String, Object?>> _descriptions = {};
+  final Map<String, int> _settingsVersions = {};
+
+  String _revision(SourceData row) => _settingsVersions.containsKey(row.id)
+      ? '${row.scriptName}:${_settingsVersions[row.id]}'
+      : row.scriptName;
+
+  void settingsChanged(String id) {
+    _settingsVersions[id] = (_settingsVersions[id] ?? 0) + 1;
+    notifyListeners();
+  }
+
   Map<String, SourceData> get records => Map.unmodifiable(_records);
   void remember(SourceData row) => _records[row.id] = row;
   void forget(String id) {
     _records.remove(id);
     _errors.remove(id);
     _descriptions.remove(id);
+    _settingsVersions.remove(id);
   }
 
   void setError(String id, String? error) {
@@ -162,7 +193,8 @@ class SourcesModel extends ChangeNotifier {
           SourceExplore(
             row.manifest,
             Map<String, Object?>.from(item as Map),
-            row.scriptName,
+            _revision(row),
+            filters: _listFilters(row.id),
           ),
   ];
   List<SearchSource> get searchable => [
@@ -172,7 +204,7 @@ class SourcesModel extends ChangeNotifier {
         SearchSource(
           row.id,
           row.manifest.name,
-          row.scriptName,
+          _revision(row),
           filters: [
             for (final filter
                 in _descriptions[row.id]?['searchFilters'] as List? ?? const [])
@@ -180,10 +212,20 @@ class SourcesModel extends ChangeNotifier {
           ],
         ),
   ];
+  List<SearchFilter> _listFilters(String id) => [
+    for (final filter in _descriptions[id]?['listFilters'] as List? ?? const [])
+      SearchFilter(Map<String, Object?>.from(filter as Map)),
+  ];
+
   List<CategorySource> get categorySources => [
     for (final row in records.values)
       if (row.enabled)
-        CategorySource(row.id, row.manifest.name, row.scriptName),
+        CategorySource(
+          row.id,
+          row.manifest.name,
+          _revision(row),
+          filters: _listFilters(row.id),
+        ),
   ];
   Future<List<SourceData>> list() async => [
     for (final row in await _repository.list())
@@ -218,23 +260,19 @@ class SourcesModel extends ChangeNotifier {
     return row == null ? null : (secret: row.secret, valueJson: row.valueJson);
   }
 
-  Future<void> saveSetting(
-    String id,
-    String key,
-    Object? value, {
-    required bool secret,
-  }) => _repository.saveSetting(id, key, value, secret: secret);
-  Future<void> saveDeclaredSetting(
-    String id,
+  Map<String, Object?> validateDeclaredSetting(
     String key,
     Object? value,
     List<Map<String, Object?>> settings,
-  ) async {
+  ) {
     final matches = settings.where((setting) => setting['key'] == key);
     if (matches.isEmpty) {
       throw const SourceException('notFound', 'Unknown setting');
     }
     final setting = matches.single;
+    if (setting['enabled'] == false) {
+      throw const SourceException('invalidData', 'Setting is disabled');
+    }
     switch (setting['type']) {
       case 'textfield':
         if (value is! String) {
@@ -259,10 +297,42 @@ class SourcesModel extends ChangeNotifier {
     if (utf8.encode(jsonEncode(value)).length > 256 * 1024) {
       throw const SourceException('limitExceeded', 'Setting value too large');
     }
-    final secret = setting['secret'] == true;
-    if (secret) await writeSecret(id, 'settings/$key', jsonEncode(value));
-    await saveSetting(id, key, value, secret: secret);
-    if (!secret) await writeSecret(id, 'settings/$key', null);
+    return setting;
+  }
+
+  Future<void> saveDeclaredSettings(
+    String id,
+    Map<String, Object?> values,
+    List<Map<String, Object?>> settings,
+  ) async {
+    final declarations = {
+      for (final entry in values.entries)
+        entry.key: validateDeclaredSetting(entry.key, entry.value, settings),
+    };
+    final previousSecrets = <String, String?>{};
+    try {
+      for (final entry in values.entries) {
+        final key = entry.key;
+        previousSecrets[key] = await readSecret(id, 'settings/$key');
+        await writeSecret(
+          id,
+          'settings/$key',
+          declarations[key]!['secret'] == true ? jsonEncode(entry.value) : null,
+        );
+      }
+      await _repository.saveSettings(id, {
+        for (final entry in values.entries)
+          entry.key: (
+            value: entry.value,
+            secret: declarations[entry.key]!['secret'] == true,
+          ),
+      });
+    } catch (_) {
+      for (final entry in previousSecrets.entries) {
+        await writeSecret(id, 'settings/${entry.key}', entry.value);
+      }
+      rethrow;
+    }
   }
 
   Future<String?> readSecret(String id, String key) => _secrets.read(id, key);

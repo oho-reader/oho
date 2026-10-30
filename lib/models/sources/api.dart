@@ -313,6 +313,22 @@ void validateSourceDescription(Map<String, Object?> description) {
   if (methods.contains('getCategories') && !methods.contains('getList')) {
     throw const SourceException('invalidPlugin', 'Categories require getList');
   }
+  final listFilters = description['listFilters'];
+  if (listFilters != null) {
+    validateSourceSettings(listFilters);
+    if ((listFilters as List).isNotEmpty && !methods.contains('getList')) {
+      throw const SourceException(
+        'invalidPlugin',
+        'List filters require getList',
+      );
+    }
+    if (listFilters.any((filter) => (filter as Map)['type'] != 'dropdown')) {
+      throw const SourceException(
+        'invalidData',
+        'List filters must be dropdowns',
+      );
+    }
+  }
   final searchFilters = description['searchFilters'];
   if (searchFilters != null) {
     validateSourceSettings(searchFilters);

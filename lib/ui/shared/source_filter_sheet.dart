@@ -1,0 +1,107 @@
+import 'package:flutter/material.dart';
+
+import '../../models/sources/sources.dart';
+
+Future<Map<String, String>?> showSourceFilters(
+  BuildContext context, {
+  required List<SearchFilter> groups,
+  required Map<String, String> values,
+}) => showModalBottomSheet<Map<String, String>>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  showDragHandle: true,
+  builder: (_) => _SourceFilterSheet(groups: groups, values: values),
+);
+
+class _SourceFilterSheet extends StatefulWidget {
+  const _SourceFilterSheet({required this.groups, required this.values});
+  final List<SearchFilter> groups;
+  final Map<String, String> values;
+
+  @override
+  State<_SourceFilterSheet> createState() => _SourceFilterSheetState();
+}
+
+class _SourceFilterSheetState extends State<_SourceFilterSheet> {
+  late final _values = Map<String, String>.of(widget.values);
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height * .8,
+    ),
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('筛选与排序', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 16),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final group in widget.groups) ...[
+                      Text(
+                        group.label,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          for (final option in group.options.entries)
+                            ChoiceChip(
+                              label: Text(option.value),
+                              showCheckmark: false,
+                              selected: _values[group.key] == option.key,
+                              onSelected: group.enabled
+                                  ? (_) => setState(
+                                      () => _values[group.key] = option.key,
+                                    )
+                                  : null,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                TextButton(
+                  onPressed: () => setState(() {
+                    for (final group in widget.groups.where(
+                      (group) => group.enabled,
+                    )) {
+                      _values.remove(group.key);
+                      if (group.defaultValue != null) {
+                        _values[group.key] = group.defaultValue!;
+                      }
+                    }
+                  }),
+                  child: const Text('重置'),
+                ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: () =>
+                      Navigator.pop(context, Map<String, String>.of(_values)),
+                  child: const Text('应用'),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}

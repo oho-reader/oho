@@ -290,9 +290,16 @@ class SourceService implements Listenable {
     return _plugins[record.id] = plugin;
   }
 
-  Future<SourcePlugin> _create(SourceManifest manifest, String script) async {
+  Future<SourcePlugin> _create(
+    SourceManifest manifest,
+    String script, {
+    Map<String, Object?>? draft,
+  }) async {
     final id = manifest.id;
-    final jar = PersistCookieJar(storage: FileStorage(_cookies(id).path));
+    final jar = draft == null
+        ? PersistCookieJar(storage: FileStorage(_cookies(id).path))
+        : CookieJar();
+    final transient = <(String, String), Object?>{};
     Map<String, Object?> defaults = {};
     var ready = false;
     late SourceHost host;
@@ -304,6 +311,14 @@ class SourceService implements Listenable {
           : (_, args) => composeImage!(id, args),
       onLog: (message) => debugPrint('[source:$id] $message'),
       read: (namespace, key) async {
+        if (draft != null) {
+          if (namespace == 'settings' && draft.containsKey(key)) {
+            return draft[key];
+          }
+          if (transient.containsKey((namespace, key))) {
+            return transient[(namespace, key)];
+          }
+        }
         if (namespace == 'secret') {
           final value = await model.readSecret(id, 'state/$key');
           return value == null ? null : jsonDecode(value);
@@ -317,6 +332,10 @@ class SourceService implements Listenable {
         return value == null ? defaults[key] : jsonDecode(value);
       },
       write: (namespace, key, value) async {
+        if (draft != null) {
+          transient[(namespace, key)] = value;
+          return;
+        }
         if (namespace == 'secret') {
           await model.writeSecret(
             id,
@@ -468,6 +487,9 @@ class SourceService implements Listenable {
   });
 
   Future<void> setSetting(String id, String key, Object? value) =>
+      applySettings(id, {key: value});
+
+  Future<void> applySettings(String id, Map<String, Object?> values) =>
       _serialize(() async {
         final record = _records[id];
         if (record == null) {
@@ -478,12 +500,59 @@ class SourceService implements Listenable {
         }
         final plugin = await _load(record);
         final settings = await plugin.settings();
-        await model.saveDeclaredSetting(id, key, value, settings);
-        if (plugin.supports('onSettingChanged')) {
-          await plugin.call('onSettingChanged', {'key': key, 'value': value});
+        if (values.isEmpty) return;
+        await model.saveDeclaredSettings(id, values, settings);
+        try {
+          if (plugin.supports('onSettingChanged')) {
+            for (final entry in values.entries) {
+              await plugin.call('onSettingChanged', {
+                'key': entry.key,
+                'value': entry.value,
+              });
+            }
+          }
+        } finally {
+          // Settings are committed even when a post-save hook fails.
+          model.settingsChanged(id);
         }
-        notifyListeners();
       });
+
+  /// Execute against draft values in a disposable runtime. No local state,
+  /// credentials or cookies written by the action escape the preview.
+  Future<Object?> testAction(
+    String id,
+    String key,
+    Map<String, Object?> draft,
+  ) => _serialize(() async {
+    final record = _records[id];
+    if (record == null || !record.enabled) {
+      throw const SourceException('notFound', 'Source is not available');
+    }
+    final plugin = await _load(record);
+    final settings = await plugin.settings();
+    if (!settings.any(
+      (item) =>
+          item['key'] == key &&
+          item['type'] == 'button' &&
+          item['enabled'] != false,
+    )) {
+      throw const SourceException('invalidData', 'Action is not available');
+    }
+    for (final entry in draft.entries) {
+      model.validateDeclaredSetting(entry.key, entry.value, settings);
+    }
+    final preview = await _create(
+      record.manifest,
+      await _script(record.scriptName).readAsString(),
+      draft: draft,
+    );
+    try {
+      await preview.settings();
+      return await preview.call('onAction', {'key': key});
+    } finally {
+      await preview.close();
+    }
+  });
 
   Future<void> close() => _closing ??= _close();
   Future<void> _close() async {

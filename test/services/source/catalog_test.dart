@@ -96,6 +96,55 @@ void main() {
     expect((await plugin.settings()).last['value'], '1');
   });
 
+  test(
+    'Batch settings validate before writes and invalidate content only once',
+    () async {
+      await catalog.install(await candidate());
+      final plugin = await catalog.load('example.demo');
+      final before = catalog.explore.single.revision;
+      var notifications = 0;
+      catalog.addListener(() => notifications++);
+      await expectLater(
+        catalog.applySettings('example.demo', {
+          'token': 'not-committed',
+          'cdn': 'invalid',
+        }),
+        throwsA(isA<SourceException>()),
+      );
+      expect(await plugin.settingValue('token'), isNull);
+      expect(await plugin.settingValue('cdn'), 'https://example.org');
+      expect(catalog.explore.single.revision, before);
+      expect(notifications, 0);
+      await catalog.applySettings('example.demo', {
+        'cdn': 'https://cdn.example.org',
+        'highQuality': false,
+        'token': 'saved-token',
+      });
+      expect(notifications, 1);
+      expect(catalog.explore.single.revision, isNot(before));
+      expect(await plugin.settingValue('token'), 'saved-token');
+      expect(await plugin.settingValue('cdn'), 'https://cdn.example.org');
+    },
+  );
+
+  test(
+    'Preview uses drafts without changing the loaded plugin, state or revision',
+    () async {
+      await catalog.install(await candidate());
+      final plugin = await catalog.load('example.demo');
+      final before = catalog.explore.single.revision;
+      final result = await catalog.testAction('example.demo', 'test', {
+        'token': 'draft-token',
+      });
+      expect((result as Map)['message'], 'Plugin is working');
+      expect(fixture.actionValues!['token'], 'draft-token');
+      expect(await plugin.settingValue('token'), isNull);
+      expect((await plugin.settings()).last['value'], '0');
+      expect(catalog.explore.single.revision, before);
+      expect(plugin.isClosed, isFalse);
+    },
+  );
+
   test('Replacement requires confirmation; failed validation leaves old plugin usable', () async {
     await catalog.install(await candidate());
     final old = await catalog.load('example.demo');

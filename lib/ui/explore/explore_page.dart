@@ -12,6 +12,7 @@ import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
 import '../shared/comic_pagination_bar.dart';
+import '../shared/source_filter_sheet.dart';
 import 'explore_controller.dart';
 
 class ExplorePage extends ConsumerStatefulWidget {
@@ -48,10 +49,31 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
     final controller = ref.read(exploreControllerProvider.notifier);
     controller.setActive(ModalRoute.isCurrentOf(context) ?? true);
     final tab = view.selected;
+    final entry = view.entries
+        .where((entry) => entry.key == view.selectedKey)
+        .firstOrNull;
     return Scaffold(
       appBar: AppBar(
         title: const Text('探索'),
         actions: [
+          if (entry != null && entry.filterGroups.isNotEmpty)
+            IconButton(
+              tooltip: '筛选与排序',
+              icon: const Icon(Icons.tune),
+              onPressed: () async {
+                final values = await showSourceFilters(
+                  context,
+                  groups: entry.filterGroups,
+                  values: controller.filters,
+                );
+                if (mounted &&
+                    values != null &&
+                    ref.read(exploreControllerProvider).selectedKey ==
+                        entry.key) {
+                  controller.setFilters(values);
+                }
+              },
+            ),
           IconButton(
             tooltip: '设置',
             onPressed: widget.onOpenSettings,

@@ -18,6 +18,16 @@ void main() {
   setUp(() async {
     closed = false;
     fixture = CategoryFixture();
+    fixture.listFilters.add({
+      'key': 'sort',
+      'label': '排序',
+      'type': 'dropdown',
+      'default': 'new',
+      'options': [
+        {'value': 'new', 'label': '最新'},
+        {'value': 'popular', 'label': '热门'},
+      ],
+    });
     await fixture.initialize();
     catalog = CategoryService(
       fixture.sources,
@@ -123,6 +133,43 @@ void main() {
       await settle(tester);
       expect(find.byType(ComicDetailPage), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testCategory(
+    'Category list filters persist separately from Explore and reset to page one',
+    (tester) async {
+      await tester.pumpWidget(app());
+      await settle(tester);
+      await tester.tap(find.text('排行'));
+      await settle(tester);
+      await tester.tap(find.text('下一页'));
+      await settle(tester);
+      final calls = fixture.calls.length;
+      await tester.tap(find.byTooltip('筛选与排序'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, '热门'));
+      await tester.pump();
+      expect(fixture.calls.length, calls);
+      await tester.tap(find.text('应用'));
+      await settle(tester);
+      expect(fixture.calls.length, calls + 1);
+      expect(fixture.calls.last.args['page'], 1);
+      expect(fixture.calls.last.args['filters'], {'sort': 'popular'});
+      expect(find.text('第1/2页'), findsOneWidget);
+      expect(fixture.explore.model.filtersFor(fixture.explore.entries.first), {
+        'sort': 'new',
+      });
+      await tester.tap(find.text('下一页'));
+      await settle(tester);
+      expect(fixture.calls.last.args['filters'], {'sort': 'popular'});
+      await tester.runAsync(() => catalog.saved);
+      final reloaded = await tester.runAsync(
+        () => CategoryCatalogModel.load(fixture.sources.model),
+      );
+      expect(reloaded!.filtersFor(reloaded.entries.first), {'sort': 'popular'});
+      reloaded.dispose();
+      expect(tester.takeException(), isNull);
     },
   );
 

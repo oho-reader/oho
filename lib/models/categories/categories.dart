@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../database/repositories/preferences.dart';
 import '../sources/sources.dart';
+import '../sources/filter_selection.dart';
 
 class CategoryEntry {
   CategoryEntry(this.source, this.title, Map target)
@@ -25,7 +26,20 @@ class CategoryCatalogModel extends ChangeNotifier {
     this._store,
     this._selectedId,
     this._order,
+    this._filters,
   );
+  final SourceFilterSelections _filters;
+  static const filtersStorageKey = 'category.filters';
+
+  Map<String, String> filtersFor(CategorySource source) =>
+      _filters.forKey(source.id, source.filters);
+
+  void setFilters(CategorySource source, Map<String, String> values) {
+    _filters.apply(source.id, source.filters, values);
+    notifyListeners();
+    unawaited(_saveOrder());
+  }
+
   static const storageKey = 'category.source';
   static const orderStorageKey = 'category.order';
   final SourcesModel _sources;
@@ -52,6 +66,7 @@ class CategoryCatalogModel extends ChangeNotifier {
       store,
       await store.getString(storageKey),
       (await store.getStringList(orderStorageKey) ?? []).toSet().toList(),
+      SourceFilterSelections(await store.getString(filtersStorageKey)),
     );
     catalog._sync();
     sources.addListener(catalog._sync);
@@ -118,10 +133,12 @@ class CategoryCatalogModel extends ChangeNotifier {
 
   Future<void> _saveOrder() {
     final snapshot = List<String>.of(_order);
+    final filters = _filters.json;
     final selectedId = _selectedId;
     return _saved = _saved.then((_) async {
       try {
         await _store.setStringList(orderStorageKey, snapshot);
+        await _store.setString(filtersStorageKey, filters);
         if (selectedId != null) await _store.setString(storageKey, selectedId);
         if (!_disposed) {
           error = null;

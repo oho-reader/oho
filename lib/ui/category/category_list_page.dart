@@ -11,6 +11,7 @@ import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
 import '../shared/comic_pagination_bar.dart';
+import '../shared/source_filter_sheet.dart';
 import 'category_list_controller.dart';
 
 class CategoryListPage extends ConsumerWidget {
@@ -24,10 +25,31 @@ class CategoryListPage extends ConsumerWidget {
     final controller = ref.read(provider.notifier);
     final catalog = ref.watch(categoryCatalogProvider);
     final page = state.current;
+    final source = catalog.value?.entries
+        .where((source) => source.id == entry.source.id)
+        .firstOrNull;
+    final currentEntry = source == null
+        ? entry
+        : CategoryEntry(source, entry.title, entry.target);
     return Scaffold(
       appBar: AppBar(
         title: Text(entry.title),
         actions: [
+          if (source != null && source.filters.isNotEmpty)
+            IconButton(
+              tooltip: '筛选与排序',
+              icon: const Icon(Icons.tune),
+              onPressed: () async {
+                final values = await showSourceFilters(
+                  context,
+                  groups: source.filters,
+                  values: catalog.value!.model.filtersFor(source),
+                );
+                if (context.mounted && values != null) {
+                  controller.setFilters(values);
+                }
+              },
+            ),
           IconButton(
             tooltip: '刷新',
             onPressed: state.loading ? null : controller.refresh,
@@ -86,7 +108,7 @@ class CategoryListPage extends ConsumerWidget {
                               cover: _CategoryCover(
                                 key: ValueKey('${comic.id}/${comic.coverUrl}'),
                                 catalog: catalog!,
-                                entry: entry,
+                                entry: currentEntry,
                                 comic: comic,
                               ),
                               onOpen: () => openComicDetail(context, comic),

@@ -2,6 +2,50 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/models/sources/api.dart';
 
 void main() {
+  test('List filters require getList and valid dropdown declarations', () {
+    const required = ['getComic', 'getChapters', 'getChapter', 'resolveImage'];
+    final filter = {
+      'key': 'sort',
+      'type': 'dropdown',
+      'label': '排序',
+      'default': 'new',
+      'options': [
+        {'value': 'new', 'label': '最新'},
+      ],
+    };
+    final valid = <String, Object?>{
+      'methods': [...required, 'getList'],
+      'settings': [],
+      'explore': [],
+      'listFilters': [filter],
+    };
+    expect(() => validateSourceDescription(valid), returnsNormally);
+    for (final invalid in [
+      {...valid, 'methods': required},
+      {
+        ...valid,
+        'listFilters': [
+          {...filter, 'type': 'switch', 'default': true},
+        ],
+      },
+      {
+        ...valid,
+        'listFilters': [
+          {...filter, 'default': 'missing'},
+        ],
+      },
+      {
+        ...valid,
+        'listFilters': [filter, filter],
+      },
+    ]) {
+      expect(
+        () => validateSourceDescription(invalid),
+        throwsA(isA<SourceException>()),
+      );
+    }
+  });
+
   test(
     'Result validation rejects invalid pages, URLs and chapter descriptors',
     () {

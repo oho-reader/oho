@@ -44,13 +44,17 @@ class ExploreService implements Listenable {
     }
   }
 
-  Future<ComicPage> getPage(SourceExplore entry, int page) async {
+  Future<ComicPage> getPage(
+    SourceExplore entry,
+    int page, {
+    Map<String, Object?>? filters,
+  }) async {
     _check(entry);
     final plugin = await _sources.load(entry.sourceId);
     final data = await plugin.call('getList', {
       'target': entry.target,
       'page': page,
-      'filters': entry.filters,
+      'filters': {...entry.filters, ...(filters ?? model.filtersFor(entry))},
     }) as Map;
     _check(entry);
     return ComicPage.fromJson(entry.sourceId, data);

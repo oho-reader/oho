@@ -4,9 +4,21 @@ import 'package:flutter/foundation.dart';
 
 import '../../database/repositories/preferences.dart';
 import '../sources/sources.dart';
+import '../sources/filter_selection.dart';
 
 class ExploreCatalogModel extends ChangeNotifier {
-  ExploreCatalogModel._(this._sources, this._store, this._order);
+  ExploreCatalogModel._(this._sources, this._store, this._order, this._filters);
+  final SourceFilterSelections _filters;
+  static const filtersStorageKey = 'explore.filters';
+
+  Map<String, String> filtersFor(SourceExplore entry) =>
+      _filters.forKey(entry.key, entry.filterGroups);
+
+  void setFilters(SourceExplore entry, Map<String, String> values) {
+    _filters.apply(entry.key, entry.filterGroups, values);
+    notifyListeners();
+    unawaited(_save());
+  }
 
   static const storageKey = 'explore.order';
   final SourcesModel _sources;
@@ -27,7 +39,12 @@ class ExploreCatalogModel extends ChangeNotifier {
   ]) async {
     store ??= PreferencesRepository();
     final raw = await store.getStringList(storageKey) ?? [];
-    final catalog = ExploreCatalogModel._(sources, store, raw.toSet().toList());
+    final catalog = ExploreCatalogModel._(
+      sources,
+      store,
+      raw.toSet().toList(),
+      SourceFilterSelections(await store.getString(filtersStorageKey)),
+    );
     catalog._sync();
     sources.addListener(catalog._sync);
     return catalog;
@@ -72,9 +89,11 @@ class ExploreCatalogModel extends ChangeNotifier {
 
   Future<void> _save() {
     final snapshot = List<String>.of(_order);
+    final filters = _filters.json;
     return _pendingWrite = _pendingWrite.then((_) async {
       try {
         await _store.setStringList(storageKey, snapshot);
+        await _store.setString(filtersStorageKey, filters);
         if (!_disposed) {
           _error = null;
           notifyListeners();
