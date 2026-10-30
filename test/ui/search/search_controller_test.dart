@@ -135,6 +135,49 @@ void main() {
     },
   );
 
+  test('Confirmed same-source conditions restart exactly once and persist the new filter', () async {
+    fixture.searchFilters['alpha'] = [
+      {
+        'key': 'field',
+        'label': '搜索选项',
+        'type': 'dropdown',
+        'default': 'all',
+        'options': [
+          {'value': 'all', 'label': '全部'},
+          {'value': 'title', 'label': '名称'},
+        ],
+      },
+    ];
+    await fixture.install('alpha', ['latest'], replace: true);
+    await settled();
+    await controller.next();
+    final calls = fixture.searchCalls.length;
+    controller.search(
+      ' edited ',
+      sourceId: 'alpha',
+      filters: {'field': 'title'},
+    );
+    await settled();
+    expect(fixture.searchCalls.length, calls + 1);
+    expect(fixture.searchCalls.last.args, {
+      'query': 'edited',
+      'cursor': null,
+      'filters': {'field': 'title'},
+    });
+    expect(view().index, 0);
+    expect(catalog.filtersFor('alpha'), {'field': 'title'});
+    controller.search(' ', sourceId: 'beta', filters: {});
+    controller.search('ignored', sourceId: 'removed', filters: {});
+    await settled();
+    expect(fixture.searchCalls.length, calls + 1);
+    expect(search().query, 'edited');
+    expect(catalog.selected!.id, 'alpha');
+    await catalog.saved;
+    final loaded = await SearchCatalogModel.load(fixture.sources.model);
+    expect(loaded.filtersFor('alpha'), {'field': 'title'});
+    loaded.dispose();
+  });
+
   test('Source switching uses submitted query and resets pagination', () async {
     await controller.next();
     catalog.select('beta');

@@ -27,6 +27,8 @@ class SearchService implements Listenable {
   Map<String, Object?> filtersFor(String sourceId) =>
       model.filtersFor(sourceId);
   void setFilter(String key, String value) => model.setFilter(key, value);
+  bool applySelection(String sourceId, Map<String, String> filters) =>
+      model.applySelection(sourceId, filters);
   void select(String id) => model.select(id);
   void record(String query) => model.record(query);
   void removeHistory(String query) => model.removeHistory(query);

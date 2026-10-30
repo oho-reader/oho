@@ -51,6 +51,25 @@ class SearchCatalogModel extends ChangeNotifier {
     unawaited(_save());
   }
 
+  /// Commit a dialog's selection in one notification so consumers never search
+  /// with a partially applied source/filter combination.
+  bool applySelection(String sourceId, Map<String, String> values) {
+    final source = _entries.where((entry) => entry.id == sourceId).firstOrNull;
+    if (source == null) return false;
+    final current = filtersFor(sourceId);
+    _filters[sourceId] = {
+      for (final filter in source.filters)
+        if (filter.enabled && filter.options.containsKey(values[filter.key]))
+          filter.key: values[filter.key]!
+        else if (!filter.enabled && current[filter.key] is String)
+          filter.key: current[filter.key]! as String,
+    };
+    _selectedId = sourceId;
+    notifyListeners();
+    unawaited(_save());
+    return true;
+  }
+
   List<SearchSource> _entries = const [];
   Future<void> _pendingWrite = Future.value();
   bool _disposed = false;

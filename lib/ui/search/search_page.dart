@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/comics/comics.dart';
+import '../../models/sources/sources.dart' show SearchSource;
 import '../../services/search/search.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
@@ -97,43 +98,18 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              _SearchSources(catalog: catalog),
-              if (catalog?.selected case final source?)
-                for (final filter in source.filters)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          filter.label,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 12),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final option in filter.options.entries)
-                              _SearchChoice(
-                                label: option.value,
-                                selected:
-                                    catalog!.filtersFor(
-                                      source.id,
-                                    )[filter.key] ==
-                                    option.key,
-                                onSelected: filter.enabled
-                                    ? (_) => catalog.setFilter(
-                                        filter.key,
-                                        option.key,
-                                      )
-                                    : null,
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
+              _SearchSources(
+                entries: catalog?.entries ?? const [],
+                selectedId: catalog?.selected?.id,
+                onSelected: (id) => catalog?.select(id),
+              ),
+              _SearchFilterGroups(
+                source: catalog?.selected,
+                values: catalog?.selected == null
+                    ? const {}
+                    : catalog!.filtersFor(catalog.selected!.id),
+                onChanged: (key, value) => catalog?.setFilter(key, value),
+              ),
               if (catalog?.error != null)
                 Padding(
                   padding: const EdgeInsets.all(8),
@@ -247,6 +223,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
       appBar: AppBar(
         title: _SearchInput(
           controller: _input,
+          clearable: true,
           enabled: state.sourceId != null,
           onSubmit: (query) {
             FocusScope.of(context).unfocus();
@@ -254,6 +231,28 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
           },
         ),
         actions: [
+          IconButton(
+            tooltip: '筛选条件',
+            icon: const Icon(Icons.tune),
+            onPressed: catalog == null || catalog.entries.isEmpty
+                ? null
+                : () async {
+                    FocusScope.of(context).unfocus();
+                    final selection = await showDialog<_SearchSelection>(
+                      context: context,
+                      builder: (_) => _SearchConditionsDialog(
+                        catalog: catalog,
+                        canSubmit: () => _input.text.trim().isNotEmpty,
+                      ),
+                    );
+                    if (!mounted || selection == null) return;
+                    controller.search(
+                      _input.text,
+                      sourceId: selection.sourceId,
+                      filters: selection.filters,
+                    );
+                  },
+          ),
           IconButton(
             tooltip: '刷新',
             onPressed: state.sourceId == null || pagination.loading
@@ -265,10 +264,6 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
       ),
       body: Column(
         children: [
-          ListenableBuilder(
-            listenable: catalog ?? const AlwaysStoppedAnimation(0),
-            builder: (_, _) => _SourceSelector(catalog: catalog),
-          ),
           if (pagination.loading && page != null)
             const LinearProgressIndicator(),
           if (pagination.error != null)
@@ -322,29 +317,29 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                     ],
                   ),
           ),
-          if (page != null)
-            SafeArea(
-              top: false,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  TextButton(
-                    onPressed: pagination.loading || pagination.index == 0
-                        ? null
-                        : controller.previous,
-                    child: const Text('上一页'),
-                  ),
-                  Text(
-                    '第${pagination.index + 1}${page.totalPages == null ? '' : '/${page.totalPages}'}页',
-                  ),
-                  TextButton(
-                    onPressed: pagination.canNext ? controller.next : null,
-                    child: const Text('下一页'),
-                  ),
-                ],
-              ),
-            ),
         ],
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            TextButton(
+              onPressed:
+                  page == null || pagination.loading || pagination.index == 0
+                  ? null
+                  : controller.previous,
+              child: const Text('上一页'),
+            ),
+            Text(
+              '第${pagination.index + 1}${page?.totalPages == null ? '' : '/${page!.totalPages}'}页',
+            ),
+            TextButton(
+              onPressed: pagination.canNext ? controller.next : null,
+              child: const Text('下一页'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -388,12 +383,17 @@ class _SearchInput extends StatelessWidget {
 }
 
 class _SearchSources extends StatelessWidget {
-  const _SearchSources({required this.catalog});
-  final SearchService? catalog;
+  const _SearchSources({
+    required this.entries,
+    required this.selectedId,
+    required this.onSelected,
+  });
+  final List<SearchSource> entries;
+  final String? selectedId;
+  final ValueChanged<String> onSelected;
 
   @override
   Widget build(BuildContext context) {
-    final entries = catalog?.entries ?? [];
     if (entries.isEmpty) return const Text('暂无可搜索的漫画源');
     return Wrap(
       spacing: 8,
@@ -402,8 +402,8 @@ class _SearchSources extends StatelessWidget {
         for (final entry in entries)
           _SearchChoice(
             label: entry.name,
-            selected: catalog!.selected?.id == entry.id,
-            onSelected: (_) => catalog!.select(entry.id),
+            selected: selectedId == entry.id,
+            onSelected: (_) => onSelected(entry.id),
           ),
       ],
     );
@@ -439,37 +439,182 @@ class _SearchChoice extends StatelessWidget {
   }
 }
 
-class _SourceSelector extends StatelessWidget {
-  const _SourceSelector({required this.catalog});
-  final SearchService? catalog;
+class _SearchFilterGroups extends StatelessWidget {
+  const _SearchFilterGroups({
+    required this.source,
+    required this.values,
+    required this.onChanged,
+  });
+  final SearchSource? source;
+  final Map<String, Object?> values;
+  final void Function(String key, String value) onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final entries = catalog?.entries ?? [];
-    if (entries.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(16),
-        child: Text('暂无可搜索的漫画源'),
-      );
-    }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          isExpanded: true,
-          value: catalog!.selected?.id,
-          hint: const Text('选择漫画源'),
-          items: [
-            for (final entry in entries)
-              DropdownMenuItem(value: entry.id, child: Text(entry.name)),
-          ],
-          onChanged: (id) {
-            if (id != null) catalog!.select(id);
-          },
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final filter in source?.filters ?? [])
+        Padding(
+          padding: const EdgeInsets.only(top: 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                filter.label,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final option in filter.options.entries)
+                    _SearchChoice(
+                      label: option.value,
+                      selected: values[filter.key] == option.key,
+                      onSelected: filter.enabled
+                          ? (_) => onChanged(filter.key, option.key)
+                          : null,
+                    ),
+                ],
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-  }
+    ],
+  );
+}
+
+class _SearchSelection {
+  const _SearchSelection(this.sourceId, this.filters);
+  final String sourceId;
+  final Map<String, String> filters;
+}
+
+class _SearchConditionsDialog extends StatefulWidget {
+  const _SearchConditionsDialog({
+    required this.catalog,
+    required this.canSubmit,
+  });
+  final SearchService catalog;
+  final bool Function() canSubmit;
+
+  @override
+  State<_SearchConditionsDialog> createState() =>
+      _SearchConditionsDialogState();
+}
+
+class _SearchConditionsDialogState extends State<_SearchConditionsDialog> {
+  late String? _sourceId = widget.catalog.selected?.id;
+  final _drafts = <String, Map<String, String>>{};
+  String? _error;
+
+  Map<String, String> _values(String sourceId) => _drafts.putIfAbsent(
+    sourceId,
+    () => {
+      for (final value in widget.catalog.filtersFor(sourceId).entries)
+        value.key: value.value! as String,
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.catalog,
+    builder: (context, _) {
+      final entries = widget.catalog.entries;
+      final source = entries
+          .where((entry) => entry.id == _sourceId)
+          .firstOrNull;
+      return Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: '关闭',
+                      onPressed: () => Navigator.pop(context),
+                      icon: const Icon(Icons.close),
+                    ),
+                    const SizedBox(width: 12),
+                    Text('设置', style: Theme.of(context).textTheme.titleLarge),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '搜索于',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 12),
+                        _SearchSources(
+                          entries: entries,
+                          selectedId: source?.id,
+                          onSelected: (id) => setState(() {
+                            _sourceId = id;
+                            _error = null;
+                          }),
+                        ),
+                        _SearchFilterGroups(
+                          source: source,
+                          values: source == null
+                              ? const {}
+                              : _values(source.id),
+                          onChanged: (key, value) =>
+                              setState(() => _values(source!.id)[key] = value),
+                        ),
+                        if (_error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 16),
+                            child: Text(
+                              _error!,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.error,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Center(
+                  child: FilledButton(
+                    onPressed: source == null
+                        ? null
+                        : () {
+                            if (!widget.canSubmit()) {
+                              setState(() => _error = '请输入搜索关键词');
+                              return;
+                            }
+                            Navigator.pop(
+                              context,
+                              _SearchSelection(
+                                source.id,
+                                Map.of(_values(source.id)),
+                              ),
+                            );
+                          },
+                    child: const Text('确认'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
 }
 
 class _SearchError extends StatelessWidget {

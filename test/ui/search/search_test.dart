@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -84,6 +86,245 @@ void main() {
     await settle(tester);
   }
 
+  Future<void> configureFilters(WidgetTester tester) async {
+    fixture.searchFilters['alpha'] = [
+      {
+        'key': 'field',
+        'label': '搜索选项',
+        'type': 'dropdown',
+        'default': 'all',
+        'options': [
+          {'value': 'all', 'label': '全部'},
+          {'value': 'author', 'label': '作者'},
+        ],
+      },
+    ];
+    fixture.searchFilters['beta'] = [
+      {
+        'key': 'order',
+        'label': 'order',
+        'type': 'dropdown',
+        'default': 'asc',
+        'options': [
+          {'value': 'asc', 'label': '升序'},
+          {'value': 'desc', 'label': '降序'},
+        ],
+      },
+    ];
+    await tester.runAsync(() async {
+      await fixture.install('alpha', ['latest'], replace: true);
+      await fixture.install('beta', ['latest'], replace: true);
+    });
+  }
+
+  searchTest(
+    'Condition drafts cancel on close, barrier and back without changing the search',
+    (tester) async {
+      await configureFilters(tester);
+      await open(tester);
+      await submit(tester, 'comic');
+      for (final dismiss in ['close', 'barrier', 'back']) {
+        final calls = fixture.searchCalls.length;
+        await tester.tap(find.byTooltip('筛选条件'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('作者'));
+        await tester.tap(find.text('beta'));
+        await tester.pumpAndSettle();
+        expect(find.text('作者'), findsNothing);
+        await tester.tap(find.text('降序'));
+        await tester.pumpAndSettle();
+        expect(catalog.selected!.id, 'alpha');
+        expect(catalog.filtersFor('alpha'), {'field': 'all'});
+        expect(catalog.filtersFor('beta'), {'order': 'asc'});
+        expect(fixture.searchCalls.length, calls);
+        if (dismiss == 'close') {
+          await tester.tap(find.byTooltip('关闭'));
+        } else if (dismiss == 'barrier') {
+          await tester.tapAt(const Offset(4, 4));
+        } else {
+          await tester.binding.handlePopRoute();
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(Dialog), findsNothing);
+        expect(catalog.selected!.id, 'alpha');
+        expect(fixture.searchCalls.length, calls);
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  searchTest(
+    'Confirm commits conditions once, uses edited text and resets pagination',
+    (tester) async {
+      await configureFilters(tester);
+      await open(tester);
+      await submit(tester, 'comic');
+      await tester.tap(find.text('下一页'));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), ' edited ');
+      tester.testTextInput.hide();
+      final calls = fixture.searchCalls.length;
+      await tester.tap(find.byTooltip('筛选条件'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('beta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('降序'));
+      await tester.tap(find.text('alpha'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('beta'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '降序'))
+            .selected,
+        isTrue,
+      );
+      await tester.tap(find.text('确认'));
+      await settle(tester);
+      expect(fixture.searchCalls.length, calls + 1);
+      expect(fixture.searchCalls.last.source, 'beta');
+      expect(fixture.searchCalls.last.args, {
+        'query': 'edited',
+        'cursor': null,
+        'filters': {'order': 'desc'},
+      });
+      expect(find.text('第1/2页'), findsOneWidget);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        ' edited ',
+      );
+      expect(catalog.history.first, 'edited');
+      await tester.tap(find.text('下一页'));
+      await settle(tester);
+      expect(fixture.searchCalls.last.args['filters'], {'order': 'desc'});
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '降序'))
+            .selected,
+        isTrue,
+      );
+      expect(catalog.selected!.id, 'beta');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  searchTest(
+    'An empty input cannot confirm conditions or overwrite the active search',
+    (tester) async {
+      await open(tester);
+      await submit(tester, 'comic');
+      await tester.tap(find.byTooltip('清空输入'));
+      final calls = fixture.searchCalls.length;
+      await tester.tap(find.byTooltip('筛选条件'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('beta'));
+      await tester.tap(find.text('确认'));
+      await tester.pumpAndSettle();
+      expect(find.text('请输入搜索关键词'), findsOneWidget);
+      expect(catalog.selected!.id, 'alpha');
+      expect(fixture.searchCalls.length, calls);
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        isEmpty,
+      );
+      expect(find.text('alpha comic first 0'), findsOneWidget);
+    },
+  );
+
+  searchTest(
+    'Pagination stays pinned through scrolling, loading, errors and empty results',
+    (tester) async {
+      await open(tester);
+      await submit(tester, 'comic');
+      final results = find.byType(SearchResultsPage);
+      final scaffold = find
+          .descendant(of: results, matching: find.byType(Scaffold))
+          .first;
+      final bar = tester.widget<Scaffold>(scaffold).bottomNavigationBar!;
+      final bottom = tester.getRect(find.byWidget(bar));
+      expect(
+        bottom.bottom,
+        tester.view.physicalSize.height / tester.view.devicePixelRatio,
+      );
+      await tester.drag(find.byType(ComicList), const Offset(0, -500));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.text('下一页')).bottom, greaterThan(bottom.top));
+      final response = Completer<Object?>();
+      fixture.onSearch = (_, _) => response.future;
+      await tester.tap(find.byTooltip('刷新'));
+      await tester.pump();
+      expect(find.text('上一页'), findsOneWidget);
+      expect(find.text('下一页'), findsOneWidget);
+      response.completeError(StateError('offline'));
+      await settle(tester);
+      expect(find.textContaining('offline'), findsOneWidget);
+      expect(find.text('下一页'), findsOneWidget);
+      fixture.onSearch = null;
+      fixture.itemCount = 0;
+      await tester.tap(find.text('重试'));
+      await settle(tester);
+      expect(find.text('暂无搜索结果'), findsOneWidget);
+      expect(find.text('上一页'), findsOneWidget);
+      expect(find.text('下一页'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  searchTest(
+    'Many groups scroll in a narrow dialog and unavailable draft sources cannot confirm',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 480);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      fixture.searchFilters['beta'] = [
+        for (var i = 0; i < 12; i++)
+          {
+            'key': 'group$i',
+            'label': '选项组$i',
+            'type': 'dropdown',
+            'options': [
+              {'value': 'a', 'label': '选项A$i'},
+              {'value': 'b', 'label': '选项B$i'},
+            ],
+          },
+      ];
+      await tester.runAsync(
+        () => fixture.install('beta', ['latest'], replace: true),
+      );
+      await open(tester);
+      await submit(tester, 'comic');
+      final calls = fixture.searchCalls.length;
+      await tester.tap(find.byTooltip('筛选条件'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('beta'));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byType(SingleChildScrollView),
+        const Offset(0, -1500),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('选项组11').hitTestable(), findsOneWidget);
+      expect(find.text('确认').hitTestable(), findsOneWidget);
+      await tester.runAsync(() => fixture.sources.setEnabled('beta', false));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '确认'))
+            .onPressed,
+        isNull,
+      );
+      expect(fixture.searchCalls.length, calls);
+      await tester.tap(find.byTooltip('关闭'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   searchTest(
     'Home opens search; results paginate, edit, switch sources and open details',
     (tester) async {
@@ -107,18 +348,21 @@ void main() {
       expect(find.text('alpha new first 0'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'unsubmitted');
       tester.testTextInput.hide();
-      await tester.tap(find.byType(DropdownButton<String>));
+      expect(find.byType(DropdownButton<String>), findsNothing);
+      await tester.tap(find.byTooltip('筛选条件'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('beta').last);
+      await tester.tap(find.text('beta'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确认'));
       await settle(tester);
-      expect(find.text('beta new first 0'), findsOneWidget);
-      expect(fixture.searchCalls.last.args['query'], 'new');
-      await tester.tap(find.text('beta new first 0'));
+      expect(find.text('beta unsubmitted first 0'), findsOneWidget);
+      expect(fixture.searchCalls.last.args['query'], 'unsubmitted');
+      await tester.tap(find.text('beta unsubmitted first 0'));
       await settle(tester);
       expect(find.byType(ComicDetailPage), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.text('beta new first 0'), findsOneWidget);
+      expect(find.text('beta unsubmitted first 0'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

@@ -28,6 +28,7 @@ class SearchController extends Notifier<SearchState> {
   final String initialQuery;
   SearchService? _catalog;
   ComicPaginationService? _pagination;
+  bool _applyingSelection = false;
 
   @override
   SearchState build() {
@@ -39,6 +40,7 @@ class SearchController extends Notifier<SearchState> {
     });
     if (catalog != null) {
       void changed() {
+        if (_applyingSelection) return;
         final selected = catalog.selected;
         if (selected?.id == state.sourceId &&
             selected?.revision == state.revision) {
@@ -88,10 +90,21 @@ class SearchController extends Notifier<SearchState> {
     if (pagination != null) unawaited(pagination.load());
   }
 
-  void search(String query) {
+  void search(String query, {String? sourceId, Map<String, String>? filters}) {
     query = query.trim();
-    if (query.isEmpty || _catalog?.selected == null) return;
-    _catalog!.record(query);
+    final catalog = _catalog;
+    if (query.isEmpty || catalog == null) return;
+    _applyingSelection = true;
+    try {
+      if (sourceId != null &&
+          !catalog.applySelection(sourceId, filters ?? const {})) {
+        return;
+      }
+      if (catalog.selected == null) return;
+      catalog.record(query);
+    } finally {
+      _applyingSelection = false;
+    }
     _reset(query);
   }
 
