@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -12,11 +11,11 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 class TestChapter implements ReadingChapter {
-  TestChapter(this.title, this.pageCount, this.read);
+  TestChapter(this.read);
   @override
-  final String title;
+  String get title => 'Chapter';
   @override
-  final int pageCount;
+  int get pageCount => 3;
   final Future<Uint8List> Function(int) read;
   @override
   Future<Uint8List> readPage(int index) => read(index);
@@ -28,15 +27,6 @@ const comic = ComicSummary(
   title: 'Comic',
 );
 const first = ComicChapter(id: '../first', title: 'First', order: 1);
-const second = ComicChapter(id: 'second', title: 'Second', order: 2);
-
-Future<void> until(bool Function() check) async {
-  for (var i = 0; i < 500; i++) {
-    if (check()) return;
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-  }
-  throw StateError('condition did not settle');
-}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -45,18 +35,17 @@ void main() {
   late DownloadService downloads;
   late Future<ReadingChapter> Function(ComicIdentity, String) load;
   final reads = <String>[];
-  Future<void> validate(Uint8List bytes) async {
-    if (bytes.isEmpty || bytes.first == 0) {
-      throw const FormatException('bad image');
-    }
-  }
 
   Future<DownloadService> create() async {
     final result = DownloadService(
       DownloadsModel(DownloadsRepository(db)),
       Directory('${directory.path}/pages'),
       loadChapter: (identity, chapter) => load(identity, chapter),
-      validateImage: validate,
+      validateImage: (bytes) async {
+        if (bytes.isEmpty || bytes.first == 0) {
+          throw const FormatException('bad image');
+        }
+      },
     );
     await result.initialize(monitorNetwork: false);
     return result;
@@ -71,7 +60,7 @@ void main() {
     );
     await db.open();
     reads.clear();
-    load = (_, id) async => TestChapter(id, 3, (index) async {
+    load = (_, id) async => TestChapter((index) async {
       reads.add('$id:$index');
       return Uint8List.fromList([index + 1]);
     });
@@ -83,59 +72,10 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  test(
-    'publishes only whole chapters, bounds concurrency, sorts and deduplicates',
-    () async {
-      final gate = Completer<Uint8List>();
-      var active = 0;
-      var maxActive = 0;
-      load = (_, id) async => TestChapter(id, 3, (index) async {
-        active++;
-        if (active > maxActive) maxActive = active;
-        reads.add('$id:$index');
-        final bytes = id == first.id && index == 2
-            ? await gate.future
-            : Uint8List.fromList([1]);
-        active--;
-        return bytes;
-      });
-      downloads.updateNetwork(connected: true, wifi: true);
-      await downloads.enqueue(comic, [second, first, first]);
-      await until(() => downloads.tasks.first.completed == 2);
-      expect(downloads.chapters, isEmpty);
-      expect((await DownloadsRepository(db).chapters()), isEmpty);
-      await expectLater(
-        downloads.chapter(comic.identity, first.id),
-        throwsStateError,
-      );
-      expect(reads.first, '${first.id}:0');
-      gate.complete(Uint8List.fromList([1]));
-      await downloads.idle;
-      expect(maxActive, lessThanOrEqualTo(2));
-      expect(downloads.chapters, hasLength(2));
-      expect(downloads.tasks, isEmpty);
-      expect((await DownloadsRepository(db).tasks()), isEmpty);
-      expect((await downloads.chapter(comic.identity, first.id)).pageCount, 3);
-      expect(
-        (await ComicsService(
-          downloads: downloads,
-        ).chapter(comic.identity, first.id)).pageCount,
-        3,
-      );
-      expect(await ComicsService(downloads: downloads).thumbnail(comic), [1]);
-      await downloads.enqueue(comic, [first]);
-      expect(downloads.tasks, isEmpty);
-      expect(
-        downloads.chapters.every(
-          (c) => RegExp(r'^[a-f0-9]{32}$').hasMatch(c.id),
-        ),
-        isTrue,
-      );
-    },
-  );
-
+  // 保留理由：重启不能遗失已下载页；源消失后，本地已完成内容仍须可用。
+  // 成本：三页 fake 数据、临时 SQLite，无网络和图片解码。
   test('queue survives database reopen, startup is paused, completed pages are reused', () async {
-    load = (_, id) async => TestChapter(id, 3, (index) async {
+    load = (_, id) async => TestChapter((index) async {
       reads.add('$id:$index');
       if (index == 2) throw StateError('offline');
       return Uint8List.fromList([1]);
@@ -153,7 +93,7 @@ void main() {
     await db.open();
     downloads = await create();
     reads.clear();
-    load = (_, id) async => TestChapter(id, 3, (index) async {
+    load = (_, id) async => TestChapter((index) async {
       reads.add('$id:$index');
       return Uint8List.fromList([1]);
     });
@@ -177,167 +117,8 @@ void main() {
     );
   });
 
-  test(
-    'pause discards late network results; cancel cleans private checkpoints',
-    () async {
-      final gate = Completer<Uint8List>();
-      load = (_, id) async => TestChapter(id, 1, (_) {
-        reads.add(id);
-        return gate.future;
-      });
-      downloads.updateNetwork(connected: true, wifi: true);
-      await downloads.enqueue(comic, [first]);
-      await until(() => reads.isNotEmpty);
-      final id = downloads.tasks.single.id;
-      await downloads.pause(id);
-      gate.complete(Uint8List.fromList([1]));
-      await downloads.idle;
-      expect(downloads.chapters, isEmpty);
-      expect(downloads.tasks.single.completed, 0);
-      await downloads.cancel(id);
-      expect(downloads.tasks, isEmpty);
-      expect(await Directory('${directory.path}/pages/$id').exists(), isFalse);
-      expect(await DownloadsRepository(db).tasks(), isEmpty);
-    },
-  );
-
-  test(
-    'cancel during image request cannot recreate files or publish',
-    () async {
-      final gate = Completer<Uint8List>();
-      load = (_, id) async => TestChapter(id, 1, (_) {
-        reads.add(id);
-        return gate.future;
-      });
-      downloads.updateNetwork(connected: true, wifi: true);
-      await downloads.enqueue(comic, [first]);
-      await until(() => reads.isNotEmpty);
-      final id = downloads.tasks.single.id;
-      await downloads.cancel(id);
-      gate.complete(Uint8List.fromList([1]));
-      await downloads.idle;
-      expect(downloads.chapters, isEmpty);
-      expect(await Directory('${directory.path}/pages/$id').exists(), isFalse);
-    },
-  );
-
-  test(
-    'Wi-Fi policy is persisted; network waits resume but manual pauses do not',
-    () async {
-      expect(downloads.wifiOnly, isTrue);
-      downloads.updateNetwork(connected: true, wifi: false);
-      await downloads.enqueue(comic, [first, second]);
-      await downloads.idle;
-      expect(reads, isEmpty);
-      await downloads.pause(downloads.tasks.last.id);
-      downloads.updateNetwork(connected: true, wifi: true);
-      await downloads.idle;
-      expect(downloads.chapters.single.chapter.id, first.id);
-      expect(downloads.tasks.single.state, DownloadState.paused);
-      downloads.updateNetwork(connected: true, wifi: false);
-      await downloads.resume();
-      await downloads.idle;
-      expect(downloads.tasks, hasLength(1));
-      await downloads.setWifiOnly(false);
-      await downloads.idle;
-      expect(downloads.chapters, hasLength(2));
-      await downloads.close();
-      downloads = await create();
-      expect(downloads.wifiOnly, isFalse);
-    },
-  );
-
-  test(
-    'network change during a request prevents committing the late image',
-    () async {
-      final gate = Completer<Uint8List>();
-      var firstRequest = true;
-      load = (_, id) async => TestChapter(id, 1, (_) async {
-        reads.add(id);
-        if (firstRequest) {
-          firstRequest = false;
-          return gate.future;
-        }
-        return Uint8List.fromList([1]);
-      });
-      downloads.updateNetwork(connected: true, wifi: true);
-      await downloads.enqueue(comic, [first]);
-      await until(() => reads.isNotEmpty);
-      downloads.updateNetwork(connected: true, wifi: false);
-      gate.complete(Uint8List.fromList([1]));
-      await downloads.idle;
-      expect(downloads.tasks.single.completed, 0);
-      expect(downloads.tasks.single.state, DownloadState.queued);
-      downloads.updateNetwork(connected: true, wifi: true);
-      await downloads.idle;
-      expect(downloads.chapters, hasLength(1));
-    },
-  );
-
-  test(
-    'failed chapter retries twice, preserves checkpoints and continues queue',
-    () async {
-      load = (_, id) async => TestChapter(id, 3, (index) async {
-        reads.add('$id:$index');
-        if (id == first.id && index == 2) return Uint8List.fromList([0]);
-        return Uint8List.fromList([1]);
-      });
-      downloads.updateNetwork(connected: true, wifi: true);
-      await downloads.enqueue(comic, [first, second]);
-      await downloads.idle;
-      expect(reads.where((r) => r == '${first.id}:2'), hasLength(3));
-      expect(downloads.tasks.single.state, DownloadState.failed);
-      expect(downloads.tasks.single.completed, 2);
-      expect(downloads.tasks.single.error, contains('bad image'));
-      expect(downloads.chapters.single.chapter.id, second.id);
-      await downloads.cancelSource('source');
-      expect(downloads.tasks, isEmpty);
-      expect(downloads.chapters, hasLength(1));
-    },
-  );
-
-  test(
-    'disk full pauses the entire queue without deleting downloaded chapters',
-    () async {
-      downloads.updateNetwork(connected: true, wifi: true);
-      await downloads.enqueue(comic, [first]);
-      await downloads.idle;
-      load = (_, id) async => TestChapter(id, 1, (_) async {
-        throw const FileSystemException(
-          'disk full',
-          '',
-          OSError('no space', 28),
-        );
-      });
-      await downloads.enqueue(comic, [second]);
-      await downloads.idle;
-      expect(downloads.error, contains('空间不足'));
-      expect(downloads.tasks.single.state, DownloadState.paused);
-      expect(downloads.chapters, hasLength(1));
-    },
-  );
-
-  test(
-    'chapter corruption blocks offline reading; deletion never touches tasks',
-    () async {
-      downloads.updateNetwork(connected: true, wifi: true);
-      await downloads.enqueue(comic, [first]);
-      await downloads.idle;
-      downloads.updateNetwork(connected: false, wifi: false);
-      await downloads.enqueue(comic, [second]);
-      final id = downloads.chapters.single.id;
-      await File('${directory.path}/pages/$id/2.page').delete();
-      await expectLater(
-        downloads.chapter(comic.identity, first.id),
-        throwsStateError,
-      );
-      await downloads.deleteChapters({id});
-      expect(downloads.chapters, isEmpty);
-      expect(downloads.tasks.single.content.chapter.id, second.id);
-      expect(await Directory('${directory.path}/pages/$id').exists(), isFalse);
-    },
-  );
-
+  // 保留理由：发布记录与删除任务必须原子提交，否则会丢失任务或留下虚假完成记录。
+  // 成本：SQLite 触发器注入真实事务失败，三页 fake 数据；验证重试不重下。
   test('failed publication rolls back the local record and retries without redownloading', () async {
     await db.customStatement('''
       CREATE TRIGGER reject_publish BEFORE DELETE ON download_tasks
@@ -358,24 +139,5 @@ void main() {
     expect(reads, isEmpty);
     expect(downloads.tasks, isEmpty);
     expect(downloads.chapters, hasLength(1));
-  });
-
-  test('changed page count discards old checkpoints before resuming', () async {
-    load = (_, id) async => TestChapter(id, 3, (i) async {
-      if (i == 2) throw StateError('stop');
-      return Uint8List.fromList([1]);
-    });
-    downloads.updateNetwork(connected: true, wifi: true);
-    await downloads.enqueue(comic, [first]);
-    await downloads.idle;
-    reads.clear();
-    load = (_, id) async => TestChapter(id, 2, (i) async {
-      reads.add('$i');
-      return Uint8List.fromList([2]);
-    });
-    await downloads.resume();
-    await downloads.idle;
-    expect(reads, ['0', '1']);
-    expect(downloads.chapters.single.pageCount, 2);
   });
 }

@@ -1,6 +1,6 @@
 import 'package:oho/models/sources/api.dart';
 
-/// Only the manifest is consumed by catalog tests; no JavaScript is executed.
+/// Only the manifest is consumed; no JavaScript is executed.
 const sourceFixture = '''
 /* @oho-source
 {
@@ -12,24 +12,15 @@ const sourceFixture = '''
 */
 ''';
 
-/// Replaces the engine seam, while keeping the real catalog, host and storage.
+/// Keeps real catalog/host persistence, replacing only the JS runtime.
 class SourceFixture {
-  bool failStart = false;
-  bool failAction = false;
-  Map<String, Object?>? actionValues;
-
-  Future<SourceRuntime> start(String script, SourceHostCall host) async {
-    if (failStart) {
-      throw const SourceException('loadFailed', 'Fixture runtime rejected');
-    }
-    return _Runtime(host, this);
-  }
+  Future<SourceRuntime> start(String script, SourceHostCall host) async =>
+      _Runtime(host);
 }
 
 class _Runtime implements SourceRuntime {
-  _Runtime(this._host, this.fixture);
+  _Runtime(this._host);
   final SourceHostCall _host;
-  final SourceFixture fixture;
   bool _closed = false;
 
   static const _settings = <Map<String, Object?>>[
@@ -44,12 +35,6 @@ class _Runtime implements SourceRuntime {
       ],
     },
     {
-      'key': 'highQuality',
-      'type': 'switch',
-      'label': 'High quality',
-      'default': true,
-    },
-    {
       'key': 'token',
       'type': 'textfield',
       'label': 'Access token',
@@ -57,36 +42,21 @@ class _Runtime implements SourceRuntime {
     },
     {'key': 'test', 'type': 'button', 'label': 'Test plugin'},
   ];
-  static const _comic = {
-    'id': 'demo',
-    'title': 'Demo comic',
-    'tags': [
-      {'kind': 'author', 'name': 'Author'},
-    ],
-  };
 
   @override
   Map<String, Object?> get description => {
+    // Required content hooks are declared but not exercised by these tests.
     'methods': [
       'getComic',
       'getChapters',
       'getChapter',
       'resolveImage',
-      'search',
-      'getList',
-      'resolveCover',
       'getSettings',
       'onAction',
       'onSettingChanged',
     ],
     'settings': _settings,
-    'explore': [
-      {
-        'id': 'latest',
-        'title': 'Latest',
-        'target': {'kind': 'latest'},
-      },
-    ],
+    'explore': <Object?>[],
   };
 
   Future<int> _testCount() async =>
@@ -100,48 +70,6 @@ class _Runtime implements SourceRuntime {
       throw const SourceException('runtimeClosed', 'Fixture runtime closed');
     }
     switch (method) {
-      case 'getComic':
-        return {..._comic, 'description': 'Fixture', 'status': 'ongoing'};
-      case 'getChapters':
-        return {
-          'items': [
-            {'id': 'main', 'title': 'Chapter 1', 'order': 1},
-          ],
-          'nextCursor': null,
-        };
-      case 'getChapter':
-        return {
-          'title': 'Chapter 1',
-          'pages': [
-            {'id': '1', 'path': '/demo/1.jpg'},
-            {'id': '2', 'path': '/demo/2.jpg'},
-          ],
-        };
-      case 'resolveImage':
-        final cdn = await _host('settings.get', {'key': 'cdn'});
-        return {
-          'url': '$cdn${(args['page'] as Map)['path']}',
-          'headers': {'Referer': 'https://example.org/'},
-        };
-      case 'search':
-        return {
-          'items':
-              args['page'] == 1 &&
-                  (args['query'] as String).toLowerCase().contains('demo')
-              ? [_comic]
-              : [],
-          'totalPages': 1,
-        };
-      case 'getList':
-        return {
-          'items': args['page'] == 1 ? [_comic] : [],
-          'totalPages': 1,
-        };
-      case 'resolveCover':
-        return {
-          'url': args['url'],
-          'headers': {'Referer': 'https://example.org/'},
-        };
       case 'getSettings':
         return [
           ..._settings,
@@ -156,19 +84,12 @@ class _Runtime implements SourceRuntime {
         if (args['key'] != 'test') {
           throw const SourceException('unsupported', 'Unknown action');
         }
-        fixture.actionValues = {
-          for (final key in ['cdn', 'highQuality', 'token'])
-            key: await _host('settings.get', {'key': key}),
-        };
-        if (fixture.failAction) {
-          throw const SourceException('requestFailed', 'Connection failed');
-        }
         await _host('store.set', {
           'namespace': 'state',
           'key': 'testCount',
           'value': await _testCount() + 1,
         });
-        return {'message': 'Plugin is working'};
+        return null;
       case 'onSettingChanged':
         return null;
       default:
