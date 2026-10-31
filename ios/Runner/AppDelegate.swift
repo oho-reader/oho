@@ -1,8 +1,55 @@
 import Flutter
 import UIKit
+import UniformTypeIdentifiers
 
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, UIDocumentPickerDelegate {
+  private var directoryResult: FlutterResult?
+  private var directoryURL: URL?
+  private var directoryScoped = false
+
+  private func releaseDirectory() {
+    if directoryScoped { directoryURL?.stopAccessingSecurityScopedResource() }
+    directoryURL = nil
+    directoryScoped = false
+  }
+
+  private func pickDirectory(_ result: @escaping FlutterResult) {
+    guard directoryResult == nil else {
+      result(FlutterError(code: "busy", message: "目录选择器已打开", details: nil))
+      return
+    }
+    var presenter = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow }?.rootViewController
+    while let presented = presenter?.presentedViewController { presenter = presented }
+    guard let presenter = presenter else {
+      result(FlutterError(code: "directory", message: "无法打开目录选择器", details: nil))
+      return
+    }
+    releaseDirectory()
+    directoryResult = result
+    let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+    picker.allowsMultipleSelection = false
+    picker.delegate = self
+    presenter.present(picker, animated: true)
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    let result = directoryResult
+    directoryResult = nil
+    guard let url = urls.first else { result?(nil); return }
+    directoryScoped = url.startAccessingSecurityScopedResource()
+    directoryURL = url
+    result?(["path": url.path, "name": url.lastPathComponent, "directory": true])
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    let result = directoryResult
+    directoryResult = nil
+    result?(nil)
+  }
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -12,5 +59,19 @@ import UIKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let channel = FlutterMethodChannel(
+      name: "oho/import_directory",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else { return }
+      switch call.method {
+      case "pick": self.pickDirectory(result)
+      case "release":
+        self.releaseDirectory()
+        result(nil)
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
   }
 }

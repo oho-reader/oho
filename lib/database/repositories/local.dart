@@ -30,6 +30,7 @@ class LocalCatalogRepository {
     required String title,
     required int pageCount,
     required DateTime importedAt,
+    required String chapters,
   }) async {
     await _database
         .into(_database.localComics)
@@ -39,6 +40,7 @@ class LocalCatalogRepository {
             title: title,
             pageCount: pageCount,
             importedAt: importedAt,
+            chapters: chapters,
           ),
         );
   }

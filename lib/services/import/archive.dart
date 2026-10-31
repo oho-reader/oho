@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import 'package:koni_archive/io.dart' as koni;
 import 'package:path/path.dart' as p;
 
+import '../../utils/natural_compare.dart';
+
 /// Extracts comic archive images into staging, as zero-based .page files.
 /// The caller owns the destination, publication and cleanup on failure.
 class ArchiveImporter {
@@ -14,7 +16,7 @@ class ArchiveImporter {
   static const maxPages = 10000;
   static const maxImageBytes = 64 * 1024 * 1024;
   static const maxExtractedBytes = 2 * 1024 * 1024 * 1024;
-  static const _extensions = {
+  static const imageExtensions = {
     '.jpg',
     '.jpeg',
     '.png',
@@ -26,11 +28,16 @@ class ArchiveImporter {
   };
 
   /// Extracts in a worker, returning only the page count, not the image bytes.
-  static Future<int> extract(String source, String destination) =>
-      compute(_extract, (source, destination));
+  static Future<int> extract(
+    String source,
+    String destination, {
+    int remainingPages = maxPages,
+    int remainingBytes = maxExtractedBytes,
+  }) =>
+      compute(_extract, (source, destination, remainingPages, remainingBytes));
 
-  static Future<int> _extract((String, String) input) async {
-    final (source, destination) = input;
+  static Future<int> _extract((String, String, int, int) input) async {
+    final (source, destination, remainingPages, remainingBytes) = input;
     // Staged files have no meaningful extension. Dispatch by container magic.
     final file = File(source).openSync();
     late final List<int> magic;
@@ -41,14 +48,21 @@ class ArchiveImporter {
     }
     if (listEquals(magic, const [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07]) ||
         listEquals(magic, const [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) {
-      return _extractRarOrSevenZ(source, destination);
+      return _extractRarOrSevenZ(
+        source,
+        destination,
+        remainingPages,
+        remainingBytes,
+      );
     }
-    return _extractZip(source, destination);
+    return _extractZip(source, destination, remainingPages, remainingBytes);
   }
 
   static Future<int> _extractRarOrSevenZ(
     String source,
     String destination,
+    int remainingPages,
+    int remainingBytes,
   ) async {
     koni.Archive? archive;
     try {
@@ -67,7 +81,7 @@ class ArchiveImporter {
           throw const FormatException('暂不支持加密的压缩包');
         }
         if (!entry.isFile ||
-            !_extensions.contains(
+            !imageExtensions.contains(
               p.posix.extension(entry.path).toLowerCase(),
             )) {
           continue;
@@ -80,18 +94,18 @@ class ArchiveImporter {
           throw FormatException('图片为空或超过 64 MB：${entry.path}');
         }
         total += entry.uncompressedSize;
-        if (total > maxExtractedBytes) {
+        if (total > remainingBytes) {
           throw const FormatException('图片解压总量超过 2 GB');
         }
         images.add(entry);
-        if (images.length > maxPages) {
+        if (images.length > remainingPages) {
           throw const FormatException('图片数量超过 10000 张');
         }
       }
       if (images.isEmpty) {
         throw const FormatException('压缩包中没有可读取的图片');
       }
-      images.sort((a, b) => _naturalCompare(a.path, b.path));
+      images.sort((a, b) => naturalCompare(a.path, b.path));
       for (var index = 0; index < images.length; index++) {
         final entry = images[index];
         // The decoder verifies checksums; additionally bound actual output and
@@ -113,7 +127,12 @@ class ArchiveImporter {
     }
   }
 
-  static int _extractZip(String source, String destination) {
+  static int _extractZip(
+    String source,
+    String destination,
+    int remainingPages,
+    int remainingBytes,
+  ) {
     final stream = InputFileStream(source);
     try {
       // Read headers directly: ZipDecoder would decompress symbolic links
@@ -134,7 +153,7 @@ class ArchiveImporter {
         if (name.endsWith('/') || mode == 0xa000 || mode == 0x4000) {
           continue;
         }
-        if (!_extensions.contains(p.posix.extension(name).toLowerCase())) {
+        if (!imageExtensions.contains(p.posix.extension(name).toLowerCase())) {
           continue;
         }
         if (name.startsWith('/') ||
@@ -148,11 +167,11 @@ class ArchiveImporter {
           throw FormatException('图片为空或超过 64 MB：$name');
         }
         total += size;
-        if (total > maxExtractedBytes) {
+        if (total > remainingBytes) {
           throw const FormatException('图片解压总量超过 2 GB');
         }
         images.add(header);
-        if (images.length > maxPages) {
+        if (images.length > remainingPages) {
           throw const FormatException('图片数量超过 10000 张');
         }
       }
@@ -160,7 +179,7 @@ class ArchiveImporter {
         throw const FormatException('压缩包中没有可读取的图片');
       }
       images.sort(
-        (a, b) => _naturalCompare(
+        (a, b) => naturalCompare(
           a.filename.replaceAll('\\', '/'),
           b.filename.replaceAll('\\', '/'),
         ),
@@ -192,20 +211,4 @@ class ArchiveImporter {
       stream.closeSync();
     }
   }
-}
-
-int _naturalCompare(String a, String b) {
-  final chunks = RegExp(r'\d+|\D+');
-  final left = chunks.allMatches(a.toLowerCase()).toList();
-  final right = chunks.allMatches(b.toLowerCase()).toList();
-  for (var i = 0; i < left.length && i < right.length; i++) {
-    final x = left[i][0]!;
-    final y = right[i][0]!;
-    final nx = BigInt.tryParse(x);
-    final ny = BigInt.tryParse(y);
-    final result = nx != null && ny != null ? nx.compareTo(ny) : x.compareTo(y);
-    if (result != 0) return result;
-  }
-  final lengthOrder = left.length.compareTo(right.length);
-  return lengthOrder != 0 ? lengthOrder : a.compareTo(b);
 }

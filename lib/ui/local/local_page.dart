@@ -8,6 +8,7 @@ import '../../app/navigation.dart';
 import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
 import '../../services/comics/local.dart';
+import '../../services/import/directory.dart';
 import '../../services/downloads/downloads.dart';
 import '../../services/reader/reader.dart';
 import '../downloads/downloads_controller.dart';
@@ -20,6 +21,17 @@ import '../shared/comic_cover.dart';
 import '../shared/comic_tags.dart';
 import '../shared/comic_source_badge.dart';
 import 'local_controller.dart';
+
+enum _ImportType {
+  archive('压缩包', null),
+  images('图片目录，单章节', LocalDirectoryImport.images),
+  archives('压缩包目录，多章节', LocalDirectoryImport.archives),
+  chapterFolders('章节文件夹目录，多章节', LocalDirectoryImport.chapterFolders);
+
+  const _ImportType(this.label, this.directoryType);
+  final String label;
+  final LocalDirectoryImport? directoryType;
+}
 
 class LocalComicsPage extends ConsumerStatefulWidget {
   const LocalComicsPage({super.key});
@@ -43,15 +55,46 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
     if (_selectingFile || ref.read(localControllerProvider) != null) return;
     setState(() => _selectingFile = true);
     try {
-      final file = await FilePicker.pickFile(
-        type: FileType.custom,
-        allowedExtensions: LocalComicsService.supportedExtensions,
+      final type = await showModalBottomSheet<_ImportType>(
+        context: context,
+        builder: (context) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final type in _ImportType.values)
+                ListTile(
+                  title: Text(type.label),
+                  onTap: () => Navigator.pop(context, type),
+                ),
+            ],
+          ),
+        ),
       );
-      if (file == null || !mounted) return;
-      setState(() => _selectingFile = false);
-      await ref
-          .read(localControllerProvider.notifier)
-          .importArchive(file.name, file.readAsByteStream());
+      if (type == null || !mounted) return;
+      final directoryType = type.directoryType;
+      if (directoryType == null) {
+        final file = await FilePicker.pickFile(
+          type: FileType.custom,
+          allowedExtensions: LocalComicsService.supportedExtensions,
+        );
+        if (file == null || !mounted) return;
+        setState(() => _selectingFile = false);
+        await ref
+            .read(localControllerProvider.notifier)
+            .importArchive(file.name, file.readAsByteStream());
+      } else {
+        final selection = await ImportDirectorySelection.pick();
+        if (selection == null) return;
+        try {
+          if (!mounted) return;
+          setState(() => _selectingFile = false);
+          await ref
+              .read(localControllerProvider.notifier)
+              .importDirectory(selection.root, directoryType);
+        } finally {
+          await selection.close();
+        }
+      }
     } catch (error) {
       _showError('导入失败', error);
     } finally {
@@ -65,6 +108,9 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
     if (catalog == null) return;
     _opening = true;
     try {
+      final directory = ref
+          .read(comicsProvider)
+          .directory(ComicIdentity.local(comic.id));
       await ReadingNavigation(
         history: ref.read(historyProvider),
         readLater: ref.read(readLaterProvider),
@@ -72,10 +118,9 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
         context,
         comic: ComicIdentity.local(comic.id),
         summary: comic.summary,
-        loadChapter: (_) => catalog.chapter(comic),
-        chapterDirectory: ref
-            .read(comicsProvider)
-            .directory(ComicIdentity.local(comic.id)),
+        loadChapter: (id) => catalog.chapter(comic, id),
+        chapterDirectory: directory,
+        adjacentChapter: directory.adjacent,
       );
     } catch (error) {
       _showError('打开失败', error);
@@ -190,7 +235,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
             ref.invalidate(historyEntriesProvider);
           },
           emptyText: '暂无本地漫画',
-          busyMessage: _selectingFile ? '正在选择文件…' : busyMessage,
+          busyMessage: _selectingFile ? '正在选择导入内容…' : busyMessage,
           onDelete: (ids) async {
             await downloads?.deleteChapters(ids);
             await ref.read(localControllerProvider.notifier).delete(ids);

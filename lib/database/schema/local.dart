@@ -7,6 +7,7 @@ class LocalComics extends Table {
   IntColumn get pageCount =>
       integer().customConstraint('NOT NULL CHECK (page_count > 0)')();
   DateTimeColumn get importedAt => dateTime()();
+  TextColumn get chapters => text()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};

@@ -84,7 +84,12 @@ class ComicsService {
           final record = await _findLocal(comic.id);
           return {
             'items': [
-              {'id': 'main', 'title': record.title, 'order': 1},
+              for (var index = 0; index < record.chapters.length; index++)
+                {
+                  'id': record.chapters[index].id,
+                  'title': record.chapters[index].title,
+                  'order': index,
+                },
             ],
             'nextCursor': null,
           };
@@ -99,9 +104,8 @@ class ComicsService {
       return downloads!.chapter(comic, chapterId);
     }
     if (comic.source == 'local') {
-      if (chapterId != 'main') throw const SourceException('notFound', '章节不存在');
       final record = await _findLocal(comic.id);
-      return _local!.chapter(record);
+      return _local!.chapter(record, chapterId);
     }
     final data = await (await _plugin(
       comic,

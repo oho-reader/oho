@@ -50,8 +50,25 @@ class $LocalComicsTable extends LocalComics
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _chaptersMeta = const VerificationMeta(
+    'chapters',
+  );
   @override
-  List<GeneratedColumn> get $columns => [id, title, pageCount, importedAt];
+  late final GeneratedColumn<String> chapters = GeneratedColumn<String>(
+    'chapters',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    title,
+    pageCount,
+    importedAt,
+    chapters,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -93,6 +110,14 @@ class $LocalComicsTable extends LocalComics
     } else if (isInserting) {
       context.missing(_importedAtMeta);
     }
+    if (data.containsKey('chapters')) {
+      context.handle(
+        _chaptersMeta,
+        chapters.isAcceptableOrUnknown(data['chapters']!, _chaptersMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_chaptersMeta);
+    }
     return context;
   }
 
@@ -118,6 +143,10 @@ class $LocalComicsTable extends LocalComics
         DriftSqlType.dateTime,
         data['${effectivePrefix}imported_at'],
       )!,
+      chapters: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}chapters'],
+      )!,
     );
   }
 
@@ -132,11 +161,13 @@ class LocalComic extends DataClass implements Insertable<LocalComic> {
   final String title;
   final int pageCount;
   final DateTime importedAt;
+  final String chapters;
   const LocalComic({
     required this.id,
     required this.title,
     required this.pageCount,
     required this.importedAt,
+    required this.chapters,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -145,6 +176,7 @@ class LocalComic extends DataClass implements Insertable<LocalComic> {
     map['title'] = Variable<String>(title);
     map['page_count'] = Variable<int>(pageCount);
     map['imported_at'] = Variable<DateTime>(importedAt);
+    map['chapters'] = Variable<String>(chapters);
     return map;
   }
 
@@ -154,6 +186,7 @@ class LocalComic extends DataClass implements Insertable<LocalComic> {
       title: Value(title),
       pageCount: Value(pageCount),
       importedAt: Value(importedAt),
+      chapters: Value(chapters),
     );
   }
 
@@ -167,6 +200,7 @@ class LocalComic extends DataClass implements Insertable<LocalComic> {
       title: serializer.fromJson<String>(json['title']),
       pageCount: serializer.fromJson<int>(json['pageCount']),
       importedAt: serializer.fromJson<DateTime>(json['importedAt']),
+      chapters: serializer.fromJson<String>(json['chapters']),
     );
   }
   @override
@@ -177,6 +211,7 @@ class LocalComic extends DataClass implements Insertable<LocalComic> {
       'title': serializer.toJson<String>(title),
       'pageCount': serializer.toJson<int>(pageCount),
       'importedAt': serializer.toJson<DateTime>(importedAt),
+      'chapters': serializer.toJson<String>(chapters),
     };
   }
 
@@ -185,11 +220,13 @@ class LocalComic extends DataClass implements Insertable<LocalComic> {
     String? title,
     int? pageCount,
     DateTime? importedAt,
+    String? chapters,
   }) => LocalComic(
     id: id ?? this.id,
     title: title ?? this.title,
     pageCount: pageCount ?? this.pageCount,
     importedAt: importedAt ?? this.importedAt,
+    chapters: chapters ?? this.chapters,
   );
   LocalComic copyWithCompanion(LocalComicsCompanion data) {
     return LocalComic(
@@ -199,6 +236,7 @@ class LocalComic extends DataClass implements Insertable<LocalComic> {
       importedAt: data.importedAt.present
           ? data.importedAt.value
           : this.importedAt,
+      chapters: data.chapters.present ? data.chapters.value : this.chapters,
     );
   }
 
@@ -208,13 +246,14 @@ class LocalComic extends DataClass implements Insertable<LocalComic> {
           ..write('id: $id, ')
           ..write('title: $title, ')
           ..write('pageCount: $pageCount, ')
-          ..write('importedAt: $importedAt')
+          ..write('importedAt: $importedAt, ')
+          ..write('chapters: $chapters')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, title, pageCount, importedAt);
+  int get hashCode => Object.hash(id, title, pageCount, importedAt, chapters);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -222,7 +261,8 @@ class LocalComic extends DataClass implements Insertable<LocalComic> {
           other.id == this.id &&
           other.title == this.title &&
           other.pageCount == this.pageCount &&
-          other.importedAt == this.importedAt);
+          other.importedAt == this.importedAt &&
+          other.chapters == this.chapters);
 }
 
 class LocalComicsCompanion extends UpdateCompanion<LocalComic> {
@@ -230,12 +270,14 @@ class LocalComicsCompanion extends UpdateCompanion<LocalComic> {
   final Value<String> title;
   final Value<int> pageCount;
   final Value<DateTime> importedAt;
+  final Value<String> chapters;
   final Value<int> rowid;
   const LocalComicsCompanion({
     this.id = const Value.absent(),
     this.title = const Value.absent(),
     this.pageCount = const Value.absent(),
     this.importedAt = const Value.absent(),
+    this.chapters = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   LocalComicsCompanion.insert({
@@ -243,16 +285,19 @@ class LocalComicsCompanion extends UpdateCompanion<LocalComic> {
     required String title,
     required int pageCount,
     required DateTime importedAt,
+    required String chapters,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        title = Value(title),
        pageCount = Value(pageCount),
-       importedAt = Value(importedAt);
+       importedAt = Value(importedAt),
+       chapters = Value(chapters);
   static Insertable<LocalComic> custom({
     Expression<String>? id,
     Expression<String>? title,
     Expression<int>? pageCount,
     Expression<DateTime>? importedAt,
+    Expression<String>? chapters,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -260,6 +305,7 @@ class LocalComicsCompanion extends UpdateCompanion<LocalComic> {
       if (title != null) 'title': title,
       if (pageCount != null) 'page_count': pageCount,
       if (importedAt != null) 'imported_at': importedAt,
+      if (chapters != null) 'chapters': chapters,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -269,6 +315,7 @@ class LocalComicsCompanion extends UpdateCompanion<LocalComic> {
     Value<String>? title,
     Value<int>? pageCount,
     Value<DateTime>? importedAt,
+    Value<String>? chapters,
     Value<int>? rowid,
   }) {
     return LocalComicsCompanion(
@@ -276,6 +323,7 @@ class LocalComicsCompanion extends UpdateCompanion<LocalComic> {
       title: title ?? this.title,
       pageCount: pageCount ?? this.pageCount,
       importedAt: importedAt ?? this.importedAt,
+      chapters: chapters ?? this.chapters,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -295,6 +343,9 @@ class LocalComicsCompanion extends UpdateCompanion<LocalComic> {
     if (importedAt.present) {
       map['imported_at'] = Variable<DateTime>(importedAt.value);
     }
+    if (chapters.present) {
+      map['chapters'] = Variable<String>(chapters.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -308,6 +359,7 @@ class LocalComicsCompanion extends UpdateCompanion<LocalComic> {
           ..write('title: $title, ')
           ..write('pageCount: $pageCount, ')
           ..write('importedAt: $importedAt, ')
+          ..write('chapters: $chapters, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();

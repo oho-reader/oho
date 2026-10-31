@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
+import '../../services/comics/local.dart';
+import '../../services/import/directory.dart';
 
 final localComicsProvider = StreamProvider.autoDispose<List<LocalComic>>((ref) {
   final catalog = ref.watch(localCatalogProvider);
@@ -24,6 +26,21 @@ class LocalController extends Notifier<String?> {
     state = '正在导入…';
     try {
       await catalog.importArchive(name, contents);
+    } finally {
+      if (ref.mounted) state = null;
+    }
+  }
+
+  Future<void> importDirectory(
+    ImportEntry entry,
+    LocalDirectoryImport type,
+  ) async {
+    if (state != null) return;
+    final catalog = ref.read(localCatalogProvider);
+    if (catalog == null) return;
+    state = '正在导入…';
+    try {
+      await catalog.importDirectoryEntry(entry, type);
     } finally {
       if (ref.mounted) state = null;
     }
