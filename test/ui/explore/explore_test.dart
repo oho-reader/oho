@@ -390,8 +390,23 @@ void main() {
     },
   );
 
+  testExplore('No source catalog shows the same empty-state message', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [exploreCatalogProvider.overrideWith((ref) async => null)],
+        child: MaterialApp(home: ExplorePage(onOpenSettings: () {})),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('暂无已启用的漫画源'), findsOneWidget);
+    expect(find.byType(TabBar), findsNothing);
+    expect(find.byTooltip('设置'), findsOneWidget);
+  });
+
   testExplore(
-    'No columns means blank content while settings remains accessible',
+    'No enabled sources shows an empty-state message while settings remains accessible',
     (tester) async {
       await tester.runAsync(() async {
         await fixture.sources.setEnabled('alpha', false);
@@ -401,6 +416,7 @@ void main() {
       expect(find.byType(ComicList), findsNothing);
       expect(find.byType(TabBar), findsNothing);
       expect(find.text('暂无漫画'), findsNothing);
+      expect(find.text('暂无已启用的漫画源'), findsOneWidget);
       expect(find.byTooltip('设置'), findsOneWidget);
       await tester.tap(find.byTooltip('设置'));
       await tester.pumpAndSettle();

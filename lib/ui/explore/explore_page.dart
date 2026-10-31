@@ -117,7 +117,9 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
               onRetry: () => ref.invalidate(exploreCatalogProvider),
             ),
             data: (catalog) {
-              if (view.entries.isEmpty) return const SizedBox.expand();
+              if (view.entries.isEmpty) {
+                return const Center(child: Text('暂无已启用的漫画源'));
+              }
               final page = tab?.current;
               if (tab == null) {
                 return const Center(child: CircularProgressIndicator());
