@@ -53,6 +53,17 @@ class DownloadsPage extends ConsumerWidget {
         for (final content in contents) {
           groups.putIfAbsent(content.comic.identity.key, () => []).add(content);
         }
+        final chapterGroups = <String?, List<DownloadContent>>{};
+        for (final content in contents) {
+          (chapterGroups[content.chapter.groupId] ??= []).add(content);
+        }
+        final hasGroups = chapterGroups.keys.any((id) => id != null);
+        final chapterRows = <Object>[
+          for (final group in chapterGroups.values) ...[
+            if (hasGroups) group.first.chapter.group ?? '默认',
+            ...group,
+          ],
+        ];
         final pending = {for (final task in tasks) task.id: task};
         Future<void> control(bool pause) async {
           for (final task in tasks) {
@@ -183,9 +194,19 @@ class DownloadsPage extends ConsumerWidget {
                         },
                       )
                     : ListView.builder(
-                        itemCount: contents.length,
+                        itemCount: chapterRows.length,
                         itemBuilder: (context, index) {
-                          final content = contents[index];
+                          final row = chapterRows[index];
+                          if (row is String) {
+                            return ListTile(
+                              title: Text(
+                                row,
+                                style: Theme.of(context).textTheme.titleSmall,
+                              ),
+                              dense: true,
+                            );
+                          }
+                          final content = row as DownloadContent;
                           final task = pending[content.id]!;
                           final resumable =
                               task.state == DownloadState.paused ||

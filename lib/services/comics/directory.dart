@@ -15,6 +15,13 @@ class ComicDirectoryService {
   List<ComicChapter> get items => model.items;
   bool get complete => model.complete;
 
+  Map<String?, String> get groups => {
+    for (final chapter in items) chapter.groupId: chapter.group ?? '默认',
+  };
+  bool get hasGroups => items.any((chapter) => chapter.groupId != null);
+  List<ComicChapter> groupItems(String? id) =>
+      items.where((chapter) => chapter.groupId == id).toList();
+
   Future<void> loadNext() {
     if (_complete) return Future.value();
     return _pending ??= _load().whenComplete(() => _pending = null);

@@ -34,19 +34,16 @@ class ComicDetailController extends ChangeNotifier {
   final _expandedGroups = <String?>{};
   final _descendingGroups = <String?>{};
 
-  Map<String?, String> get chapterGroups => {
-    for (final chapter in directory.items)
-      chapter.groupId: chapter.group ?? '默认',
-  };
+  Map<String?, String> get chapterGroups => directory.groups;
   String? get selectedGroup =>
       _hasSelectedGroup && chapterGroups.containsKey(_selectedGroup)
       ? _selectedGroup
       : chapterGroups.keys.firstOrNull;
-  bool get hasChapterGroups => directory.items.any((c) => c.groupId != null);
+  bool get hasChapterGroups => directory.hasGroups;
   bool get expanded => _expandedGroups.contains(selectedGroup);
   bool get descending => _descendingGroups.contains(selectedGroup);
   Iterable<ComicChapter> get _groupChapters =>
-      directory.items.where((chapter) => chapter.groupId == selectedGroup);
+      directory.groupItems(selectedGroup);
 
   void selectGroup(String? id) {
     if (!chapterGroups.containsKey(id) || selectedGroup == id) return;

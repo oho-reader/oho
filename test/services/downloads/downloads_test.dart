@@ -26,7 +26,13 @@ const comic = ComicSummary(
   id: '../../comic',
   title: 'Comic',
 );
-const first = ComicChapter(id: '../first', title: 'First', order: 1);
+const first = ComicChapter(
+  id: '../first',
+  title: 'First',
+  order: 1,
+  groupId: 'volume-1',
+  group: '第一卷',
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -102,6 +108,8 @@ void main() {
     expect(reads, isEmpty);
     expect(downloads.tasks.single.state, DownloadState.paused);
     expect(downloads.tasks.single.completed, 2);
+    expect(downloads.tasks.single.content.chapter.groupId, 'volume-1');
+    expect(downloads.tasks.single.content.chapter.group, '第一卷');
     await downloads.resume();
     await downloads.idle;
     expect(reads, ['${first.id}:2']);
@@ -110,6 +118,11 @@ void main() {
     downloads = await create();
     expect(downloads.tasks, isEmpty);
     expect(downloads.chapters, hasLength(1));
+    final offlineDirectory = downloads.directory(comic.identity);
+    await offlineDirectory.loadAll();
+    expect(offlineDirectory.hasGroups, isTrue);
+    expect(offlineDirectory.groups, {'volume-1': '第一卷'});
+    expect(offlineDirectory.groupItems('volume-1').single.id, first.id);
     load = (_, _) async => throw StateError('source removed');
     expect(
       await (await downloads.chapter(comic.identity, first.id)).readPage(2),

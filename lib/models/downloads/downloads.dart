@@ -25,6 +25,7 @@ class DownloadContent {
     'chapterTitle': chapter.title,
     'order': chapter.order,
     'group': chapter.group,
+    'groupId': chapter.groupId,
   });
   static DownloadContent decode(String id, String metadata, int count) {
     if (!RegExp(r'^[a-f0-9]{32}$').hasMatch(id)) {
@@ -47,6 +48,7 @@ class DownloadContent {
         title: data['chapterTitle'] as String,
         order: data['order'] as num,
         group: data['group'] as String?,
+        groupId: data['groupId'] as String?,
       ),
       count,
     );

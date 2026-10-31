@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/comics/comics.dart';
+import '../shared/chapter_group_selector.dart';
 
 Future<String?> showReaderChapters(
   BuildContext context,
@@ -21,8 +22,16 @@ class _ChapterDialog extends StatefulWidget {
 
 class _ChapterDialogState extends State<_ChapterDialog> {
   bool _loading = false;
-  bool _descending = false;
+  final _descendingGroups = <String?>{};
+  String? _selectedGroup;
+  bool _groupInitialized = false;
   Object? _error;
+
+  String? get _group => _groupInitialized
+      ? _selectedGroup
+      : widget.directory.groups.keys.firstOrNull;
+  bool get _descending => _descendingGroups.contains(_group);
+
   @override
   void initState() {
     super.initState();
@@ -39,18 +48,39 @@ class _ChapterDialogState extends State<_ChapterDialog> {
       if (all) {
         await widget.directory.loadAll();
       } else {
-        await widget.directory.loadNext();
+        do {
+          await widget.directory.loadNext();
+        } while (mounted &&
+            !widget.directory.complete &&
+            !widget.directory.items.any((c) => c.id == widget.current));
+        if (mounted && widget.directory.hasGroups) {
+          await widget.directory.loadAll();
+        }
       }
     } catch (error) {
-      _error = error;
+      if (mounted) _error = error;
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        if (!_groupInitialized) {
+          final current = widget.directory.items
+              .where((c) => c.id == widget.current)
+              .firstOrNull;
+          if (current != null || widget.directory.complete) {
+            _selectedGroup =
+                current?.groupId ?? widget.directory.groups.keys.firstOrNull;
+            // A current ungrouped chapter belongs to the default tab.
+            if (current != null) _selectedGroup = current.groupId;
+            _groupInitialized = true;
+          }
+        }
+        setState(() => _loading = false);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final items = widget.directory.items;
+    final items = widget.directory.groupItems(_group);
     final ordered = _descending ? items.reversed.toList() : items;
     return AlertDialog(
       title: Row(
@@ -64,7 +94,13 @@ class _ChapterDialogState extends State<_ChapterDialog> {
                       await _load(all: true);
                     }
                     if (mounted && _error == null) {
-                      setState(() => _descending = !_descending);
+                      setState(() {
+                        if (_descending) {
+                          _descendingGroups.remove(_group);
+                        } else {
+                          _descendingGroups.add(_group);
+                        }
+                      });
                     }
                   },
             child: Text(_descending ? '倒序' : '正序'),
@@ -76,6 +112,17 @@ class _ChapterDialogState extends State<_ChapterDialog> {
         height: 420,
         child: Column(
           children: [
+            if (widget.directory.hasGroups)
+              ChapterGroupSelector(
+                groups: widget.directory.groups,
+                selected: _group,
+                onSelected: _loading
+                    ? null
+                    : (id) => setState(() {
+                        _selectedGroup = id;
+                        _groupInitialized = true;
+                      }),
+              ),
             if (_loading) const LinearProgressIndicator(),
             Expanded(
               child: ListView.builder(

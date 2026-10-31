@@ -63,12 +63,7 @@ class DownloadService implements Listenable {
   ComicDirectoryService directory(ComicIdentity comic) => ComicDirectoryService(
     (_) async => {
       'items': [
-        for (final content in forComic(comic))
-          {
-            'id': content.chapter.id,
-            'title': content.chapter.title,
-            'order': content.chapter.order,
-          },
+        for (final content in forComic(comic)) content.chapter.toJson(),
       ],
       'nextCursor': null,
     },

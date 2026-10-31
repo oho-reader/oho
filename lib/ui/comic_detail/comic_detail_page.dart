@@ -12,6 +12,7 @@ import '../downloads/chapter_download_page.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
 import '../read_later/read_later_controller.dart';
+import '../shared/chapter_group_selector.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_tags.dart';
 import '../favorites/favorite_selection_page.dart';
@@ -466,42 +467,10 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             ],
           ),
           if (controller.hasChapterGroups)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final entry in controller.chapterGroups.entries)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 12),
-                      child: Semantics(
-                        selected: entry.key == controller.selectedGroup,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(
-                                color: entry.key == controller.selectedGroup
-                                    ? colors.primary
-                                    : Colors.transparent,
-                                width: 3,
-                              ),
-                            ),
-                          ),
-                          child: TextButton(
-                            onPressed: () => controller.selectGroup(entry.key),
-                            style: TextButton.styleFrom(
-                              foregroundColor:
-                                  entry.key == controller.selectedGroup
-                                  ? colors.primary
-                                  : colors.onSurfaceVariant,
-                              shape: const RoundedRectangleBorder(),
-                            ),
-                            child: Text(entry.value),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+            ChapterGroupSelector(
+              groups: controller.chapterGroups,
+              selected: controller.selectedGroup,
+              onSelected: controller.selectGroup,
             ),
           const SizedBox(height: 12),
         ],

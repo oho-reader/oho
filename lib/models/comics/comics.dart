@@ -126,6 +126,13 @@ class ComicChapter {
   final num order;
   final String? group;
   final String? groupId;
+
+  Map<String, Object> toJson() => {
+    'id': id,
+    'title': title,
+    'order': order,
+    if (groupId != null) 'group': {'id': groupId!, 'title': group!},
+  };
 }
 
 /// Stable comic identity, independent of any list or reading entry point.

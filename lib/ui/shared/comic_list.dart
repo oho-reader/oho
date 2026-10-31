@@ -32,9 +32,10 @@ class ComicListEntry {
 }
 
 class ComicChapterSelection {
-  const ComicChapterSelection(this.id, this.title);
+  const ComicChapterSelection(this.id, this.title, {this.group});
   final String id;
   final String title;
+  final String? group;
 }
 
 /// One list layout and selection interaction for local comics and history.
@@ -594,6 +595,7 @@ class ComicList extends StatelessWidget {
                   key: ValueKey(chapter.id),
                   contentPadding: const EdgeInsets.only(left: 40, right: 16),
                   title: Text(chapter.title),
+                  subtitle: chapter.group == null ? null : Text(chapter.group!),
                   value: selectedIds!.contains(chapter.id),
                   onChanged: (_) => onSelect?.call(chapter.id),
                 ),

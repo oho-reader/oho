@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/comics/comics.dart';
 import '../../services/downloads/downloads.dart';
+import '../shared/chapter_group_selector.dart';
 
 Future<void> openChapterDownloadPage(
   BuildContext context, {
@@ -36,6 +37,12 @@ class ChapterDownloadPage extends StatefulWidget {
 
 class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
   final _selected = <String>{};
+  String? _selectedGroup;
+  bool _hasSelectedGroup = false;
+  String? get _group => _hasSelectedGroup
+      ? _selectedGroup
+      : widget.directory.groups.keys.firstOrNull;
+  List<ComicChapter> get _visible => widget.directory.groupItems(_group);
   bool _loading = false;
   bool _saving = false;
   Object? _error;
@@ -73,6 +80,9 @@ class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
     });
     try {
       await widget.directory.loadNext();
+      if (mounted && widget.directory.hasGroups) {
+        await widget.directory.loadAll();
+      }
     } catch (error) {
       if (mounted) _error = error;
     } finally {
@@ -103,35 +113,39 @@ class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
         title: const Text('选择下载章节'),
         actions: [
           IconButton(
-            tooltip: '全选',
+            tooltip: widget.directory.hasGroups ? '全选当前分组' : '全选',
             icon: const Icon(Icons.select_all),
             onPressed: _saving || !widget.directory.complete
                 ? null
                 : () => setState(() {
                     _selected.addAll(
-                      widget.directory.items.where(_available).map((c) => c.id),
+                      _visible.where(_available).map((c) => c.id),
                     );
                   }),
           ),
           IconButton(
-            tooltip: '全不选',
+            tooltip: widget.directory.hasGroups ? '取消选择当前分组' : '全不选',
             icon: const Icon(Icons.deselect),
-            onPressed: _saving ? null : () => setState(_selected.clear),
+            onPressed: _saving
+                ? null
+                : () => setState(() {
+                    _selected.removeAll(_visible.map((c) => c.id));
+                  }),
           ),
           IconButton(
-            tooltip: '反选',
+            tooltip: widget.directory.hasGroups ? '反选当前分组' : '反选',
             icon: const Icon(Icons.flip_to_back),
             onPressed: _saving
                 ? null
                 : () => setState(() {
-                    final inverted = widget.directory.items
+                    final inverted = _visible
                         .where(
                           (c) => _available(c) && !_selected.contains(c.id),
                         )
                         .map((c) => c.id)
                         .toSet();
                     _selected
-                      ..clear()
+                      ..removeAll(_visible.map((c) => c.id))
                       ..addAll(inverted);
                   }),
           ),
@@ -139,14 +153,25 @@ class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
       ),
       body: Column(
         children: [
+          if (widget.directory.hasGroups)
+            ChapterGroupSelector(
+              groups: widget.directory.groups,
+              selected: _group,
+              onSelected: _saving || _loading
+                  ? null
+                  : (id) => setState(() {
+                      _selectedGroup = id;
+                      _hasSelectedGroup = true;
+                    }),
+            ),
           if (!widget.directory.complete)
             const Padding(padding: EdgeInsets.all(12), child: Text('目录尚未加载完整')),
           if (_loading || _saving) const LinearProgressIndicator(),
           Expanded(
             child: ListView.builder(
-              itemCount: widget.directory.items.length,
+              itemCount: _visible.length,
               itemBuilder: (context, index) {
-                final chapter = widget.directory.items[index];
+                final chapter = _visible[index];
                 final available = _available(chapter);
                 return CheckboxListTile(
                   controlAffinity: ListTileControlAffinity.trailing,
@@ -201,7 +226,7 @@ class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
                   onPressed: _saving || _selectedChapters.isEmpty
                       ? null
                       : _confirm,
-                  child: const Text('下载'),
+                  child: Text('下载（${_selectedChapters.length}）'),
                 ),
               ),
             ],

@@ -206,7 +206,11 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
                 ),
                 chapters: [
                   for (final content in group)
-                    ComicChapterSelection(content.id, content.chapter.title),
+                    ComicChapterSelection(
+                      content.id,
+                      content.chapter.title,
+                      group: content.chapter.group,
+                    ),
                 ],
               ),
           for (final comic in comics.asData?.value ?? <LocalComic>[])
