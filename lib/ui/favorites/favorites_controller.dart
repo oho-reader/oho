@@ -89,23 +89,17 @@ typedef NetworkComicKey = ({
   String source,
   String revision,
   String folder,
-  String? sort,
+  int page,
 });
 final networkFavoriteComicsProvider = FutureProvider.autoDispose
-    .family<List<NetworkFavoriteComic>, NetworkComicKey>((ref, key) async {
-      var cancelled = false;
-      ref.onDispose(() => cancelled = true);
+    .family<NetworkFavoritePage, NetworkComicKey>((ref, key) async {
       final value = await ref.watch(
         networkFavoriteFoldersProvider((
           source: key.source,
           revision: key.revision,
         )).future,
       );
-      return value.service.comics(
-        key.folder,
-        sort: key.sort,
-        cancelled: () => cancelled,
-      );
+      return value.service.page(key.folder, key.page);
     });
 
 class FavoritesController extends Notifier<int?> {

@@ -46,74 +46,81 @@ void main() {
     await directory.delete(recursive: true);
   });
 
-  test('Capability declaration discovers website folders and reads all pages in server order', () async {
-    expect(sources.model.favoriteSources.single.id, 'network.fake');
-    final folders = await network.folders();
-    expect(folders.first.count, 3);
-    expect(folders.last.capabilities, isEmpty);
-    final comics = await network.comics(folders.first.id);
-    expect(comics.map((c) => c.summary.title), [
-      'Remote 1',
-      'Remote 2',
-      'Remote 3',
-    ]);
-    expect(comics.first.summary.tags.single.name, 'Tag 1');
-    expect(comics.first.addedAt, DateTime.utc(2026, 10, 30));
-    expect(
-      fixture.calls
-          .where((c) => c.method == 'getFavoriteComics')
-          .map((c) => c.args['page']),
-      [1, 2],
+  test(
+    'Browsing reads only the requested website page in server order',
+    () async {
+      expect(sources.model.favoriteSources.single.id, 'network.fake');
+      final folders = await network.folders();
+      expect(folders.first.count, 3);
+      expect(folders.last.capabilities, isEmpty);
+      fixture.failSecondPage = true;
+      final first = await network.page('remote', 1);
+      expect(first.totalPages, 2);
+      expect(first.items.map((c) => c.summary.title), ['Remote 1', 'Remote 2']);
+      expect(first.items.first.summary.tags.single.name, 'Tag 1');
+      expect(first.items.first.addedAt, DateTime.utc(2026, 10, 30));
+      expect(
+        fixture.calls
+            .where((c) => c.method == 'getFavoriteComics')
+            .map((c) => c.args),
+        [
+          {'folderId': 'remote', 'page': 1},
+        ],
+      );
+      fixture.failSecondPage = false;
+      fixture.calls.clear();
+      expect((await network.page('remote', 2)).items.single.summary.id, '3');
+      expect(fixture.calls.single.args, {'folderId': 'remote', 'page': 2});
+    },
+  );
+
+  test('Invalid page numbers never reach the source', () async {
+    await expectLater(
+      network.page('remote', 0),
+      throwsA(isA<SourceException>()),
     );
+    expect(fixture.calls, isEmpty);
   });
 
-  test('Unsupported order and readonly writes never reach website', () async {
+  test('Folderless favorites require one stable container without folder mutations', () async {
+    fixture.hasFolders = false;
+    fixture.canCreate = false;
+    expect(network.hasFolders, isFalse);
+    await expectLater(network.folders(), throwsA(isA<SourceException>()));
+    fixture.folders.removeLast();
+    await expectLater(network.folders(), throwsA(isA<SourceException>()));
+    fixture.folders.single['capabilities'] = ['add', 'remove'];
+    final folder = (await network.folders()).single;
+    expect((await network.page(folder.id, 1)).items, hasLength(2));
+    fixture.comics[folder.id]!.clear();
+    expect((await network.folders()).single.id, folder.id);
+    final empty = await network.page(folder.id, 1);
+    expect(empty.items, isEmpty);
+    expect(empty.totalPages, 1);
+    fixture.folders.clear();
+    await expectLater(network.folders(), throwsA(isA<SourceException>()));
+  });
+
+  test('Readonly writes never reach the website', () async {
     final folders = await network.folders();
-    await expectLater(
-      network.reorderFolders(['readonly', 'remote']),
-      throwsA(isA<SourceException>()),
-    );
-    await expectLater(
-      network.reorderComics(folders.first, ['3', '2', '1']),
-      throwsA(isA<SourceException>()),
-    );
     await expectLater(
       network.add(folders.last, ['1']),
       throwsA(isA<SourceException>()),
     );
-    expect(
-      fixture.calls.where(
-        (c) => c.method.startsWith('reorder') || c.method == 'addFavorite',
-      ),
-      isEmpty,
-    );
-  });
-
-  test('Supported custom ordering is written remotely and reread without local overlays', () async {
-    fixture.allowOrdering = true;
-    final folders = await network.folders();
-    await network.reorderComics(folders.first, ['3', '1', '2']);
-    expect((await network.comics('remote')).map((c) => c.summary.id), [
-      '3',
-      '1',
-      '2',
-    ]);
-    await network.reorderFolders(['readonly', 'remote']);
-    expect((await network.folders()).map((f) => f.id), ['readonly', 'remote']);
-    expect((await local.load()).lists, isEmpty);
+    expect(fixture.calls.where((c) => c.method == 'addFavorite'), isEmpty);
   });
 
   test(
-    'Writes mutate website and refreshed folders reflect acknowledged state',
+    'Writes mutate the website and refreshed pages reflect acknowledged state',
     () async {
-      var folder = (await network.folders()).first;
+      final folder = (await network.folders()).first;
       await network.rename(folder, 'New name');
       expect((await network.folders()).first.name, 'New name');
       await network.remove(folder, ['1']);
-      expect((await network.comics(folder.id)).map((c) => c.summary.id), [
-        '2',
-        '3',
-      ]);
+      expect(
+        (await network.page(folder.id, 1)).items.map((c) => c.summary.id),
+        ['2', '3'],
+      );
       await network.create('New folder');
       expect((await network.folders()).last.name, 'New folder');
       await network.delete(folder);
@@ -125,9 +132,9 @@ void main() {
   );
 
   test(
-    'Full conversion copies metadata atomically without changing remote state',
+    'Explicit conversion alone traverses all pages and copies atomically',
     () async {
-      final comics = await network.comics('remote');
+      final comics = await network.allComics('remote');
       final id = await local.copyToLocal(
         comics.map((c) => c.item).toList(),
         name: 'Copied',
@@ -136,21 +143,18 @@ void main() {
       expect(snapshot.inList(id), hasLength(3));
       expect(snapshot.summaries.values.every((s) => s.tags.isNotEmpty), isTrue);
       expect(fixture.comics['remote'], hasLength(3));
-      expect(
-        fixture.calls.where(
-          (c) =>
-              !{'getFavoriteFolders', 'getFavoriteComics'}.contains(c.method),
-        ),
-        isEmpty,
-      );
+      expect(fixture.calls.map((c) => c.args), [
+        {'folderId': 'remote', 'page': 1},
+        {'folderId': 'remote', 'page': 2},
+      ]);
     },
   );
 
-  test('Failure, duplicate pages and cancellation never produce partial local data', () async {
+  test('Conversion failures, duplicate pages and cancellation leave no partial local data', () async {
     fixture.failSecondPage = true;
     await expectLater(
       network
-          .comics('remote')
+          .allComics('remote')
           .then(
             (comics) => local.copyToLocal(
               comics.map((c) => c.item).toList(),
@@ -163,14 +167,16 @@ void main() {
     fixture.failSecondPage = false;
     fixture.duplicatePage = true;
     await expectLater(
-      network.comics('remote'),
+      network.allComics('remote'),
       throwsA(isA<SourceException>()),
     );
     fixture.duplicatePage = false;
+    fixture.calls.clear();
     await expectLater(
-      network.comics('remote', cancelled: () => true),
+      network.allComics('remote', cancelled: () => true),
       throwsA(isA<SourceException>()),
     );
+    expect(fixture.calls, isEmpty);
     expect((await local.load()).comics, isEmpty);
   });
 }

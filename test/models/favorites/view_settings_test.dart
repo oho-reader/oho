@@ -56,13 +56,11 @@ void main() {
       const settings = FavoriteViewSettings(
         states: {},
         sort: FavoriteSort.custom,
-        remoteSort: 'server-title',
       );
       final restored = FavoriteViewSettings.decode(settings.encode());
       expect(settings.encode(), isNot(contains('grid')));
       expect(restored.states, isEmpty);
       expect(restored.sort, FavoriteSort.custom);
-      expect(restored.remoteSort, 'server-title');
     },
   );
 }

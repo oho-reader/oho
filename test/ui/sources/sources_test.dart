@@ -349,6 +349,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('移除漫画源？'), findsOneWidget);
+    final dialog = tester.widget<AlertDialog>(find.byType(AlertDialog));
+    expect((dialog.content! as Text).data, 'Demo source');
     await tester.tap(find.text('取消'));
     await settlePlugin(tester);
     await tester.pumpAndSettle();

@@ -27,11 +27,9 @@ class FavoriteViewSettings {
   const FavoriteViewSettings({
     this.states = const {...FavoriteReadState.values},
     this.sort = FavoriteSort.custom,
-    this.remoteSort,
   });
   final Set<FavoriteReadState> states;
   final FavoriteSort sort;
-  final String? remoteSort;
 
   bool includes(HistoryEntry? history) => states.contains(
     history == null
@@ -44,17 +42,14 @@ class FavoriteViewSettings {
   FavoriteViewSettings copyWith({
     Set<FavoriteReadState>? states,
     FavoriteSort? sort,
-    String? remoteSort,
   }) => FavoriteViewSettings(
     states: states ?? this.states,
     sort: sort ?? this.sort,
-    remoteSort: remoteSort ?? this.remoteSort,
   );
 
   String encode() => jsonEncode({
     'states': states.map((s) => s.name).toList(),
     'sort': sort.name,
-    'remoteSort': remoteSort,
   });
   factory FavoriteViewSettings.decode(String? value) {
     if (value == null) return const FavoriteViewSettings();
@@ -71,7 +66,6 @@ class FavoriteViewSettings {
               .where((s) => s.name == data['sort'])
               .firstOrNull ??
           FavoriteSort.custom,
-      remoteSort: data['remoteSort'] as String?,
     );
   }
 }

@@ -5,10 +5,8 @@ import '../../app/providers.dart';
 import '../../models/favorites/favorites.dart';
 import '../../models/sources/sources.dart' show CategorySource;
 import '../shared/favorite_dialogs.dart';
-import '../sources/source_settings_page.dart';
 import '../sources/sources_page.dart';
 import 'favorite_management.dart';
-import 'favorites_controller.dart';
 
 class FavoriteFolderDrawer extends ConsumerStatefulWidget {
   const FavoriteFolderDrawer({
@@ -16,20 +14,16 @@ class FavoriteFolderDrawer extends ConsumerStatefulWidget {
     required this.snapshot,
     required this.selectedId,
     required this.sourceId,
-    required this.folderId,
     required this.sources,
-    required this.expanded,
     required this.onSelectLocal,
     required this.onSelectNetwork,
   });
   final FavoritesSnapshot snapshot;
   final int? selectedId;
   final String? sourceId;
-  final String? folderId;
   final List<CategorySource> sources;
-  final Set<String> expanded;
   final ValueChanged<int?> onSelectLocal;
-  final void Function(String sourceId, String folderId) onSelectNetwork;
+  final ValueChanged<String> onSelectNetwork;
   @override
   ConsumerState<FavoriteFolderDrawer> createState() =>
       _FavoriteFolderDrawerState();
@@ -37,11 +31,6 @@ class FavoriteFolderDrawer extends ConsumerStatefulWidget {
 
 class _FavoriteFolderDrawerState extends ConsumerState<FavoriteFolderDrawer> {
   bool busy = false;
-  void refresh() {
-    ref.invalidate(networkFavoriteFoldersProvider);
-    ref.invalidate(networkFavoriteComicsProvider);
-  }
-
   Future<void> perform(Future<void> Function() action) async {
     if (busy) return;
     setState(() => busy = true);
@@ -109,7 +98,6 @@ class _FavoriteFolderDrawerState extends ConsumerState<FavoriteFolderDrawer> {
     bool selected,
     VoidCallback onTap, {
     int? count,
-    bool indent = false,
   }) {
     final colors = Theme.of(context).colorScheme;
     return Ink(
@@ -123,7 +111,7 @@ class _FavoriteFolderDrawerState extends ConsumerState<FavoriteFolderDrawer> {
         ),
       ),
       child: ListTile(
-        contentPadding: EdgeInsets.only(left: indent ? 32 : 16, right: 12),
+        contentPadding: const EdgeInsets.only(left: 16, right: 12),
         title: Text(name),
         trailing: count == null ? null : countBadge(count),
         selected: selected,
@@ -137,8 +125,8 @@ class _FavoriteFolderDrawerState extends ConsumerState<FavoriteFolderDrawer> {
     Navigator.pop(context);
   }
 
-  void selectNetwork(String source, String folder) {
-    widget.onSelectNetwork(source, folder);
+  void selectNetwork(String source) {
+    widget.onSelectNetwork(source);
     Navigator.pop(context);
   }
 
@@ -168,6 +156,7 @@ class _FavoriteFolderDrawerState extends ConsumerState<FavoriteFolderDrawer> {
               child: ListView(
                 children: [
                   ListTile(
+                    contentPadding: const EdgeInsets.only(left: 16, right: 2),
                     leading: Icon(
                       Icons.bookmark,
                       color: Theme.of(context).colorScheme.primary,
@@ -222,6 +211,7 @@ class _FavoriteFolderDrawerState extends ConsumerState<FavoriteFolderDrawer> {
                     ),
                   const Divider(height: 24),
                   ListTile(
+                    contentPadding: const EdgeInsets.only(left: 16, right: 2),
                     leading: Icon(
                       Icons.cloud,
                       color: Theme.of(context).colorScheme.primary,
@@ -252,116 +242,9 @@ class _FavoriteFolderDrawerState extends ConsumerState<FavoriteFolderDrawer> {
     ),
   );
 
-  Widget networkSource(CategorySource source) {
-    final key = (source: source.id, revision: source.revision);
-    final data = widget.expanded.contains(source.id)
-        ? ref.watch(networkFavoriteFoldersProvider(key))
-        : null;
-    return Column(
-      children: [
-        ListTile(
-          title: Text(source.name),
-          leading: Icon(
-            widget.expanded.contains(source.id)
-                ? Icons.expand_more
-                : Icons.chevron_right,
-          ),
-          onTap: () => setState(() {
-            if (!widget.expanded.add(source.id)) {
-              widget.expanded.remove(source.id);
-            }
-          }),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IconButton(
-                tooltip: '${source.name}设置',
-                icon: const Icon(Icons.settings_outlined, size: 20),
-                onPressed: () => perform(() async {
-                  final catalog = ref.read(sourceCatalogProvider)!;
-                  final plugin = await catalog.load(source.id);
-                  if (mounted) {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => SourceSettingsPage(
-                          catalog: catalog,
-                          plugin: plugin,
-                        ),
-                      ),
-                    );
-                  }
-                }),
-              ),
-              if (data?.asData?.value case final value?)
-                PopupMenuButton<String>(
-                  tooltip: '${source.name}菜单',
-                  icon: const Icon(Icons.more_horiz),
-                  onSelected: (action) => perform(() async {
-                    switch (action) {
-                      case 'create':
-                        await editNetworkFolderName(context, value.service);
-                      case 'order':
-                        await Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => FavoriteOrderPage(
-                              title: '文件夹排序',
-                              items: {
-                                for (final f in value.folders) f.id: f.name,
-                              },
-                              onSave: value.service.reorderFolders,
-                            ),
-                          ),
-                        );
-                    }
-                    if (mounted) refresh();
-                  }),
-                  itemBuilder: (_) => [
-                    const PopupMenuItem(value: 'refresh', child: Text('刷新')),
-                    if (value.service.canCreate)
-                      const PopupMenuItem(
-                        value: 'create',
-                        child: Text('新建文件夹'),
-                      ),
-                    if (value.service.canReorderFolders)
-                      const PopupMenuItem(value: 'order', child: Text('文件夹排序')),
-                  ],
-                ),
-            ],
-          ),
-        ),
-        if (widget.expanded.contains(source.id))
-          if (data?.asData?.value case final value?)
-            if (value.folders.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('暂无网络收藏文件夹'),
-              )
-            else
-              for (final folder in value.folders)
-                folderTile(
-                  folder.name,
-                  widget.sourceId == source.id && widget.folderId == folder.id,
-                  () => selectNetwork(source.id, folder.id),
-                  count: folder.count,
-                  indent: true,
-                )
-          else if (data?.hasError == true)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                children: [
-                  Text('无法加载：${data!.error}'),
-                  TextButton(
-                    onPressed: () =>
-                        ref.invalidate(networkFavoriteFoldersProvider(key)),
-                    child: const Text('重试'),
-                  ),
-                ],
-              ),
-            )
-          else
-            const LinearProgressIndicator(),
-      ],
-    );
-  }
+  Widget networkSource(CategorySource source) => folderTile(
+    source.name,
+    widget.sourceId == source.id,
+    () => selectNetwork(source.id),
+  );
 }

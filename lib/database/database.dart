@@ -34,7 +34,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(super.executor);
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 11;
 
   // Development policy: reset old schemas instead of maintaining migrations.
   @override

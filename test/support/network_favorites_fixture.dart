@@ -14,7 +14,8 @@ class NetworkFavoritesFixture {
   String? failAddFolder;
   bool failSecondPage = false;
   bool duplicatePage = false;
-  bool allowOrdering = false;
+  bool hasFolders = true;
+  bool canCreate = true;
   final calls = <({String method, Map<String, Object?> args})>[];
   final folders = <Map<String, Object?>>[
     {
@@ -59,12 +60,8 @@ class _Runtime implements SourceRuntime {
       'deleteFavoriteFolder',
       'addFavorite',
       'removeFavorite',
-      if (fixture.allowOrdering) ...[
-        'reorderFavoriteFolders',
-        'reorderFavoriteComics',
-      ],
     ],
-    'favorites': {'create': true, 'reorderFolders': fixture.allowOrdering},
+    'favorites': {'folders': fixture.hasFolders, 'create': fixture.canCreate},
     'settings': <Object?>[],
     'explore': <Object?>[],
   };
@@ -78,12 +75,7 @@ class _Runtime implements SourceRuntime {
         }
         return [
           for (final folder in fixture.folders)
-            {
-              ...folder,
-              'count': fixture.comics[folder['id']]!.length,
-              if (fixture.allowOrdering)
-                'capabilities': [...folder['capabilities'] as List, 'reorder'],
-            },
+            {...folder, 'count': fixture.comics[folder['id']]!.length},
         ];
       case 'getFavoriteComics':
         final page = args['page'] as int;
@@ -131,18 +123,6 @@ class _Runtime implements SourceRuntime {
       case 'removeFavorite':
         fixture.comics[args['folderId']]!.removeWhere(
           (c) => (args['comicIds'] as List).contains(c['id']),
-        );
-        return null;
-      case 'reorderFavoriteFolders':
-        final ids = args['folderIds'] as List;
-        fixture.folders.sort(
-          (a, b) => ids.indexOf(a['id']).compareTo(ids.indexOf(b['id'])),
-        );
-        return null;
-      case 'reorderFavoriteComics':
-        final ids = args['comicIds'] as List;
-        fixture.comics[args['folderId']]!.sort(
-          (a, b) => ids.indexOf(a['id']).compareTo(ids.indexOf(b['id'])),
         );
         return null;
       default:

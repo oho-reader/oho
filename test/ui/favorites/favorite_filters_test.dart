@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/models/favorites/view_settings.dart';
-import 'package:oho/services/favorites/network_favorites.dart';
 import 'package:oho/ui/favorites/favorite_management.dart';
 
 void main() {
@@ -10,8 +10,6 @@ void main() {
   Future<void> open(
     WidgetTester tester, {
     FavoriteViewSettings settings = const FavoriteViewSettings(),
-    NetworkFavoriteFolder? remote,
-    bool allowCustom = true,
     double textScale = 1,
   }) async {
     result = null;
@@ -26,12 +24,7 @@ void main() {
           body: Builder(
             builder: (context) => FilledButton(
               onPressed: () async {
-                result = await showFavoriteFilters(
-                  context,
-                  settings,
-                  remote: remote,
-                  allowCustom: allowCustom,
-                );
+                result = await showFavoriteFilters(context, settings);
               },
               child: const Text('open'),
             ),
@@ -52,6 +45,30 @@ void main() {
     await tester.tap(find.text('阅读状态'));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Local filter labels and selected values share a font size', (
+    tester,
+  ) async {
+    await open(tester);
+    double? fontSize(String label) => tester
+        .renderObject<RenderParagraph>(find.text(label).hitTestable().first)
+        .text
+        .style
+        ?.fontSize;
+    final expected = fontSize('全部');
+    for (final label in ['阅读状态', '排序方式', '自定义']) {
+      expect(fontSize(label), expected);
+    }
+    await tester.tap(find.widgetWithText(OutlinedButton, '全部'));
+    await tester.pumpAndSettle();
+    for (final label in ['没读', '未读完', '读完']) {
+      expect(fontSize(label), expected);
+    }
+    await closeStates(tester);
+    await tester.tap(find.byType(DropdownButtonFormField<FavoriteSort>));
+    await tester.pumpAndSettle();
+    expect(fontSize('名称升序'), expected);
+  });
 
   testWidgets(
     'Centered dialog offers the six combined sort options without an ascending switch',
@@ -150,7 +167,7 @@ void main() {
   testWidgets(
     'All local favorites default to custom without requiring manual reorder support',
     (tester) async {
-      await open(tester, allowCustom: false);
+      await open(tester);
       final field = tester.widget<DropdownButtonFormField<FavoriteSort>>(
         find.byType(DropdownButtonFormField<FavoriteSort>),
       );
@@ -164,46 +181,6 @@ void main() {
       await tester.tap(find.text('应用'));
       await tester.pumpAndSettle();
       expect(result?.sort, FavoriteSort.custom);
-    },
-  );
-
-  testWidgets(
-    'Network sorting contains only website options and supported custom order',
-    (tester) async {
-      final remote = NetworkFavoriteFolder({
-        'id': 'remote',
-        'name': 'Remote',
-        'capabilities': ['reorder'],
-        'sorts': [
-          {'value': 'title:asc', 'label': '网站名称升序'},
-        ],
-      });
-      await open(tester, remote: remote);
-      await tester.tap(find.byType(DropdownButtonFormField<String>));
-      await tester.pumpAndSettle();
-      expect(find.text('自定义').hitTestable(), findsOneWidget);
-      expect(find.text('网站默认').hitTestable(), findsWidgets);
-      expect(find.text('作者'), findsNothing);
-      expect(find.text('最新优先'), findsNothing);
-      await tester.tap(find.text('网站名称升序').last);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('应用'));
-      await tester.pumpAndSettle();
-      expect(result?.remoteSort, 'title:asc');
-    },
-  );
-
-  testWidgets(
-    'Network folders with no sorting capability only offer reading states',
-    (tester) async {
-      await open(
-        tester,
-        remote: NetworkFavoriteFolder({'id': 'remote', 'name': 'Remote'}),
-        allowCustom: false,
-      );
-      expect(find.text('阅读状态'), findsOneWidget);
-      expect(find.text('排序方式'), findsNothing);
-      expect(find.byType(DropdownButtonFormField<String>), findsNothing);
     },
   );
 

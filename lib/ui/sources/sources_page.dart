@@ -70,9 +70,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     final manifest = candidate.manifest;
     if (!await _confirm(
       replace ? '替换漫画源？' : '安装漫画源？',
-      '${manifest.name}\n${manifest.id} · ${manifest.version}\n\n'
-      '${replace ? '相同 ID 不代表同一作者。替换会保留配置。\n' : ''}'
-      '插件可以执行代码并访问网络，请只安装可信来源。Oho 不保证插件绝对安全。',
+      '${manifest.name} · ${manifest.version}',
     )) {
       return;
     }
@@ -184,7 +182,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                                                   case _SourceAction.remove:
                                                     if (!await _confirm(
                                                       '移除漫画源？',
-                                                      '删除插件、配置和凭据，保留收藏、历史与完整下载。未完成的下载任务将被取消并清理。',
+                                                      source.manifest.name,
                                                     )) {
                                                       return;
                                                     }

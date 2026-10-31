@@ -8,22 +8,34 @@ void main() {
       'methods': [...required, 'getFavoriteFolders', 'getFavoriteComics'],
       'settings': [],
       'explore': [],
-      'favorites': {},
+      'favorites': {'folders': true},
     };
     expect(() => validateSourceDescription(valid), returnsNormally);
+    expect(
+      () => validateSourceDescription({
+        ...valid,
+        'favorites': {'folders': false},
+      }),
+      returnsNormally,
+    );
     for (final invalid in [
       {...valid, 'methods': required},
+      {...valid, 'favorites': {}},
       {
         ...valid,
-        'favorites': {'create': true},
+        'favorites': {'folders': 'yes'},
       },
       {
         ...valid,
-        'favorites': {'reorderFolders': true},
+        'favorites': {'folders': false, 'create': true},
       },
       {
         ...valid,
-        'favorites': {'create': 'yes'},
+        'favorites': {'folders': true, 'create': true},
+      },
+      {
+        ...valid,
+        'favorites': {'folders': true, 'create': 'yes'},
       },
     ]) {
       expect(
@@ -51,19 +63,7 @@ void main() {
           {
             'id': 'x',
             'name': 'Folder',
-            'capabilities': ['localOrder'],
-          },
-        ],
-      ),
-      (
-        'getFavoriteFolders',
-        [
-          {
-            'id': 'x',
-            'name': 'Folder',
-            'sorts': [
-              {'value': 'sort'},
-            ],
+            'capabilities': ['invalid'],
           },
         ],
       ),

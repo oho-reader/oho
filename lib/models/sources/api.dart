@@ -124,8 +124,6 @@ const sourceMethods = {
   'deleteFavoriteFolder',
   'addFavorite',
   'removeFavorite',
-  'reorderFavoriteFolders',
-  'reorderFavoriteComics',
   'getSettings',
   'onAction',
   'onSettingChanged',
@@ -175,26 +173,12 @@ void validateSourceResult(String method, Object? result) {
           folder['capabilities'] ?? [],
           'capabilities',
         )) {
-          if (!{
-            'rename',
-            'delete',
-            'add',
-            'remove',
-            'reorder',
-          }.contains(capability)) {
+          if (!{'rename', 'delete', 'add', 'remove'}.contains(capability)) {
             throw const SourceException(
               'invalidData',
               'Invalid folder capability',
             );
           }
-        }
-        final sorts = <String>{};
-        for (final value in _list(folder['sorts'] ?? [], 'sorts')) {
-          final sort = sourceObject(value, 'sort');
-          if (!sorts.add(sourceString(sort['value'], 'sort.value'))) {
-            throw const SourceException('invalidData', 'Duplicate sort');
-          }
-          sourceString(sort['label'], 'sort.label');
         }
       }
     case 'getFavoriteComics':
@@ -213,9 +197,7 @@ void validateSourceResult(String method, Object? result) {
     case 'renameFavoriteFolder' ||
         'deleteFavoriteFolder' ||
         'addFavorite' ||
-        'removeFavorite' ||
-        'reorderFavoriteFolders' ||
-        'reorderFavoriteComics':
+        'removeFavorite':
       if (result != null) {
         throw const SourceException(
           'invalidData',
@@ -396,15 +378,23 @@ void validateSourceDescription(Map<String, Object?> description) {
         'Favorites require read hooks',
       );
     }
-    for (final flag in ['create', 'reorderFolders']) {
-      if (options[flag] != null && options[flag] is! bool) {
-        throw const SourceException('invalidPlugin', 'Invalid favorites flag');
-      }
+    if (options['folders'] is! bool) {
+      throw const SourceException(
+        'invalidPlugin',
+        'Favorites must declare whether folders are supported',
+      );
     }
-    if ((options['create'] == true &&
-            !methods.contains('createFavoriteFolder')) ||
-        (options['reorderFolders'] == true &&
-            !methods.contains('reorderFavoriteFolders'))) {
+    if (options['folders'] == false && options['create'] == true) {
+      throw const SourceException(
+        'invalidPlugin',
+        'Flat favorites cannot create folders',
+      );
+    }
+    if (options['create'] != null && options['create'] is! bool) {
+      throw const SourceException('invalidPlugin', 'Invalid favorites flag');
+    }
+    if (options['create'] == true &&
+        !methods.contains('createFavoriteFolder')) {
       throw const SourceException(
         'invalidPlugin',
         'Missing favorite mutation hook',

@@ -45,7 +45,7 @@ const sourceBootstrap = r'''
   globalThis.__ohoLoad = () => {
     if (!plugin) throw new SourceError('invalidPlugin', 'Missing defineSource');
     const required = ['getComic', 'getChapters', 'getChapter', 'resolveImage'];
-    const optional = ['resolveCover', 'transformImage', 'search', 'getList', 'getCategories', 'getFavoriteFolders', 'getFavoriteComics', 'createFavoriteFolder', 'renameFavoriteFolder', 'deleteFavoriteFolder', 'addFavorite', 'removeFavorite', 'reorderFavoriteFolders', 'reorderFavoriteComics', 'getSettings', 'onAction', 'onSettingChanged'];
+    const optional = ['resolveCover', 'transformImage', 'search', 'getList', 'getCategories', 'getFavoriteFolders', 'getFavoriteComics', 'createFavoriteFolder', 'renameFavoriteFolder', 'deleteFavoriteFolder', 'addFavorite', 'removeFavorite', 'getSettings', 'onAction', 'onSettingChanged'];
     for (const name of required) {
       if (typeof plugin[name] !== 'function') throw new SourceError('invalidPlugin', 'Missing ' + name);
     }

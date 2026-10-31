@@ -269,7 +269,7 @@ void main() {
       await chooseList(tester, 'A');
       await tester.tap(find.byTooltip('文件夹菜单'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('漫画自定义排序'));
+      await tester.tap(find.text('自定义排序'));
       await tester.pumpAndSettle();
       expect(find.byIcon(Icons.drag_handle), findsNWidgets(2));
       await reorderFirst(tester);
@@ -347,6 +347,18 @@ void main() {
     expect(find.text('Second'), findsNothing);
     await tester.tap(find.byTooltip('文件夹菜单'));
     await tester.pumpAndSettle();
+    expect(
+      tester
+          .widgetList<PopupMenuItem<String>>(find.byType(PopupMenuItem<String>))
+          .map((item) => item.value),
+      ['rename', 'order', 'delete'],
+    );
+    expect(find.text('自定义排序'), findsOneWidget);
+    final deletion = find.text('删除文件夹');
+    expect(
+      tester.widget<Text>(deletion).style?.color,
+      Theme.of(tester.element(deletion)).colorScheme.error,
+    );
     await tester.tap(find.text('重命名'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Renamed');
@@ -358,6 +370,18 @@ void main() {
     await tester.tap(find.text('删除文件夹'));
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('是否删除文件夹“Renamed”？'), findsOneWidget);
+    expect(
+      tester.widget<AlertDialog>(find.byType(AlertDialog)).content,
+      isNull,
+    );
+    final colors = Theme.of(tester.element(find.byType(AlertDialog)))
+        .colorScheme;
+    final deleteStyle = tester
+        .widget<FilledButton>(find.widgetWithText(FilledButton, '删除'))
+        .style;
+    expect(deleteStyle?.backgroundColor?.resolve({}), colors.error);
+    expect(deleteStyle?.foregroundColor?.resolve({}), colors.onError);
     await tester.tap(find.widgetWithText(FilledButton, '删除'));
     await settle(tester);
     final snapshot = (await tester.runAsync(favorites.load))!;

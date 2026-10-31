@@ -62,6 +62,8 @@ class ComicListPage extends StatefulWidget {
     this.showSelectionAction = true,
     this.canDelete = true,
     this.onRefresh,
+    this.onBack,
+    this.bottomNavigationBar,
   });
 
   final String title;
@@ -83,6 +85,8 @@ class ComicListPage extends StatefulWidget {
   final bool showSelectionAction;
   final bool canDelete;
   final Future<void> Function()? onRefresh;
+  final VoidCallback? onBack;
+  final Widget? bottomNavigationBar;
 
   @override
   State<ComicListPage> createState() => _ComicListPageState();
@@ -287,9 +291,14 @@ class _ComicListPageState extends State<ComicListPage> {
   Widget build(BuildContext context) {
     final busy = _deleting ? '正在删除…' : widget.busyMessage;
     return PopScope(
-      canPop: busy == null && !_selecting,
+      canPop: busy == null && !_selecting && widget.onBack == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && busy == null && _selecting) _exitSelection();
+        if (didPop || busy != null) return;
+        if (_selecting) {
+          _exitSelection();
+        } else {
+          widget.onBack?.call();
+        }
       },
       child: Stack(
         children: [
@@ -298,6 +307,9 @@ class _ComicListPageState extends State<ComicListPage> {
             child: Scaffold(
               drawer: _selecting ? null : widget.drawer,
               drawerEnableOpenDragGesture: false,
+              bottomNavigationBar: _selecting
+                  ? null
+                  : widget.bottomNavigationBar,
               appBar: AppBar(
                 automaticallyImplyLeading: widget.header == null,
                 leading: _selecting

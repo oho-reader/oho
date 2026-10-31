@@ -34,6 +34,51 @@ void main() {
   });
 
   test(
+    'Version 10 data is discarded instead of migrating obsolete settings',
+    () async {
+      final directory = await Directory.systemTemp.createTemp(
+        'oho_reset_database_',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final file = File('${directory.path}/oho.sqlite');
+      final old = AppDatabase.withExecutor(NativeDatabase(file));
+      try {
+        await old.open();
+        await old
+            .into(old.favoriteViews)
+            .insert(const FavoriteView(key: 'obsolete', data: '{}'));
+        await old
+            .into(old.sources)
+            .insert(
+              const SourceRecord(
+                id: 'old.source',
+                manifestJson: '{}',
+                scriptName: 'old.js',
+                enabled: true,
+                sortOrder: 0,
+              ),
+            );
+        await old.customStatement('PRAGMA user_version = 10');
+      } finally {
+        await old.close();
+      }
+      final database = AppDatabase.withExecutor(NativeDatabase(file));
+      try {
+        await database.open();
+        expect(await database.select(database.favoriteViews).get(), isEmpty);
+        expect(await database.select(database.sources).get(), isEmpty);
+        expect(
+          (await database.customSelect('PRAGMA user_version').getSingle())
+              .read<int>('user_version'),
+          11,
+        );
+      } finally {
+        await database.close();
+      }
+    },
+  );
+
+  test(
     'Business schema opens, closes and reopens persistent SQLite storage',
     () async {
       final directory = await Directory.systemTemp.createTemp('oho_database_');

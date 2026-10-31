@@ -72,7 +72,6 @@ class LibraryMetadata {
           subtitle: entry.subtitle,
           chapters: entry.chapters,
           isFavorite:
-              entry.isFavorite ||
               entry.identity != null && favorites.contains(entry.identity!),
           coverLabel: progress[entry.identity?.key] == null
               ? entry.coverLabel

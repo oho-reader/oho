@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
+import '../../models/comics/pagination.dart';
 import '../../models/favorites/favorites.dart';
 import '../../models/favorites/view_settings.dart';
 import '../../services/favorites/network_favorites.dart';
 import '../history/history_controller.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
+import '../shared/comic_pagination_bar.dart';
 import '../shared/comic_tags.dart';
 import '../shared/content_controller.dart';
 import '../shared/favorite_dialogs.dart';
@@ -29,9 +31,9 @@ class FavoritesPage extends ConsumerStatefulWidget {
 class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   final _presentation = LibraryContent();
   final _query = TextEditingController();
-  final _expanded = <String>{};
   String? _sourceId;
   String? _folderId;
+  int _networkPage = 1;
   bool _searching = false;
   bool _busy = false;
 
@@ -44,7 +46,10 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   void _resetSearch() {
     _query.clear();
     _searching = false;
+    _networkPage = 1;
   }
+
+  void _changeNetworkPage(int page) => setState(() => _networkPage = page);
 
   void _message(String message) {
     if (mounted) {
@@ -75,21 +80,95 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     ref.invalidate(networkFavoriteComicsProvider);
   }
 
+  void _showNetworkFolders() => setState(() {
+    _folderId = null;
+    _resetSearch();
+  });
+
+  Future<void> _deleteNetworkFolder(
+    NetworkFavorites service,
+    NetworkFavoriteFolder folder,
+  ) async {
+    if (await confirmFavoriteDeletion(context, folder.name, remote: true) !=
+        true) {
+      return;
+    }
+    await service.delete(folder);
+    if (!mounted) return;
+    if (_folderId == folder.id) _showNetworkFolders();
+    _refreshNetwork();
+  }
+
+  Widget _networkFolderList(
+    NetworkFavorites? service,
+    List<NetworkFavoriteFolder> folders, {
+    required bool loading,
+    Object? error,
+  }) {
+    if (error != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('无法加载收藏：$error'),
+            TextButton(onPressed: _refreshNetwork, child: const Text('重试')),
+          ],
+        ),
+      );
+    }
+    if (loading || service == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return RefreshIndicator(
+      onRefresh: () async {
+        _refreshNetwork();
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          for (final folder in folders)
+            ListTile(
+              leading: Icon(
+                Icons.folder,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              title: Text(folder.name),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => setState(() {
+                _folderId = folder.id;
+                _resetSearch();
+              }),
+              onLongPress: folder.capabilities.contains('delete')
+                  ? () => _perform(() => _deleteNetworkFolder(service, folder))
+                  : null,
+            ),
+          if (folders.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(24),
+              child: Center(child: Text('暂无网络收藏文件夹')),
+            ),
+          if (service.canCreate)
+            ListTile(
+              leading: const Icon(Icons.create_new_folder_outlined),
+              title: const Text('创建文件夹'),
+              onTap: () => _perform(() async {
+                final name = await editNetworkFolderName(context, service);
+                if (name != null && mounted) _refreshNetwork();
+              }),
+            ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _orderComics(
     FavoritesSnapshot snapshot,
     int? id,
     FavoriteViewSettings settings,
-    String viewKey, {
-    NetworkFavorites? service,
-    NetworkFavoriteFolder? folder,
-    List<NetworkFavoriteComic> remote = const [],
-  }) async {
+    String viewKey,
+  ) async {
     final items = <String, String>{};
-    if (service != null && folder != null) {
-      for (final comic in remote) {
-        items[comic.summary.id] = comic.summary.title;
-      }
-    } else if (id != null) {
+    if (id != null) {
       final comics = {
         for (final c in snapshot.inList(id)) c.identity.key: c.title,
       };
@@ -105,16 +184,11 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
           title: '漫画自定义排序',
           items: items,
           onSave: (keys) async {
-            if (service != null && folder != null) {
-              await service.reorderComics(folder, keys);
-            } else {
-              await ref.read(favoritesProvider)!.reorderComics(id!, keys);
-            }
+            await ref.read(favoritesProvider)!.reorderComics(id, keys);
             await _saveView(
               viewKey,
               settings.copyWith(sort: FavoriteSort.custom),
             );
-            if (mounted && service != null) _refreshNetwork();
           },
         ),
       ),
@@ -129,7 +203,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     int? selectedId, {
     NetworkFavorites? service,
     NetworkFavoriteFolder? folder,
-    List<NetworkFavoriteComic> remote = const [],
+    bool foldersOnly = false,
   }) => Column(
     children: [
       Builder(
@@ -137,11 +211,18 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
           data: IconThemeData(color: Theme.of(context).colorScheme.primary),
           child: Row(
             children: [
-              IconButton(
-                tooltip: '打开文件夹',
-                icon: const Icon(Icons.menu),
-                onPressed: () => Scaffold.of(context).openDrawer(),
-              ),
+              if (service?.hasFolders == true && folder != null)
+                IconButton(
+                  tooltip: '返回文件夹',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: _showNetworkFolders,
+                )
+              else
+                IconButton(
+                  tooltip: '打开文件夹',
+                  icon: const Icon(Icons.menu),
+                  onPressed: () => Scaffold.of(context).openDrawer(),
+                ),
               Expanded(
                 child: Text(
                   name,
@@ -150,31 +231,27 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
-              IconButton(
-                tooltip: '筛选与排序',
-                icon: const Icon(Icons.filter_list),
-                onPressed: () => _perform(() async {
-                  final value = await showFavoriteFilters(
-                    context,
-                    settings,
-                    remote: folder,
-                    allowCustom:
-                        service == null ||
-                        folder?.capabilities.contains('reorder') == true,
-                  );
-                  if (value == null || !mounted) return;
-                  await _saveView(viewKey, value);
-                }),
-              ),
-              IconButton(
-                tooltip: '搜索当前文件夹',
-                icon: const Icon(Icons.search),
-                onPressed: () => setState(() {
-                  _searching = !_searching;
-                  if (!_searching) _query.clear();
-                }),
-              ),
-              if (selectedId != null && _sourceId == null || folder != null)
+              if (_sourceId == null) ...[
+                IconButton(
+                  tooltip: '筛选与排序',
+                  icon: const Icon(Icons.filter_list),
+                  onPressed: () => _perform(() async {
+                    final value = await showFavoriteFilters(context, settings);
+                    if (value == null || !mounted) return;
+                    await _saveView(viewKey, value);
+                  }),
+                ),
+                IconButton(
+                  tooltip: '搜索当前文件夹',
+                  icon: const Icon(Icons.search),
+                  onPressed: () => setState(() {
+                    _searching = !_searching;
+                    if (!_searching) _query.clear();
+                  }),
+                ),
+              ],
+              if (!foldersOnly &&
+                  (selectedId != null && _sourceId == null || folder != null))
                 PopupMenuButton<String>(
                   tooltip: '文件夹菜单',
                   icon: const Icon(Icons.more_horiz),
@@ -200,70 +277,53 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                     }
                     if (!context.mounted) return;
                     if (action == 'delete') {
-                      if (await confirmFavoriteDeletion(
-                            context,
-                            name,
-                            remote: service != null,
-                          ) !=
-                          true) {
-                        return;
-                      }
                       if (service != null) {
-                        await service.delete(folder!);
-                        if (mounted) {
-                          setState(() {
-                            _sourceId = null;
-                            _folderId = null;
-                            _resetSearch();
-                          });
-                        }
-                        _refreshNetwork();
-                      } else {
+                        await _deleteNetworkFolder(service, folder!);
+                      } else if (await confirmFavoriteDeletion(context, name) ==
+                          true) {
                         await store?.deleteList(selectedId!);
                       }
                     }
-                    if (action == 'order') {
+                    if (action == 'order' && _sourceId == null) {
                       await _orderComics(
                         snapshot,
                         selectedId,
                         settings,
                         viewKey,
-                        service: service,
-                        folder: folder,
-                        remote: remote,
                       );
                     }
                     if (action == 'copy' && store != null && context.mounted) {
-                      final copied = await Navigator.of(context).push<bool>(
-                        MaterialPageRoute(
-                          builder: (_) => CopyNetworkFavoritesPage(
-                            service: service!,
-                            folder: folder!,
-                            store: store,
-                          ),
+                      final copied = await showDialog<bool>(
+                        context: context,
+                        barrierDismissible: false,
+                        builder: (_) => CopyNetworkFavoritesDialog(
+                          service: service!,
+                          folder: folder!,
+                          store: store,
                         ),
                       );
                       if (copied == true) _message('已复制为本地收藏');
                     }
                   }),
-                  itemBuilder: (_) => [
+                  itemBuilder: (context) => [
+                    if (service != null && ref.read(favoritesProvider) != null)
+                      const PopupMenuItem(value: 'copy', child: Text('转换为本地')),
                     if (service == null ||
                         folder!.capabilities.contains('rename'))
                       const PopupMenuItem(value: 'rename', child: Text('重命名')),
+                    if (service == null)
+                      const PopupMenuItem(value: 'order', child: Text('自定义排序')),
                     if (service == null ||
                         folder!.capabilities.contains('delete'))
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'delete',
-                        child: Text('删除文件夹'),
+                        child: Text(
+                          '删除文件夹',
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
                       ),
-                    if (service == null ||
-                        folder!.capabilities.contains('reorder'))
-                      const PopupMenuItem(
-                        value: 'order',
-                        child: Text('漫画自定义排序'),
-                      ),
-                    if (service != null && ref.read(favoritesProvider) != null)
-                      const PopupMenuItem(value: 'copy', child: Text('转换为本地')),
                   ],
                 ),
             ],
@@ -301,19 +361,18 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             )),
           );
     final networkData = network?.asData?.value;
-    final folder = networkData?.folders
-        .where((f) => f.id == _folderId)
-        .firstOrNull;
-    final viewKey = _sourceId == null
-        ? 'local/${selectedId ?? 'all'}'
-        : 'network/$_sourceId/$_folderId';
-    final view = ref.watch(favoriteViewProvider(viewKey));
-    final settings = view.asData?.value ?? const FavoriteViewSettings();
-    final remoteSort =
-        folder?.sorts.containsKey(settings.remoteSort) == true &&
-            settings.sort != FavoriteSort.custom
-        ? settings.remoteSort
+    final folder = networkData?.service.hasFolders == false
+        ? networkData?.folders.single
+        : networkData?.folders.where((f) => f.id == _folderId).firstOrNull;
+    final foldersOnly =
+        _sourceId != null &&
+        _folderId == null &&
+        networkData?.service.hasFolders != false;
+    final viewKey = 'local/${selectedId ?? 'all'}';
+    final view = _sourceId == null
+        ? ref.watch(favoriteViewProvider(viewKey))
         : null;
+    final settings = view?.asData?.value ?? const FavoriteViewSettings();
     final remoteContent = source == null || folder == null
         ? null
         : ref.watch(
@@ -321,10 +380,11 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               source: source.id,
               revision: source.revision,
               folder: folder.id,
-              sort: remoteSort,
+              page: _networkPage,
             )),
           );
-    final remote = remoteContent?.asData?.value ?? [];
+    final remotePage = remoteContent?.asData?.value;
+    final remote = remotePage?.items ?? [];
     final content = ref.watch(readingContentProvider);
     return LibraryView(
       builder: (context, metadata) {
@@ -334,6 +394,8 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             .firstOrNull;
         final name = _sourceId == null
             ? localFolder?.name ?? '全部'
+            : foldersOnly || networkData?.service.hasFolders == false
+            ? source?.name ?? '网络收藏'
             : folder?.name ?? '网络收藏';
         final progress = {
           for (final entry in metadata.history) entry.identity.key: entry,
@@ -370,7 +432,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               ComicListEntry(
                 id: comic.identity.key,
                 identity: comic.identity,
-                isFavorite: true,
                 title: comic.title,
                 cover: _FavoriteCover(comic: comic),
                 subtitle: _FavoriteTags(comic: comic),
@@ -387,11 +448,10 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                 ),
               ),
           if (_sourceId != null)
-            for (final comic in remote.where((c) => included(c.summary)))
+            for (final comic in remote)
               ComicListEntry(
                 id: comic.summary.identity.key,
                 identity: comic.summary.identity,
-                isFavorite: true,
                 title: comic.summary.title,
                 cover: ComicThumbnail(
                   content: ref.watch(comicsProvider),
@@ -414,61 +474,118 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             ? '漫画源已禁用或不可用'
             : network?.error ??
                   remoteContent?.error ??
-                  (networkData != null && folder == null
+                  (networkData != null && !foldersOnly && folder == null
                       ? '网络收藏文件夹已不存在'
                       : null);
         final error =
-            view.error ??
+            view?.error ??
             metadata.error ??
             (_sourceId == null ? content.error : remoteError);
+        final drawer = FavoriteFolderDrawer(
+          snapshot: snapshot,
+          selectedId: selectedId,
+          sourceId: _sourceId,
+          sources: sources,
+          onSelectLocal: (id) {
+            setState(() {
+              _sourceId = null;
+              _folderId = null;
+              _resetSearch();
+            });
+            ref.read(favoritesControllerProvider.notifier).select(id);
+          },
+          onSelectNetwork: (source) => setState(() {
+            _sourceId = source;
+            _folderId = null;
+            _resetSearch();
+          }),
+        );
+        final header = _toolbar(
+          name,
+          viewKey,
+          settings,
+          snapshot,
+          selectedId,
+          service: networkData?.service,
+          folder: folder,
+          foldersOnly: foldersOnly,
+        );
+        final actions = [
+          if (widget.onOpenSettings case final action?)
+            MainPageActions(onOpenSettings: action),
+        ];
+        if (foldersOnly) {
+          return AbsorbPointer(
+            absorbing: _busy,
+            child: Scaffold(
+              drawer: drawer,
+              drawerEnableOpenDragGesture: false,
+              appBar: AppBar(
+                automaticallyImplyLeading: false,
+                title: const Text('收藏'),
+                actions: actions,
+              ),
+              body: Column(
+                children: [
+                  header,
+                  Expanded(
+                    child: _networkFolderList(
+                      networkData?.service,
+                      networkData?.folders ?? [],
+                      loading: network?.isLoading == true,
+                      error: remoteError,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        }
         return AbsorbPointer(
           absorbing: _busy,
           child: ComicListPage(
-            key: ValueKey(viewKey),
+            key: ValueKey(
+              _sourceId == null
+                  ? viewKey
+                  : (source: _sourceId, folder: folder?.id, page: _networkPage),
+            ),
             title: '收藏',
             entries: metadata.decorate(entries),
-            drawer: FavoriteFolderDrawer(
-              snapshot: snapshot,
-              selectedId: selectedId,
-              sourceId: _sourceId,
-              folderId: _folderId,
-              sources: sources,
-              expanded: _expanded,
-              onSelectLocal: (id) {
-                setState(() {
-                  _sourceId = null;
-                  _folderId = null;
-                  _resetSearch();
-                });
-                ref.read(favoritesControllerProvider.notifier).select(id);
-              },
-              onSelectNetwork: (source, folder) => setState(() {
-                _sourceId = source;
-                _folderId = folder;
-                _resetSearch();
-              }),
-            ),
-            header: _toolbar(
-              name,
-              viewKey,
-              settings,
-              snapshot,
-              selectedId,
-              service: networkData?.service,
-              folder: folder,
-              remote: remote,
-            ),
+            drawer: drawer,
+            header: header,
+            onBack: networkData?.service.hasFolders == true && folder != null
+                ? _showNetworkFolders
+                : null,
             showSelectionAction: false,
-            emptyText: query.isNotEmpty || settings.states.length != 3
+            emptyText:
+                _sourceId == null &&
+                    (query.isNotEmpty || settings.states.length != 3)
                 ? '没有符合条件的漫画'
                 : '暂无收藏',
-            actions: [
-              if (widget.onOpenSettings case final action?)
-                MainPageActions(onOpenSettings: action),
-            ],
+            actions: actions,
+            bottomNavigationBar: _sourceId == null || folder == null
+                ? null
+                : ComicPaginationBar(
+                    state: ComicPaginationState(
+                      index: _networkPage - 1,
+                      totalPages: remotePage?.totalPages,
+                      loading: remoteContent?.isLoading == true,
+                      error: remoteError?.toString(),
+                      pages: {
+                        if (remotePage != null)
+                          _networkPage - 1: ComicPage(
+                            items: remote.map((comic) => comic.summary),
+                            totalPages: remotePage.totalPages,
+                          ),
+                      },
+                    ),
+                    onPrevious: () => _changeNetworkPage(_networkPage - 1),
+                    onNext: () => _changeNetworkPage(_networkPage + 1),
+                    onJump: _changeNetworkPage,
+                  ),
             loading:
                 error == null &&
-                (view.isLoading ||
+                (view?.isLoading == true ||
                     metadata.loading ||
                     (_sourceId == null
                         ? content.isLoading
@@ -476,7 +593,9 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                               remoteContent?.isLoading == true)),
             error: error == null ? null : '无法加载收藏：$error',
             onRetry: () {
-              ref.invalidate(favoriteViewProvider(viewKey));
+              if (_sourceId == null) {
+                ref.invalidate(favoriteViewProvider(viewKey));
+              }
               ref.invalidate(favoritesSnapshotProvider);
               ref.invalidate(historyEntriesProvider);
               ref.invalidate(readingContentProvider);

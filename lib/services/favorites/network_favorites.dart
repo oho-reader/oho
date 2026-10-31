@@ -7,16 +7,11 @@ class NetworkFavoriteFolder {
     : id = data['id'] as String,
       name = data['name'] as String,
       count = data['count'] as int?,
-      capabilities = Set<String>.from(data['capabilities'] as List? ?? []),
-      sorts = {
-        for (final value in data['sorts'] as List? ?? [])
-          (value as Map)['value'] as String: value['label'] as String,
-      };
+      capabilities = Set<String>.from(data['capabilities'] as List? ?? []);
   final String id;
   final String name;
   final int? count;
   final Set<String> capabilities;
-  final Map<String, String> sorts;
 }
 
 class NetworkFavoriteComic {
@@ -31,26 +26,44 @@ class NetworkFavoriteComic {
       FavoriteItem(summary.identity, summary.title, summary: summary);
 }
 
-/// Remote state is never overlaid with a local order or local memberships.
-/// Every mutation is acknowledged by the website before callers refresh.
+class NetworkFavoritePage {
+  NetworkFavoritePage({
+    required Iterable<NetworkFavoriteComic> items,
+    required this.totalPages,
+  }) : items = List.unmodifiable(items);
+  final List<NetworkFavoriteComic> items;
+  final int totalPages;
+}
+
+/// Browsing reads one website page in its default order, without local filters.
+/// Only explicit conversion to local favorites traverses all pages.
 class NetworkFavorites {
   NetworkFavorites(this.plugin);
   final SourcePlugin plugin;
   String get sourceId => plugin.manifest.id;
+  bool get hasFolders =>
+      (plugin.description['favorites'] as Map)['folders'] as bool;
   bool get canCreate =>
       (plugin.description['favorites'] as Map?)?['create'] == true;
-  bool get canReorderFolders =>
-      (plugin.description['favorites'] as Map?)?['reorderFolders'] == true;
 
   Future<List<NetworkFavoriteFolder>> folders() async {
     final values = await plugin.call('getFavoriteFolders') as List;
     final folders = values.map((v) => NetworkFavoriteFolder(v as Map)).toList();
+    if (!hasFolders &&
+        (folders.length != 1 ||
+            folders.single.capabilities.any(
+              (value) => value == 'rename' || value == 'delete',
+            ))) {
+      throw const SourceException(
+        'invalidData',
+        '无文件夹的网络收藏必须返回一个不支持重命名或删除的收藏容器',
+      );
+    }
     const hooks = {
       'rename': 'renameFavoriteFolder',
       'delete': 'deleteFavoriteFolder',
       'add': 'addFavorite',
       'remove': 'removeFavorite',
-      'reorder': 'reorderFavoriteComics',
     };
     for (final folder in folders) {
       for (final capability in folder.capabilities) {
@@ -62,33 +75,47 @@ class NetworkFavorites {
     return folders;
   }
 
-  Future<List<NetworkFavoriteComic>> comics(
+  Future<NetworkFavoritePage> page(String folderId, int page) async {
+    if (page < 1) throw const SourceException('invalidData', '页码必须为正整数');
+    final data = await plugin.call('getFavoriteComics', {
+      'folderId': folderId,
+      'page': page,
+    }) as Map;
+    final seen = <String>{};
+    final items = <NetworkFavoriteComic>[];
+    for (final value in data['items'] as List) {
+      final comic = NetworkFavoriteComic(sourceId, value as Map);
+      if (!seen.add(comic.summary.id)) {
+        throw const SourceException('invalidData', '收藏页包含重复漫画，请刷新重试');
+      }
+      items.add(comic);
+    }
+    return NetworkFavoritePage(
+      items: items,
+      totalPages: data['totalPages'] as int,
+    );
+  }
+
+  Future<List<NetworkFavoriteComic>> allComics(
     String folderId, {
-    String? sort,
     bool Function()? cancelled,
   }) async {
     final result = <NetworkFavoriteComic>[];
     final seen = <String>{};
     var total = 1;
-    for (var page = 1; page <= total; page++) {
+    for (var index = 1; index <= total; index++) {
       if (cancelled?.call() == true) {
         throw const SourceException('cancelled', '已取消');
       }
-      final data = await plugin.call('getFavoriteComics', {
-        'folderId': folderId,
-        'page': page,
-        'sort': ?sort,
-      }) as Map;
-      final pages = data['totalPages'] as int;
-      if (page > 1 && pages != total) {
+      final value = await page(folderId, index);
+      if (index > 1 && value.totalPages != total) {
         throw const SourceException('invalidData', '网络收藏在读取期间发生变化，请重试');
       }
-      total = pages;
+      total = value.totalPages;
       if (total > 10000) {
         throw const SourceException('limitExceeded', '收藏分页数量过大');
       }
-      for (final value in data['items'] as List) {
-        final comic = NetworkFavoriteComic(sourceId, value as Map);
+      for (final comic in value.items) {
         if (!seen.add(comic.summary.id)) {
           throw const SourceException('invalidData', '收藏内容在分页之间重复，请刷新重试');
         }
@@ -113,10 +140,6 @@ class NetworkFavorites {
       _folderCall(folder, 'add', 'addFavorite', {'comicIds': ids});
   Future<void> remove(NetworkFavoriteFolder folder, List<String> ids) =>
       _folderCall(folder, 'remove', 'removeFavorite', {'comicIds': ids});
-  Future<void> reorderComics(NetworkFavoriteFolder folder, List<String> ids) =>
-      _folderCall(folder, 'reorder', 'reorderFavoriteComics', {
-        'comicIds': ids,
-      });
 
   Future<void> _folderCall(
     NetworkFavoriteFolder folder,
@@ -133,12 +156,5 @@ class NetworkFavorites {
   Future<void> create(String name) async {
     if (!canCreate) throw const SourceException('unsupported', '网站不支持创建收藏文件夹');
     await plugin.call('createFavoriteFolder', {'name': name.trim()});
-  }
-
-  Future<void> reorderFolders(List<String> ids) async {
-    if (!canReorderFolders) {
-      throw const SourceException('unsupported', '网站不支持文件夹排序');
-    }
-    await plugin.call('reorderFavoriteFolders', {'folderIds': ids});
   }
 }
