@@ -104,7 +104,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                       child: sources.isEmpty
                           ? const Center(child: Text('暂无漫画源'))
                           : ReorderableListView(
-                              padding: const EdgeInsets.all(16),
+                              padding: EdgeInsets.zero,
                               buildDefaultDragHandles: false,
                               onReorderItem: (oldIndex, newIndex) {
                                 if (_busy) return;
@@ -218,7 +218,9 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                                         index: index,
                                         enabled: !_busy,
                                         child: const Padding(
-                                          padding: EdgeInsets.all(12),
+                                          padding: EdgeInsets.symmetric(
+                                            vertical: 12,
+                                          ),
                                           child: Tooltip(
                                             message: '拖动排序',
                                             child: Icon(Icons.drag_handle),

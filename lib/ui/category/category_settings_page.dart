@@ -43,7 +43,7 @@ class CategorySettingsPage extends ConsumerWidget {
                     child: entries.isEmpty
                         ? const Center(child: Text('暂无已启用的漫画源'))
                         : ReorderableListView.builder(
-                            padding: const EdgeInsets.all(16),
+                            padding: EdgeInsets.zero,
                             buildDefaultDragHandles: false,
                             itemCount: entries.length,
                             onReorderItem: catalog.reorder,
@@ -52,7 +52,7 @@ class CategorySettingsPage extends ConsumerWidget {
                               leading: ReorderableDragStartListener(
                                 index: index,
                                 child: const Padding(
-                                  padding: EdgeInsets.all(12),
+                                  padding: EdgeInsets.symmetric(vertical: 12),
                                   child: Tooltip(
                                     message: '拖动排序',
                                     child: Icon(Icons.drag_handle),

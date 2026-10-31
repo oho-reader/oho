@@ -20,7 +20,7 @@ class HomeSettingsPage extends ConsumerWidget {
               Padding(padding: const EdgeInsets.all(16), child: Text(message)),
             Expanded(
               child: ReorderableListView.builder(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.zero,
                 buildDefaultDragHandles: false,
                 itemCount: settings.order.length,
                 onReorderItem: settings.reorder,
@@ -31,7 +31,7 @@ class HomeSettingsPage extends ConsumerWidget {
                     leading: ReorderableDragStartListener(
                       index: index,
                       child: const Padding(
-                        padding: EdgeInsets.all(12),
+                        padding: EdgeInsets.symmetric(vertical: 12),
                         child: Tooltip(
                           message: '拖动排序',
                           child: Icon(Icons.drag_handle),

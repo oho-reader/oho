@@ -36,7 +36,7 @@ class SearchSourceOrderPage extends ConsumerWidget {
                         child: entries.isEmpty
                             ? const Center(child: Text('暂无可搜索的漫画源'))
                             : ReorderableListView.builder(
-                                padding: const EdgeInsets.all(16),
+                                padding: EdgeInsets.zero,
                                 buildDefaultDragHandles: false,
                                 itemCount: entries.length,
                                 onReorderItem: catalog.reorder,
@@ -45,7 +45,9 @@ class SearchSourceOrderPage extends ConsumerWidget {
                                   leading: ReorderableDragStartListener(
                                     index: index,
                                     child: const Padding(
-                                      padding: EdgeInsets.all(12),
+                                      padding: EdgeInsets.symmetric(
+                                        vertical: 12,
+                                      ),
                                       child: Tooltip(
                                         message: '拖动排序',
                                         child: Icon(Icons.drag_handle),

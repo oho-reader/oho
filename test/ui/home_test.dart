@@ -78,7 +78,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Home settings reorder cards and open independent display options', (
+  testWidgets('Sortable settings use the same spacing as regular settings', (
     tester,
   ) async {
     final settings = HomeSettingsModel();
@@ -89,56 +89,107 @@ void main() {
         child: const MaterialApp(home: HomeSettingsPage()),
       ),
     );
-    expect(find.text('下载'), findsNothing);
-    expect(find.text('本地'), findsOneWidget);
-    expect(find.byIcon(Icons.chevron_right), findsNWidgets(3));
-    expect(find.byType(Checkbox), findsNothing);
-    await tester.tap(find.text('历史'));
-    await tester.pumpAndSettle();
-    expect(find.text('历史'), findsOneWidget);
-    expect(find.byType(Checkbox), findsNWidgets(2));
-    await tester.tap(find.text('显示此栏目'));
-    await tester.pumpAndSettle();
-    expect(settings.isVisible(HomeCard.history), isFalse);
-    await tester.tap(find.text('显示缩略图'));
-    await tester.pumpAndSettle();
-    expect(settings.showsThumbnails(HomeCard.history), isFalse);
-    expect(settings.showsThumbnails(HomeCard.readLater), isTrue);
-    expect(settings.isVisible(HomeCard.readLater), isTrue);
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('历史'));
-    await tester.pumpAndSettle();
+    final sortableTitle = tester.getTopLeft(find.text('历史'));
+    final sortableIcon = tester.getCenter(find.byIcon(Icons.drag_handle).first);
+    final sortableTile = tester.getRect(find.byType(ListTile).first);
     expect(
-      tester.widgetList<Checkbox>(find.byType(Checkbox)).map((box) => box.value),
-      [false, false],
+      tester
+          .widget<ReorderableListView>(find.byType(ReorderableListView))
+          .padding,
+      EdgeInsets.zero,
     );
-    await tester.tap(find.text('显示此栏目'));
-    await tester.pumpAndSettle();
-    expect(settings.isVisible(HomeCard.history), isTrue);
-    await tester.tap(find.text('显示此栏目'));
-    await tester.pumpAndSettle();
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('稍后再看'));
-    await tester.pumpAndSettle();
     expect(
-      tester.widgetList<Checkbox>(find.byType(Checkbox)).map((box) => box.value),
-      [true, true],
+      tester.getSize(find.byType(ReorderableDragStartListener).first).height,
+      48,
     );
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    final handle = find.byIcon(Icons.drag_handle).first;
-    final gesture = await tester.startGesture(tester.getCenter(handle));
-    await gesture.moveBy(const Offset(0, 20));
-    await tester.pump();
-    await gesture.moveBy(const Offset(0, 90));
-    await tester.pump(const Duration(milliseconds: 500));
-    await gesture.up();
-    await tester.pumpAndSettle();
-    expect(settings.order.first, HomeCard.readLater);
-    expect(settings.isVisible(HomeCard.history), isFalse);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          appBar: AppBar(title: const Text('设置')),
+          body: ListView(
+            children: const [
+              ListTile(
+                leading: Icon(Icons.home_outlined),
+                title: Text('历史'),
+                trailing: Icon(Icons.chevron_right),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(sortableTitle, tester.getTopLeft(find.text('历史')));
+    expect(sortableIcon, tester.getCenter(find.byIcon(Icons.home_outlined)));
+    expect(sortableTile, tester.getRect(find.byType(ListTile)));
   });
+
+  testWidgets(
+    'Home settings reorder cards and open independent display options',
+    (tester) async {
+      final settings = HomeSettingsModel();
+      addTearDown(settings.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [homeSettingsModelProvider.overrideWithValue(settings)],
+          child: const MaterialApp(home: HomeSettingsPage()),
+        ),
+      );
+      expect(find.text('下载'), findsNothing);
+      expect(find.text('本地'), findsOneWidget);
+      expect(find.byIcon(Icons.chevron_right), findsNWidgets(3));
+      expect(find.byType(Checkbox), findsNothing);
+      await tester.tap(find.text('历史'));
+      await tester.pumpAndSettle();
+      expect(find.text('历史'), findsOneWidget);
+      expect(find.byType(Checkbox), findsNWidgets(2));
+      await tester.tap(find.text('显示此栏目'));
+      await tester.pumpAndSettle();
+      expect(settings.isVisible(HomeCard.history), isFalse);
+      await tester.tap(find.text('显示缩略图'));
+      await tester.pumpAndSettle();
+      expect(settings.showsThumbnails(HomeCard.history), isFalse);
+      expect(settings.showsThumbnails(HomeCard.readLater), isTrue);
+      expect(settings.isVisible(HomeCard.readLater), isTrue);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('历史'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widgetList<Checkbox>(find.byType(Checkbox))
+            .map((box) => box.value),
+        [false, false],
+      );
+      await tester.tap(find.text('显示此栏目'));
+      await tester.pumpAndSettle();
+      expect(settings.isVisible(HomeCard.history), isTrue);
+      await tester.tap(find.text('显示此栏目'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('稍后再看'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widgetList<Checkbox>(find.byType(Checkbox))
+            .map((box) => box.value),
+        [true, true],
+      );
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      final handle = find.byIcon(Icons.drag_handle).first;
+      final gesture = await tester.startGesture(tester.getCenter(handle));
+      await gesture.moveBy(const Offset(0, 20));
+      await tester.pump();
+      await gesture.moveBy(const Offset(0, 90));
+      await tester.pump(const Duration(milliseconds: 500));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(settings.order.first, HomeCard.readLater);
+      expect(settings.isVisible(HomeCard.history), isFalse);
+    },
+  );
 
   testWidgets(
     'Thumbnails default on, tolerate failure and disable independently',
