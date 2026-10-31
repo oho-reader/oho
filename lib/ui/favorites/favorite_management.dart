@@ -1,9 +1,10 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../models/favorites/favorites.dart';
 import '../../models/favorites/view_settings.dart';
 import '../../models/sources/api.dart' show SourceException;
 import '../../services/favorites/network_favorites.dart';
+import '../shared/folder_name_dialog.dart';
 
 Future<bool?> confirmFavoriteDeletion(
   BuildContext context,
@@ -37,77 +38,19 @@ Future<String?> editNetworkFolderName(
   NetworkFavoriteFolder? folder,
 }) => showDialog<String>(
   context: context,
-  builder: (_) => _NetworkNameEditor(service: service, folder: folder),
-);
-
-class _NetworkNameEditor extends StatefulWidget {
-  const _NetworkNameEditor({required this.service, this.folder});
-  final NetworkFavorites service;
-  final NetworkFavoriteFolder? folder;
-  @override
-  State<_NetworkNameEditor> createState() => _NetworkNameEditorState();
-}
-
-class _NetworkNameEditorState extends State<_NetworkNameEditor> {
-  late final input = TextEditingController(text: widget.folder?.name);
-  bool busy = false;
-  String? error;
-  @override
-  void dispose() {
-    input.dispose();
-    super.dispose();
-  }
-
-  Future<void> save() async {
-    if (busy) return;
-    final name = input.text.trim();
-    if (name.isEmpty) {
-      setState(() => error = '名称不能为空');
-      return;
-    }
-    setState(() {
-      busy = true;
-      error = null;
-    });
-    try {
-      if (widget.folder case final folder?) {
-        await widget.service.rename(folder, name);
+  builder: (_) => FolderNameDialog<String>(
+    initialName: folder?.name,
+    validate: (name) => name.isEmpty ? '名称不能为空' : null,
+    onSave: (name) async {
+      if (folder != null) {
+        await service.rename(folder, name);
       } else {
-        await widget.service.create(name);
+        await service.create(name);
       }
-      if (mounted) Navigator.pop(context, name);
-    } catch (e) {
-      if (mounted) setState(() => error = '$e');
-    } finally {
-      if (mounted) setState(() => busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !busy,
-    child: AlertDialog(
-      title: Text(widget.folder == null ? '新建文件夹' : '重命名文件夹'),
-      content: TextField(
-        controller: input,
-        autofocus: true,
-        enabled: !busy,
-        decoration: InputDecoration(labelText: '文件夹名称', errorText: error),
-        onSubmitted: (_) => save(),
-      ),
-      actions: [
-        TextButton(
-          onPressed: busy ? null : () => Navigator.pop(context),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: busy ? null : save,
-          child: Text(busy ? '保存中…' : '保存'),
-        ),
-      ],
-    ),
-  );
-}
+      return name;
+    },
+  ),
+);
 
 class FavoriteOrderPage extends StatefulWidget {
   const FavoriteOrderPage({

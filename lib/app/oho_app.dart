@@ -1,5 +1,5 @@
 import 'package:dynamic_color/dynamic_color.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/database.dart';
@@ -13,18 +13,9 @@ import '../services/comics/comics.dart';
 import '../models/reader/reader.dart';
 import '../services/source/catalog.dart';
 import '../models/theme/theme.dart';
+import '../ui/theme/app_theme.dart';
 import 'providers.dart';
 import 'shell.dart';
-
-ThemeData _buildTheme(ColorScheme colors) => ThemeData(
-  colorScheme: colors,
-  appBarTheme: AppBarThemeData(
-    backgroundColor: colors.surfaceContainer,
-    foregroundColor: colors.onSurface,
-    surfaceTintColor: Colors.transparent,
-    scrolledUnderElevation: 0,
-  ),
-);
 
 class OhoApp extends StatefulWidget {
   const OhoApp({
@@ -120,35 +111,27 @@ class _OhoAppState extends State<OhoApp> {
       child: Consumer(
         builder: (context, ref, _) {
           final settings = ref.watch(themeSettingsModelProvider);
-          return ListenableBuilder(
-            listenable: settings,
-            builder: (context, _) => DynamicColorBuilder(
-              builder: (lightDynamic, darkDynamic) => MaterialApp(
-                debugShowCheckedModeBanner: false,
-                scaffoldMessengerKey: _messenger,
-                themeMode: ThemeMode.values.byName(settings.mode.name),
-                theme: _buildTheme(
-                  (settings.palette == ThemePalette.dynamicColors
-                          ? lightDynamic
-                          : null) ??
-                      ColorScheme.fromSeed(
-                        seedColor: Color(
-                          settings.palette.seed ?? ThemePalette.pink.seed!,
-                        ),
-                      ),
-                ),
-                darkTheme: _buildTheme(
-                  (settings.palette == ThemePalette.dynamicColors
-                          ? darkDynamic
-                          : null) ??
-                      ColorScheme.fromSeed(
-                        seedColor: Color(
-                          settings.palette.seed ?? ThemePalette.pink.seed!,
-                        ),
-                        brightness: Brightness.dark,
-                      ),
-                ),
-                home: const AppShell(),
+          return DynamicColorBuilder(
+            builder: (lightDynamic, darkDynamic) => AppColorSchemes(
+              lightDynamic: lightDynamic,
+              darkDynamic: darkDynamic,
+              child: ListenableBuilder(
+                listenable: settings,
+                builder: (context, _) {
+                  final schemes = AppColorSchemes.of(context);
+                  return MaterialApp(
+                    debugShowCheckedModeBanner: false,
+                    scaffoldMessengerKey: _messenger,
+                    themeMode: ThemeMode.values.byName(settings.mode.name),
+                    theme: buildAppTheme(
+                      schemes.resolve(settings.palette, Brightness.light),
+                    ),
+                    darkTheme: buildAppTheme(
+                      schemes.resolve(settings.palette, Brightness.dark),
+                    ),
+                    home: const AppShell(),
+                  );
+                },
               ),
             ),
           );

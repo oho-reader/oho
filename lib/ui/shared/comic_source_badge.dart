@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Shared footer: contextual metadata on the left, source on the right.
 class ComicSourceFooter extends StatelessWidget {

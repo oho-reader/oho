@@ -2,7 +2,7 @@ import 'package:oho/app/providers.dart';
 
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,6 +14,7 @@ import '../shared/comic_list.dart';
 import '../shared/comic_tags.dart';
 import '../shared/comic_pagination_bar.dart';
 import '../shared/main_page_actions.dart';
+import '../shared/retry_message.dart';
 import 'explore_controller.dart';
 
 class ExplorePage extends ConsumerStatefulWidget {
@@ -112,7 +113,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
           onNotification: _onScroll,
           child: catalog.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => _ErrorMessage(
+            error: (error, _) => RetryMessage(
               message: '$error',
               onRetry: () => ref.invalidate(exploreCatalogProvider),
             ),
@@ -129,7 +130,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                   if (tab.loading && page != null)
                     const LinearProgressIndicator(),
                   if (tab.error != null)
-                    _ErrorMessage(
+                    RetryMessage(
                       message: tab.error!,
                       onRetry: controller.retry,
                     ),
@@ -170,24 +171,6 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
       ),
     );
   }
-}
-
-class _ErrorMessage extends StatelessWidget {
-  const _ErrorMessage({required this.message, required this.onRetry});
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(16),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(message, maxLines: 3, overflow: TextOverflow.ellipsis),
-        TextButton(onPressed: onRetry, child: const Text('重试')),
-      ],
-    ),
-  );
 }
 
 class _SourceCover extends StatefulWidget {

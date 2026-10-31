@@ -1,9 +1,9 @@
-import 'package:dynamic_color/dynamic_color.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../models/theme/theme.dart';
+import 'app_theme.dart';
 
 class ThemeSettingsPage extends ConsumerWidget {
   const ThemeSettingsPage({super.key});
@@ -11,83 +11,67 @@ class ThemeSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(themeSettingsModelProvider);
-    return DynamicColorBuilder(
-      builder: (lightDynamic, darkDynamic) => ListenableBuilder(
-        listenable: settings,
-        builder: (context, _) => Scaffold(
-          appBar: AppBar(title: const Text('主题')),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Text('外观', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 12),
-              SegmentedButton<ThemeMode>(
-                segments: const [
-                  ButtonSegment(value: ThemeMode.light, label: Text('浅色')),
-                  ButtonSegment(value: ThemeMode.dark, label: Text('深色')),
-                  ButtonSegment(value: ThemeMode.system, label: Text('跟随系统')),
-                ],
-                selected: {ThemeMode.values.byName(settings.mode.name)},
-                onSelectionChanged: (values) => settings.setMode(
-                  ThemeAppearance.values.byName(values.single.name),
-                ),
+    final schemes = AppColorSchemes.of(context);
+    return ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) => Scaffold(
+        appBar: AppBar(title: const Text('主题')),
+        body: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text('外观', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 12),
+            SegmentedButton<ThemeMode>(
+              segments: const [
+                ButtonSegment(value: ThemeMode.light, label: Text('浅色')),
+                ButtonSegment(value: ThemeMode.dark, label: Text('深色')),
+                ButtonSegment(value: ThemeMode.system, label: Text('跟随系统')),
+              ],
+              selected: {ThemeMode.values.byName(settings.mode.name)},
+              onSelectionChanged: (values) => settings.setMode(
+                ThemeAppearance.values.byName(values.single.name),
               ),
-              const SizedBox(height: 24),
-              Text('主题颜色', style: Theme.of(context).textTheme.titleMedium),
-              const SizedBox(height: 12),
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final columns = (constraints.maxWidth / 80).floor().clamp(
-                    2,
-                    6,
-                  );
-                  final tileWidth =
-                      (constraints.maxWidth - (columns - 1) * 12) / columns;
-                  final brightness = Theme.of(context).brightness;
-                  final dynamicScheme = brightness == Brightness.dark
-                      ? darkDynamic
-                      : lightDynamic;
-                  return GridView.builder(
-                    shrinkWrap: true,
-                    primary: false,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: columns,
-                      mainAxisExtent: tileWidth + 48,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                    ),
-                    itemCount: ThemePalette.values.length,
-                    itemBuilder: (context, index) {
-                      final palette = ThemePalette.values[index];
-                      final scheme = palette == ThemePalette.dynamicColors
-                          ? dynamicScheme ??
-                                ColorScheme.fromSeed(
-                                  seedColor: Color(ThemePalette.pink.seed!),
-                                  brightness: brightness,
-                                )
-                          : ColorScheme.fromSeed(
-                              seedColor: Color(palette.seed!),
-                              brightness: brightness,
-                            );
-                      return _PaletteTile(
-                        key: ValueKey(palette),
-                        label: palette.label,
-                        scheme: scheme,
-                        selected: settings.palette == palette,
-                        onTap: () => settings.setPalette(palette),
-                      );
-                    },
-                  );
-                },
+            ),
+            const SizedBox(height: 24),
+            Text('主题颜色', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 12),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = (constraints.maxWidth / 80).floor().clamp(2, 6);
+                final tileWidth =
+                    (constraints.maxWidth - (columns - 1) * 12) / columns;
+                final brightness = Theme.of(context).brightness;
+                return GridView.builder(
+                  shrinkWrap: true,
+                  primary: false,
+                  physics: const NeverScrollableScrollPhysics(),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: columns,
+                    mainAxisExtent: tileWidth + 48,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                  ),
+                  itemCount: ThemePalette.values.length,
+                  itemBuilder: (context, index) {
+                    final palette = ThemePalette.values[index];
+                    final scheme = schemes.resolve(palette, brightness);
+                    return _PaletteTile(
+                      key: ValueKey(palette),
+                      label: palette.label,
+                      scheme: scheme,
+                      selected: settings.palette == palette,
+                      onTap: () => settings.setPalette(palette),
+                    );
+                  },
+                );
+              },
+            ),
+            if (settings.errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Text(settings.errorMessage!),
               ),
-              if (settings.errorMessage != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Text(settings.errorMessage!),
-                ),
-            ],
-          ),
+          ],
         ),
       ),
     );

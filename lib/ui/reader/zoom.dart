@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Zooms the viewport without changing the underlying list's scroll position.
 class ZoomView extends StatefulWidget {

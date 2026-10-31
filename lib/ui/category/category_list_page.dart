@@ -2,7 +2,7 @@ import 'package:oho/app/providers.dart';
 
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../services/categories/categories.dart';

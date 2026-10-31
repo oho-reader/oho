@@ -1,7 +1,7 @@
 import 'package:oho/app/providers.dart';
 
 import 'package:flutter/foundation.dart' show mapEquals;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -14,6 +14,7 @@ import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
 import '../shared/comic_tags.dart';
 import '../shared/comic_pagination_bar.dart';
+import '../shared/retry_message.dart';
 import 'search_controller.dart';
 import 'search_settings_page.dart';
 
@@ -84,7 +85,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       ),
       error: (error, _) => Scaffold(
         appBar: AppBar(title: const Text('搜索')),
-        body: _SearchError(
+        body: RetryMessage(
           message: '$error',
           onRetry: () => ref.invalidate(searchCatalogProvider),
         ),
@@ -223,7 +224,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
       ),
       error: (error, _) => Scaffold(
         appBar: AppBar(),
-        body: _SearchError(
+        body: RetryMessage(
           message: '读取搜索设置失败：$error',
           onRetry: () => ref.invalidate(searchSettingsModelProvider),
         ),
@@ -308,7 +309,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
           if (pagination.loading && page != null)
             const LinearProgressIndicator(),
           if (pagination.error != null)
-            _SearchError(message: pagination.error!, onRetry: controller.retry),
+            RetryMessage(message: pagination.error!, onRetry: controller.retry),
           Expanded(
             child: state.sourceId == null
                 ? const SizedBox.expand()
@@ -647,24 +648,6 @@ class _SearchConditionsDialogState extends State<_SearchConditionsDialog> {
         ),
       );
     },
-  );
-}
-
-class _SearchError extends StatelessWidget {
-  const _SearchError({required this.message, required this.onRetry});
-  final String message;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(16),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(message, maxLines: 3, overflow: TextOverflow.ellipsis),
-        TextButton(onPressed: onRetry, child: const Text('重试')),
-      ],
-    ),
   );
 }
 
