@@ -107,6 +107,7 @@ void main() {
       expect(find.byTooltip('文件夹菜单'), findsNothing);
       await tester.tap(find.byIcon(Icons.menu));
       await tester.pumpAndSettle();
+      expect(find.text('暂无支持网络收藏的漫画源'), findsNothing);
       await tester.tap(find.byTooltip('本地文件夹菜单'));
       await tester.pumpAndSettle();
       expect(find.text('默认文件夹'), findsNothing);

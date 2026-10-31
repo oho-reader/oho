@@ -198,11 +198,6 @@ class _FavoriteFolderDrawerState extends ConsumerState<FavoriteFolderDrawer> {
                       ),
                     ),
                   ),
-                  if (widget.sources.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('暂无支持网络收藏的漫画源'),
-                    ),
                   for (final source in widget.sources) networkSource(source),
                 ],
               ),
