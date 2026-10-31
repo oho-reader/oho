@@ -60,29 +60,6 @@ class _FavoriteFolderDrawerState extends ConsumerState<FavoriteFolderDrawer> {
     ),
   );
 
-  Future<void> defaultLocal() async {
-    final value = await showDialog<int>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: const Text('默认文件夹'),
-        children: [
-          SimpleDialogOption(
-            onPressed: () => Navigator.pop(context, -1),
-            child: const Text('全部'),
-          ),
-          for (final list in widget.snapshot.lists)
-            SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, list.id),
-              child: Text(list.name),
-            ),
-        ],
-      ),
-    );
-    if (value != null && mounted) {
-      await ref.read(favoritesProvider)?.setDefault(value == -1 ? null : value);
-    }
-  }
-
   Widget countBadge(int count) => Container(
     constraints: const BoxConstraints(minWidth: 28),
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -174,8 +151,6 @@ class _FavoriteFolderDrawerState extends ConsumerState<FavoriteFolderDrawer> {
                             );
                           case 'order':
                             await orderLocal();
-                          case 'default':
-                            await defaultLocal();
                         }
                       }),
                       itemBuilder: (_) => [
@@ -187,10 +162,6 @@ class _FavoriteFolderDrawerState extends ConsumerState<FavoriteFolderDrawer> {
                           const PopupMenuItem(
                             value: 'order',
                             child: Text('文件夹排序'),
-                          ),
-                          const PopupMenuItem(
-                            value: 'default',
-                            child: Text('默认文件夹'),
                           ),
                         ],
                       ],

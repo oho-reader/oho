@@ -163,22 +163,19 @@ void main() {
     },
   );
 
-  test(
-    'Deleting a list only cancels orphaned favorites and resets default',
-    () async {
-      final a = await store.createList('A');
-      final b = await store.createList('B');
-      await store.add([first], {a, b});
-      await store.add([second], {a});
-      await store.setDefault(a);
-      await store.deleteList(a);
-      final snapshot = await store.load();
-      expect(snapshot.defaultListId, isNull);
-      expect(snapshot.lists.map((list) => list.id), [b]);
-      expect(snapshot.comics.single.title, 'First');
-      expect(snapshot.memberships.single.listId, b);
-    },
-  );
+  test('Deleting any list resets the last visited folder to All', () async {
+    final a = await store.createList('A');
+    final b = await store.createList('B');
+    await store.add([first], {a, b});
+    await store.add([second], {a});
+    await store.rememberList(b);
+    await store.deleteList(a);
+    final snapshot = await store.load();
+    expect(snapshot.lastVisitedListId, isNull);
+    expect(snapshot.lists.map((list) => list.id), [b]);
+    expect(snapshot.comics.single.title, 'First');
+    expect(snapshot.memberships.single.listId, b);
+  });
 
   test(
     'Invalid membership is rejected atomically and names are unique',
@@ -198,7 +195,7 @@ void main() {
       expect((await store.load()).comics, isEmpty);
       await store.renameList(a, 'Renamed');
       expect((await store.load()).lists.single.name, 'Renamed');
-      await expectLater(store.setDefault(-1), throwsStateError);
+      await expectLater(store.rememberList(-1), throwsStateError);
     },
   );
 
@@ -217,7 +214,7 @@ void main() {
     expect(events.last.lists, isEmpty);
   });
 
-  test('Lists, membership and default survive reopening', () async {
+  test('Lists, membership and last visited folder survive reopening', () async {
     final directory = await Directory.systemTemp.createTemp('oho_favorites_');
     addTearDown(() => directory.delete(recursive: true));
     final file = File('${directory.path}/favorites.sqlite');
@@ -226,12 +223,12 @@ void main() {
     final original = Favorites(FavoritesRepository(persistent));
     final id = await original.createList('Persisted');
     await original.add([first], {id});
-    await original.setDefault(id);
+    await original.rememberList(id);
     await persistent.close();
     final reopened = AppDatabase.withExecutor(NativeDatabase(file));
     try {
       final snapshot = await Favorites(FavoritesRepository(reopened)).load();
-      expect(snapshot.defaultListId, id);
+      expect(snapshot.lastVisitedListId, id);
       expect(snapshot.inList(id).single.title, 'First');
     } finally {
       await reopened.close();

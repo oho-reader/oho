@@ -34,7 +34,7 @@ class FavoritesSnapshot {
     this.lists = const [],
     this.comics = const [],
     this.memberships = const [],
-    this.defaultListId,
+    this.lastVisitedListId,
     this.summaries = const {},
     this.customOrders = const {},
   });
@@ -42,7 +42,7 @@ class FavoritesSnapshot {
   final List<FavoriteList> lists;
   final List<FavoriteComic> comics;
   final List<FavoriteMembership> memberships;
-  final int? defaultListId;
+  final int? lastVisitedListId;
   final Map<String, ComicSummary> summaries;
   final Map<int, List<String>> customOrders;
 
@@ -113,7 +113,7 @@ class Favorites {
                 .map((m) => ComicIdentity(m.source, m.comicId).key)
                 .toList(),
     },
-    defaultListId: records.defaultListId,
+    lastVisitedListId: records.lastVisitedListId,
   );
 
   Stream<FavoritesSnapshot> watch() => _repository.watch().map(_snapshot);
@@ -129,7 +129,7 @@ class Favorites {
   Future<int> createList(String name) => _repository.createList(_name(name));
   Future<void> renameList(int id, String name) =>
       _repository.renameList(id, _name(name));
-  Future<void> setDefault(int? listId) => _repository.setDefault(listId);
+  Future<void> rememberList(int? listId) => _repository.rememberList(listId);
 
   Future<void> add(Iterable<FavoriteItem> items, Set<int> listIds) async {
     if (listIds.isEmpty) throw ArgumentError('请至少选择一个列表');

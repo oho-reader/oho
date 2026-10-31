@@ -99,6 +99,53 @@ void main() {
   }
 
   testWidgets(
+    'Folder selection persists across reopening without a default setting',
+    (tester) async {
+      await start(tester);
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('Second'), findsOneWidget);
+      expect(find.byTooltip('文件夹菜单'), findsNothing);
+      await tester.tap(find.byIcon(Icons.menu));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('本地文件夹菜单'));
+      await tester.pumpAndSettle();
+      expect(find.text('默认文件夹'), findsNothing);
+      expect(
+        tester
+            .widgetList<PopupMenuItem<String>>(
+              find.byType(PopupMenuItem<String>),
+            )
+            .map((item) => item.value),
+        ['create', 'order'],
+      );
+      await tester.tapAt(const Offset(350, 620));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'B'));
+      await settle(tester);
+      expect((await tester.runAsync(favorites.load))!.lastVisitedListId, b);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+      await start(tester);
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('Second'), findsNothing);
+
+      await chooseList(tester, '全部');
+      expect(
+        (await tester.runAsync(favorites.load))!.lastVisitedListId,
+        isNull,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+      await start(tester);
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('Second'), findsOneWidget);
+      expect(find.byTooltip('文件夹菜单'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+    },
+  );
+
+  testWidgets(
     'Toolbar filters and searches while all folders always use list layout',
     (tester) async {
       await tester.runAsync(() async {
@@ -340,8 +387,10 @@ void main() {
     },
   );
 
-  testWidgets('Default, rename and delete list use icon menus', (tester) async {
-    await tester.runAsync(() => favorites.setDefault(b));
+  testWidgets('Last visited folder, rename and delete use icon menus', (
+    tester,
+  ) async {
+    await tester.runAsync(() => favorites.rememberList(b));
     await start(tester);
     expect(find.text('First'), findsOneWidget);
     expect(find.text('Second'), findsNothing);
@@ -385,7 +434,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '删除'));
     await settle(tester);
     final snapshot = (await tester.runAsync(favorites.load))!;
-    expect(snapshot.defaultListId, isNull);
+    expect(snapshot.lastVisitedListId, isNull);
     expect(snapshot.lists.map((list) => list.name), ['A']);
     expect(find.text('Second'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);

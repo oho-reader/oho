@@ -20,9 +20,13 @@ class ControlledFavorites extends Favorites {
   late final StreamController<FavoritesSnapshot> snapshots;
   int subscriptions = 0;
   int cancellations = 0;
+  final selections = <int?>[];
 
   @override
   Stream<FavoritesSnapshot> watch() => snapshots.stream;
+
+  @override
+  Future<void> rememberList(int? listId) async => selections.add(listId);
 }
 
 void main() {
@@ -45,41 +49,113 @@ void main() {
     await database.close();
   });
 
-  test('Default selection initializes once and falls back when the list is removed', () async {
-    container.listen(favoritesControllerProvider, (_, _) {});
-    expect(container.read(favoritesControllerProvider), isNull);
+  test(
+    'First load selects All and every explicit selection is remembered',
+    () async {
+      container.listen(favoritesControllerProvider, (_, _) {});
+      favorites.snapshots.add(
+        const FavoritesSnapshot(
+          lists: [(id: 1, name: 'A'), (id: 2, name: 'B')],
+        ),
+      );
+      await container.pump();
+      expect(container.read(favoritesControllerProvider), isNull);
+
+      await container.read(favoritesControllerProvider.notifier).select(1);
+      expect(container.read(favoritesControllerProvider), 1);
+      expect(favorites.selections, [1]);
+
+      // A stale query must not undo a selection whose write is in flight.
+      favorites.snapshots.add(
+        const FavoritesSnapshot(
+          lists: [(id: 1, name: 'A'), (id: 2, name: 'B')],
+        ),
+      );
+      await container.pump();
+      expect(container.read(favoritesControllerProvider), 1);
+
+      await container.read(favoritesControllerProvider.notifier).select(null);
+      expect(container.read(favoritesControllerProvider), isNull);
+      expect(favorites.selections, [1, null]);
+    },
+  );
+
+  test('Reopening restores the last visited folder', () async {
+    final subscription = container.listen(
+      favoritesControllerProvider,
+      (_, _) {},
+    );
     favorites.snapshots.add(
       const FavoritesSnapshot(
         lists: [(id: 1, name: 'A'), (id: 2, name: 'B')],
-        defaultListId: 2,
+        lastVisitedListId: 2,
       ),
     );
     await container.pump();
     expect(container.read(favoritesControllerProvider), 2);
+    await container.read(favoritesControllerProvider.notifier).select(1);
+    subscription.close();
+    await container.pump();
 
-    container.read(favoritesControllerProvider.notifier).select(1);
+    container.listen(favoritesControllerProvider, (_, _) {});
     favorites.snapshots.add(
       const FavoritesSnapshot(
         lists: [(id: 1, name: 'A'), (id: 2, name: 'B')],
-        defaultListId: 2,
+        lastVisitedListId: 1,
       ),
     );
     await container.pump();
     expect(container.read(favoritesControllerProvider), 1);
+  });
 
+  for (final deleted in [1, 2]) {
+    test(
+      'Deleting folder $deleted selects All even if another folder was open',
+      () async {
+        container.listen(favoritesControllerProvider, (_, _) {});
+        favorites.snapshots.add(
+          const FavoritesSnapshot(
+            lists: [(id: 1, name: 'A'), (id: 2, name: 'B')],
+            lastVisitedListId: 1,
+          ),
+        );
+        await container.pump();
+        expect(container.read(favoritesControllerProvider), 1);
+        favorites.snapshots.add(
+          FavoritesSnapshot(
+            lists: [
+              if (deleted != 1) (id: 1, name: 'A'),
+              if (deleted != 2) (id: 2, name: 'B'),
+            ],
+          ),
+        );
+        await container.pump();
+        expect(container.read(favoritesControllerProvider), isNull);
+      },
+    );
+  }
+
+  test('A missing remembered folder falls back to All', () async {
+    container.listen(favoritesControllerProvider, (_, _) {});
     favorites.snapshots.add(
-      const FavoritesSnapshot(lists: [(id: 2, name: 'B')], defaultListId: 2),
+      const FavoritesSnapshot(
+        lists: [(id: 1, name: 'A')],
+        lastVisitedListId: 9,
+      ),
     );
     await container.pump();
     expect(container.read(favoritesControllerProvider), isNull);
   });
 
   test(
-    'Replacing the data source initializes selection from the new default',
+    'Replacing the data source restores its own last visited folder',
     () async {
       container.listen(favoritesControllerProvider, (_, _) {});
       favorites.snapshots.add(
-        const FavoritesSnapshot(lists: [(id: 1, name: 'A')], defaultListId: 1),
+        const FavoritesSnapshot(
+          lists: [(id: 1, name: 'A')],
+          lastVisitedListId: 1,
+        ),
       );
       await container.pump();
       expect(container.read(favoritesControllerProvider), 1);
@@ -91,7 +167,10 @@ void main() {
       ]);
       await container.pump();
       replacement.snapshots.add(
-        const FavoritesSnapshot(lists: [(id: 2, name: 'B')], defaultListId: 2),
+        const FavoritesSnapshot(
+          lists: [(id: 2, name: 'B')],
+          lastVisitedListId: 2,
+        ),
       );
       await container.pump();
       expect(container.read(favoritesControllerProvider), 2);
@@ -120,7 +199,6 @@ void main() {
       favorites.snapshots.addError(StateError('query failed'));
       await container.pump();
       expect(container.read(favoritesSnapshotProvider).hasError, isTrue);
-
       container.invalidate(favoritesSnapshotProvider);
       await container.pump();
       expect(favorites.subscriptions, 2);

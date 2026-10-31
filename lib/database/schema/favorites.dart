@@ -42,7 +42,7 @@ class FavoriteViews extends Table {
 @DataClassName('FavoriteSetting')
 class FavoriteSettings extends Table {
   IntColumn get id => integer()();
-  IntColumn get defaultListId => integer().nullable()();
+  IntColumn get lastVisitedListId => integer().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

@@ -106,6 +106,7 @@ class FavoritesController extends Notifier<int?> {
   bool _initialized = false;
   int? _selectedId;
   Favorites? _source;
+  Set<int> _listIds = {};
 
   @override
   int? build() {
@@ -114,27 +115,28 @@ class FavoritesController extends Notifier<int?> {
       _source = source;
       _initialized = false;
       _selectedId = null;
+      _listIds = {};
     }
     final snapshot = ref.watch(favoritesSnapshotProvider).asData?.value;
     if (snapshot == null) return _selectedId;
     if (!_initialized) {
-      _selectedId = snapshot.defaultListId;
+      _selectedId = snapshot.lastVisitedListId;
       _initialized = true;
     }
-    if (_selectedId != null &&
-        !snapshot.lists.any((list) => list.id == _selectedId)) {
+    final listIds = snapshot.lists.map((list) => list.id).toSet();
+    if (_listIds.difference(listIds).isNotEmpty ||
+        (_selectedId != null && !listIds.contains(_selectedId))) {
       _selectedId = null;
     }
+    _listIds = listIds;
     return _selectedId;
   }
 
-  void select(int? id) {
+  Future<void> select(int? id) async {
     _initialized = true;
     state = _selectedId = id;
+    await ref.read(favoritesProvider)?.rememberList(id);
   }
-
-  Future<void> setDefault(int? id) async =>
-      ref.read(favoritesProvider)?.setDefault(id);
 
   Future<void> deleteList(int id) async =>
       ref.read(favoritesProvider)?.deleteList(id);

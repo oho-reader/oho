@@ -2344,19 +2344,19 @@ class $FavoriteSettingsTable extends FavoriteSettings
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
-  static const VerificationMeta _defaultListIdMeta = const VerificationMeta(
-    'defaultListId',
+  static const VerificationMeta _lastVisitedListIdMeta = const VerificationMeta(
+    'lastVisitedListId',
   );
   @override
-  late final GeneratedColumn<int> defaultListId = GeneratedColumn<int>(
-    'default_list_id',
+  late final GeneratedColumn<int> lastVisitedListId = GeneratedColumn<int>(
+    'last_visited_list_id',
     aliasedName,
     true,
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
   @override
-  List<GeneratedColumn> get $columns => [id, defaultListId];
+  List<GeneratedColumn> get $columns => [id, lastVisitedListId];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -2372,12 +2372,12 @@ class $FavoriteSettingsTable extends FavoriteSettings
     if (data.containsKey('id')) {
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     }
-    if (data.containsKey('default_list_id')) {
+    if (data.containsKey('last_visited_list_id')) {
       context.handle(
-        _defaultListIdMeta,
-        defaultListId.isAcceptableOrUnknown(
-          data['default_list_id']!,
-          _defaultListIdMeta,
+        _lastVisitedListIdMeta,
+        lastVisitedListId.isAcceptableOrUnknown(
+          data['last_visited_list_id']!,
+          _lastVisitedListIdMeta,
         ),
       );
     }
@@ -2394,9 +2394,9 @@ class $FavoriteSettingsTable extends FavoriteSettings
         DriftSqlType.int,
         data['${effectivePrefix}id'],
       )!,
-      defaultListId: attachedDatabase.typeMapping.read(
+      lastVisitedListId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
-        data['${effectivePrefix}default_list_id'],
+        data['${effectivePrefix}last_visited_list_id'],
       ),
     );
   }
@@ -2409,14 +2409,14 @@ class $FavoriteSettingsTable extends FavoriteSettings
 
 class FavoriteSetting extends DataClass implements Insertable<FavoriteSetting> {
   final int id;
-  final int? defaultListId;
-  const FavoriteSetting({required this.id, this.defaultListId});
+  final int? lastVisitedListId;
+  const FavoriteSetting({required this.id, this.lastVisitedListId});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
-    if (!nullToAbsent || defaultListId != null) {
-      map['default_list_id'] = Variable<int>(defaultListId);
+    if (!nullToAbsent || lastVisitedListId != null) {
+      map['last_visited_list_id'] = Variable<int>(lastVisitedListId);
     }
     return map;
   }
@@ -2424,9 +2424,9 @@ class FavoriteSetting extends DataClass implements Insertable<FavoriteSetting> {
   FavoriteSettingsCompanion toCompanion(bool nullToAbsent) {
     return FavoriteSettingsCompanion(
       id: Value(id),
-      defaultListId: defaultListId == null && nullToAbsent
+      lastVisitedListId: lastVisitedListId == null && nullToAbsent
           ? const Value.absent()
-          : Value(defaultListId),
+          : Value(lastVisitedListId),
     );
   }
 
@@ -2437,7 +2437,7 @@ class FavoriteSetting extends DataClass implements Insertable<FavoriteSetting> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return FavoriteSetting(
       id: serializer.fromJson<int>(json['id']),
-      defaultListId: serializer.fromJson<int?>(json['defaultListId']),
+      lastVisitedListId: serializer.fromJson<int?>(json['lastVisitedListId']),
     );
   }
   @override
@@ -2445,25 +2445,25 @@ class FavoriteSetting extends DataClass implements Insertable<FavoriteSetting> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
-      'defaultListId': serializer.toJson<int?>(defaultListId),
+      'lastVisitedListId': serializer.toJson<int?>(lastVisitedListId),
     };
   }
 
   FavoriteSetting copyWith({
     int? id,
-    Value<int?> defaultListId = const Value.absent(),
+    Value<int?> lastVisitedListId = const Value.absent(),
   }) => FavoriteSetting(
     id: id ?? this.id,
-    defaultListId: defaultListId.present
-        ? defaultListId.value
-        : this.defaultListId,
+    lastVisitedListId: lastVisitedListId.present
+        ? lastVisitedListId.value
+        : this.lastVisitedListId,
   );
   FavoriteSetting copyWithCompanion(FavoriteSettingsCompanion data) {
     return FavoriteSetting(
       id: data.id.present ? data.id.value : this.id,
-      defaultListId: data.defaultListId.present
-          ? data.defaultListId.value
-          : this.defaultListId,
+      lastVisitedListId: data.lastVisitedListId.present
+          ? data.lastVisitedListId.value
+          : this.lastVisitedListId,
     );
   }
 
@@ -2471,49 +2471,49 @@ class FavoriteSetting extends DataClass implements Insertable<FavoriteSetting> {
   String toString() {
     return (StringBuffer('FavoriteSetting(')
           ..write('id: $id, ')
-          ..write('defaultListId: $defaultListId')
+          ..write('lastVisitedListId: $lastVisitedListId')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, defaultListId);
+  int get hashCode => Object.hash(id, lastVisitedListId);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is FavoriteSetting &&
           other.id == this.id &&
-          other.defaultListId == this.defaultListId);
+          other.lastVisitedListId == this.lastVisitedListId);
 }
 
 class FavoriteSettingsCompanion extends UpdateCompanion<FavoriteSetting> {
   final Value<int> id;
-  final Value<int?> defaultListId;
+  final Value<int?> lastVisitedListId;
   const FavoriteSettingsCompanion({
     this.id = const Value.absent(),
-    this.defaultListId = const Value.absent(),
+    this.lastVisitedListId = const Value.absent(),
   });
   FavoriteSettingsCompanion.insert({
     this.id = const Value.absent(),
-    this.defaultListId = const Value.absent(),
+    this.lastVisitedListId = const Value.absent(),
   });
   static Insertable<FavoriteSetting> custom({
     Expression<int>? id,
-    Expression<int>? defaultListId,
+    Expression<int>? lastVisitedListId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
-      if (defaultListId != null) 'default_list_id': defaultListId,
+      if (lastVisitedListId != null) 'last_visited_list_id': lastVisitedListId,
     });
   }
 
   FavoriteSettingsCompanion copyWith({
     Value<int>? id,
-    Value<int?>? defaultListId,
+    Value<int?>? lastVisitedListId,
   }) {
     return FavoriteSettingsCompanion(
       id: id ?? this.id,
-      defaultListId: defaultListId ?? this.defaultListId,
+      lastVisitedListId: lastVisitedListId ?? this.lastVisitedListId,
     );
   }
 
@@ -2523,8 +2523,8 @@ class FavoriteSettingsCompanion extends UpdateCompanion<FavoriteSetting> {
     if (id.present) {
       map['id'] = Variable<int>(id.value);
     }
-    if (defaultListId.present) {
-      map['default_list_id'] = Variable<int>(defaultListId.value);
+    if (lastVisitedListId.present) {
+      map['last_visited_list_id'] = Variable<int>(lastVisitedListId.value);
     }
     return map;
   }
@@ -2533,7 +2533,7 @@ class FavoriteSettingsCompanion extends UpdateCompanion<FavoriteSetting> {
   String toString() {
     return (StringBuffer('FavoriteSettingsCompanion(')
           ..write('id: $id, ')
-          ..write('defaultListId: $defaultListId')
+          ..write('lastVisitedListId: $lastVisitedListId')
           ..write(')'))
         .toString();
   }

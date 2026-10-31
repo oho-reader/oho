@@ -492,7 +492,9 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               _folderId = null;
               _resetSearch();
             });
-            ref.read(favoritesControllerProvider.notifier).select(id);
+            _perform(
+              () => ref.read(favoritesControllerProvider.notifier).select(id),
+            );
           },
           onSelectNetwork: (source) => setState(() {
             _sourceId = source;

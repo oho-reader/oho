@@ -8,7 +8,7 @@ typedef FavoritesRecords = ({
   List<FavoriteList> lists,
   List<FavoriteComic> comics,
   List<FavoriteMembership> memberships,
-  int? defaultListId,
+  int? lastVisitedListId,
 });
 
 /// SQLite access for favorites. Business validation belongs to the favorites model.
@@ -60,7 +60,7 @@ class FavoritesRepository {
       lists: lists,
       comics: comics,
       memberships: memberships,
-      defaultListId: settings?.defaultListId,
+      lastVisitedListId: settings?.lastVisitedListId,
     );
   });
 
@@ -149,11 +149,16 @@ class FavoritesRepository {
     if (lists.length != ids.length) throw StateError('收藏列表已不存在');
   }
 
-  Future<void> setDefault(int? listId) => _database.transaction(() async {
+  Future<void> rememberList(int? listId) => _database.transaction(() async {
     if (listId != null) await _checkLists({listId});
     await _database
         .into(_database.favoriteSettings)
-        .insertOnConflictUpdate(FavoriteSetting(id: 0, defaultListId: listId));
+        .insertOnConflictUpdate(
+          FavoriteSettingsCompanion(
+            id: const Value(0),
+            lastVisitedListId: Value(listId),
+          ),
+        );
   });
 
   Future<void> add(
@@ -253,9 +258,7 @@ class FavoritesRepository {
     await (_database.delete(
       _database.favoriteLists,
     )..where((t) => t.id.equals(id))).go();
-    await (_database.update(_database.favoriteSettings)
-          ..where((t) => t.defaultListId.equals(id)))
-        .write(const FavoriteSettingsCompanion(defaultListId: Value(null)));
+    await rememberList(null);
     await _cleanOrphans();
   });
 }
