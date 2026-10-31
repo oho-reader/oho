@@ -13,6 +13,7 @@ import 'package:oho/models/favorites/view_settings.dart';
 import 'package:oho/models/history/history.dart';
 import 'package:oho/ui/favorites/favorites_page.dart';
 import 'package:oho/ui/shared/comic_list.dart';
+import 'package:oho/ui/shared/comic_source_badge.dart';
 
 import '../../support/reader_settings.dart';
 import '../../support/test_app.dart';
@@ -97,6 +98,21 @@ void main() {
     await settle(tester);
     expect(find.byType(AlertDialog), findsNothing);
   }
+
+  testWidgets('Sources use shared badges including Local imports', (
+    tester,
+  ) async {
+    await favorites.add(
+      [const FavoriteItem(ComicIdentity.local('imported'), 'Imported')],
+      {a},
+    );
+    await start(tester);
+    expect(find.widgetWithText(ComicSourceBadge, 'online'), findsNWidgets(2));
+    expect(find.widgetWithText(ComicSourceBadge, 'Local'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  });
 
   testWidgets(
     'Folder selection persists across reopening without a default setting',

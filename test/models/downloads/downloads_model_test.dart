@@ -7,7 +7,15 @@ import 'package:oho/models/downloads/downloads.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
-const comic = ComicSummary(sourceId: 'source', id: 'comic', title: 'Comic');
+const comic = ComicSummary(
+  sourceId: 'source',
+  id: 'comic',
+  title: 'Comic',
+  tags: [
+    ComicTag(kind: 'author', name: 'Artist', group: '作者'),
+    ComicTag(kind: 'genre', name: 'Adventure', target: {'tag': 'adventure'}),
+  ],
+);
 const chapter = ComicChapter(id: 'chapter', title: 'Chapter', order: 1);
 const id = '0123456789abcdef0123456789abcdef';
 
@@ -63,11 +71,19 @@ void main() {
     await restored.restore();
     expect(restored.wifiOnly, isFalse);
     expect(restored.tasks.single.state, DownloadState.paused);
+    expect(
+      restored.tasks.single.content.comic.tags.map((tag) => tag.toJson()),
+      comic.tags.map((tag) => tag.toJson()),
+    );
     await model.publish(content);
     expect(await repository.tasks(), isEmpty);
     expect((await repository.chapters()).single.id, id);
     await restored.restore();
     expect(restored.tasks, isEmpty);
     expect(restored.chapters.single.key, content.key);
+    expect(
+      restored.chapters.single.comic.tags.map((tag) => tag.toJson()),
+      comic.tags.map((tag) => tag.toJson()),
+    );
   });
 }

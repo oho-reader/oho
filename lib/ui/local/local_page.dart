@@ -16,6 +16,8 @@ import '../history/history_controller.dart';
 import '../shared/library_metadata.dart';
 import '../shared/comic_list.dart';
 import '../shared/comic_cover.dart';
+import '../shared/comic_tags.dart';
+import '../shared/comic_source_badge.dart';
 import 'local_controller.dart';
 
 class LocalComicsPage extends ConsumerStatefulWidget {
@@ -138,7 +140,37 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
                   content: group.first,
                 ),
                 onOpen: () => _openDownload(group.first.comic),
-                footer: Text('${group.length} 章已下载'),
+                subtitle: ComicTags(comic: group.first.comic),
+                footer: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Flexible(
+                      child: ComicSourceBadge(
+                        name:
+                            metadata.sources?.installed
+                                .where(
+                                  (s) =>
+                                      s.manifest.id ==
+                                      group.first.comic.sourceId,
+                                )
+                                .firstOrNull
+                                ?.manifest
+                                .name ??
+                            group.first.comic.sourceId,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        '${group.length} 章已下载',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                  ],
+                ),
                 chapters: [
                   for (final content in group)
                     ComicChapterSelection(content.id, content.chapter.title),
@@ -150,6 +182,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
               identity: ComicIdentity.local(comic.id),
               title: comic.title,
               cover: ChapterCover(chapter: catalog?.chapter(comic)),
+              footer: const ComicSourceBadge(name: 'Local'),
               onOpen: () => _open(comic),
             ),
         ];
@@ -176,8 +209,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
           },
           deleteTitle: (count) =>
               groups.isEmpty ? '删除 $count 本漫画？' : '删除 $count 项本地内容？',
-          deleteMessage:
-              '将删除所选本地文件，此操作不可撤销。导入漫画同时删除历史和进度，下载漫画保留共享阅读进度。原始压缩包不受影响。',
+          deleteMessage: '',
           actions: [
             IconButton(
               tooltip: '下载',

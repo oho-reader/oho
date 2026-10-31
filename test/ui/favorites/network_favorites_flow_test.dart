@@ -16,6 +16,7 @@ import 'package:oho/services/source/catalog.dart';
 import 'package:oho/ui/favorites/favorites_page.dart';
 import 'package:oho/ui/favorites/favorite_selection_page.dart';
 import 'package:oho/ui/shared/comic_list.dart';
+import 'package:oho/ui/shared/comic_source_badge.dart';
 
 import '../../support/network_favorites_fixture.dart';
 import '../../support/source_secrets.dart';
@@ -101,7 +102,7 @@ void main() {
     await tester.tap(find.byTooltip('打开文件夹'));
     await settle(tester);
     if (!selectSource) return;
-    await tester.tap(find.text('Network fake'));
+    await tester.tap(find.widgetWithText(ListTile, 'Network fake'));
     await settle(tester);
     if (openFolder) {
       await tester.tap(find.widgetWithText(ListTile, 'Remote folder'));
@@ -277,7 +278,11 @@ void main() {
     fixture.folders.single['capabilities'] = ['add', 'remove'];
     await start(tester, openFolder: false);
     expect(find.text('Remote 1'), findsOneWidget);
-    expect(find.text('Network fake'), findsOneWidget);
+    expect(find.text('Network fake'), findsNWidgets(3));
+    expect(
+      find.widgetWithText(ComicSourceBadge, 'Network fake'),
+      findsNWidgets(2),
+    );
     expect(find.widgetWithText(ListTile, 'Remote folder'), findsNothing);
     expect(find.text('创建文件夹'), findsNothing);
     expect(find.byTooltip('返回文件夹'), findsNothing);
@@ -785,8 +790,16 @@ void main() {
       expect(find.text('Remote 3'), findsNothing);
       expect(find.text('Tag 1'), findsOneWidget);
       expect(
+        find.widgetWithText(ComicSourceBadge, 'Network fake'),
+        findsNWidgets(2),
+      );
+      expect(
         find.text(
-          '${DateTime.utc(2026, 10, 30).toLocal().toIso8601String().substring(0, 10)} | Network fake',
+          DateTime.utc(
+            2026,
+            10,
+            30,
+          ).toLocal().toIso8601String().substring(0, 10),
         ),
         findsNWidgets(2),
       );

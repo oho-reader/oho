@@ -155,7 +155,9 @@ class _ComicListPageState extends State<ComicListPage> {
             context: context,
             builder: (context) => AlertDialog(
               title: Text(widget.deleteTitle(ids.length)),
-              content: Text(widget.deleteMessage),
+              content: widget.deleteMessage.isEmpty
+                  ? null
+                  : Text(widget.deleteMessage),
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(context, false),

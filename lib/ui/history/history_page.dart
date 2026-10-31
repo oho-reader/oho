@@ -6,6 +6,7 @@ import '../../models/history/history.dart';
 import '../favorites/favorites_controller.dart';
 import '../local/local_controller.dart';
 import '../shared/comic_list.dart';
+import '../shared/comic_source_badge.dart';
 import '../shared/content_controller.dart';
 import '../shared/library_content.dart';
 import '../shared/library_metadata.dart';
@@ -94,20 +95,9 @@ class _HistoryFooter extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     crossAxisAlignment: CrossAxisAlignment.end,
     children: [
-      Container(
-        constraints: const BoxConstraints(maxWidth: 72),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.primaryContainer,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        child: Text(
-          entry.source == 'local' ? 'Local' : entry.source,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            color: Theme.of(context).colorScheme.onPrimaryContainer,
-          ),
+      Flexible(
+        child: ComicSourceBadge(
+          name: entry.source == 'local' ? 'Local' : entry.source,
         ),
       ),
       const SizedBox(width: 6),

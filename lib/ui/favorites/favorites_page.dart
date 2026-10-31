@@ -12,6 +12,7 @@ import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
 import '../shared/comic_pagination_bar.dart';
 import '../shared/comic_tags.dart';
+import '../shared/comic_source_badge.dart';
 import '../shared/content_controller.dart';
 import '../shared/favorite_dialogs.dart';
 import '../shared/library_content.dart';
@@ -646,7 +647,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   }
 
   String _sourceName(String source) => source == 'local'
-      ? '本地'
+      ? 'Local'
       : ref
                 .read(sourceCatalogProvider)
                 ?.installed
@@ -655,11 +656,20 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                 ?.manifest
                 .name ??
             source;
-  Widget _dateSource(DateTime? date, String source) => Text(
-    '${date == null ? '' : '${date.toLocal().toIso8601String().substring(0, 10)} | '}$source',
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: Theme.of(context).textTheme.bodySmall,
+  Widget _dateSource(DateTime? date, String source) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      Flexible(child: ComicSourceBadge(name: source)),
+      if (date != null) ...[
+        const SizedBox(width: 6),
+        Text(
+          date.toLocal().toIso8601String().substring(0, 10),
+          maxLines: 1,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    ],
   );
 
   void _sortLocal(

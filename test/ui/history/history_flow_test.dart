@@ -148,7 +148,7 @@ void main() {
       await tester.pageBack();
       await settle(tester);
       expect((await record(tester))!.pageIndex, 2);
-      expect(find.text('Local'), findsNothing);
+      expect(find.text('Local'), findsOneWidget);
       expect(find.text('3/4'), findsOneWidget);
       expect(find.text('第 3 页'), findsNothing);
       await tester.tap(find.text('comic'));

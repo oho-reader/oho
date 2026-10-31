@@ -20,6 +20,7 @@ class DownloadContent {
     'source': comic.sourceId,
     'comic': comic.id,
     'title': comic.title,
+    'tags': [for (final tag in comic.tags) tag.toJson()],
     'chapter': chapter.id,
     'chapterTitle': chapter.title,
     'order': chapter.order,
@@ -36,6 +37,10 @@ class DownloadContent {
         sourceId: data['source'] as String,
         id: data['comic'] as String,
         title: data['title'] as String,
+        tags: [
+          for (final tag in data['tags'] as List? ?? const [])
+            ComicTag.fromJson(tag as Map),
+        ],
       ),
       ComicChapter(
         id: data['chapter'] as String,

@@ -17,6 +17,7 @@ import 'package:oho/models/reader/reader.dart';
 import 'package:oho/ui/downloads/chapter_download_page.dart';
 import 'package:oho/ui/downloads/downloads_page.dart';
 import 'package:oho/ui/shared/comic_cover.dart';
+import 'package:oho/ui/shared/comic_source_badge.dart';
 import 'package:oho/ui/local/local_page.dart';
 import 'package:oho/ui/reader/reader_page.dart';
 import 'package:oho/app/oho_app.dart';
@@ -39,6 +40,10 @@ const comic = ComicSummary(
   sourceId: 'source',
   id: 'comic',
   title: 'Downloaded comic',
+  tags: [
+    ComicTag(kind: 'author', name: 'Artist'),
+    ComicTag(kind: 'genre', name: 'Adventure'),
+  ],
 );
 const chapters = [
   ComicChapter(id: 'one', title: 'Chapter One', order: 1),
@@ -380,6 +385,8 @@ void main() {
     'completed downloads leave the queue but remain available locally',
     (tester) async {
       await complete(tester);
+      // Re-read persisted metadata to exercise offline display after restart.
+      await tester.runAsync(() => downloads.model.restore());
       downloads.updateNetwork(connected: false, wifi: false);
       await tester.pumpWidget(app(const DownloadsPage()));
       await settle(tester);
@@ -391,6 +398,10 @@ void main() {
       await settle(tester);
       expect(find.text(comic.title), findsOneWidget);
       expect(find.text('2 章已下载'), findsOneWidget);
+      expect(find.text('source'), findsOneWidget);
+      expect(find.widgetWithText(ComicSourceBadge, 'source'), findsOneWidget);
+      expect(find.text('Artist'), findsOneWidget);
+      expect(find.text('Adventure'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await settle(tester);

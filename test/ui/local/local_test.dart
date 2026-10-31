@@ -16,6 +16,7 @@ import 'package:oho/ui/local/local_page.dart';
 import 'package:oho/ui/reader/reader_page.dart';
 import 'package:oho/ui/reader/viewport.dart';
 import 'package:oho/ui/shared/comic_list.dart';
+import 'package:oho/ui/shared/comic_source_badge.dart';
 
 import '../../support/local_archive.dart';
 import '../../support/reader_settings.dart';
@@ -108,7 +109,8 @@ void main() {
     'Selection actions, system back, confirmation and batch deletion',
     (tester) async {
       await open(tester);
-      expect(find.text('Local'), findsNothing);
+      expect(find.text('Local'), findsNWidgets(3));
+      expect(find.byType(ComicSourceBadge), findsNWidgets(3));
       expect(find.text('未读'), findsNothing);
       expect(find.text('0/1'), findsNothing);
       expect(
@@ -152,6 +154,12 @@ void main() {
       await tester.tap(find.text('删除'));
       await tester.pumpAndSettle();
       expect(find.text('删除 3 本漫画？'), findsOneWidget);
+      expect(
+        tester.widget<AlertDialog>(find.byType(AlertDialog)).content,
+        isNull,
+      );
+      expect(find.widgetWithText(TextButton, '取消'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, '删除'), findsOneWidget);
       await tester.tap(find.text('取消'));
       await tester.pumpAndSettle();
       expect(find.text('已选 3'), findsOneWidget);
