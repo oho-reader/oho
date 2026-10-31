@@ -20,6 +20,7 @@ import 'package:oho/services/source/catalog.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/reader/reader_page.dart';
 import 'package:oho/ui/favorites/favorites_page.dart';
+import 'package:oho/ui/shared/comic_source_badge.dart';
 
 import '../support/explore_fixture.dart';
 import '../support/local_archive.dart';
@@ -309,6 +310,44 @@ void main() {
       (await tester.runAsync(() => readLater.watch().first))!.single.id,
       summary.id,
     );
+    await finish(tester);
+  });
+
+  testWidgets('Queue list shows shared source badges and Local imports', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await readLater.add(summary);
+      await readLater.add(
+        const ComicSummary(
+          sourceId: 'local',
+          id: 'imported',
+          title: 'Imported',
+        ),
+      );
+      await readLater.add(
+        const ComicSummary(
+          sourceId: 'removed',
+          id: 'comic',
+          title: 'Unavailable source',
+        ),
+      );
+    });
+    await mount(
+      tester,
+      home: ProviderScope(
+        overrides: [sourceCatalogProvider.overrideWithValue(fixture.sources)],
+        child: const ReadLaterPage(),
+      ),
+    );
+    final sourceName = fixture.sources.installed
+        .firstWhere((s) => s.manifest.id == summary.sourceId)
+        .manifest
+        .name;
+    expect(find.widgetWithText(ComicSourceBadge, sourceName), findsOneWidget);
+    expect(find.widgetWithText(ComicSourceBadge, 'Local'), findsOneWidget);
+    expect(find.widgetWithText(ComicSourceBadge, 'removed'), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await finish(tester);
   });
 

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_list.dart';
+import '../shared/comic_source_badge.dart';
 import '../shared/library_content.dart';
 import 'read_later_controller.dart';
 
@@ -15,6 +16,7 @@ class ReadLaterPage extends ConsumerWidget {
     final queue = ref.watch(readLaterEntriesProvider);
     final entries = queue.asData?.value ?? [];
     final content = ref.watch(comicsProvider);
+    final sources = ref.watch(sourceCatalogProvider);
     final presentation = LibraryContent();
     return ComicListPage(
       title: '稍后再看',
@@ -25,6 +27,16 @@ class ReadLaterPage extends ConsumerWidget {
             identity: comic.identity,
             title: comic.title,
             cover: presentation.cover(content, comic.identity, summary: comic),
+            footer: ComicSourceBadge(
+              name: comic.sourceId == 'local'
+                  ? 'Local'
+                  : sources?.installed
+                            .where((s) => s.manifest.id == comic.sourceId)
+                            .firstOrNull
+                            ?.manifest
+                            .name ??
+                        comic.sourceId,
+            ),
             onOpen: () => openComicDetail(context, comic),
           ),
       ],
