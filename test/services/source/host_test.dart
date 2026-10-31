@@ -66,6 +66,55 @@ void main() {
     },
   );
 
+  test('binary image responses may exceed the text response limit', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final payload = Uint8List(SourceHost.maxBodyBytes + 1)..last = 255;
+    server.listen((request) async {
+      request.response.add(payload);
+      await request.response.close();
+    });
+    final url = 'http://${server.address.host}:${server.port}/page.png';
+    final response = await host.call('http.request', {
+      'url': url,
+      'responseType': 'bytes',
+    }) as Map;
+    expect((response['body'] as Uint8List).length, payload.length);
+    expect((response['body'] as Uint8List).last, 255);
+    await expectLater(
+      host.call('http.request', {'url': url}),
+      throwsA(
+        isA<SourceException>().having(
+          (error) => error.code,
+          'code',
+          'limitExceeded',
+        ),
+      ),
+    );
+  });
+
+  test('binary responses still enforce a streaming size limit', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) async {
+      request.response.add(Uint8List(SourceHost.maxBinaryBodyBytes + 1));
+      await request.response.close();
+    });
+    await expectLater(
+      host.call('http.request', {
+        'url': 'http://${server.address.host}:${server.port}/large.png',
+        'responseType': 'bytes',
+      }),
+      throwsA(
+        isA<SourceException>().having(
+          (error) => error.code,
+          'code',
+          'limitExceeded',
+        ),
+      ),
+    );
+  });
+
   test('HTML select returns engine-independent snapshots', () async {
     final result = await host.call('html.select', {
       'html': '<a href="/comic/1">Title <b>one</b></a>',

@@ -50,6 +50,8 @@ class SourceHost {
   Future<void>? _closing;
   int _requests = 0;
   static const maxBodyBytes = 8 * 1024 * 1024;
+  // Original chapter images can exceed the text/API response budget.
+  static const maxBinaryBodyBytes = 64 * 1024 * 1024;
 
   Future<Object?> call(String method, Map<String, Object?> args) async {
     if (_closed) throw const SourceException('cancelled', 'Source host closed');
@@ -308,9 +310,10 @@ class SourceHost {
           }
           current = next;
         }
+        final limit = type == 'bytes' ? maxBinaryBodyBytes : maxBodyBytes;
         final bytes = BytesBuilder(copy: false);
         await for (final chunk in response.data!.stream) {
-          if (bytes.length + chunk.length > maxBodyBytes) {
+          if (bytes.length + chunk.length > limit) {
             throw const SourceException(
               'limitExceeded',
               'Response body too large',

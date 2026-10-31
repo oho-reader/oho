@@ -16,6 +16,7 @@ import 'package:oho/models/history/history.dart';
 import 'package:oho/models/reader/reader.dart';
 import 'package:oho/ui/downloads/chapter_download_page.dart';
 import 'package:oho/ui/downloads/downloads_page.dart';
+import 'package:oho/ui/shared/comic_cover.dart';
 import 'package:oho/ui/local/local_page.dart';
 import 'package:oho/ui/reader/reader_page.dart';
 import 'package:oho/app/oho_app.dart';
@@ -350,6 +351,13 @@ void main() {
       await tester.pumpWidget(app(const DownloadsPage()));
       await settle(tester);
       expect(find.text(comic.title), findsOneWidget);
+      expect(find.byType(ComicCover), findsOneWidget);
+      expect(tester.getSize(find.byType(ComicCover)), const Size(96, 128));
+      expect(find.text('Chapter One'), findsNothing);
+      expect(find.textContaining('1 章待完成'), findsOneWidget);
+      await tester.tap(find.text(comic.title));
+      await settle(tester);
+      expect(find.text('Chapter One'), findsOneWidget);
       expect(find.textContaining('等待网络 · 0 / ?'), findsOneWidget);
       await tester.tap(find.byTooltip('全部暂停'));
       await settle(tester);
@@ -367,6 +375,93 @@ void main() {
       closed = true;
     },
   );
+
+  testWidgets(
+    'completed downloads leave the queue but remain available locally',
+    (tester) async {
+      await complete(tester);
+      downloads.updateNetwork(connected: false, wifi: false);
+      await tester.pumpWidget(app(const DownloadsPage()));
+      await settle(tester);
+      expect(find.text('暂无下载任务'), findsOneWidget);
+      expect(find.text(comic.title), findsNothing);
+      expect(downloads.tasks, isEmpty);
+      expect(downloads.chapters, hasLength(2));
+      await tester.pumpWidget(app(const LocalComicsPage()));
+      await settle(tester);
+      expect(find.text(comic.title), findsOneWidget);
+      expect(find.text('2 章已下载'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+    },
+  );
+
+  testWidgets('chapter controls are scoped and update through completion', (
+    tester,
+  ) async {
+    const other = ComicSummary(
+      sourceId: 'source',
+      id: 'other',
+      title: 'Other comic',
+    );
+    await tester.runAsync(() async {
+      await downloads.enqueue(comic, chapters);
+      await downloads.enqueue(other, [chapters.first]);
+    });
+    downloads.model.updateTask(
+      downloads.tasks.first,
+      state: DownloadState.failed,
+      error: 'limitExceeded: Response body too large',
+    );
+    downloads.model.changed();
+    await tester.pumpWidget(app(const DownloadsPage()));
+    await settle(tester);
+    expect(find.textContaining('1 失败'), findsOneWidget);
+    await tester.tap(find.text(comic.title));
+    await settle(tester);
+    expect(
+      find.textContaining('limitExceeded: Response body too large'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('继续或重试'));
+    await settle(tester);
+    expect(find.textContaining('limitExceeded'), findsNothing);
+    await tester.tap(find.byTooltip('全部暂停'));
+    await settle(tester);
+    expect(
+      downloads.tasks.take(2).every((t) => t.state == DownloadState.paused),
+      isTrue,
+    );
+    expect(downloads.tasks.last.state, DownloadState.queued);
+    await tester.tap(find.byTooltip('全部继续'));
+    await settle(tester);
+    await tester.runAsync(() async {
+      await downloads.pause(downloads.tasks[1].id);
+      await downloads.pause(downloads.tasks.last.id);
+      downloads.updateNetwork(connected: true, wifi: true);
+      await downloads.idle;
+    });
+    await settle(tester);
+    expect(find.text('Chapter One'), findsNothing);
+    expect(find.text('Chapter Two'), findsOneWidget);
+    expect(downloads.chapters, hasLength(1));
+    await tester.tap(find.byTooltip('继续或重试'));
+    await settle(tester);
+    await tester.runAsync(() => downloads.idle);
+    await settle(tester);
+    expect(find.text('暂无下载任务'), findsOneWidget);
+    expect(find.byTooltip('取消任务'), findsNothing);
+    expect(downloads.forComic(comic.identity), hasLength(2));
+    await tester.pageBack();
+    await settle(tester);
+    expect(find.text(comic.title), findsNothing);
+    expect(find.text(other.title), findsOneWidget);
+    expect(downloads.tasks.single.state, DownloadState.paused);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await settle(tester);
+  });
 
   testWidgets('settings navigate to download policy and preserve changes', (
     tester,
