@@ -109,8 +109,18 @@ void main() {
     'Selection actions, system back, confirmation and batch deletion',
     (tester) async {
       await open(tester);
+      expect(find.byTooltip('选择'), findsNothing);
       expect(find.text('Local'), findsNWidgets(3));
       expect(find.byType(ComicSourceBadge), findsNWidgets(3));
+      for (var index = 0; index < 3; index++) {
+        expect(
+          tester.getRect(find.byType(ComicSourceBadge).at(index)).right,
+          closeTo(
+            tester.view.physicalSize.width / tester.view.devicePixelRatio - 24,
+            0.01,
+          ),
+        );
+      }
       expect(find.text('未读'), findsNothing);
       expect(find.text('0/1'), findsNothing);
       expect(

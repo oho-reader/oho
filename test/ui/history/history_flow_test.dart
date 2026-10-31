@@ -15,6 +15,7 @@ import 'package:oho/models/history/history.dart';
 import 'package:oho/ui/reader/viewport.dart';
 import 'package:oho/app/navigation.dart';
 import 'package:oho/ui/reader/reader_page.dart';
+import 'package:oho/ui/shared/comic_source_badge.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../../support/local_archive.dart';
@@ -161,16 +162,24 @@ void main() {
       await tester.tap(find.text('历史'));
       await settle(tester);
       expect(find.text('第1章-第3页'), findsOneWidget);
+      expect(find.byTooltip('选择'), findsNothing);
       expect(find.text('3/4'), findsOneWidget);
       expect(find.text('Local'), findsOneWidget);
+      expect(
+        tester.getRect(find.byType(ComicSourceBadge)).right,
+        closeTo(
+          tester.view.physicalSize.width / tester.view.devicePixelRatio - 24,
+          0.01,
+        ),
+      );
       final cover = tester.getRect(find.byType(Image));
       expect(tester.getTopLeft(find.text('comic')).dy, cover.top);
       expect(tester.getTopLeft(find.text('3/4')).dx, cover.left + 6);
       expect(tester.getTopLeft(find.text('3/4')).dy, cover.top + 3);
       expect(tester.getBottomRight(find.text('第1章-第3页')).dy, cover.bottom);
       expect(
-        tester.getTopRight(find.text('Local')).dx,
-        lessThan(tester.getTopLeft(find.text('第1章-第3页')).dx),
+        tester.getTopLeft(find.text('Local')).dx,
+        greaterThan(tester.getTopRight(find.text('第1章-第3页')).dx),
       );
       await tester.tap(find.text('comic'));
       await settle(tester);

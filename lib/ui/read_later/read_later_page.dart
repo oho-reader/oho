@@ -27,7 +27,7 @@ class ReadLaterPage extends ConsumerWidget {
             identity: comic.identity,
             title: comic.title,
             cover: presentation.cover(content, comic.identity, summary: comic),
-            footer: ComicSourceBadge(
+            footer: ComicSourceFooter(
               name: comic.sourceId == 'local'
                   ? 'Local'
                   : sources?.installed

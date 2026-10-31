@@ -347,6 +347,19 @@ void main() {
     expect(find.widgetWithText(ComicSourceBadge, sourceName), findsOneWidget);
     expect(find.widgetWithText(ComicSourceBadge, 'Local'), findsOneWidget);
     expect(find.widgetWithText(ComicSourceBadge, 'removed'), findsOneWidget);
+    for (final (source, _) in [
+      (sourceName, summary.title),
+      ('Local', 'Imported'),
+      ('removed', 'Unavailable source'),
+    ]) {
+      expect(
+        tester.getRect(find.widgetWithText(ComicSourceBadge, source)).right,
+        closeTo(
+          tester.view.physicalSize.width / tester.view.devicePixelRatio - 24,
+          0.01,
+        ),
+      );
+    }
     expect(tester.takeException(), isNull);
     await finish(tester);
   });
@@ -356,6 +369,7 @@ void main() {
     (tester) async {
       await tester.runAsync(() => readLater.add(summary));
       await mount(tester, home: const ReadLaterPage());
+      expect(find.byTooltip('选择'), findsNothing);
       await tester.tap(find.text('Summary title'));
       await settle(tester);
       expect(find.byType(ComicDetailPage), findsOneWidget);
@@ -367,6 +381,8 @@ void main() {
       await settle(tester);
       await tester.longPress(find.text('Summary title'));
       await settle(tester);
+      expect(find.text('已选 1'), findsOneWidget);
+      expect(find.byTooltip('全选'), findsOneWidget);
       await tester.tap(find.byTooltip('操作'));
       await settle(tester);
       await tester.tap(find.text('删除'));

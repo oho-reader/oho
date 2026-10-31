@@ -59,7 +59,6 @@ class ComicListPage extends StatefulWidget {
     this.drawer,
     this.header,
     this.grid = false,
-    this.showSelectionAction = true,
     this.canDelete = true,
     this.onRefresh,
     this.onBack,
@@ -82,7 +81,6 @@ class ComicListPage extends StatefulWidget {
   final Widget? drawer;
   final Widget? header;
   final bool grid;
-  final bool showSelectionAction;
   final bool canDelete;
   final Future<void> Function()? onRefresh;
   final VoidCallback? onBack;
@@ -324,18 +322,7 @@ class _ComicListPageState extends State<ComicListPage> {
                 title: Text(
                   _selecting ? '已选 ${_selected.length}' : widget.title,
                 ),
-                actions: _selecting
-                    ? _selectionActions()
-                    : [
-                        ...widget.actions,
-                        if (widget.showSelectionAction &&
-                            widget.entries.isNotEmpty)
-                          IconButton(
-                            tooltip: '选择',
-                            onPressed: () => setState(() => _selecting = true),
-                            icon: const Icon(Icons.checklist),
-                          ),
-                      ],
+                actions: _selecting ? _selectionActions() : widget.actions,
               ),
               body: Column(
                 children: [
@@ -394,7 +381,7 @@ class ComicGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => GridView.builder(
     physics: const AlwaysScrollableScrollPhysics(),
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.fromLTRB(16, 16, 24, 16),
     gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
       maxCrossAxisExtent: 180,
       mainAxisExtent: 280,
@@ -452,23 +439,49 @@ class ComicGrid extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(
-                entry.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              if (entry.subtitle != null) Flexible(child: entry.subtitle!),
-              if (entry.footer != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: entry.footer!,
+              Expanded(
+                child: _ComicEntryMetadata(
+                  entry: entry,
+                  titleStyle: Theme.of(context).textTheme.titleSmall,
                 ),
+              ),
             ],
           ),
         ),
       );
     },
+  );
+}
+
+/// Shares a fixed content boundary for titles and right-aligned source footers.
+/// List and grid layouts use the same metadata layout.
+class _ComicEntryMetadata extends StatelessWidget {
+  const _ComicEntryMetadata({required this.entry, required this.titleStyle});
+
+  final ComicListEntry entry;
+  final TextStyle? titleStyle;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        entry.title,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: titleStyle,
+      ),
+      if (entry.subtitle != null) ...[
+        const SizedBox(height: 6),
+        Expanded(
+          child: Align(alignment: Alignment.topLeft, child: entry.subtitle!),
+        ),
+      ],
+      if (entry.footer != null) ...[
+        if (entry.subtitle == null) const Spacer(),
+        entry.footer!,
+      ],
+    ],
   );
 }
 
@@ -519,10 +532,7 @@ class ComicList extends StatelessWidget {
                     ? null
                     : () => onLongPress!(entry.id),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 24, 12),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -547,29 +557,9 @@ class ComicList extends StatelessWidget {
                       Expanded(
                         child: SizedBox(
                           height: 128,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                entry.title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                              if (entry.subtitle != null) ...[
-                                const SizedBox(height: 6),
-                                Expanded(
-                                  child: Align(
-                                    alignment: Alignment.topLeft,
-                                    child: entry.subtitle!,
-                                  ),
-                                ),
-                              ],
-                              if (entry.footer != null) ...[
-                                if (entry.subtitle == null) const Spacer(),
-                                entry.footer!,
-                              ],
-                            ],
+                          child: _ComicEntryMetadata(
+                            entry: entry,
+                            titleStyle: Theme.of(context).textTheme.titleMedium,
                           ),
                         ),
                       ),

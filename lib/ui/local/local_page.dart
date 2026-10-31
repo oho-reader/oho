@@ -141,35 +141,22 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
                 ),
                 onOpen: () => _openDownload(group.first.comic),
                 subtitle: ComicTags(comic: group.first.comic),
-                footer: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Flexible(
-                      child: ComicSourceBadge(
-                        name:
-                            metadata.sources?.installed
-                                .where(
-                                  (s) =>
-                                      s.manifest.id ==
-                                      group.first.comic.sourceId,
-                                )
-                                .firstOrNull
-                                ?.manifest
-                                .name ??
-                            group.first.comic.sourceId,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        '${group.length} 章已下载',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
+                footer: ComicSourceFooter(
+                  name:
+                      metadata.sources?.installed
+                          .where(
+                            (s) => s.manifest.id == group.first.comic.sourceId,
+                          )
+                          .firstOrNull
+                          ?.manifest
+                          .name ??
+                      group.first.comic.sourceId,
+                  metadata: Text(
+                    '${group.length} 章已下载',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
                 ),
                 chapters: [
                   for (final content in group)
@@ -182,7 +169,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
               identity: ComicIdentity.local(comic.id),
               title: comic.title,
               cover: ChapterCover(chapter: catalog?.chapter(comic)),
-              footer: const ComicSourceBadge(name: 'Local'),
+              footer: const ComicSourceFooter(name: 'Local'),
               onOpen: () => _open(comic),
             ),
         ];

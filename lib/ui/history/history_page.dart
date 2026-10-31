@@ -92,24 +92,13 @@ class _HistoryFooter extends StatelessWidget {
   final HistoryEntry entry;
 
   @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: [
-      Flexible(
-        child: ComicSourceBadge(
-          name: entry.source == 'local' ? 'Local' : entry.source,
-        ),
-      ),
-      const SizedBox(width: 6),
-      Expanded(
-        child: Text(
-          '${entry.chapterId == 'main' ? '第1章' : entry.chapterId}-第${entry.pageIndex + 1}页${entry.completed ? ' · 已读完' : ''}',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.right,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ),
-    ],
+  Widget build(BuildContext context) => ComicSourceFooter(
+    name: entry.source == 'local' ? 'Local' : entry.source,
+    metadata: Text(
+      '${entry.chapterId == 'main' ? '第1章' : entry.chapterId}-第${entry.pageIndex + 1}页${entry.completed ? ' · 已读完' : ''}',
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
   );
 }

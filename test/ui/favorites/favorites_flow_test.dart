@@ -109,6 +109,23 @@ void main() {
     await start(tester);
     expect(find.widgetWithText(ComicSourceBadge, 'online'), findsNWidgets(2));
     expect(find.widgetWithText(ComicSourceBadge, 'Local'), findsOneWidget);
+    for (final comic in [
+      first,
+      second,
+      const FavoriteItem(ComicIdentity.local('imported'), 'Imported'),
+    ]) {
+      final badge = find.descendant(
+        of: find.byKey(ValueKey(comic.identity.key)),
+        matching: find.byType(ComicSourceBadge),
+      );
+      expect(
+        tester.getRect(badge).right,
+        closeTo(
+          tester.view.physicalSize.width / tester.view.devicePixelRatio - 24,
+          0.01,
+        ),
+      );
+    }
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await settle(tester);

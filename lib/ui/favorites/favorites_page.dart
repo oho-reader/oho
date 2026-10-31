@@ -559,7 +559,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             onBack: networkData?.service.hasFolders == true && folder != null
                 ? _showNetworkFolders
                 : null,
-            showSelectionAction: false,
             emptyText:
                 _sourceId == null &&
                     (query.isNotEmpty || settings.states.length != 3)
@@ -656,20 +655,16 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                 ?.manifest
                 .name ??
             source;
-  Widget _dateSource(DateTime? date, String source) => Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: [
-      Flexible(child: ComicSourceBadge(name: source)),
-      if (date != null) ...[
-        const SizedBox(width: 6),
-        Text(
-          date.toLocal().toIso8601String().substring(0, 10),
-          maxLines: 1,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ],
-    ],
+  Widget _dateSource(DateTime? date, String source) => ComicSourceFooter(
+    name: source,
+    metadata: date == null
+        ? null
+        : Text(
+            date.toLocal().toIso8601String().substring(0, 10),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
   );
 
   void _sortLocal(

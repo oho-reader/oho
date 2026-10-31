@@ -307,9 +307,8 @@ void main() {
       await complete(tester);
       await tester.pumpWidget(app(const LocalComicsPage()));
       await settle(tester);
-      await tester.tap(find.byTooltip('选择'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(comic.title));
+      expect(find.byTooltip('选择'), findsNothing);
+      await tester.longPress(find.text(comic.title));
       await tester.pumpAndSettle();
       expect(find.text('已选 0'), findsOneWidget);
       expect(find.text('Chapter One'), findsOneWidget);
@@ -329,9 +328,8 @@ void main() {
       await settle(tester);
       expect(downloads.chapters.single.chapter.id, 'two');
       expect(find.text('1 章已下载'), findsOneWidget);
-      await tester.tap(find.byTooltip('选择'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(comic.title));
+      expect(find.byTooltip('选择'), findsNothing);
+      await tester.longPress(find.text(comic.title));
       await tester.pumpAndSettle();
       expect(find.text('已选 1'), findsOneWidget);
       await tester.tap(find.byTooltip('操作'));
@@ -398,6 +396,14 @@ void main() {
       await settle(tester);
       expect(find.text(comic.title), findsOneWidget);
       expect(find.text('2 章已下载'), findsOneWidget);
+      expect(
+        tester.getBottomRight(find.byType(ComicSourceBadge)).dx,
+        tester.view.physicalSize.width / tester.view.devicePixelRatio - 24,
+      );
+      expect(
+        tester.getTopLeft(find.text('2 章已下载')).dx,
+        tester.getTopLeft(find.text(comic.title)).dx,
+      );
       expect(find.text('source'), findsOneWidget);
       expect(find.widgetWithText(ComicSourceBadge, 'source'), findsOneWidget);
       expect(find.text('Artist'), findsOneWidget);
