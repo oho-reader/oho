@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:koni_archive/io.dart' as koni;
 import 'package:oho/services/import/archive.dart';
 
 import '../../support/local_archive.dart';
@@ -23,6 +24,95 @@ void main() {
     await source.writeAsBytes(bytes);
     return ArchiveImporter.extract(source.path, pages.path);
   }
+
+  // Checked-in fixtures were created with RAR 6.24 (-ma4/-ma5 -m5,
+  // -s for solid) and 7-Zip (-m0=lzma/-m0=lzma2 -ms=on/off).
+  // They contain chapter2/{2.jpg,10.PNG}, chapter10/1.webp and notes.txt.
+  // Image bytes are 4096 repetitions of 1, 2 and 3 in natural path order.
+  // Encrypted variants use -psecret; header variants also use -hp/-mhe=on.
+  // Tests require neither external executables nor a native archive library.
+  for (final fixture in [
+    'rar4.cbr',
+    'rar5-solid.cbr',
+    'lzma.cb7',
+    'lzma2-solid.cb7',
+  ]) {
+    test(
+      'Extracts compressed $fixture by magic, sorted and normalized',
+      () async {
+        final count = await extract(
+          await File('test/fixtures/archives/$fixture').readAsBytes(),
+        );
+        expect(count, 3);
+        await source.delete();
+        expect(await pages.list().length, count);
+        for (var index = 0; index < count; index++) {
+          expect(
+            await File('${pages.path}/$index.page').readAsBytes(),
+            List.filled(4096, index + 1),
+          );
+        }
+      },
+    );
+
+    test('Rejects truncated $fixture', () async {
+      final bytes = await File('test/fixtures/archives/$fixture').readAsBytes();
+      await expectLater(
+        extract(bytes.sublist(0, bytes.length ~/ 2)),
+        throwsFormatException,
+      );
+    });
+  }
+
+  for (final fixture in [
+    'encrypted.cbr',
+    'encrypted-headers.cbr',
+    'encrypted.cb7',
+    'encrypted-headers.cb7',
+  ]) {
+    test('Rejects $fixture without publishing pages', () async {
+      await expectLater(
+        extract(await File('test/fixtures/archives/$fixture').readAsBytes()),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('加密'),
+          ),
+        ),
+      );
+      expect(await pages.list().length, 0);
+    });
+  }
+
+  test('Rejects empty, non-image and zero-length-image 7z archives', () async {
+    for (final files in <Map<String, List<int>>>[
+      {},
+      {
+        'notes.txt': [1],
+      },
+      {'1.jpg': []},
+    ]) {
+      final writer = await koni.createArchiveFile(
+        source.path,
+        format: const koni.SevenZWriteFormat(),
+      );
+      try {
+        for (final entry in files.entries) {
+          await writer.addBytes(
+            koni.ArchiveEntrySpec(path: entry.key),
+            Uint8List.fromList(entry.value),
+          );
+        }
+      } finally {
+        await writer.close();
+      }
+      await expectLater(
+        ArchiveImporter.extract(source.path, pages.path),
+        throwsFormatException,
+      );
+    }
+  });
 
   test(
     'Recursively sorts image paths naturally and writes normalized page files',

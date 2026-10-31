@@ -2,13 +2,15 @@ import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
+import 'package:koni_archive/io.dart' as koni;
 import 'package:path/path.dart' as p;
 
-/// Extracts ZIP/CBZ images into caller-owned staging, as zero-based .page files.
+/// Extracts comic archive images into staging, as zero-based .page files.
 /// The caller owns the destination, publication and cleanup on failure.
 class ArchiveImporter {
   ArchiveImporter._();
 
+  static const supportedExtensions = ['zip', 'cbz', 'rar', 'cbr', '7z', 'cb7'];
   static const maxPages = 10000;
   static const maxImageBytes = 64 * 1024 * 1024;
   static const maxExtractedBytes = 2 * 1024 * 1024 * 1024;
@@ -18,8 +20,91 @@ class ArchiveImporter {
   static Future<int> extract(String source, String destination) =>
       compute(_extract, (source, destination));
 
-  static int _extract((String, String) input) {
+  static Future<int> _extract((String, String) input) async {
     final (source, destination) = input;
+    // Staged files have no meaningful extension. Dispatch by container magic.
+    final file = File(source).openSync();
+    late final List<int> magic;
+    try {
+      magic = file.readSync(6);
+    } finally {
+      file.closeSync();
+    }
+    if (listEquals(magic, const [0x52, 0x61, 0x72, 0x21, 0x1a, 0x07]) ||
+        listEquals(magic, const [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c])) {
+      return _extractRarOrSevenZ(source, destination);
+    }
+    return _extractZip(source, destination);
+  }
+
+  static Future<int> _extractRarOrSevenZ(
+    String source,
+    String destination,
+  ) async {
+    koni.Archive? archive;
+    try {
+      archive = await koni.openArchiveFile(
+        source,
+        options: const koni.ArchiveReadOptions(
+          maxEntrySize: maxImageBytes,
+          maxEntryCount: maxPages * 2,
+          maxContainerDecodeSize: maxExtractedBytes,
+        ),
+      );
+      final images = <koni.ArchiveEntry>[];
+      var total = 0;
+      for (final entry in archive.entries) {
+        if (entry.isEncrypted) {
+          throw const FormatException('暂不支持加密的压缩包');
+        }
+        if (!entry.isFile ||
+            !_extensions.contains(
+              p.posix.extension(entry.path).toLowerCase(),
+            )) {
+          continue;
+        }
+        if (entry.pathEscapedRoot || entry.path.contains('\u0000')) {
+          throw const FormatException('压缩包包含不安全的图片路径');
+        }
+        if (entry.uncompressedSize <= 0 ||
+            entry.uncompressedSize > maxImageBytes) {
+          throw FormatException('图片为空或超过 64 MB：${entry.path}');
+        }
+        total += entry.uncompressedSize;
+        if (total > maxExtractedBytes) {
+          throw const FormatException('图片解压总量超过 2 GB');
+        }
+        images.add(entry);
+        if (images.length > maxPages) {
+          throw const FormatException('图片数量超过 10000 张');
+        }
+      }
+      if (images.isEmpty) {
+        throw const FormatException('压缩包中没有可读取的图片');
+      }
+      images.sort((a, b) => _naturalCompare(a.path, b.path));
+      for (var index = 0; index < images.length; index++) {
+        final entry = images[index];
+        // The decoder verifies checksums; additionally bound actual output and
+        // verify its length before publishing a normalized page file.
+        final bytes = await archive.readBytes(entry, maxSize: maxImageBytes);
+        if (bytes.length != entry.uncompressedSize) {
+          throw FormatException('图片数据损坏：${entry.path}');
+        }
+        await File(p.join(destination, '$index.page'))
+            .writeAsBytes(bytes, flush: true);
+      }
+      return images.length;
+    } on koni.EncryptedArchiveException {
+      throw const FormatException('暂不支持加密的压缩包');
+    } on koni.ArchiveException catch (error) {
+      throw FormatException('无法解压，文件可能已损坏或格式不受支持：$error');
+    } finally {
+      await archive?.close();
+    }
+  }
+
+  static int _extractZip(String source, String destination) {
     final stream = InputFileStream(source);
     try {
       // Read headers directly: ZipDecoder would decompress symbolic links

@@ -76,6 +76,65 @@ void main() {
     },
   );
 
+  for (final (extension, fixture) in [
+    ('rar', 'rar4.cbr'),
+    ('CBR', 'rar5-solid.cbr'),
+    ('7z', 'lzma.cb7'),
+    ('CB7', 'lzma2-solid.cb7'),
+  ]) {
+    test(
+      'Imports .$extension, persists pages and survives reopening',
+      () async {
+        final comic = await store.importArchive(
+          '漫画.$extension',
+          File('test/fixtures/archives/$fixture').openRead(),
+        );
+        expect(comic.title, '漫画');
+        expect(comic.pageCount, 3);
+        await database.close();
+        await open();
+        expect((await store.list()).single.id, comic.id);
+        for (var index = 0; index < 3; index++) {
+          expect(
+            await store.chapter(comic).readPage(index),
+            List.filled(4096, index + 1),
+          );
+        }
+        expect(
+          await Directory('${comicsDirectory.path}/${comic.id}').list().length,
+          3,
+        );
+      },
+    );
+  }
+
+  test(
+    'Invalid and encrypted RAR/7z imports leave no records or files',
+    () async {
+      for (final extension in ['rar', 'cbr', '7z', 'cb7']) {
+        await expectLater(
+          store.importArchive('broken.$extension', Stream.value([1, 2, 3])),
+          throwsFormatException,
+        );
+      }
+      for (final extension in ['cbr', 'cb7']) {
+        await expectLater(
+          store.importArchive(
+            'locked.$extension',
+            File('test/fixtures/archives/encrypted.$extension').openRead(),
+          ),
+          throwsFormatException,
+        );
+      }
+      await expectLater(
+        store.importArchive('no-extension', Stream.value([1])),
+        throwsFormatException,
+      );
+      expect(await store.list(), isEmpty);
+      expect(await comicsDirectory.list().toList(), isEmpty);
+    },
+  );
+
   test('Persisted directory chapters can be read without an archive', () async {
     final pages = await Directory('${comicsDirectory.path}/folder-only')
         .create();

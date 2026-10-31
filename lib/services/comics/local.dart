@@ -38,6 +38,7 @@ class LocalComicsService {
     Future<void> Function(Directory)? removeDirectory,
   }) : _removeDirectory = removeDirectory ?? _deleteDirectory;
 
+  static const supportedExtensions = ArchiveImporter.supportedExtensions;
   static const maxArchiveBytes = 2 * 1024 * 1024 * 1024;
 
   final LocalComicsModel model;
@@ -76,8 +77,9 @@ class LocalComicsService {
     Stream<List<int>> contents,
   ) async {
     final extension = p.extension(name).toLowerCase();
-    if (extension != '.zip' && extension != '.cbz') {
-      throw const FormatException('请选择 ZIP 或 CBZ 文件');
+    if (extension.isEmpty ||
+        !supportedExtensions.contains(extension.substring(1))) {
+      throw const FormatException('请选择 ZIP/CBZ、RAR/CBR 或 7Z/CB7 文件');
     }
     final random = Random.secure();
     final id = List.generate(
@@ -132,7 +134,7 @@ class LocalComicsService {
   Future<int> _stageArchive(String id, Stream<List<int>> contents) async {
     final staging = Directory(p.join(_directory.path, '$id.pending'));
     await staging.create();
-    final source = File(p.join(staging.path, 'source.zip'));
+    final source = File(p.join(staging.path, 'source.archive'));
     final output = await source.open(mode: FileMode.write);
     try {
       var copied = 0;

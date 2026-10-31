@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/navigation.dart';
 import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
+import '../../services/comics/local.dart';
 import '../../services/downloads/downloads.dart';
 import '../../services/reader/reader.dart';
 import '../downloads/downloads_controller.dart';
@@ -44,7 +45,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
     try {
       final file = await FilePicker.pickFile(
         type: FileType.custom,
-        allowedExtensions: ['zip', 'cbz'],
+        allowedExtensions: LocalComicsService.supportedExtensions,
       );
       if (file == null || !mounted) return;
       setState(() => _selectingFile = false);
