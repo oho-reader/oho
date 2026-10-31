@@ -155,6 +155,7 @@ class SourcePlugin {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
+    _host.cancelInteraction();
     try {
       await _runtime.close();
     } finally {
@@ -188,13 +189,14 @@ class SourceService implements Listenable {
   }
 
   final SourceRuntimeFactory runtimeFactory;
-  final SourceHostCall? interact;
+  final SourceInteraction? interact;
   final SourceHostCall? composeImage;
   Map<String, SourceData> get _records => model.records;
   final _plugins = <String, SourcePlugin>{};
   Future<void> _mutations = Future.value();
   Future<void>? _closing;
   bool _closed = false;
+  final _cancelled = Completer<void>();
 
   Future<void> reorder(List<String> ids) =>
       _serialize(() => model.reorder(ids));
@@ -290,35 +292,23 @@ class SourceService implements Listenable {
     return _plugins[record.id] = plugin;
   }
 
-  Future<SourcePlugin> _create(
-    SourceManifest manifest,
-    String script, {
-    Map<String, Object?>? draft,
-  }) async {
+  Future<SourcePlugin> _create(SourceManifest manifest, String script) async {
     final id = manifest.id;
-    final jar = draft == null
-        ? PersistCookieJar(storage: FileStorage(_cookies(id).path))
-        : CookieJar();
-    final transient = <(String, String), Object?>{};
+    final jar = PersistCookieJar(storage: FileStorage(_cookies(id).path));
     Map<String, Object?> defaults = {};
     var ready = false;
     late SourceHost host;
     host = SourceHost(
       cookies: jar,
-      interact: interact == null ? null : (_, args) => interact!(id, args),
+      interact: interact == null
+          ? null
+          : (_, args, cancelled) =>
+                interact!(id, args, Future.any([cancelled, _cancelled.future])),
       composeImage: composeImage == null
           ? null
           : (_, args) => composeImage!(id, args),
       onLog: (message) => debugPrint('[source:$id] $message'),
       read: (namespace, key) async {
-        if (draft != null) {
-          if (namespace == 'settings' && draft.containsKey(key)) {
-            return draft[key];
-          }
-          if (transient.containsKey((namespace, key))) {
-            return transient[(namespace, key)];
-          }
-        }
         if (namespace == 'secret') {
           final value = await model.readSecret(id, 'state/$key');
           return value == null ? null : jsonDecode(value);
@@ -332,10 +322,6 @@ class SourceService implements Listenable {
         return value == null ? defaults[key] : jsonDecode(value);
       },
       write: (namespace, key, value) async {
-        if (draft != null) {
-          transient[(namespace, key)] = value;
-          return;
-        }
         if (namespace == 'secret') {
           await model.writeSecret(
             id,
@@ -517,46 +503,38 @@ class SourceService implements Listenable {
         }
       });
 
-  /// Execute against draft values in a disposable runtime. No local state,
-  /// credentials or cookies written by the action escape the preview.
-  Future<Object?> testAction(
-    String id,
-    String key,
-    Map<String, Object?> draft,
-  ) => _serialize(() async {
-    final record = _records[id];
-    if (record == null || !record.enabled) {
-      throw const SourceException('notFound', 'Source is not available');
-    }
-    final plugin = await _load(record);
-    final settings = await plugin.settings();
-    if (!settings.any(
-      (item) =>
-          item['key'] == key &&
-          item['type'] == 'button' &&
-          item['enabled'] != false,
-    )) {
-      throw const SourceException('invalidData', 'Action is not available');
-    }
-    for (final entry in draft.entries) {
-      model.validateDeclaredSetting(entry.key, entry.value, settings);
-    }
-    final preview = await _create(
-      record.manifest,
-      await _script(record.scriptName).readAsString(),
-      draft: draft,
-    );
+  /// Actions use the active session; credentials and state persist immediately.
+  Future<Object?> runAction(String id, String key) async {
+    final plugin = await _serialize(() async {
+      final record = _records[id];
+      if (record == null || !record.enabled) {
+        throw const SourceException('notFound', 'Source is not available');
+      }
+      final plugin = await _load(record);
+      final settings = await plugin.settings();
+      if (!settings.any(
+        (item) =>
+            item['key'] == key &&
+            item['type'] == 'button' &&
+            item['enabled'] != false,
+      )) {
+        throw const SourceException('invalidData', 'Action is not available');
+      }
+      return plugin;
+    });
+    // Do not hold the mutation queue while waiting for user interaction:
+    // disabling/removing the source must be able to cancel the active browser.
     try {
-      await preview.settings();
-      return await preview.call('onAction', {'key': key});
+      return await plugin.call('onAction', {'key': key});
     } finally {
-      await preview.close();
+      if (!_closed && _records.containsKey(id)) model.settingsChanged(id);
     }
-  });
+  }
 
   Future<void> close() => _closing ??= _close();
   Future<void> _close() async {
     _closed = true;
+    _cancelled.complete();
     try {
       await _mutations;
       await Future.wait(_plugins.values.map((plugin) => plugin.close()));

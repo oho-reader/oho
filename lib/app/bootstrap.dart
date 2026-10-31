@@ -60,6 +60,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
           favorites: dependencies.favorites,
           sources: dependencies.sources,
           downloads: dependencies.downloads,
+          navigatorKey: dependencies.sourceWebView.navigatorKey,
         );
       }
       return MaterialApp(

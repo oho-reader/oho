@@ -19,6 +19,12 @@ typedef SourceWriteValue = Future<void> Function(
   Object? value,
 );
 
+typedef SourceInteraction = Future<Object?> Function(
+  String sourceId,
+  Map<String, Object?> args,
+  Future<void> cancelled,
+);
+
 /// Optional native capabilities are injected here, never into the JS engine.
 class SourceHost {
   SourceHost({
@@ -34,7 +40,7 @@ class SourceHost {
   final SourceReadValue read;
   final SourceWriteValue write;
   final CookieJar cookies;
-  final SourceHostCall? interact;
+  final SourceInteraction? interact;
   final SourceHostCall? composeImage;
   final void Function(String)? onLog;
   final _http = Dio(
@@ -46,6 +52,7 @@ class SourceHost {
     ),
   );
   bool _closed = false;
+  final _cancelled = Completer<void>();
   final _pending = <Future<Object?>>{};
   Future<void>? _closing;
   int _requests = 0;
@@ -171,13 +178,24 @@ class SourceHost {
         return null;
       case 'webview.open':
         _uri(args['url']);
+        for (final key in ['title', 'completionScript']) {
+          if (args[key] != null && args[key] is! String) {
+            throw SourceException('invalidData', '$key must be a string');
+          }
+        }
+        if (utf8.encode(jsonEncode(args)).length > 256 * 1024) {
+          throw const SourceException(
+            'limitExceeded',
+            'WebView options too large',
+          );
+        }
         if (interact == null) {
           throw const SourceException(
             'unsupported',
             'WebView host is not connected',
           );
         }
-        return interact!(method, args);
+        return interact!(method, args, _cancelled.future);
       case 'image.compose':
         if (composeImage == null) {
           throw const SourceException(
@@ -349,9 +367,14 @@ class SourceHost {
     }
   }
 
+  void cancelInteraction() {
+    if (!_cancelled.isCompleted) _cancelled.complete();
+  }
+
   Future<void> close() => _closing ??= _close();
   Future<void> _close() async {
     _closed = true;
+    cancelInteraction();
     _http.close(force: true);
     await Future.wait(
       _pending.map((work) async {

@@ -1,6 +1,7 @@
 import Flutter
 import UIKit
 import UniformTypeIdentifiers
+import WebKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, UIDocumentPickerDelegate {
@@ -59,6 +60,22 @@ import UniformTypeIdentifiers
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    // Cookie reads use webview_flutter. This channel only clears every WebKit
+    // data type, including IndexedDB and service-worker caches between logins.
+    let webViewData = FlutterMethodChannel(
+      name: "oho/webview_data",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    webViewData.setMethodCallHandler { call, result in
+      guard call.method == "clear" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      WKWebsiteDataStore.default().removeData(
+        ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(),
+        modifiedSince: Date(timeIntervalSince1970: 0)
+      ) { result(nil) }
+    }
     let channel = FlutterMethodChannel(
       name: "oho/import_directory",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()

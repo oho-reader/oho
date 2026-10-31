@@ -6,6 +6,7 @@ import 'package:jsf/jsf.dart';
 
 import '../../models/sources/api.dart';
 import 'bootstrap.dart';
+import 'call_budget.dart';
 
 /// One worker/runtime per loaded source. This is the only jsf-dependent file.
 class JsfSourceRuntime implements SourceRuntime {
@@ -18,6 +19,8 @@ class JsfSourceRuntime implements SourceRuntime {
   final _terminated = Completer<void>();
   Future<void>? _shutdownFuture;
   final _pending = <int, Completer<Object?>>{};
+  final _budgets = <int, SourceCallBudget>{};
+  int _interactions = 0;
   Isolate? _worker;
   SendPort? _send;
   int _nextId = 0;
@@ -91,6 +94,12 @@ class JsfSourceRuntime implements SourceRuntime {
   Future<void> _hostMessage(Map<dynamic, dynamic> message) async {
     Object? value;
     Map<String, Object?>? error;
+    final interactive = message['method'] == 'webview.open';
+    if (interactive && _interactions++ == 0) {
+      for (final budget in _budgets.values) {
+        budget.pause();
+      }
+    }
     try {
       value = await _host(
         message['method'] as String,
@@ -100,6 +109,12 @@ class JsfSourceRuntime implements SourceRuntime {
       error = failure is SourceException
           ? failure.toJson()
           : SourceException('hostError', '$failure').toJson();
+    } finally {
+      if (interactive && --_interactions == 0) {
+        for (final budget in _budgets.values) {
+          budget.resume();
+        }
+      }
     }
     if (!_closed) {
       _send?.send({
@@ -119,6 +134,10 @@ class JsfSourceRuntime implements SourceRuntime {
       pending.completeError(error);
     }
     _pending.clear();
+    for (final budget in _budgets.values) {
+      budget.dispose();
+    }
+    _budgets.clear();
     _closed = true;
     _shutdownFuture ??= _shutdown();
   }
@@ -152,15 +171,18 @@ class JsfSourceRuntime implements SourceRuntime {
     final result = Completer<Object?>();
     _pending[id] = result;
     _send!.send({'type': 'invoke', 'id': id, 'method': method, 'args': args});
-    try {
-      return await result.future.timeout(_timeout);
-    } on TimeoutException {
-      const error = SourceException(
-        'timeout',
-        'Plugin call timed out; runtime terminated',
+    _budgets[id] = SourceCallBudget(_timeout, () {
+      _fail(
+        const SourceException(
+          'timeout',
+          'Plugin call timed out; runtime terminated',
+        ),
       );
-      _fail(error);
-      throw error;
+    }, paused: _interactions > 0);
+    try {
+      return await result.future;
+    } finally {
+      _budgets.remove(id)?.dispose();
     }
   }
 

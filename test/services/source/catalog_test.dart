@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/database/database.dart';
 import 'package:oho/database/repositories/sources.dart';
 import 'package:oho/services/source/catalog.dart';
+import 'package:oho/services/source/host.dart';
 
 import '../../support/source_fixture.dart';
 import '../../support/source_secrets.dart';
@@ -29,11 +31,13 @@ void main() {
 
   SourceService createCatalog({
     Future<void> Function(Directory)? removeDirectory,
+    SourceInteraction? interact,
   }) => SourceService(
     SourcesModel(SourcesRepository(database), secrets: secrets),
     directory,
     runtimeFactory: fixture.start,
     removeDirectory: removeDirectory,
+    interact: interact,
   );
 
   Future<SourceImport> candidate() =>
@@ -73,6 +77,122 @@ void main() {
     expect(await plugin.settingValue('token'), 'sensitive-token');
     expect((await plugin.settings()).last['value'], '1');
   });
+
+  // Authentication writes must use the real source session, never a preview.
+  test(
+    'Actions read saved settings and persist selected WebView credentials',
+    () async {
+      await catalog.close();
+      catalog = createCatalog(
+        interact: (id, args, cancelled) async {
+          expect(id, 'example.demo');
+          expect(args['url'], 'https://example.org/login');
+          return {
+            'result': {'token': 'web-token'},
+            'cookies': [
+              {
+                'name': 'session',
+                'value': 'cookie-secret',
+                'httpOnly': true,
+                'secure': true,
+              },
+            ],
+          };
+        },
+      );
+      await catalog.initialize();
+      await catalog.install(await candidate());
+      await catalog.setSetting('example.demo', 'token', 'saved-value');
+      final revision = catalog.categorySources.single.revision;
+      fixture.action = (host, key) async {
+        expect(await host('settings.get', {'key': 'token'}), 'saved-value');
+        final auth = await host('webview.open', {
+          'url': 'https://example.org/login',
+        }) as Map;
+        // Opening the browser does not automatically import its cookies.
+        expect(
+          await host('cookies.get', {'url': 'https://example.org/'}),
+          isEmpty,
+        );
+        await host('store.set', {
+          'namespace': 'secret',
+          'key': 'accessToken',
+          'value': (auth['result'] as Map)['token'],
+        });
+        await host('cookies.set', {
+          'url': 'https://example.org/',
+          'cookies': auth['cookies'],
+        });
+        return {'message': 'Logged in'};
+      };
+      expect(await catalog.runAction('example.demo', 'test'), {
+        'message': 'Logged in',
+      });
+      expect(catalog.categorySources.single.revision, isNot(revision));
+      expect(
+        await secrets.read('example.demo', 'state/accessToken'),
+        jsonEncode('web-token'),
+      );
+      expect(
+        (await database.select(database.sourceState).get()).where(
+          (row) => row.key == 'accessToken',
+        ),
+        isEmpty,
+      );
+      await catalog.close();
+      catalog = createCatalog();
+      await catalog.initialize();
+      fixture.action = (host, key) async {
+        final cookies =
+            await host('cookies.get', {'url': 'https://example.org/'}) as List;
+        expect((cookies.single as Map)['value'], 'cookie-secret');
+        expect((cookies.single as Map)['httpOnly'], true);
+        return null;
+      };
+      await catalog.runAction('example.demo', 'test');
+    },
+  );
+
+  for (final shuttingDown in [false, true]) {
+    test(
+      '${shuttingDown ? 'Closing catalog' : 'Disabling source'} cancels an interactive action',
+      () async {
+        await catalog.close();
+        final opened = Completer<void>();
+        catalog = createCatalog(
+          interact: (id, args, cancelled) async {
+            opened.complete();
+            await cancelled;
+            throw const SourceException('cancelled', 'Browser cancelled');
+          },
+        );
+        await catalog.initialize();
+        await catalog.install(await candidate());
+        fixture.action = (host, key) =>
+            host('webview.open', {'url': 'https://example.org/login'});
+        final action = expectLater(
+          catalog.runAction('example.demo', 'test'),
+          throwsA(
+            isA<SourceException>().having(
+              (error) => error.code,
+              'code',
+              'cancelled',
+            ),
+          ),
+        );
+        await opened.future;
+        if (shuttingDown) {
+          await catalog.close().timeout(const Duration(seconds: 2));
+        } else {
+          await catalog
+              .setEnabled('example.demo', false)
+              .timeout(const Duration(seconds: 2));
+        }
+        await action;
+        expect(secrets.values, isEmpty);
+      },
+    );
+  }
 
   // 保留理由：卸载漫画源不能连带删除用户收藏，禁用不能清空源状态。
   // 成本：内存 SQLite、一个 fake source 和一条收藏记录。

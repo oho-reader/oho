@@ -14,13 +14,16 @@ const sourceFixture = '''
 
 /// Keeps real catalog/host persistence, replacing only the JS runtime.
 class SourceFixture {
+  Future<Object?> Function(SourceHostCall host, String key)? action;
+
   Future<SourceRuntime> start(String script, SourceHostCall host) async =>
-      _Runtime(host);
+      _Runtime(host, this);
 }
 
 class _Runtime implements SourceRuntime {
-  _Runtime(this._host);
+  _Runtime(this._host, this._fixture);
   final SourceHostCall _host;
+  final SourceFixture _fixture;
   bool _closed = false;
 
   static const _settings = <Map<String, Object?>>[
@@ -81,6 +84,9 @@ class _Runtime implements SourceRuntime {
           },
         ];
       case 'onAction':
+        if (_fixture.action != null) {
+          return _fixture.action!(_host, args['key']! as String);
+        }
         if (args['key'] != 'test') {
           throw const SourceException('unsupported', 'Unknown action');
         }

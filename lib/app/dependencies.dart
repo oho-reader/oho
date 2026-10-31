@@ -20,6 +20,7 @@ import '../models/reader/reader.dart';
 import '../services/source/catalog.dart';
 import '../services/source/jsf_runtime.dart';
 import '../models/theme/theme.dart';
+import '../ui/sources/source_webview_page.dart';
 
 /// Application-owned dependencies, all using the same SQLite connection.
 class AppDependencies {
@@ -33,6 +34,7 @@ class AppDependencies {
     this.favorites,
     this.sources,
     this.downloads,
+    this.sourceWebView,
   );
 
   final AppDatabase database;
@@ -44,6 +46,7 @@ class AppDependencies {
   final Favorites favorites;
   final SourceService sources;
   final DownloadService downloads;
+  final SourceWebViewNavigation sourceWebView;
   Future<void>? _closing;
 
   static Future<AppDependencies> load() async {
@@ -60,6 +63,7 @@ class AppDependencies {
         Directory(p.join(support.path, 'local_comics')),
       );
       await local.initialize();
+      final sourceWebView = SourceWebViewNavigation();
       sources = SourceService(
         SourcesModel(
           SourcesRepository(database),
@@ -67,6 +71,7 @@ class AppDependencies {
         ),
         Directory(p.join(support.path, 'sources')),
         runtimeFactory: JsfSourceRuntime.start,
+        interact: sourceWebView.open,
       );
       await sources.initialize();
       downloads = DownloadService(
@@ -88,6 +93,7 @@ class AppDependencies {
         Favorites(FavoritesRepository(database)),
         sources,
         downloads,
+        sourceWebView,
       );
     } catch (_) {
       try {

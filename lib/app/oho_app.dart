@@ -29,6 +29,7 @@ class OhoApp extends StatefulWidget {
     this.database,
     this.sources,
     this.downloads,
+    this.navigatorKey,
   });
 
   final ReaderSettingsModel readerSettings;
@@ -40,6 +41,7 @@ class OhoApp extends StatefulWidget {
   final AppDatabase? database;
   final SourceService? sources;
   final DownloadService? downloads;
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
   State<OhoApp> createState() => _OhoAppState();
@@ -122,6 +124,7 @@ class _OhoAppState extends State<OhoApp> {
                   return MaterialApp(
                     debugShowCheckedModeBanner: false,
                     scaffoldMessengerKey: _messenger,
+                    navigatorKey: widget.navigatorKey,
                     themeMode: ThemeMode.values.byName(settings.mode.name),
                     theme: buildAppTheme(
                       schemes.resolve(settings.palette, Brightness.light),
