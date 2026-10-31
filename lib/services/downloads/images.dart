@@ -1,13 +1,9 @@
 import 'dart:typed_data';
-import 'dart:ui' as ui;
+
+import '../reader/images.dart';
 
 /// Rejects HTTP error bodies and broken images before a page is checkpointed.
 Future<void> validateDownloadedImage(Uint8List bytes) async {
-  final codec = await ui.instantiateImageCodec(bytes);
-  try {
-    final frame = await codec.getNextFrame();
-    frame.image.dispose();
-  } finally {
-    codec.dispose();
-  }
+  final image = await decodeComicImage(bytes);
+  image.dispose();
 }

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import '../comics/comics.dart';
+import 'images.dart';
 
 /// Decoded pages belong to the reading session, never to viewport widgets.
 /// Successful pages survive navigation, mode changes and Flutter cache eviction.
@@ -168,7 +169,7 @@ typedef PageDecoder = Future<ui.Image> Function(Uint8List bytes);
 
 Future<ui.Image> _decodeImage(Uint8List bytes) {
   final result = Completer<ui.Image>();
-  final stream = MemoryImage(bytes).resolve(ImageConfiguration.empty);
+  final stream = comicImageProvider(bytes).resolve(ImageConfiguration.empty);
   late ImageStreamListener listener;
   listener = ImageStreamListener(
     (info, synchronous) {

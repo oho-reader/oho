@@ -14,7 +14,16 @@ class ArchiveImporter {
   static const maxPages = 10000;
   static const maxImageBytes = 64 * 1024 * 1024;
   static const maxExtractedBytes = 2 * 1024 * 1024 * 1024;
-  static const _extensions = {'.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp'};
+  static const _extensions = {
+    '.jpg',
+    '.jpeg',
+    '.png',
+    '.webp',
+    '.gif',
+    '.bmp',
+    '.avif',
+    '.jxl',
+  };
 
   /// Extracts in a worker, returning only the page count, not the image bytes.
   static Future<int> extract(String source, String destination) =>

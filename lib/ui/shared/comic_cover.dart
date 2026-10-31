@@ -3,13 +3,14 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../services/comics/comics.dart';
+import '../../services/reader/images.dart';
 
 class ComicCover extends StatelessWidget {
   const ComicCover({super.key, this.image, this.loading = false});
 
   ComicCover.snapshot(AsyncSnapshot<Uint8List?> snapshot, {super.key})
     : image = snapshot.hasData && !snapshot.hasError
-          ? MemoryImage(snapshot.data!)
+          ? comicImageProvider(snapshot.data!, cacheWidth: 288)
           : null,
       loading =
           !snapshot.hasData &&

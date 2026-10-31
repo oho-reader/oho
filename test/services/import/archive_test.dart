@@ -25,6 +25,33 @@ void main() {
     return ArchiveImporter.extract(source.path, pages.path);
   }
 
+  test(
+    'ZIP, RAR and 7z import AVIF/JXL images with mixed-case extensions',
+    () async {
+      final avif = await File('test/fixtures/images/red.avif').readAsBytes();
+      final jxl = await File('test/fixtures/images/red.jxl').readAsBytes();
+      final zip = comicZip({'1.AVIF': avif, '2.jxl': jxl});
+      final writer = await koni.createArchiveFile(
+        source.path,
+        format: const koni.SevenZWriteFormat(),
+      );
+      try {
+        await writer.addBytes(koni.ArchiveEntrySpec(path: '1.AVIF'), avif);
+        await writer.addBytes(koni.ArchiveEntrySpec(path: '2.jxl'), jxl);
+      } finally {
+        await writer.close();
+      }
+      final sevenZ = await source.readAsBytes();
+      final rar = await File('test/fixtures/archives/modern-images.cbr')
+          .readAsBytes();
+      for (final bytes in [zip, rar, sevenZ]) {
+        expect(await extract(bytes), 2);
+        expect(await File('${pages.path}/0.page').readAsBytes(), avif);
+        expect(await File('${pages.path}/1.page').readAsBytes(), jxl);
+      }
+    },
+  );
+
   // Checked-in fixtures were created with RAR 6.24 (-ma4/-ma5 -m5,
   // -s for solid) and 7-Zip (-m0=lzma/-m0=lzma2 -ms=on/off).
   // They contain chapter2/{2.jpg,10.PNG}, chapter10/1.webp and notes.txt.
