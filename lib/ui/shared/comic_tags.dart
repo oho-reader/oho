@@ -5,8 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
-import '../../services/categories/categories.dart';
-import '../category/category_list_page.dart';
 import '../search/search_page.dart';
 
 class TagPill extends StatelessWidget {
@@ -79,33 +77,20 @@ class ComicTags extends ConsumerWidget {
 
   Future<void> _open(BuildContext context, WidgetRef ref, ComicTag tag) async {
     try {
-      if (tag.target != null) {
-        final catalog = await ref.read(categoryCatalogProvider.future);
-        final source = catalog?.entries
-            .where((s) => s.id == comic.sourceId)
-            .firstOrNull;
-        if (source != null && context.mounted) {
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => CategoryListPage(
-                entry: CategoryEntry(source, tag.name, tag.target!),
-              ),
-            ),
-          );
-        }
-      } else {
-        final search = await ref.read(searchCatalogProvider.future);
-        if (search?.entries.any((s) => s.id == comic.sourceId) != true ||
-            !context.mounted) {
-          return;
-        }
-        search!.select(comic.sourceId);
-        await Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => SearchPage(initialQuery: tag.name),
-          ),
-        );
+      final query = tag.searchQuery;
+      if (query == null || query.trim().isEmpty) return;
+      final search = await ref.read(searchCatalogProvider.future);
+      if (search?.entries.any((s) => s.id == comic.sourceId) != true ||
+          !context.mounted) {
+        return;
       }
+      search!.select(comic.sourceId);
+      search.record(query);
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SearchResultsPage(initialQuery: query),
+        ),
+      );
     } catch (error) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)
@@ -129,7 +114,7 @@ class ComicTags extends ConsumerWidget {
             index: colorIndex ?? groups.indexOf(tag.group ?? '标签'),
             compact: groupLabel == null,
             neutral: groupLabel != null,
-            onPressed: tag.target != null || canSearch
+            onPressed: canSearch && tag.searchQuery?.trim().isNotEmpty == true
                 ? () => _open(context, ref, tag)
                 : null,
           ),

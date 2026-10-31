@@ -9,27 +9,25 @@ class ComicTag {
     required this.kind,
     required this.name,
     this.group,
-    this.target,
+    this.searchQuery,
   });
 
   ComicTag.fromJson(Map data)
     : kind = data['kind'] as String,
       name = data['name'] as String,
       group = data['group'] as String?,
-      target = data['target'] == null
-          ? null
-          : Map<String, Object?>.unmodifiable(data['target'] as Map);
+      searchQuery = data['searchQuery'] as String?;
 
   final String kind;
   final String name;
   final String? group;
-  final Map<String, Object?>? target;
+  final String? searchQuery;
 
   Map<String, Object?> toJson() => {
     'kind': kind,
     'name': name,
     if (group != null) 'group': group,
-    if (target != null) 'target': target,
+    if (searchQuery != null) 'searchQuery': searchQuery,
   };
 }
 
