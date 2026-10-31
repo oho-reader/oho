@@ -195,121 +195,202 @@ Future<FavoriteViewSettings?> showFavoriteFilters(
   FavoriteViewSettings settings, {
   NetworkFavoriteFolder? remote,
   bool allowCustom = false,
-}) => showModalBottomSheet<FavoriteViewSettings>(
+}) => showDialog<FavoriteViewSettings>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  builder: (context) {
-    var draft = settings;
-    return StatefulBuilder(
-      builder: (context, setState) => Padding(
-        padding: const EdgeInsets.all(16),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('筛选与排序', style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 12),
-              Text('阅读状态', style: Theme.of(context).textTheme.titleSmall),
-              for (final state in FavoriteReadState.values)
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(state.label),
-                  value: draft.states.contains(state),
-                  onChanged: (value) => setState(() {
-                    final states = {...draft.states};
-                    if (value == true) {
-                      states.add(state);
-                    } else {
-                      states.remove(state);
-                    }
-                    draft = draft.copyWith(states: states);
-                  }),
-                ),
-              if (remote == null || remote.sorts.isNotEmpty || allowCustom) ...[
-                const Divider(),
-                Text('排序', style: Theme.of(context).textTheme.titleSmall),
-                if (remote == null) ...[
-                  DropdownButtonFormField<FavoriteSort>(
-                    initialValue:
-                        !allowCustom && draft.sort == FavoriteSort.custom
-                        ? FavoriteSort.added
-                        : draft.sort,
-                    items: [
-                      for (final sort in FavoriteSort.values)
-                        if (sort != FavoriteSort.custom || allowCustom)
-                          DropdownMenuItem(
-                            value: sort,
-                            child: Text(sort.label),
+  builder: (_) => _FavoriteFiltersDialog(
+    settings: settings,
+    remote: remote,
+    allowCustom: allowCustom,
+  ),
+);
+
+class _FavoriteFiltersDialog extends StatefulWidget {
+  const _FavoriteFiltersDialog({
+    required this.settings,
+    required this.remote,
+    required this.allowCustom,
+  });
+
+  final FavoriteViewSettings settings;
+  final NetworkFavoriteFolder? remote;
+  final bool allowCustom;
+
+  @override
+  State<_FavoriteFiltersDialog> createState() => _FavoriteFiltersDialogState();
+}
+
+class _FavoriteFiltersDialogState extends State<_FavoriteFiltersDialog> {
+  late var _draft =
+      widget.remote != null &&
+          !widget.allowCustom &&
+          widget.settings.sort == FavoriteSort.custom
+      ? widget.settings.copyWith(sort: FavoriteSort.newest)
+      : widget.settings;
+
+  String get _statesLabel =>
+      _draft.states.length == FavoriteReadState.values.length
+      ? '全部'
+      : _draft.states.isEmpty
+      ? '未选择'
+      : FavoriteReadState.values
+            .where(_draft.states.contains)
+            .map((state) => state.label)
+            .join('、');
+
+  Widget _row(String label, Widget field) {
+    if (MediaQuery.sizeOf(context).width < 348 ||
+        MediaQuery.textScalerOf(context).scale(14) > 20) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [Text(label), const SizedBox(height: 8), field],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(flex: 4, child: Text(label)),
+        const SizedBox(width: 12),
+        Expanded(flex: 5, child: field),
+      ],
+    );
+  }
+
+  Widget _readingStates() => MenuAnchor(
+    menuChildren: [
+      for (final state in FavoriteReadState.values)
+        CheckboxMenuButton(
+          value: _draft.states.contains(state),
+          closeOnActivate: false,
+          onChanged: (value) => setState(() {
+            final states = {..._draft.states};
+            if (value == true) {
+              states.add(state);
+            } else {
+              states.remove(state);
+            }
+            _draft = _draft.copyWith(states: states);
+          }),
+          child: Text(state.label),
+        ),
+    ],
+    builder: (context, controller, child) => OutlinedButton(
+      onPressed: () =>
+          controller.isOpen ? controller.close() : controller.open(),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Theme.of(context).colorScheme.onSurface,
+        minimumSize: const Size(0, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _statesLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const Icon(Icons.arrow_drop_down),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final remote = widget.remote;
+    const decoration = InputDecoration(
+      border: OutlineInputBorder(),
+      contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+    );
+    return AlertDialog(
+      title: const Text('筛选'),
+      scrollable: true,
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _row('阅读状态', _readingStates()),
+            if (remote == null ||
+                remote.sorts.isNotEmpty ||
+                widget.allowCustom) ...[
+              const SizedBox(height: 20),
+              _row(
+                '排序方式',
+                remote == null
+                    ? DropdownButtonFormField<FavoriteSort>(
+                        initialValue: _draft.sort,
+                        isExpanded: true,
+                        decoration: decoration,
+                        items: [
+                          for (final sort in FavoriteSort.values)
+                            DropdownMenuItem(
+                              value: sort,
+                              child: Text(sort.label),
+                            ),
+                        ],
+                        onChanged: (sort) => setState(
+                          () => _draft = _draft.copyWith(sort: sort),
+                        ),
+                      )
+                    : DropdownButtonFormField<String>(
+                        initialValue:
+                            _draft.sort == FavoriteSort.custom &&
+                                widget.allowCustom
+                            ? '__custom'
+                            : remote.sorts.containsKey(_draft.remoteSort)
+                            ? _draft.remoteSort
+                            : '__website',
+                        isExpanded: true,
+                        decoration: decoration,
+                        items: [
+                          if (widget.allowCustom)
+                            const DropdownMenuItem(
+                              value: '__custom',
+                              child: Text('自定义'),
+                            ),
+                          const DropdownMenuItem(
+                            value: '__website',
+                            child: Text('网站默认'),
                           ),
-                    ],
-                    onChanged: (sort) =>
-                        setState(() => draft = draft.copyWith(sort: sort)),
-                  ),
-                  if (draft.sort != FavoriteSort.custom)
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('升序'),
-                      value: draft.ascending,
-                      onChanged: (value) => setState(
-                        () => draft = draft.copyWith(ascending: value),
-                      ),
-                    ),
-                ] else ...[
-                  DropdownButtonFormField<String>(
-                    initialValue:
-                        draft.sort == FavoriteSort.custom && allowCustom
-                        ? '__custom'
-                        : remote.sorts.containsKey(draft.remoteSort)
-                        ? draft.remoteSort
-                        : '__website',
-                    items: [
-                      const DropdownMenuItem(
-                        value: '__website',
-                        child: Text('网站默认'),
-                      ),
-                      for (final entry in remote.sorts.entries)
-                        DropdownMenuItem(
-                          value: entry.key,
-                          child: Text(entry.value),
+                          for (final entry in remote.sorts.entries)
+                            DropdownMenuItem(
+                              value: entry.key,
+                              child: Text(entry.value),
+                            ),
+                        ],
+                        onChanged: (value) => setState(
+                          () => _draft = FavoriteViewSettings(
+                            states: _draft.states,
+                            sort: value == '__custom'
+                                ? FavoriteSort.custom
+                                : FavoriteSort.newest,
+                            remoteSort:
+                                value == '__custom' || value == '__website'
+                                ? null
+                                : value,
+                          ),
                         ),
-                      if (allowCustom)
-                        const DropdownMenuItem(
-                          value: '__custom',
-                          child: Text('自定义'),
-                        ),
-                    ],
-                    onChanged: (value) => setState(
-                      () => draft = FavoriteViewSettings(
-                        grid: draft.grid,
-                        states: draft.states,
-                        sort: value == '__custom'
-                            ? FavoriteSort.custom
-                            : FavoriteSort.added,
-                        remoteSort: value == '__custom' || value == '__website'
-                            ? null
-                            : value,
                       ),
-                    ),
-                  ),
-                ],
-              ],
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: () => Navigator.pop(context, draft),
-                  child: const Text('应用'),
-                ),
               ),
             ],
-          ),
+          ],
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _draft),
+          child: const Text('应用'),
+        ),
+      ],
     );
-  },
-);
+  }
+}
 
 /// Fetching remains cancellable; after commit starts, leaving is blocked until
 /// the single local transaction succeeds or fails.

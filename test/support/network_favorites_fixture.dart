@@ -10,6 +10,8 @@ const networkFavoriteScript = '''
 
 /// In-memory website behind the SourceRuntime seam, never a JavaScript engine.
 class NetworkFavoritesFixture {
+  bool failFolders = false;
+  String? failAddFolder;
   bool failSecondPage = false;
   bool duplicatePage = false;
   bool allowOrdering = false;
@@ -71,6 +73,9 @@ class _Runtime implements SourceRuntime {
     fixture.calls.add((method: method, args: {...args}));
     switch (method) {
       case 'getFavoriteFolders':
+        if (fixture.failFolders) {
+          throw const SourceException('requestFailed', 'Folders failed');
+        }
         return [
           for (final folder in fixture.folders)
             {
@@ -113,6 +118,9 @@ class _Runtime implements SourceRuntime {
         fixture.comics.remove(args['folderId']);
         return null;
       case 'addFavorite':
+        if (fixture.failAddFolder == args['folderId']) {
+          throw const SourceException('requestFailed', 'Add failed');
+        }
         final list = fixture.comics[args['folderId']]!;
         for (final id in args['comicIds'] as List) {
           if (!list.any((c) => c['id'] == id)) {

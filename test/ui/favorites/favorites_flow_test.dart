@@ -9,6 +9,7 @@ import 'package:oho/database/repositories/favorites.dart';
 import 'package:oho/database/repositories/history.dart';
 import 'package:oho/ui/favorites/favorite_selection_page.dart';
 import 'package:oho/models/favorites/favorites.dart';
+import 'package:oho/models/favorites/view_settings.dart';
 import 'package:oho/models/history/history.dart';
 import 'package:oho/ui/favorites/favorites_page.dart';
 import 'package:oho/ui/shared/comic_list.dart';
@@ -98,32 +99,163 @@ void main() {
   }
 
   testWidgets(
-    'Toolbar filters by reading state, searches current folder and remembers grid mode',
+    'Toolbar filters and searches while all folders always use list layout',
     (tester) async {
+      await tester.runAsync(() async {
+        await favorites.saveView('local/all', '{"grid":true}');
+        await favorites.saveView('local/$b', '{"grid":true}');
+      });
       await start(tester);
+      expect(find.byTooltip('切换网格'), findsNothing);
+      expect(find.byTooltip('切换列表'), findsNothing);
+      expect(find.byType(ComicList), findsOneWidget);
+      expect(find.byType(ComicGrid), findsNothing);
       expect(find.text('收藏'), findsWidgets);
       expect(find.byTooltip('文件夹菜单'), findsNothing);
       await tester.tap(find.byTooltip('筛选与排序'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(CheckboxListTile, '读完'));
-      await tester.tap(find.widgetWithText(CheckboxListTile, '未读完'));
+      expect(find.byType(AlertDialog), findsOneWidget);
+      expect(find.byType(BottomSheet), findsNothing);
+      await tester.tap(find.widgetWithText(OutlinedButton, '全部'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckboxMenuButton, '读完'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(CheckboxMenuButton, '未读完'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CheckboxMenuButton), findsNWidgets(3));
+      await tester.tap(find.text('阅读状态'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('应用'));
       await settle(tester);
       expect(find.text('First'), findsNothing);
       expect(find.text('Second'), findsOneWidget);
-      await tester.tap(find.byTooltip('切换网格'));
-      await settle(tester);
-      expect(find.byType(ComicGrid), findsOneWidget);
       await chooseList(tester, 'B');
+      expect(find.byType(ComicList), findsOneWidget);
       expect(find.byType(ComicGrid), findsNothing);
       await chooseList(tester, '全部');
-      expect(find.byType(ComicGrid), findsOneWidget);
+      expect(find.byType(ComicList), findsOneWidget);
+      expect(find.byType(ComicGrid), findsNothing);
       expect(find.text('First'), findsNothing);
       await tester.tap(find.byTooltip('搜索当前文件夹'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'absent');
       await settle(tester);
       expect(find.text('没有符合条件的漫画'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+    },
+  );
+
+  testWidgets(
+    'Default custom order is available in All and appends new comics after existing order',
+    (tester) async {
+      await start(tester);
+      List<String> titles() => tester
+          .widget<ComicListPage>(find.byType(ComicListPage))
+          .entries
+          .map((entry) => entry.title)
+          .toList();
+      expect(titles(), ['First', 'Second']);
+      await tester.tap(find.byTooltip('筛选与排序'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<DropdownButtonFormField<FavoriteSort>>(
+              find.byType(DropdownButtonFormField<FavoriteSort>),
+            )
+            .initialValue,
+        FavoriteSort.custom,
+      );
+      await tester.tap(find.text('应用'));
+      await settle(tester);
+      expect(find.byIcon(Icons.drag_handle), findsNothing);
+      final updating = () async {
+        await favorites.reorderComics(a, [
+          second.identity.key,
+          first.identity.key,
+        ]);
+        await favorites.add(
+          [const FavoriteItem(ComicIdentity('online', 'third'), 'Third')],
+          {a},
+        );
+      }();
+      await settle(tester);
+      await updating;
+      expect(titles(), ['First', 'Second', 'Third']);
+      await chooseList(tester, 'A');
+      expect(titles(), ['Second', 'First', 'Third']);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await settle(tester);
+    },
+  );
+
+  testWidgets(
+    'Combined sort options order local favorites and persist per folder',
+    (tester) async {
+      const summaries = [
+        ComicSummary(
+          sourceId: 'online',
+          id: 'zebra',
+          title: 'Zebra',
+          tags: [ComicTag(kind: 'author', name: 'Alpha')],
+        ),
+        ComicSummary(
+          sourceId: 'online',
+          id: 'apple',
+          title: 'Apple',
+          tags: [ComicTag(kind: 'author', name: 'Zeta')],
+        ),
+        ComicSummary(sourceId: 'online', id: 'missing', title: 'Missing'),
+      ];
+      await tester.runAsync(() async {
+        final list = await favorites.createList('Sorting');
+        for (final summary in summaries) {
+          await favorites.add(
+            [FavoriteItem(summary.identity, summary.title, summary: summary)],
+            {list},
+          );
+          await Future<void>.delayed(const Duration(milliseconds: 2));
+        }
+      });
+      await start(tester);
+      await chooseList(tester, 'Sorting');
+      List<String> titles() => tester
+          .widget<ComicListPage>(find.byType(ComicListPage))
+          .entries
+          .map((entry) => entry.title)
+          .toList();
+      for (final (label, expected) in [
+        ('名称升序', ['Apple', 'Missing', 'Zebra']),
+        ('名称降序', ['Zebra', 'Missing', 'Apple']),
+        ('最早优先', ['Zebra', 'Apple', 'Missing']),
+        ('最新优先', ['Missing', 'Apple', 'Zebra']),
+        ('作者', ['Zebra', 'Apple', 'Missing']),
+      ]) {
+        await tester.tap(find.byTooltip('筛选与排序'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(DropdownButtonFormField<FavoriteSort>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(label).last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('应用'));
+        await settle(tester);
+        expect(titles(), expected, reason: label);
+      }
+      await chooseList(tester, 'A');
+      await chooseList(tester, 'Sorting');
+      expect(titles(), ['Zebra', 'Apple', 'Missing']);
+      await tester.tap(find.byTooltip('筛选与排序'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<FavoriteSort>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('自定义').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('应用'));
+      await settle(tester);
+      expect(find.byIcon(Icons.drag_handle), findsNothing);
+      expect(find.byType(ComicListPage), findsOneWidget);
+      expect(titles(), ['Zebra', 'Apple', 'Missing']);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await settle(tester);

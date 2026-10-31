@@ -54,10 +54,10 @@ void main() {
         throwsStateError,
       );
       expect((await store.load()).customOrders[a], snapshot.customOrders[a]);
-      await store.saveView('local/$a', '{"grid":true}');
+      await store.saveView('local/$a', '{"sort":"title"}');
       expect(
         await Favorites(FavoritesRepository(database)).view('local/$a'),
-        '{"grid":true}',
+        '{"sort":"title"}',
       );
     },
   );

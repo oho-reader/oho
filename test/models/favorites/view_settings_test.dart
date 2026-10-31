@@ -36,21 +36,32 @@ void main() {
       expect(none.includes(history(true)), isFalse);
     },
   );
+  test('Custom is the default when no sorting is configured', () {
+    expect(const FavoriteViewSettings().sort, FavoriteSort.custom);
+    expect(FavoriteViewSettings.decode(null).sort, FavoriteSort.custom);
+    expect(FavoriteViewSettings.decode('{}').sort, FavoriteSort.custom);
+  });
+
+  test('Every combined sorting option survives persistence', () {
+    for (final sort in FavoriteSort.values) {
+      final settings = FavoriteViewSettings(sort: sort);
+      expect(FavoriteViewSettings.decode(settings.encode()).sort, sort);
+      expect(settings.encode(), isNot(contains('ascending')));
+    }
+  });
+
   test(
     'View settings round trip including an explicitly empty state filter',
     () {
       const settings = FavoriteViewSettings(
-        grid: true,
         states: {},
         sort: FavoriteSort.custom,
-        ascending: true,
         remoteSort: 'server-title',
       );
       final restored = FavoriteViewSettings.decode(settings.encode());
-      expect(restored.grid, isTrue);
+      expect(settings.encode(), isNot(contains('grid')));
       expect(restored.states, isEmpty);
       expect(restored.sort, FavoriteSort.custom);
-      expect(restored.ascending, isTrue);
       expect(restored.remoteSort, 'server-title');
     },
   );

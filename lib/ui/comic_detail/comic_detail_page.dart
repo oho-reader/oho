@@ -8,8 +8,6 @@ import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
 import '../../models/favorites/favorites.dart';
 import '../../models/history/history.dart';
-import '../../services/favorites/network_favorites.dart';
-import '../favorites/network_favorite_selection_page.dart';
 import '../downloads/chapter_download_page.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
@@ -111,36 +109,14 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         summary: controller.details.summary,
       );
       final sources = ref.read(sourceCatalogProvider);
-      if (sources?.model.favoriteSources.any(
-            (s) => s.id == item.identity.source,
-          ) ==
-          true) {
-        final network = await chooseNetworkFavoriteDestination(context);
-        if (network == null || !mounted) return;
-        if (network) {
-          final plugin = await sources!.load(item.identity.source);
-          if (!mounted) return;
-          await Navigator.of(context).push(
-            MaterialPageRoute<bool>(
-              builder: (_) => NetworkFavoriteSelectionPage(
-                service: NetworkFavorites(plugin),
-                items: [item],
-                editing: true,
-              ),
-            ),
-          );
-          if (mounted) {
-            ref.invalidate(networkFavoriteFoldersProvider);
-            ref.invalidate(networkFavoriteComicsProvider);
-          }
-          return;
-        }
-      }
-      if (!mounted) return;
       if (isFavorite) {
-        await openEditFavoriteLists(context, store, item);
+        await openEditFavoriteLists(context, store, item, sources: sources);
       } else {
-        await openAddToFavorites(context, store, [item]);
+        await openAddToFavorites(context, store, [item], sources: sources);
+      }
+      if (mounted) {
+        ref.invalidate(networkFavoriteFoldersProvider);
+        ref.invalidate(networkFavoriteComicsProvider);
       }
     } catch (error) {
       if (mounted) {
@@ -254,24 +230,12 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                           child: Text('暂无章节'),
                         ),
                       if (controller.canExpand || controller.expanded)
-                        TextButton(
+                        _expansionButton(
+                          expanded: controller.expanded,
                           onPressed: controller.toggleExpanded,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                controller.expanded
-                                    ? Icons.expand_less
-                                    : Icons.expand_more,
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                controller.expanded
-                                    ? '收起章节'
-                                    : '显示全部 (${controller.groupChapterCount}${controller.directory.complete ? '' : '+'})',
-                              ),
-                            ],
-                          ),
+                          label: controller.expanded
+                              ? '收起章节'
+                              : '显示全部 (${controller.groupChapterCount}${controller.directory.complete ? '' : '+'})',
                         ),
                     ],
                   );
@@ -343,7 +307,10 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                   children: [
                     Text(
                       summary.title,
-                      style: Theme.of(context).textTheme.headlineSmall,
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text(
@@ -449,43 +416,25 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
               onRetry: controller.loadDetails,
             ),
 
-          if (details.description?.isNotEmpty == true) ...[
+          if (details.description?.trim().isNotEmpty == true) ...[
             _sectionHeading('简介'),
-            Text(
-              details.description!,
-              style: theme.textTheme.bodyLarge?.copyWith(height: 1.6),
-              maxLines: _descriptionExpanded ? null : 4,
-              overflow: _descriptionExpanded
-                  ? TextOverflow.visible
-                  : TextOverflow.ellipsis,
-            ),
-            TextButton(
-              onPressed: () =>
-                  setState(() => _descriptionExpanded = !_descriptionExpanded),
-              child: Text(_descriptionExpanded ? '收起简介' : '展开简介'),
-            ),
+            _description(details.description!),
           ],
           if (groups.isNotEmpty || details.status?.isNotEmpty == true) ...[
             _sectionHeading('信息'),
             for (final (index, entry) in groups.entries.indexed)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(entry.key, style: theme.textTheme.labelLarge),
-                    const SizedBox(height: 6),
-                    ComicTags(
-                      comic: ComicSummary(
-                        sourceId: summary.sourceId,
-                        id: summary.id,
-                        title: summary.title,
-                        tags: entry.value,
-                      ),
-                      compact: false,
-                      colorIndex: index,
-                    ),
-                  ],
+                child: ComicTags(
+                  comic: ComicSummary(
+                    sourceId: summary.sourceId,
+                    id: summary.id,
+                    title: summary.title,
+                    tags: entry.value,
+                  ),
+                  compact: false,
+                  colorIndex: index,
+                  groupLabel: entry.key,
                 ),
               ),
             if (details.status?.isNotEmpty == true)
@@ -560,6 +509,61 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     );
   }
 
+  Widget _expansionButton({
+    required bool expanded,
+    required String label,
+    required VoidCallback onPressed,
+  }) => TextButton(
+    onPressed: onPressed,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(expanded ? Icons.expand_less : Icons.expand_more),
+        const SizedBox(width: 8),
+        Text(label),
+      ],
+    ),
+  );
+
+  Widget _description(String description) => LayoutBuilder(
+    builder: (context, constraints) {
+      final style = DefaultTextStyle.of(context).style
+          .merge(Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.6));
+      final painter = TextPainter(
+        text: TextSpan(text: description, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        locale: Localizations.maybeLocaleOf(context),
+        maxLines: 4,
+        ellipsis: '…',
+      )..layout(maxWidth: constraints.maxWidth);
+      final canExpand = painter.didExceedMaxLines;
+      painter.dispose();
+      final collapsed = canExpand && !_descriptionExpanded;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            description,
+            style: style,
+            maxLines: collapsed ? 4 : null,
+            overflow: collapsed ? TextOverflow.ellipsis : TextOverflow.visible,
+          ),
+          if (canExpand)
+            Center(
+              child: _expansionButton(
+                expanded: _descriptionExpanded,
+                label: _descriptionExpanded ? '收起简介' : '展开简介',
+                onPressed: () => setState(
+                  () => _descriptionExpanded = !_descriptionExpanded,
+                ),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
   ButtonStyle get _secondaryActionStyle => OutlinedButton.styleFrom(
     minimumSize: const Size(0, 42),
     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -613,7 +617,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             child: Text(
               chapter.title,
               textAlign: TextAlign.center,
-              maxLines: 2,
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
             ),
           ),

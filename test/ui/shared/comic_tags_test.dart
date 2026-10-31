@@ -41,6 +41,73 @@ void expectTwoCompleteRows(WidgetTester tester) {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'Detail group uses an inline colored label and neutral wrapping tags in $brightness',
+      (tester) async {
+        final theme = ThemeData(
+          colorSchemeSeed: Colors.blue,
+          brightness: brightness,
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: theme,
+              home: const Scaffold(
+                body: Align(
+                  alignment: Alignment.topLeft,
+                  child: SizedBox(
+                    width: 220,
+                    child: ComicTags(
+                      comic: comic,
+                      compact: false,
+                      groupLabel: '标签',
+                      colorIndex: 2,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        final label = find.widgetWithText(TagPill, '标签');
+        final first = find.widgetWithText(TagPill, '标签一');
+        expect(tester.getTopLeft(label).dy, tester.getTopLeft(first).dy);
+        expect(
+          tester.getTopLeft(label).dx,
+          lessThan(tester.getTopLeft(first).dx),
+        );
+        final pills = tester.widgetList<TagPill>(find.byType(TagPill)).toList();
+        expect(pills, hasLength(comic.tags.length + 1));
+        expect(pills.first.neutral, isFalse);
+        expect(
+          pills.skip(1).every((pill) => pill.neutral && !pill.compact),
+          isTrue,
+        );
+        final labelMaterial = tester.widget<Material>(
+          find.descendant(of: label, matching: find.byType(Material)),
+        );
+        final valueMaterial = tester.widget<Material>(
+          find.descendant(of: first, matching: find.byType(Material)),
+        );
+        expect(labelMaterial.color, theme.colorScheme.tertiaryContainer);
+        expect(valueMaterial.color, theme.colorScheme.surfaceContainer);
+        final region = tester.getRect(find.byType(ComicTags));
+        final rects = pills
+            .map(
+              (pill) => tester.getRect(find.widgetWithText(TagPill, pill.text)),
+            )
+            .toList();
+        expect(rects.map((rect) => rect.top).toSet().length, greaterThan(2));
+        for (final rect in rects) {
+          expect(rect.left, greaterThanOrEqualTo(region.left));
+          expect(rect.right, lessThanOrEqualTo(region.right));
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'Compact tags show exactly two complete rows without a third-row sliver',
     (tester) async {

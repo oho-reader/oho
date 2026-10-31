@@ -33,6 +33,8 @@ class _Catalog extends ComicsService {
   String? missingChapterId;
   int pages = 0;
   bool grouped = false;
+  String? description = 'Description';
+  String chapterPrefix = 'Chapter';
   final opened = <String>[];
   @override
   Future<ComicDetails> details(
@@ -43,7 +45,7 @@ class _Catalog extends ComicsService {
     return ComicDetails.merge(summary, {
       'id': summary.id,
       'title': 'Full title',
-      'description': 'Description',
+      'description': description,
       'status': '连载中',
       'tags': [
         {'kind': 'author', 'group': '创作者', 'name': 'Author'},
@@ -63,7 +65,7 @@ class _Catalog extends ComicsService {
             for (var i = start; i < start + 10 && i <= 25; i++)
               {
                 'id': '$i',
-                'title': 'Chapter $i',
+                'title': '$chapterPrefix $i',
                 'order': i,
                 if (grouped && i <= 12) 'group': {'id': 'main', 'title': '正篇'},
                 if (grouped && i > 12 && i <= 24)
@@ -169,6 +171,105 @@ void main() {
     await settle(tester);
   }
 
+  for (final description in [
+    null,
+    '',
+    ' \n ',
+    'Short description',
+    'One\nTwo\nThree\nFour',
+  ]) {
+    testWidgets(
+      'Description without overflow has no expand button: $description',
+      (tester) async {
+        catalog.description = description;
+        await mount(tester);
+        expect(find.text('展开简介'), findsNothing);
+        expect(find.text('收起简介'), findsNothing);
+        expect(
+          find.text('简介'),
+          description?.trim().isNotEmpty == true
+              ? findsOneWidget
+              : findsNothing,
+        );
+        await finish(tester);
+      },
+    );
+  }
+
+  testWidgets(
+    'Overflowing description expands and collapses using the chapter expansion style',
+    (tester) async {
+      const description = 'One\nTwo\nThree\nFour\nFive';
+      catalog.description = description;
+      await mount(tester);
+      final expand = find.widgetWithText(TextButton, '展开简介');
+      expect(expand, findsOneWidget);
+      expect(tester.widget<Text>(find.text(description)).maxLines, 4);
+      expect(
+        find.descendant(of: expand, matching: find.byIcon(Icons.expand_more)),
+        findsOneWidget,
+      );
+      expect(
+        tester.getCenter(expand).dx,
+        tester.view.physicalSize.width / tester.view.devicePixelRatio / 2,
+      );
+      await tester.ensureVisible(expand);
+      await tester.tap(expand);
+      await settle(tester);
+      expect(tester.widget<Text>(find.text(description)).maxLines, isNull);
+      final collapse = find.widgetWithText(TextButton, '收起简介');
+      expect(
+        find.descendant(of: collapse, matching: find.byIcon(Icons.expand_less)),
+        findsOneWidget,
+      );
+      await tester.ensureVisible(collapse);
+      await tester.tap(collapse);
+      await settle(tester);
+      expect(tester.widget<Text>(find.text(description)).maxLines, 4);
+      await finish(tester);
+    },
+  );
+
+  testWidgets('Description overflow follows available width and text scale', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    catalog.description = '这是一段会根据页面宽度和字体大小自动换行的简介。' * 2;
+    await mount(tester);
+    expect(find.text('展开简介'), findsNothing);
+    await mount(tester, textScale: 2);
+    expect(find.text('展开简介'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await finish(tester);
+  });
+
+  testWidgets('Long chapter names stay on one line with ellipsis', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 740);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    catalog.chapterPrefix = 'A very long chapter title that should never wrap';
+    await mount(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('1')),
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    final button = find.byKey(const ValueKey('1'));
+    final label = tester.widget<Text>(
+      find.descendant(of: button, matching: find.byType(Text)),
+    );
+    expect(label.maxLines, 1);
+    expect(label.overflow, TextOverflow.ellipsis);
+    expect(tester.takeException(), isNull);
+    await finish(tester);
+  });
+
   testWidgets('Queue button toggles and entering reader removes the comic', (
     tester,
   ) async {
@@ -244,6 +345,15 @@ void main() {
     (tester) async {
       await mount(tester);
       expect(find.text('Full title'), findsOneWidget);
+      expect(tester.widget<Text>(find.text('Full title')).style?.fontSize, 20);
+      expect(
+        tester.getTopLeft(find.text('创作者')).dy,
+        tester.getTopLeft(find.text('Author')).dy,
+      );
+      expect(
+        tester.getTopLeft(find.text('主题')).dy,
+        tester.getTopLeft(find.text('Adventure')).dy,
+      );
       expect(find.text('Author'), findsOneWidget);
       expect(find.text('Adventure'), findsOneWidget);
       expect(find.text('Description'), findsOneWidget);
@@ -380,6 +490,7 @@ void main() {
         100,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.pumpAndSettle();
       expect(find.text('默认'), findsNothing);
       final first = tester.getRect(find.byKey(const ValueKey('1')));
       final second = tester.getRect(find.byKey(const ValueKey('2')));

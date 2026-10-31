@@ -5,7 +5,6 @@ import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
 import '../../models/favorites/favorites.dart';
 import '../../models/favorites/view_settings.dart';
-import '../../models/history/history.dart';
 import '../../services/favorites/network_favorites.dart';
 import '../history/history_controller.dart';
 import '../shared/comic_cover.dart';
@@ -152,16 +151,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                 ),
               ),
               IconButton(
-                tooltip: settings.grid ? '切换列表' : '切换网格',
-                icon: Icon(settings.grid ? Icons.view_list : Icons.grid_view),
-                onPressed: () => _perform(
-                  () => _saveView(
-                    viewKey,
-                    settings.copyWith(grid: !settings.grid),
-                  ),
-                ),
-              ),
-              IconButton(
                 tooltip: '筛选与排序',
                 icon: const Icon(Icons.filter_list),
                 onPressed: () => _perform(() async {
@@ -169,25 +158,12 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                     context,
                     settings,
                     remote: folder,
-                    allowCustom: service == null
-                        ? selectedId != null
-                        : folder?.capabilities.contains('reorder') == true,
+                    allowCustom:
+                        service == null ||
+                        folder?.capabilities.contains('reorder') == true,
                   );
                   if (value == null || !mounted) return;
                   await _saveView(viewKey, value);
-                  if (value.sort == FavoriteSort.custom &&
-                      settings.sort != FavoriteSort.custom &&
-                      mounted) {
-                    await _orderComics(
-                      snapshot,
-                      selectedId,
-                      value,
-                      viewKey,
-                      service: service,
-                      folder: folder,
-                      remote: remote,
-                    );
-                  }
                 }),
               ),
               IconButton(
@@ -371,7 +347,22 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             .where((c) => included(snapshot.summary(c)))
             .toList();
         if (_sourceId == null) {
-          _sortLocal(local, settings, snapshot, selectedId, progress);
+          final authors = settings.sort == FavoriteSort.author
+              ? {
+                  for (final comic in local)
+                    comic.identity.key:
+                        (ref
+                                    .watch(favoriteSummaryProvider(comic))
+                                    .asData
+                                    ?.value ??
+                                snapshot.summary(comic))
+                            .authors
+                            .map((name) => name.trim().toLowerCase())
+                            .where((name) => name.isNotEmpty)
+                            .join('、'),
+                }
+              : const <String, String>{};
+          _sortLocal(local, settings, snapshot, selectedId, authors);
         }
         final entries = <ComicListEntry>[
           if (_sourceId == null)
@@ -433,7 +424,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
         return AbsorbPointer(
           absorbing: _busy,
           child: ComicListPage(
-            key: ValueKey('$viewKey/${settings.grid}'),
+            key: ValueKey(viewKey),
             title: '收藏',
             entries: metadata.decorate(entries),
             drawer: FavoriteFolderDrawer(
@@ -467,7 +458,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               folder: folder,
               remote: remote,
             ),
-            grid: settings.grid,
             showSelectionAction: false,
             emptyText: query.isNotEmpty || settings.states.length != 3
                 ? '没有符合条件的漫画'
@@ -556,7 +546,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     FavoriteViewSettings settings,
     FavoritesSnapshot snapshot,
     int? id,
-    Map<String, HistoryEntry> progress,
+    Map<String, String> authors,
   ) {
     if (settings.sort == FavoriteSort.custom && id != null) {
       final order = {
@@ -577,27 +567,29 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     comics.sort((a, b) {
       final int result;
       switch (settings.sort) {
-        case FavoriteSort.title:
+        case FavoriteSort.titleAscending:
           result = a.title.toLowerCase().compareTo(b.title.toLowerCase());
-        case FavoriteSort.lastRead:
-          result =
-              (progress[a.identity.key]?.lastReadAt.microsecondsSinceEpoch ?? 0)
-                  .compareTo(
-                    progress[b.identity.key]
-                            ?.lastReadAt
-                            .microsecondsSinceEpoch ??
-                        0,
-                  );
-        default:
+        case FavoriteSort.titleDescending:
+          result = b.title.toLowerCase().compareTo(a.title.toLowerCase());
+        case FavoriteSort.author:
+          final first = authors[a.identity.key] ?? '';
+          final second = authors[b.identity.key] ?? '';
+          result = first.isEmpty != second.isEmpty
+              ? first.isEmpty
+                    ? 1
+                    : -1
+              : first.compareTo(second);
+        case FavoriteSort.oldest:
+        case FavoriteSort.custom:
           result = (added[a.identity.key] ?? a.addedAt).compareTo(
             added[b.identity.key] ?? b.addedAt,
           );
+        case FavoriteSort.newest:
+          result = (added[b.identity.key] ?? b.addedAt).compareTo(
+            added[a.identity.key] ?? a.addedAt,
+          );
       }
-      return result == 0
-          ? a.identity.key.compareTo(b.identity.key)
-          : settings.ascending
-          ? result
-          : -result;
+      return result == 0 ? a.identity.key.compareTo(b.identity.key) : result;
     });
   }
 }

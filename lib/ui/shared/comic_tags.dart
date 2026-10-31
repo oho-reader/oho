@@ -15,10 +15,14 @@ class TagPill extends StatelessWidget {
     required this.text,
     this.index = 0,
     this.onPressed,
+    this.compact = true,
+    this.neutral = false,
   });
   final String text;
   final int index;
   final VoidCallback? onPressed;
+  final bool compact;
+  final bool neutral;
 
   @override
   Widget build(BuildContext context) {
@@ -28,12 +32,18 @@ class TagPill extends StatelessWidget {
       (colors.secondaryContainer, colors.onSecondaryContainer),
       (colors.tertiaryContainer, colors.onTertiaryContainer),
     ];
-    final color = palette[index % palette.length];
+    final color = neutral
+        ? (colors.surfaceContainer, colors.onSurface)
+        : palette[index % palette.length];
     final label = Text(
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.labelMedium?.copyWith(color: color.$2),
+      style:
+          (compact
+                  ? Theme.of(context).textTheme.labelMedium
+                  : Theme.of(context).textTheme.bodyMedium)
+              ?.copyWith(color: color.$2),
     );
     return Material(
       color: color.$1,
@@ -42,7 +52,10 @@ class TagPill extends StatelessWidget {
       child: InkWell(
         onTap: onPressed,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 9 : 16,
+            vertical: compact ? 4 : 8,
+          ),
           child: label,
         ),
       ),
@@ -57,10 +70,12 @@ class ComicTags extends ConsumerWidget {
     required this.comic,
     this.compact = true,
     this.colorIndex,
-  });
+    this.groupLabel,
+  }) : assert(groupLabel == null || !compact);
   final ComicSummary comic;
   final bool compact;
   final int? colorIndex;
+  final String? groupLabel;
 
   Future<void> _open(BuildContext context, WidgetRef ref, ComicTag tag) async {
     try {
@@ -112,13 +127,25 @@ class ComicTags extends ConsumerWidget {
           child: TagPill(
             text: tag.name,
             index: colorIndex ?? groups.indexOf(tag.group ?? '标签'),
+            compact: groupLabel == null,
+            neutral: groupLabel != null,
             onPressed: tag.target != null || canSearch
                 ? () => _open(context, ref, tag)
                 : null,
           ),
         ),
     ];
-    if (!compact) return Wrap(spacing: 4, runSpacing: 4, children: pills);
+    if (!compact) {
+      return Wrap(
+        spacing: groupLabel == null ? 4 : 8,
+        runSpacing: groupLabel == null ? 4 : 8,
+        children: [
+          if (groupLabel != null)
+            TagPill(text: groupLabel!, index: colorIndex ?? 0, compact: false),
+          ...pills,
+        ],
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final visible = <Widget>[];
