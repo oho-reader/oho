@@ -168,149 +168,203 @@ void main() {
     },
   );
 
-  testWidgets('Account form, failure, relogin and logout follow source state', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.runAsync(() async {
-      var loggedIn = false;
-      const declarations = <Map<String, Object?>>[
-        {'key': 'username', 'type': 'textfield', 'label': '用户名'},
-        {'key': 'password', 'type': 'textfield', 'label': '密码', 'secret': true},
-        {
-          'key': 'signin',
-          'type': 'button',
-          'label': '登录',
-          'role': 'login',
-          'loggedIn': false,
-          'form': ['username', 'password'],
-        },
-        {'key': 'signout', 'type': 'button', 'label': '退出登录', 'role': 'logout'},
-        {
-          'key': 'refresh',
-          'type': 'button',
-          'label': '刷新域名列表',
-          'actionLabel': '刷新',
-        },
-      ];
-      final runtime = UiSourceRuntime();
-      runtime.declaration.addAll({
-        'methods': [
-          ...runtime.description['methods'] as List,
-          'getSettings',
-          'onAction',
-        ],
-        'settings': declarations,
-      });
-      runtime.handlers['getSettings'] = (_) => [
-        for (final setting in declarations)
-          if (setting['role'] == 'login')
-            {...setting, 'loggedIn': loggedIn}
-          else
-            setting,
-      ];
-      final harness = await UiSourceHarness.create(runtime: runtime);
-      addTearDown(harness.close);
-      final catalog = harness.sources;
-      final plugin = await catalog.load('example.demo');
-      await catalog.applySettings('example.demo', {
-        'username': 'saved-user',
-        'password': 'old-secret',
-      });
-      runtime.handlers['onAction'] = (args) async {
-        if (args['key'] == 'signout') {
-          loggedIn = false;
-          return {'message': '已注销'};
-        }
-        if (args['key'] == 'signin') {
-          if (await plugin.settingValue('password') != 'new-secret') {
-            throw const SourceException('loginRequired', '密码错误');
+  testWidgets(
+    'Transient account form, failure and logout follow source state',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.runAsync(() async {
+        var loggedIn = false;
+        const declarations = <Map<String, Object?>>[
+          {'key': 'username', 'type': 'textfield', 'label': '用户名'},
+          {
+            'key': 'password',
+            'type': 'textfield',
+            'label': '密码',
+            'secret': true,
+          },
+          {
+            'key': 'signin',
+            'type': 'button',
+            'label': '登录',
+            'role': 'login',
+            'loggedIn': false,
+            'form': ['username', 'password', 'webLogin'],
+          },
+          {
+            'key': 'webLogin',
+            'type': 'button',
+            'label': '通过 WebView 登录',
+            'icon': 'login',
+          },
+          {
+            'key': 'signout',
+            'type': 'button',
+            'label': '退出登录',
+            'role': 'logout',
+          },
+          {
+            'key': 'refresh',
+            'type': 'button',
+            'label': '刷新域名列表',
+            'actionLabel': '刷新',
+          },
+        ];
+        final runtime = UiSourceRuntime();
+        runtime.declaration.addAll({
+          'methods': [
+            ...runtime.description['methods'] as List,
+            'getSettings',
+            'onAction',
+          ],
+          'settings': declarations,
+        });
+        runtime.handlers['getSettings'] = (_) => [
+          for (final setting in declarations)
+            if (setting['role'] == 'login')
+              {...setting, 'loggedIn': loggedIn}
+            else
+              setting,
+        ];
+        final harness = await UiSourceHarness.create(runtime: runtime);
+        addTearDown(harness.close);
+        final catalog = harness.sources;
+        final plugin = await catalog.load('example.demo');
+        await catalog.applySettings('example.demo', {
+          'username': 'saved-user',
+          'password': 'old-secret',
+        });
+        await expectLater(
+          catalog.runAction(
+            'example.demo',
+            'refresh',
+            values: {'password': 'bad'},
+          ),
+          throwsA(isA<SourceException>()),
+        );
+        await expectLater(
+          catalog.runAction(
+            'example.demo',
+            'signin',
+            values: {'unknown': 'bad'},
+          ),
+          throwsA(isA<SourceException>()),
+        );
+        runtime.handlers['onAction'] = (args) async {
+          if (args['key'] == 'webLogin') {
+            expect(args['values'], {'username': '', 'password': ''});
+            loggedIn = true;
+            return {'message': '网页登录成功'};
           }
-          expect(await plugin.settingValue('username'), 'new-user');
-          loggedIn = true;
-          return {'message': '登录成功'};
-        }
-        return null;
-      };
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [sourceCatalogProvider.overrideWithValue(catalog)],
-          child: const MaterialApp(home: SourcesPage()),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('example.demo'));
-      await tester.pumpAndSettle();
-      expect(find.text('用户名'), findsNothing);
-      expect(find.text('密码'), findsNothing);
-      expect(find.text('执行'), findsNothing);
-      expect(find.text('注销'), findsNothing);
-      expect(find.text('重新登录'), findsNothing);
-      expect(find.byIcon(Icons.login), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, '刷新'), findsOneWidget);
+          if (args['key'] == 'signout') {
+            loggedIn = false;
+            return {'message': '已注销'};
+          }
+          if (args['key'] == 'signin') {
+            final values = args['values']! as Map;
+            expect(await plugin.settingValue('username'), 'saved-user');
+            expect(await plugin.settingValue('password'), 'old-secret');
+            if (values['password'] != 'new-secret') {
+              throw const SourceException('loginRequired', '密码错误');
+            }
+            expect(values['username'], 'new-user');
+            loggedIn = true;
+            return {'message': '登录成功'};
+          }
+          return null;
+        };
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [sourceCatalogProvider.overrideWithValue(catalog)],
+            child: const MaterialApp(home: SourcesPage()),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('example.demo'));
+        await tester.pumpAndSettle();
+        expect(find.text('用户名'), findsNothing);
+        expect(find.text('密码'), findsNothing);
+        expect(find.text('执行'), findsNothing);
+        expect(find.text('注销'), findsNothing);
+        expect(find.text('重新登录'), findsNothing);
+        expect(find.byIcon(Icons.login), findsOneWidget);
+        expect(find.text('通过 WebView 登录'), findsNothing);
+        expect(find.widgetWithText(FilledButton, '刷新'), findsOneWidget);
 
-      await tester.tap(find.text('登录'));
-      await tester.pumpAndSettle();
-      final fields = find.byType(TextField);
-      expect(fields, findsNWidgets(2));
-      expect(
-        tester.widget<TextField>(fields.at(0)).controller!.text,
-        'saved-user',
-      );
-      final password = tester.widget<TextField>(fields.at(1));
-      expect(password.obscureText, isTrue);
-      expect(password.controller!.text, isEmpty);
-      expect(find.text('old-secret'), findsNothing);
-      await tester.enterText(fields.at(0), 'new-user');
-      await tester.enterText(fields.at(1), 'bad-secret');
-      await tester.tap(find.widgetWithText(FilledButton, '登录'));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('密码错误'), findsOneWidget);
-      expect(fields, findsNWidgets(2));
-      expect(loggedIn, isFalse);
+        await tester.tap(find.text('登录'));
+        await tester.pumpAndSettle();
+        final fields = find.byType(TextField);
+        expect(fields, findsNWidgets(2));
+        expect(
+          tester.widget<TextField>(fields.at(0)).controller!.text,
+          isEmpty,
+        );
+        final password = tester.widget<TextField>(fields.at(1));
+        expect(password.obscureText, isTrue);
+        expect(password.controller!.text, isEmpty);
+        expect(find.text('old-secret'), findsNothing);
+        await tester.enterText(fields.at(0), 'new-user');
+        await tester.enterText(fields.at(1), 'bad-secret');
+        await tester.tap(find.widgetWithText(FilledButton, '登录'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('密码错误'), findsOneWidget);
+        expect(fields, findsNWidgets(2));
+        expect(loggedIn, isFalse);
 
-      // Retrying with the original username must not use a stale form snapshot.
-      await tester.enterText(fields.at(0), 'saved-user');
-      await tester.tap(find.widgetWithText(FilledButton, '登录'));
-      await tester.pumpAndSettle();
-      expect(await plugin.settingValue('username'), 'saved-user');
-      await tester.enterText(fields.at(0), 'new-user');
-      await tester.enterText(fields.at(1), 'new-secret');
-      await tester.tap(find.widgetWithText(FilledButton, '登录'));
-      await tester.pumpAndSettle();
-      expect(find.byType(TextField), findsNothing);
-      expect(find.text('重新登录'), findsOneWidget);
-      expect(find.text('注销'), findsOneWidget);
-      expect(find.byIcon(Icons.refresh), findsOneWidget);
-      expect(find.byIcon(Icons.logout), findsOneWidget);
-      expect(find.text('登录'), findsNothing);
-      expect(find.text('new-secret'), findsNothing);
+        // Failed attempts never persist the submitted form.
+        await tester.enterText(fields.at(0), 'saved-user');
+        await tester.tap(find.widgetWithText(FilledButton, '登录'));
+        await tester.pumpAndSettle();
+        expect(await plugin.settingValue('username'), 'saved-user');
+        await tester.enterText(fields.at(0), 'new-user');
+        await tester.enterText(fields.at(1), 'new-secret');
+        await tester.tap(find.widgetWithText(FilledButton, '登录'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsNothing);
+        expect(find.text('重新登录'), findsNothing);
+        expect(find.text('注销'), findsOneWidget);
+        expect(find.byIcon(Icons.login), findsNothing);
+        expect(find.byIcon(Icons.logout), findsOneWidget);
+        expect(find.text('登录'), findsNothing);
+        expect(find.text('new-secret'), findsNothing);
 
-      await tester.tap(find.text('重新登录'));
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<TextField>(fields.at(0)).controller!.text,
-        'new-user',
-      );
-      expect(tester.widget<TextField>(fields.at(1)).controller!.text, isEmpty);
-      await tester.enterText(fields.at(0), 'discarded-user');
-      await tester.tap(find.byTooltip('Back'));
-      await tester.pumpAndSettle();
-      expect(await plugin.settingValue('username'), 'new-user');
-      expect(await plugin.settingValue('password'), 'new-secret');
-      await tester.tap(find.text('注销'));
-      await tester.pumpAndSettle();
-      expect(loggedIn, isFalse);
-      expect(find.text('登录'), findsOneWidget);
-      expect(find.text('注销'), findsNothing);
-      expect(find.text('重新登录'), findsNothing);
-      expect(find.text('用户名'), findsNothing);
-      expect(find.text('密码'), findsNothing);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-    });
-  });
+        expect(await plugin.settingValue('username'), 'saved-user');
+        expect(await plugin.settingValue('password'), 'old-secret');
+        await tester.tap(find.text('注销'));
+        await tester.pumpAndSettle();
+        expect(loggedIn, isFalse);
+        expect(find.text('登录'), findsOneWidget);
+        expect(find.text('注销'), findsNothing);
+        expect(find.text('重新登录'), findsNothing);
+        expect(find.text('用户名'), findsNothing);
+        expect(find.text('密码'), findsNothing);
+        await tester.tap(find.text('登录'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextField>(fields.at(0)).controller!.text,
+          isEmpty,
+        );
+        expect(
+          tester.widget<TextField>(fields.at(1)).controller!.text,
+          isEmpty,
+        );
+        await tester.enterText(fields.at(0), 'discarded-user');
+        await tester.tap(find.byTooltip('Back'));
+        await tester.pumpAndSettle();
+        expect(await plugin.settingValue('username'), 'saved-user');
+        expect(await plugin.settingValue('password'), 'old-secret');
+        await tester.tap(find.text('登录'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('通过 WebView 登录'));
+        await tester.pumpAndSettle();
+        expect(find.byType(TextField), findsNothing);
+        expect(find.text('注销'), findsOneWidget);
+        expect(loggedIn, isTrue);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    },
+  );
 }

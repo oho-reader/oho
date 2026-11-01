@@ -677,7 +677,11 @@ class SourceService implements Listenable {
       });
 
   /// Actions use the active session; credentials and state persist immediately.
-  Future<Object?> runAction(String id, String key) async {
+  Future<Object?> runAction(
+    String id,
+    String key, {
+    Map<String, String> values = const {},
+  }) async {
     final plugin = await _serialize(() async {
       final record = _records[id];
       if (record == null || !record.enabled) {
@@ -693,12 +697,30 @@ class SourceService implements Listenable {
       )) {
         throw const SourceException('invalidData', 'Action is not available');
       }
+      final formKeys = <Object?>{
+        for (final item in settings)
+          if (item['role'] == 'login' &&
+              (item['key'] == key ||
+                  (item['form'] as List? ?? const []).contains(key)))
+            ...item['form'] as List? ?? const [],
+      };
+      for (final entry in values.entries) {
+        if (!settings.any(
+          (item) =>
+              item['key'] == entry.key &&
+              item['type'] == 'textfield' &&
+              item['enabled'] != false &&
+              formKeys.contains(entry.key),
+        )) {
+          throw const SourceException('invalidData', 'Invalid login field');
+        }
+      }
       return plugin;
     });
     // Do not hold the mutation queue while waiting for user interaction:
     // disabling/removing the source must be able to cancel the active browser.
     try {
-      return await plugin.call('onAction', {'key': key});
+      return await plugin.call('onAction', {'key': key, 'values': values});
     } finally {
       if (!_closed && _records.containsKey(id)) model.settingsChanged(id);
     }

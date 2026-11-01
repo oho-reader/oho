@@ -41,9 +41,17 @@ class _SourceSettingsState extends State<SourceSettings> {
       final plugin = await widget.catalog.load(widget.sourceId);
       final settings = await plugin.settings();
       final values = <String, Object?>{};
+      final formKeys = {
+        for (final item in settings)
+          if (item['role'] == 'login') ...item['form'] as List? ?? const [],
+      };
       for (final item in settings) {
         final key = item['key']! as String;
-        if (item['type'] == 'button' || item['type'] == 'text') continue;
+        if (item['type'] == 'button' ||
+            item['type'] == 'text' ||
+            formKeys.contains(key)) {
+          continue;
+        }
         values[key] = await plugin.settingValue(key);
       }
       if (!mounted) return;
@@ -119,7 +127,6 @@ class _SourceSettingsState extends State<SourceSettings> {
             sourceId: widget.sourceId,
             login: item,
             settings: _settings,
-            values: _values,
           ),
         ),
       );
@@ -140,7 +147,7 @@ class _SourceSettingsState extends State<SourceSettings> {
     return [
       for (final item in _settings)
         if (item['role'] == null && !formKeys.contains(item['key'])) item,
-      ...logins,
+      ...logins.where((login) => login['loggedIn'] != true),
       if (logins.any((login) => login['loggedIn'] == true))
         ..._settings.where((item) => item['role'] == 'logout'),
     ];

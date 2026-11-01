@@ -14,14 +14,13 @@ class SourceAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final role = setting['role'];
-    final loggedIn = setting['loggedIn'] == true;
     final label = switch (role) {
-      'login' => loggedIn ? '重新登录' : '登录',
+      'login' => '登录',
       'logout' => '注销',
       _ => setting['label']! as String,
     };
     final icon = switch (role) {
-      'login' => loggedIn ? Icons.refresh : Icons.login,
+      'login' => Icons.login,
       'logout' => Icons.logout,
       _ => switch (setting['icon']) {
         'refresh' => Icons.refresh,
@@ -38,7 +37,6 @@ class SourceAction extends StatelessWidget {
       enabled: onPressed != null,
       onTap: onPressed,
       title: Text(label, style: Theme.of(context).textTheme.bodyLarge),
-      subtitle: role == 'login' && loggedIn ? const Text('点击此处如果登录已过期') : null,
       trailing: actionLabel != null
           ? FilledButton.tonal(onPressed: onPressed, child: Text(actionLabel))
           : IconButton(tooltip: label, onPressed: onPressed, icon: Icon(icon)),

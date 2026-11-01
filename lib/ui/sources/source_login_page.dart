@@ -11,14 +11,12 @@ class SourceLoginPage extends StatefulWidget {
     required this.sourceId,
     required this.login,
     required this.settings,
-    required this.values,
   });
 
   final SourceService catalog;
   final String sourceId;
   final Map<String, Object?> login;
   final List<Map<String, Object?>> settings;
-  final Map<String, Object?> values;
 
   @override
   State<SourceLoginPage> createState() => _SourceLoginPageState();
@@ -31,13 +29,8 @@ class _SourceLoginPageState extends State<SourceLoginPage> {
   ];
   late final _inputs = <String, TextEditingController>{
     for (final item in _items.where((item) => item['type'] == 'textfield'))
-      item['key']! as String: TextEditingController(
-        text: item['secret'] == true
-            ? ''
-            : widget.values[item['key']] as String? ?? '',
-      ),
+      item['key']! as String: TextEditingController(),
   };
-  final _clearedSecrets = <String>{};
   bool _busy = false;
   String? _error;
 
@@ -56,26 +49,15 @@ class _SourceLoginPageState extends State<SourceLoginPage> {
       _error = null;
     });
     try {
-      final current = await widget.catalog.load(widget.sourceId);
-      final changes = <String, Object?>{};
-      for (final item in _items.where((item) => item['type'] == 'textfield')) {
-        if (item['enabled'] == false) continue;
-        final key = item['key']! as String;
-        final text = _inputs[key]!.text;
-        // Never echo saved secrets. An untouched secret keeps its saved value.
-        if (item['secret'] == true &&
-            text.isEmpty &&
-            !_clearedSecrets.contains(key)) {
-          continue;
-        }
-        // A failed previous login may already have committed edited credentials.
-        // Compare with storage, not the snapshot from when this page opened.
-        if (text != (await current.settingValue(key) as String? ?? '')) {
-          changes[key] = text;
-        }
-      }
-      await widget.catalog.applySettings(widget.sourceId, changes);
-      final result = await widget.catalog.runAction(widget.sourceId, action);
+      final result = await widget.catalog.runAction(
+        widget.sourceId,
+        action,
+        values: {
+          for (final item in _items)
+            if (item['type'] == 'textfield' && item['enabled'] != false)
+              item['key']! as String: _inputs[item['key']]!.text,
+        },
+      );
       final plugin = await widget.catalog.load(widget.sourceId);
       final settings = await plugin.settings();
       final loggedIn = settings.any(
@@ -122,31 +104,6 @@ class _SourceLoginPageState extends State<SourceLoginPage> {
                         enableSuggestions: item['secret'] != true,
                         decoration: InputDecoration(
                           labelText: item['label']! as String,
-                          hintText: _clearedSecrets.contains(item['key'])
-                              ? '提交时清除已保存的值'
-                              : item['secret'] == true &&
-                                    (widget.values[item['key']] as String? ??
-                                            '')
-                                        .isNotEmpty
-                              ? '已保存，留空保持不变'
-                              : null,
-                          suffixIcon:
-                              item['secret'] == true &&
-                                  (widget.values[item['key']] as String? ?? '')
-                                      .isNotEmpty
-                              ? IconButton(
-                                  tooltip: '清除已保存的${item['label']}',
-                                  onPressed: _busy || item['enabled'] == false
-                                      ? null
-                                      : () => setState(() {
-                                          _inputs[item['key']]!.clear();
-                                          _clearedSecrets.add(
-                                            item['key']! as String,
-                                          );
-                                        }),
-                                  icon: const Icon(Icons.clear),
-                                )
-                              : null,
                           border: const OutlineInputBorder(),
                         ),
                         onSubmitted: (_) =>
