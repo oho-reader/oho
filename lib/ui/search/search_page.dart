@@ -197,8 +197,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 }
 
 class SearchResultsPage extends ConsumerStatefulWidget {
-  const SearchResultsPage({super.key, required this.initialQuery});
+  const SearchResultsPage({
+    super.key,
+    required this.initialQuery,
+    this.resolveInput = true,
+  });
   final String initialQuery;
+  final bool resolveInput;
 
   @override
   ConsumerState<SearchResultsPage> createState() => _SearchResultsPageState();
@@ -216,6 +221,24 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final provider = searchControllerProvider((
+      query: widget.initialQuery,
+      resolveInput: widget.resolveInput,
+    ));
+    ref.listen(provider, (previous, next) {
+      final result = next.directResult;
+      if (result == null || identical(previous?.directResult, result)) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !identical(ref.read(provider).directResult, result)) {
+          return;
+        }
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            builder: (_) => ComicDetailPage(summary: result),
+          ),
+        );
+      });
+    });
     final settings = ref.watch(searchSettingsModelProvider);
     return settings.when(
       loading: () => Scaffold(
@@ -237,7 +260,10 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
   }
 
   Widget _buildResults(BuildContext context, SearchSettingsModel settings) {
-    final provider = searchControllerProvider(widget.initialQuery);
+    final provider = searchControllerProvider((
+      query: widget.initialQuery,
+      resolveInput: widget.resolveInput,
+    ));
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
     final catalog = ref.watch(searchCatalogProvider).value;

@@ -63,17 +63,32 @@ class CategoryService implements Listenable {
     ];
   }
 
+  Future<List<SearchFilter>> getFilters(CategoryEntry entry) async {
+    _check(entry.source);
+    final groups = await (await _sources.load(entry.source.id))
+        .listFilters(entry.target, fallback: entry.source.filters);
+    _check(entry.source);
+    return groups;
+  }
+
   Future<ComicPage> getPage(
     CategoryEntry entry,
     int page, {
     Map<String, Object?>? filters,
+    List<SearchFilter>? filterGroups,
   }) async {
     _check(entry.source);
     final plugin = await _sources.load(entry.source.id);
+    final groups =
+        filterGroups ??
+        await plugin.listFilters(entry.target, fallback: entry.source.filters);
     final data = await plugin.call('getList', {
       'target': entry.target,
       'page': page,
-      'filters': filters ?? model.filtersFor(entry.source),
+      'filters': sourceFilterValues(
+        groups,
+        filters ?? model.filtersFor(entry.source),
+      ),
     }) as Map;
     _check(entry.source);
     return ComicPage.fromJson(entry.source.id, data);

@@ -21,6 +21,7 @@ import '../shared/main_page_actions.dart';
 import 'favorite_folder_drawer.dart';
 import 'favorite_management.dart';
 import 'favorites_controller.dart';
+import 'single_network_favorites.dart';
 
 class FavoritesPage extends ConsumerStatefulWidget {
   const FavoritesPage({super.key, this.onOpenSettings});
@@ -625,13 +626,25 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                     );
               } else {
                 try {
-                  await networkData!.service.remove(
-                    folder!,
-                    remote
-                        .where((c) => ids.contains(c.summary.identity.key))
-                        .map((c) => c.summary.id)
-                        .toList(),
-                  );
+                  if (networkData!.service.singleMembership) {
+                    await openSingleFavoriteRemoval(
+                      context,
+                      networkData.service,
+                      remote
+                          .where((c) => ids.contains(c.summary.identity.key))
+                          .map((c) => c.item)
+                          .toList(),
+                      [folder!],
+                    );
+                  } else {
+                    await networkData.service.remove(
+                      folder!,
+                      remote
+                          .where((c) => ids.contains(c.summary.identity.key))
+                          .map((c) => c.summary.id)
+                          .toList(),
+                    );
+                  }
                 } finally {
                   if (mounted) _refreshNetwork();
                 }

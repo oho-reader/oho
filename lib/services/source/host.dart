@@ -8,6 +8,7 @@ import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:html/parser.dart' as html;
 
 import '../../models/sources/api.dart';
+import 'crypto.dart';
 
 typedef SourceReadValue = Future<Object?> Function(
   String namespace,
@@ -43,6 +44,7 @@ class SourceHost {
   final SourceInteraction? interact;
   final SourceHostCall? composeImage;
   final void Function(String)? onLog;
+  static final _crypto = SourceCryptoHost();
   final _http = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 20),
@@ -196,7 +198,12 @@ class SourceHost {
           );
         }
         return interact!(method, args, _cancelled.future);
-      case 'image.compose':
+      case 'crypto.md5' ||
+          'crypto.aesEcbDecrypt' ||
+          'crypto.encode' ||
+          'crypto.decode':
+        return _crypto.call(method, args);
+      case 'image.info' || 'image.compose':
         if (composeImage == null) {
           throw const SourceException(
             'unsupported',
@@ -276,6 +283,10 @@ class SourceHost {
         throw const SourceException('limitExceeded', 'Request body too large');
       }
     }
+    final timeoutMs = args['timeoutMs'] ?? 25000;
+    if (timeoutMs is! int || timeoutMs < 1 || timeoutMs > 25000) {
+      throw const SourceException('invalidData', 'Invalid HTTP timeoutMs');
+    }
     final cancel = CancelToken();
     _requests++;
     try {
@@ -353,7 +364,7 @@ class SourceHost {
               ? jsonDecode(text!)
               : text,
         };
-      })().timeout(const Duration(seconds: 25));
+      })().timeout(Duration(milliseconds: timeoutMs));
     } on TimeoutException {
       throw const SourceException('timeout', 'HTTP request timed out');
     } on DioException catch (error) {

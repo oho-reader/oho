@@ -17,6 +17,7 @@ import '../shared/comic_cover.dart';
 import '../shared/comic_tags.dart';
 import '../favorites/favorite_selection_page.dart';
 import 'comic_detail_controller.dart';
+import 'comic_detail_extras.dart';
 
 Future<void> openComicDetail(BuildContext context, ComicSummary summary) =>
     Navigator.of(context).push<void>(
@@ -441,6 +442,10 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             if (details.status?.isNotEmpty == true)
               TagPill(text: details.status!, index: groups.length),
           ],
+          ComicDetailExtras(
+            details: details,
+            canComment: controller.canComment,
+          ),
           const Padding(
             padding: EdgeInsets.only(top: 20, bottom: 12),
             child: Divider(),

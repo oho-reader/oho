@@ -28,6 +28,7 @@ class ComicDetailController extends ChangeNotifier {
   ComicIdentity get identity => details.summary.identity;
   late ComicDirectoryService directory;
   bool loadingDetails = false;
+  bool canComment = false;
   bool loadingChapters = false;
   String? _selectedGroup;
   bool _hasSelectedGroup = false;
@@ -85,7 +86,11 @@ class ComicDetailController extends ChangeNotifier {
         details.summary,
         previousDetails: details,
       );
-      if (!_disposed) details = result;
+      final supported = await catalog.supportsComments(identity);
+      if (!_disposed) {
+        details = result;
+        canComment = supported;
+      }
     } catch (error) {
       if (!_disposed) detailError = error;
     } finally {

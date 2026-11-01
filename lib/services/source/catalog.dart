@@ -152,6 +152,27 @@ class SourcePlugin {
     return settings;
   }
 
+  /// Fresh per call. The source may cache remotely loaded declarations itself.
+  Future<List<SearchFilter>> listFilters(
+    Map<String, Object?> target, {
+    List<SearchFilter>? fallback,
+  }) async {
+    final value = supports('getListFilters')
+        ? await call('getListFilters', {'target': target})
+        : null;
+    if (value == null) {
+      return fallback ??
+          [
+            for (final item in description['listFilters'] as List? ?? [])
+              SearchFilter(sourceObject(item, 'filter')),
+          ];
+    }
+    return [
+      for (final item in value as List)
+        SearchFilter(sourceObject(item, 'filter')),
+    ];
+  }
+
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
@@ -306,7 +327,7 @@ class SourceService implements Listenable {
                 interact!(id, args, Future.any([cancelled, _cancelled.future])),
       composeImage: composeImage == null
           ? null
-          : (_, args) => composeImage!(id, args),
+          : (method, args) => composeImage!(method, args),
       onLog: (message) => debugPrint('[source:$id] $message'),
       read: (namespace, key) async {
         if (namespace == 'secret') {

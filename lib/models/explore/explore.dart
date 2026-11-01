@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../database/repositories/preferences.dart';
 import '../sources/sources.dart';
+import '../comics/comics.dart';
 import '../sources/filter_selection.dart';
 
 class ExploreCatalogModel extends ChangeNotifier {
@@ -11,11 +12,17 @@ class ExploreCatalogModel extends ChangeNotifier {
   final SourceFilterSelections _filters;
   static const filtersStorageKey = 'explore.filters';
 
-  Map<String, String> filtersFor(SourceExplore entry) =>
-      _filters.forKey(entry.key, entry.filterGroups);
+  Map<String, String> filtersFor(
+    SourceExplore entry, {
+    List<SearchFilter>? groups,
+  }) => _filters.forKey(entry.key, groups ?? entry.filterGroups);
 
-  void setFilters(SourceExplore entry, Map<String, String> values) {
-    _filters.apply(entry.key, entry.filterGroups, values);
+  void setFilters(
+    SourceExplore entry,
+    Map<String, String> values, {
+    List<SearchFilter>? groups,
+  }) {
+    _filters.apply(entry.key, groups ?? entry.filterGroups, values);
     notifyListeners();
     unawaited(_save());
   }
@@ -113,4 +120,21 @@ class ExploreCatalogModel extends ChangeNotifier {
     _sources.removeListener(_sync);
     super.dispose();
   }
+}
+
+class ExploreSection {
+  ExploreSection(String sourceId, Map data)
+    : id = data['id'] as String,
+      title = data['title'] as String,
+      comics = [
+        for (final value in data['comics'] as List)
+          ComicSummary.fromJson(sourceId, value as Map),
+      ],
+      more = data['more'] == null
+          ? null
+          : Map<String, Object?>.unmodifiable(data['more'] as Map);
+  final String id;
+  final String title;
+  final List<ComicSummary> comics;
+  final Map<String, Object?>? more;
 }

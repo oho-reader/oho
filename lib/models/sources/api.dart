@@ -108,6 +108,12 @@ typedef SourceRuntimeFactory = Future<SourceRuntime> Function(
 );
 
 const sourceMethods = {
+  'getHome',
+  'getListFilters',
+  'getComments',
+  'resolveInput',
+  'getFavoriteStates',
+  'setFavorite',
   'getComic',
   'getChapters',
   'getChapter',
@@ -144,6 +150,15 @@ void validateSourceResult(String method, Object? result) {
         );
       }
     }
+    for (final key in ['viewCount', 'likeCount']) {
+      final count = item[key];
+      if (count != null &&
+          !(count is int && count >= 0) &&
+          !(count is String && count.trim().isNotEmpty)) {
+        throw SourceException('invalidData', 'Invalid comic.$key');
+      }
+    }
+    if (item['updatedAt'] != null) validateSourceDate(item['updatedAt']);
     if (item['tags'] != null) {
       for (final tag in _list(item['tags'], 'tags')) {
         final data = sourceObject(tag, 'tag');
@@ -158,6 +173,81 @@ void validateSourceResult(String method, Object? result) {
   }
 
   switch (method) {
+    case 'getHome':
+      final ids = <String>{};
+      for (final value in _list(
+        sourceObject(result, 'home')['sections'],
+        'sections',
+      )) {
+        final section = sourceObject(value, 'section');
+        if (!ids.add(sourceString(section['id'], 'section.id'))) {
+          throw const SourceException('invalidData', 'Duplicate home section');
+        }
+        sourceString(section['title'], 'section.title');
+        for (final value in _list(section['comics'], 'section.comics')) {
+          comic(value);
+        }
+        if (section['more'] != null) {
+          sourceObject(section['more'], 'section.more');
+        }
+      }
+    case 'getListFilters':
+      validateSourceFilters(result);
+    case 'resolveInput':
+      if (result != null) {
+        sourceString(sourceObject(result, 'identity')['comicId'], 'comicId');
+      }
+    case 'getFavoriteStates':
+      final ids = <String>{};
+      for (final value in _list(result, 'favorite states')) {
+        final state = sourceObject(value, 'favorite state');
+        if (!ids.add(sourceString(state['comicId'], 'comicId')) ||
+            !state.containsKey('isFavorited') ||
+            (state['isFavorited'] != null && state['isFavorited'] is! bool)) {
+          throw const SourceException('invalidData', 'Invalid favorite state');
+        }
+        if (state['folderIds'] != null) {
+          final folders = _list(state['folderIds'], 'folderIds');
+          for (final id in folders) {
+            sourceString(id, 'folderId');
+          }
+          if (folders.toSet().length != folders.length ||
+              (state['isFavorited'] == false && folders.isNotEmpty) ||
+              (state['isFavorited'] == null && folders.isNotEmpty)) {
+            throw const SourceException(
+              'invalidData',
+              'Inconsistent favorite folders',
+            );
+          }
+        }
+      }
+    case 'setFavorite':
+      if (result != null) {
+        throw const SourceException(
+          'invalidData',
+          'setFavorite must return null',
+        );
+      }
+    case 'getComments':
+      final page = sourceObject(result, 'comments');
+      _positive(page['totalPages'], 'totalPages');
+      final ids = <String>{};
+      for (final value in _list(page['items'], 'comments.items')) {
+        final comment = sourceObject(value, 'comment');
+        if (!ids.add(sourceString(comment['id'], 'comment.id'))) {
+          throw const SourceException('invalidData', 'Duplicate comment');
+        }
+        sourceString(comment['author'], 'comment.author');
+        sourceString(comment['content'], 'comment.content');
+        if (comment['timeText'] != null) {
+          sourceString(comment['timeText'], 'comment.timeText');
+        }
+        if (comment['createdAt'] != null) {
+          validateSourceDate(comment['createdAt']);
+        }
+        if (comment['avatarUrl'] != null) _url(comment['avatarUrl']);
+      }
+
     case 'getFavoriteFolders':
       final ids = <String>{};
       for (final value in _list(result, 'favorite folders')) {
@@ -208,6 +298,12 @@ void validateSourceResult(String method, Object? result) {
       }
     case 'getComic':
       comic(result);
+      final related = (result as Map)['related'];
+      if (related != null) {
+        for (final value in _list(related, 'related')) {
+          comic(value);
+        }
+      }
     case 'search' || 'getList' || 'getChapters':
       final page = sourceObject(result, 'page');
       final items = _list(page['items'], 'page.items');
@@ -370,6 +466,12 @@ void validateSourceDescription(Map<String, Object?> description) {
   if (methods.contains('getCategories') && !methods.contains('getList')) {
     throw const SourceException('invalidPlugin', 'Categories require getList');
   }
+  if (methods.contains('getListFilters') && !methods.contains('getList')) {
+    throw const SourceException(
+      'invalidPlugin',
+      'Dynamic filters require getList',
+    );
+  }
   final favorites = description['favorites'];
   if (favorites != null) {
     final options = sourceObject(favorites, 'favorites');
@@ -378,6 +480,21 @@ void validateSourceDescription(Map<String, Object?> description) {
       throw const SourceException(
         'invalidPlugin',
         'Favorites require read hooks',
+      );
+    }
+    if (options['membership'] != null &&
+        !{'single', 'multiple'}.contains(options['membership'])) {
+      throw const SourceException(
+        'invalidPlugin',
+        'Invalid favorite membership',
+      );
+    }
+    if (options['membership'] == 'single' &&
+        (!methods.contains('getFavoriteStates') ||
+            !methods.contains('setFavorite'))) {
+      throw const SourceException(
+        'invalidPlugin',
+        'Single favorites require state and set hooks',
       );
     }
     if (options['folders'] is! bool) {
@@ -495,6 +612,25 @@ void _url(Object? value) {
     throw const SourceException(
       'invalidData',
       'Expected an HTTP(S) URL without credentials',
+    );
+  }
+}
+
+void validateSourceFilters(Object? value) {
+  validateSourceSettings(value);
+  if ((value as List).any((item) => (item as Map)['type'] != 'dropdown')) {
+    throw const SourceException('invalidData', 'Filters must be dropdowns');
+  }
+}
+
+/// Dates must carry a timezone. No locale-dependent server date strings.
+void validateSourceDate(Object? value) {
+  if (value is! String ||
+      !RegExp(r'^\d{4}-\d{2}-\d{2}T.*(?:Z|[+-]\d{2}:\d{2})$').hasMatch(value) ||
+      DateTime.tryParse(value) == null) {
+    throw const SourceException(
+      'invalidData',
+      'Expected ISO date-time with timezone',
     );
   }
 }

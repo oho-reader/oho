@@ -107,7 +107,7 @@ class _ComicListPageState extends State<ComicListPage> {
       if (added && mounted) {
         _exitSelection();
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('已添加到收藏')));
+            .showSnackBar(const SnackBar(content: Text('已更新收藏')));
       }
     } catch (error) {
       if (mounted) {

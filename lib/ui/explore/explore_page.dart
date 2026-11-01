@@ -16,6 +16,8 @@ import '../shared/comic_pagination_bar.dart';
 import '../shared/main_page_actions.dart';
 import '../shared/retry_message.dart';
 import 'explore_controller.dart';
+import 'explore_home.dart';
+import '../shared/source_filter_sheet.dart';
 
 class ExplorePage extends ConsumerStatefulWidget {
   const ExplorePage({super.key, required this.onOpenSettings});
@@ -51,10 +53,37 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
     final controller = ref.read(exploreControllerProvider.notifier);
     controller.setActive(ModalRoute.isCurrentOf(context) ?? true);
     final tab = view.selected;
+    final entry = view.entries
+        .where((e) => e.key == view.selectedKey)
+        .firstOrNull;
+    final hasHome = entry?.hasHome == true;
     return Scaffold(
       appBar: AppBar(
         title: const Text('探索'),
-        actions: [MainPageActions(onOpenSettings: widget.onOpenSettings)],
+        actions: [
+          if (!hasHome && view.groups.isNotEmpty)
+            IconButton(
+              tooltip: '筛选与排序',
+              icon: const Icon(Icons.tune),
+              onPressed: tab?.loading == true
+                  ? null
+                  : () async {
+                      final key = view.selectedKey;
+                      final values = await showSourceFilters(
+                        context,
+                        groups: view.groups,
+                        values: view.filters,
+                      );
+                      if (mounted &&
+                          values != null &&
+                          ref.read(exploreControllerProvider).selectedKey ==
+                              key) {
+                        controller.setFilters(values);
+                      }
+                    },
+            ),
+          MainPageActions(onOpenSettings: widget.onOpenSettings),
+        ],
         bottom: view.entries.isEmpty
             ? null
             : PreferredSize(
@@ -86,7 +115,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                 ),
               ),
       ),
-      floatingActionButton: _showRefresh && view.selectedKey != null
+      floatingActionButton: !hasHome && _showRefresh && view.selectedKey != null
           ? FloatingActionButton(
               tooltip: '刷新',
               onPressed: tab?.loading == true ? null : controller.refresh,
@@ -94,7 +123,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
             )
           : null,
       bottomNavigationBar:
-          catalog.hasValue && view.entries.isNotEmpty && tab != null
+          !hasHome && catalog.hasValue && view.entries.isNotEmpty && tab != null
           ? ComicPaginationBar(
               key: ValueKey(view.selectedKey),
               state: tab,
@@ -120,6 +149,13 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
             data: (catalog) {
               if (view.entries.isEmpty) {
                 return const Center(child: Text('暂无已启用的漫画源'));
+              }
+              if (hasHome && catalog != null) {
+                return ExploreHome(
+                  key: ValueKey('${entry!.key}/${entry.revision}'),
+                  catalog: catalog,
+                  entry: entry,
+                );
               }
               final page = tab?.current;
               if (tab == null) {

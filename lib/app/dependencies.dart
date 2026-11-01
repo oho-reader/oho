@@ -19,6 +19,7 @@ import '../services/comics/comics.dart';
 import '../models/reader/reader.dart';
 import '../services/source/catalog.dart';
 import '../services/source/jsf_runtime.dart';
+import '../services/source/image.dart';
 import '../models/theme/theme.dart';
 import '../ui/sources/source_webview_page.dart';
 
@@ -72,6 +73,7 @@ class AppDependencies {
         Directory(p.join(support.path, 'sources')),
         runtimeFactory: JsfSourceRuntime.start,
         interact: sourceWebView.open,
+        composeImage: SourceImageHost().call,
       );
       await sources.initialize();
       downloads = DownloadService(

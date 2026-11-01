@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -31,11 +32,26 @@ class CategoryCatalogModel extends ChangeNotifier {
   final SourceFilterSelections _filters;
   static const filtersStorageKey = 'category.filters';
 
-  Map<String, String> filtersFor(CategorySource source) =>
-      _filters.forKey(source.id, source.filters);
+  Map<String, String> filtersFor(
+    CategorySource source, {
+    List<SearchFilter>? groups,
+    Map<String, Object?>? target,
+  }) => _filters.forKey(
+    target == null ? source.id : jsonEncode([source.id, target]),
+    groups ?? source.filters,
+  );
 
-  void setFilters(CategorySource source, Map<String, String> values) {
-    _filters.apply(source.id, source.filters, values);
+  void setFilters(
+    CategorySource source,
+    Map<String, String> values, {
+    List<SearchFilter>? groups,
+    Map<String, Object?>? target,
+  }) {
+    _filters.apply(
+      target == null ? source.id : jsonEncode([source.id, target]),
+      groups ?? source.filters,
+      values,
+    );
     notifyListeners();
     unawaited(_saveOrder());
   }

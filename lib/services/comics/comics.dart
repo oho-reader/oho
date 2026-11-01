@@ -57,6 +57,49 @@ class ComicsService {
     );
   }
 
+  Future<bool> supportsComments(ComicIdentity comic) async =>
+      comic.source != 'local' && (await _plugin(comic)).supports('getComments');
+
+  Future<ComicCommentPage> comments(ComicIdentity comic, int page) async {
+    if (page < 1) {
+      throw const SourceException('invalidData', 'Invalid comment page');
+    }
+    return ComicCommentPage(
+      await (await _plugin(comic))
+              .call('getComments', {'comicId': comic.id, 'page': page})
+          as Map,
+    );
+  }
+
+  /// Only the explicitly selected source interprets input. No cross-source guessing.
+  Future<ComicIdentity?> resolveInput(String sourceId, String input) async {
+    final sources = _sources;
+    if (sources == null || sourceId == 'local') return null;
+    final plugin = await sources.load(sourceId);
+    if (!plugin.supports('resolveInput')) return null;
+    final result = await plugin.call('resolveInput', {'input': input}) as Map?;
+    return result == null
+        ? null
+        : ComicIdentity(sourceId, result['comicId'] as String);
+  }
+
+  /// Direct-input identities do not require a pre-existing list summary.
+  Future<ComicDetails> detailsByIdentity(ComicIdentity comic) async {
+    if (comic.source == 'local') {
+      return ComicDetails((await _findLocal(comic.id)).summary);
+    }
+    final data = await (await _plugin(
+      comic,
+    )).call('getComic', {'comicId': comic.id}) as Map;
+    return ComicDetails.merge(
+      ComicSummary(sourceId: comic.source, id: comic.id, title: comic.id),
+      data,
+    );
+  }
+
+  Future<Uint8List> sourceImage(String sourceId, String url) async =>
+      (await _plugin(ComicIdentity(sourceId, ''))).readCover(url);
+
   /// Missing optional cover metadata is normal, not a source failure.
   Future<Uint8List?> cover(ComicSummary summary) async {
     if (summary.sourceId == 'local') {

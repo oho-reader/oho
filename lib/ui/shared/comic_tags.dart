@@ -88,7 +88,8 @@ class ComicTags extends ConsumerWidget {
       search.record(query);
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => SearchResultsPage(initialQuery: query),
+          builder: (_) =>
+              SearchResultsPage(initialQuery: query, resolveInput: false),
         ),
       );
     } catch (error) {

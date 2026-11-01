@@ -22,7 +22,8 @@ class CategoryListPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = categoryListControllerProvider(entry);
-    final state = ref.watch(provider);
+    final view = ref.watch(provider);
+    final state = view.pagination;
     final controller = ref.read(provider.notifier);
     final catalog = ref.watch(categoryCatalogProvider);
     final page = state.current;
@@ -36,20 +37,22 @@ class CategoryListPage extends ConsumerWidget {
       appBar: AppBar(
         title: Text(entry.title),
         actions: [
-          if (source != null && source.filters.isNotEmpty)
+          if (source != null && view.groups.isNotEmpty)
             IconButton(
               tooltip: '筛选与排序',
               icon: const Icon(Icons.tune),
-              onPressed: () async {
-                final values = await showSourceFilters(
-                  context,
-                  groups: source.filters,
-                  values: catalog.value!.model.filtersFor(source),
-                );
-                if (context.mounted && values != null) {
-                  controller.setFilters(values);
-                }
-              },
+              onPressed: state.loading
+                  ? null
+                  : () async {
+                      final values = await showSourceFilters(
+                        context,
+                        groups: view.groups,
+                        values: view.filters,
+                      );
+                      if (context.mounted && values != null) {
+                        controller.setFilters(values);
+                      }
+                    },
             ),
           IconButton(
             tooltip: '刷新',

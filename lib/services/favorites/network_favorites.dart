@@ -2,6 +2,14 @@ import '../../models/comics/comics.dart';
 import '../../models/favorites/favorites.dart';
 import '../source/catalog.dart';
 
+/// null is unknown, independently for membership and folder assignment.
+class NetworkFavoriteState {
+  const NetworkFavoriteState(this.comicId, this.isFavorited, this.folderIds);
+  final String comicId;
+  final bool? isFavorited;
+  final List<String>? folderIds;
+}
+
 class NetworkFavoriteFolder {
   NetworkFavoriteFolder(Map data)
     : id = data['id'] as String,
@@ -43,6 +51,89 @@ class NetworkFavorites {
   String get sourceId => plugin.manifest.id;
   bool get hasFolders =>
       (plugin.description['favorites'] as Map)['folders'] as bool;
+  bool get singleMembership =>
+      (plugin.description['favorites'] as Map?)?['membership'] == 'single';
+  bool get canReadStates => plugin.supports('getFavoriteStates');
+  static final _writes = <(String, String), Future<void>>{};
+
+  /// Missing entries remain unknown; never scan folder pages to infer membership.
+  Future<List<NetworkFavoriteState>> states(List<String> comicIds) async {
+    if (comicIds.length > 200 ||
+        comicIds.toSet().length != comicIds.length ||
+        comicIds.any((id) => id.trim().isEmpty)) {
+      throw const SourceException(
+        'invalidData',
+        'Expected at most 200 unique comic IDs',
+      );
+    }
+    if (comicIds.isEmpty) return [];
+    final byId = <String, NetworkFavoriteState>{};
+    if (canReadStates) {
+      // A 200-album lookup cannot fit one 30s hook when each HTTP request may
+      // take 25s. Keep each invocation to one bounded four-request wave.
+      for (var start = 0; start < comicIds.length; start += 4) {
+        final batch = comicIds.skip(start).take(4).toList();
+        final values =
+            await plugin.call('getFavoriteStates', {'comicIds': batch}) as List;
+        for (final value in values) {
+          final data = value as Map;
+          final id = data['comicId'] as String;
+          final folders = data['folderIds'] == null
+              ? null
+              : List<String>.from(data['folderIds'] as List);
+          if (!batch.contains(id) ||
+              (singleMembership && folders != null && folders.length > 1)) {
+            throw const SourceException(
+              'invalidData',
+              'Invalid requested favorite state',
+            );
+          }
+          byId[id] = NetworkFavoriteState(
+            id,
+            data['isFavorited'] as bool?,
+            folders,
+          );
+        }
+      }
+    }
+    return [
+      for (final id in comicIds)
+        byId[id] ?? NetworkFavoriteState(id, null, null),
+    ];
+  }
+
+  /// Desired state, not a toggle. The source MUST re-read before writing and
+  /// reconcile uncertain toggles itself. No host retries or inferred folder 0.
+  Future<void> set(String comicId, {NetworkFavoriteFolder? folder}) async {
+    if (!singleMembership || !plugin.supports('setFavorite')) {
+      throw const SourceException(
+        'unsupported',
+        'Single membership writes unsupported',
+      );
+    }
+    if (comicId.trim().isEmpty ||
+        (folder != null && !folder.capabilities.contains('add'))) {
+      throw const SourceException('invalidData', 'Invalid favorite target');
+    }
+    final key = (sourceId, comicId);
+    final result = (_writes[key] ?? Future<void>.value()).then((_) async {
+      await plugin.call('setFavorite', {
+        'comicId': comicId,
+        'folderId': folder?.id,
+      });
+    });
+    final settled = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    _writes[key] = settled;
+    try {
+      await result;
+    } finally {
+      if (identical(_writes[key], settled)) _writes.remove(key);
+    }
+  }
+
   bool get canCreate =>
       (plugin.description['favorites'] as Map?)?['create'] == true;
 
@@ -67,7 +158,11 @@ class NetworkFavorites {
     };
     for (final folder in folders) {
       for (final capability in folder.capabilities) {
-        if (!plugin.supports(hooks[capability]!)) {
+        if (!plugin.supports(
+          singleMembership && {'add', 'remove'}.contains(capability)
+              ? 'setFavorite'
+              : hooks[capability]!,
+        )) {
           throw const SourceException('invalidData', '收藏文件夹声明了未实现的操作');
         }
       }
@@ -136,10 +231,28 @@ class NetworkFavorites {
   );
   Future<void> delete(NetworkFavoriteFolder folder) =>
       _folderCall(folder, 'delete', 'deleteFavoriteFolder');
-  Future<void> add(NetworkFavoriteFolder folder, List<String> ids) =>
-      _folderCall(folder, 'add', 'addFavorite', {'comicIds': ids});
-  Future<void> remove(NetworkFavoriteFolder folder, List<String> ids) =>
-      _folderCall(folder, 'remove', 'removeFavorite', {'comicIds': ids});
+  Future<void> add(NetworkFavoriteFolder folder, List<String> ids) async {
+    if (singleMembership) {
+      for (final id in ids) {
+        await set(id, folder: folder);
+      }
+    } else {
+      await _folderCall(folder, 'add', 'addFavorite', {'comicIds': ids});
+    }
+  }
+
+  Future<void> remove(NetworkFavoriteFolder folder, List<String> ids) async {
+    if (singleMembership) {
+      if (!folder.capabilities.contains('remove')) {
+        throw const SourceException('unsupported', 'Removal unsupported');
+      }
+      for (final id in ids) {
+        await set(id);
+      }
+    } else {
+      await _folderCall(folder, 'remove', 'removeFavorite', {'comicIds': ids});
+    }
+  }
 
   Future<void> _folderCall(
     NetworkFavoriteFolder folder,

@@ -67,9 +67,11 @@ class SourceExplore {
     Map<String, Object?> declaration,
     this.revision, {
     List<SearchFilter> filters = const [],
+    this.hasHome = false,
   }) : _declaration = Map.unmodifiable(declaration),
        _commonFilters = filters;
   final List<SearchFilter> _commonFilters;
+  final bool hasHome;
   List<SearchFilter> get filterGroups => _declaration.containsKey('filters')
       ? [
           for (final filter in _declaration['filters'] as List)
@@ -195,6 +197,9 @@ class SourcesModel extends ChangeNotifier {
             Map<String, Object?>.from(item as Map),
             _revision(row),
             filters: _listFilters(row.id),
+            hasHome: (_descriptions[row.id]!['methods'] as List).contains(
+              'getHome',
+            ),
           ),
   ];
   List<SearchSource> get searchable => [
@@ -346,3 +351,15 @@ class SourcesModel extends ChangeNotifier {
       _secrets.write(id, key, value);
   Future<void> removeSecrets(String id) => _secrets.removeSource(id);
 }
+
+/// Drop removed options and apply defaults after a target's declarations load.
+Map<String, Object?> sourceFilterValues(
+  List<SearchFilter> groups,
+  Map<String, Object?> choices,
+) => {
+  for (final group in groups)
+    if (group.options.containsKey(choices[group.key]))
+      group.key: choices[group.key]
+    else if (group.defaultValue != null)
+      group.key: group.defaultValue,
+};

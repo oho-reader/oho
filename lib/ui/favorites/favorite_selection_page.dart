@@ -6,6 +6,7 @@ import '../../services/source/catalog.dart';
 import '../../services/favorites/network_favorites.dart';
 import '../shared/favorite_dialogs.dart';
 import 'favorite_management.dart';
+import 'single_network_favorites.dart';
 
 Future<bool> openAddToFavorites(
   BuildContext context,
@@ -135,6 +136,7 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
     if (name == null || !mounted) return;
     await _loadNetwork();
     if (!mounted || !_networkReady) return;
+    if (_network!.singleMembership) return;
     setState(() {
       _selectedNetwork.addAll(
         _folders
@@ -178,7 +180,7 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
     }
     if (!_networkReady && _selectedNetwork.isNotEmpty) {
       errors.add('网络收藏尚未加载成功，请重试网络收藏。');
-    } else if (_networkReady) {
+    } else if (_networkReady && _network?.singleMembership != true) {
       final ids = widget.items.map((item) => item.identity.id).toList();
       for (final folder in _folders) {
         if (!_selectedNetwork.contains(folder.id) ||
@@ -237,26 +239,40 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
     ],
     if (_networkReady && _folders.isEmpty)
       const Padding(padding: EdgeInsets.all(16), child: Text('暂无网络收藏文件夹')),
-    for (final folder in _folders)
-      CheckboxListTile(
-        controlAffinity: ListTileControlAffinity.trailing,
-        title: Text(folder.name),
-        value: _selectedNetwork.contains(folder.id),
-        onChanged:
-            _saving ||
-                _networkLoading ||
-                !_networkReady ||
-                !folder.capabilities.contains('add') ||
-                _savedNetwork.contains(folder.id)
-            ? null
-            : (value) => setState(() {
-                if (value == true) {
-                  _selectedNetwork.add(folder.id);
-                } else {
-                  _selectedNetwork.remove(folder.id);
-                }
-              }),
+    if (_network?.singleMembership == true)
+      SingleNetworkFavorites(
+        service: _network!,
+        items: widget.items,
+        folders: _folders,
+        enabled: !_saving && _networkReady && !_networkLoading,
+        onBusy: (busy) {
+          if (mounted) setState(() => _saving = busy);
+        },
+        onChanged: () {
+          if (mounted) setState(() => _changed = true);
+        },
       ),
+    if (_network?.singleMembership != true)
+      for (final folder in _folders)
+        CheckboxListTile(
+          controlAffinity: ListTileControlAffinity.trailing,
+          title: Text(folder.name),
+          value: _selectedNetwork.contains(folder.id),
+          onChanged:
+              _saving ||
+                  _networkLoading ||
+                  !_networkReady ||
+                  !folder.capabilities.contains('add') ||
+                  _savedNetwork.contains(folder.id)
+              ? null
+              : (value) => setState(() {
+                  if (value == true) {
+                    _selectedNetwork.add(folder.id);
+                  } else {
+                    _selectedNetwork.remove(folder.id);
+                  }
+                }),
+        ),
   ];
 
   @override
@@ -286,7 +302,10 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
       final canSave =
           !_saving &&
           ((localReady && (widget.editing || selected.isNotEmpty)) ||
-              (_networkReady && _selectedNetwork.isNotEmpty));
+              (_networkReady &&
+                  _network?.singleMembership != true &&
+                  _selectedNetwork.isNotEmpty) ||
+              _changed);
       return PopScope(
         canPop: !_saving,
         child: Scaffold(
@@ -361,7 +380,13 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
                                   : null,
                             )
                           : null,
-                      child: Text(widget.editing ? '保存' : '添加'),
+                      child: Text(
+                        _network?.singleMembership == true && _changed
+                            ? '完成'
+                            : widget.editing
+                            ? '保存'
+                            : '添加',
+                      ),
                     ),
                   ),
                 ],

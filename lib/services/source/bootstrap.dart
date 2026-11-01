@@ -34,7 +34,16 @@ const sourceBootstrap = r'''
       clear: () => host('cookies.clear'),
     }),
     webview: Object.freeze({open: options => host('webview.open', options)}),
-    image: Object.freeze({compose: options => host('image.compose', options)}),
+    crypto: Object.freeze({
+      md5: bytes => host('crypto.md5', {bytes}),
+      aesEcbDecrypt: options => host('crypto.aesEcbDecrypt', options),
+      encode: (text, encoding = 'utf8') => host('crypto.encode', {text, encoding}),
+      decode: (bytes, encoding = 'utf8') => host('crypto.decode', {bytes, encoding}),
+    }),
+    image: Object.freeze({
+      info: bytes => host('image.info', {bytes}),
+      compose: options => host('image.compose', options),
+    }),
     log: (message) => host('log', {message: String(message)}),
   }), writable: false, configurable: false});
   globalThis.defineSource = value => {
@@ -45,7 +54,7 @@ const sourceBootstrap = r'''
   globalThis.__ohoLoad = () => {
     if (!plugin) throw new SourceError('invalidPlugin', 'Missing defineSource');
     const required = ['getComic', 'getChapters', 'getChapter', 'resolveImage'];
-    const optional = ['resolveCover', 'transformImage', 'search', 'getList', 'getCategories', 'getFavoriteFolders', 'getFavoriteComics', 'createFavoriteFolder', 'renameFavoriteFolder', 'deleteFavoriteFolder', 'addFavorite', 'removeFavorite', 'getSettings', 'onAction', 'onSettingChanged'];
+    const optional = ['getHome', 'getListFilters', 'getComments', 'resolveInput', 'getFavoriteStates', 'setFavorite', 'resolveCover', 'transformImage', 'search', 'getList', 'getCategories', 'getFavoriteFolders', 'getFavoriteComics', 'createFavoriteFolder', 'renameFavoriteFolder', 'deleteFavoriteFolder', 'addFavorite', 'removeFavorite', 'getSettings', 'onAction', 'onSettingChanged'];
     for (const name of required) {
       if (typeof plugin[name] !== 'function') throw new SourceError('invalidPlugin', 'Missing ' + name);
     }

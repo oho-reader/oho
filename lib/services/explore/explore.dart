@@ -44,17 +44,94 @@ class ExploreService implements Listenable {
     }
   }
 
+  /// Fresh on entry/refresh; settings/actions already invalidate entry revisions.
+  /// Sources without getHome retain their first-page simple list.
+  Future<List<ExploreSection>> getHome(SourceExplore entry) async {
+    _check(entry);
+    final plugin = await _sources.load(entry.sourceId);
+    final Map data;
+    if (plugin.supports('getHome')) {
+      data = await plugin.call('getHome', {'target': entry.target}) as Map;
+    } else {
+      final page = await getPage(entry, 1);
+      _check(entry);
+      return [
+        ExploreSection(entry.sourceId, {
+          'id': entry.id,
+          'title': entry.title,
+          'comics': [
+            for (final item in page.items)
+              {
+                'id': item.id,
+                'title': item.title,
+                'coverUrl': item.coverUrl,
+                'tags': [for (final tag in item.tags) tag.toJson()],
+              },
+          ],
+          'more': entry.target,
+        }),
+      ];
+    }
+    _check(entry);
+    return [
+      for (final section in data['sections'] as List)
+        ExploreSection(entry.sourceId, section as Map),
+    ];
+  }
+
+  Future<List<SearchFilter>> getFilters(
+    SourceExplore entry, {
+    Map<String, Object?>? target,
+  }) async {
+    _check(entry);
+    final result = await (await _sources.load(entry.sourceId))
+        .listFilters(target ?? entry.target, fallback: entry.filterGroups);
+    _check(entry);
+    return result;
+  }
+
+  /// More targets use this same loader without fabricating a persisted column.
+  Future<ComicPage> getTargetPage(
+    SourceExplore entry,
+    Map<String, Object?> target,
+    int page, {
+    Map<String, Object?> filters = const {},
+    List<SearchFilter>? filterGroups,
+  }) async {
+    _check(entry);
+    final plugin = await _sources.load(entry.sourceId);
+    if (page < 1) {
+      throw const SourceException('invalidData', 'Invalid list page');
+    }
+    final groups =
+        filterGroups ??
+        await plugin.listFilters(target, fallback: entry.filterGroups);
+    final data = await plugin.call('getList', {
+      'target': target,
+      'page': page,
+      'filters': sourceFilterValues(groups, filters),
+    }) as Map;
+    _check(entry);
+    return ComicPage.fromJson(entry.sourceId, data);
+  }
+
   Future<ComicPage> getPage(
     SourceExplore entry,
     int page, {
     Map<String, Object?>? filters,
+    List<SearchFilter>? filterGroups,
   }) async {
     _check(entry);
     final plugin = await _sources.load(entry.sourceId);
+    final dynamicFilters = plugin.supports('getListFilters');
+    final groups = dynamicFilters
+        ? (filterGroups ?? await plugin.listFilters(entry.target))
+        : const <SearchFilter>[];
+    final choices = {...entry.filters, ...(filters ?? model.filtersFor(entry))};
     final data = await plugin.call('getList', {
       'target': entry.target,
       'page': page,
-      'filters': {...entry.filters, ...(filters ?? model.filtersFor(entry))},
+      'filters': dynamicFilters ? sourceFilterValues(groups, choices) : choices,
     }) as Map;
     _check(entry);
     return ComicPage.fromJson(entry.sourceId, data);

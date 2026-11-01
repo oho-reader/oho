@@ -1,0 +1,45 @@
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/providers.dart';
+import 'comic_cover.dart';
+
+/// Covers and comment avatars use the same source resolver, cookies and headers.
+class SourceCover extends ConsumerStatefulWidget {
+  const SourceCover({super.key, required this.sourceId, this.url});
+  final String sourceId;
+  final String? url;
+  @override
+  ConsumerState<SourceCover> createState() => _SourceCoverState();
+}
+
+class _SourceCoverState extends ConsumerState<SourceCover> {
+  Future<Uint8List>? _bytes;
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    _bytes = widget.url == null
+        ? null
+        : ref.read(comicsProvider).sourceImage(widget.sourceId, widget.url!);
+  }
+
+  @override
+  void didUpdateWidget(SourceCover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.sourceId != widget.sourceId || oldWidget.url != widget.url) {
+      _load();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
+    future: _bytes,
+    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
+  );
+}

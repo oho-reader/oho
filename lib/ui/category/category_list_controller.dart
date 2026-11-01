@@ -1,85 +1,160 @@
-import 'package:oho/app/providers.dart';
-
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/providers.dart';
+import '../../models/sources/sources.dart';
 import '../../services/categories/categories.dart';
 import '../../services/comics/pagination.dart';
 
+class CategoryListState {
+  const CategoryListState({
+    this.pagination = const ComicPaginationState(loading: true),
+    this.groups = const [],
+    this.filters = const {},
+  });
+  final ComicPaginationState pagination;
+  final List<SearchFilter> groups;
+  final Map<String, String> filters;
+}
+
 final categoryListControllerProvider = NotifierProvider.autoDispose
-    .family<CategoryListController, ComicPaginationState, CategoryEntry>(
+    .family<CategoryListController, CategoryListState, CategoryEntry>(
       CategoryListController.new,
     );
 
-class CategoryListController extends Notifier<ComicPaginationState> {
+/// One target, one declaration/selection snapshot across all its pages.
+class CategoryListController extends Notifier<CategoryListState> {
   CategoryListController(this.entry);
   final CategoryEntry entry;
-  ComicPaginationService? _pagination;
   CategoryService? _catalog;
-  Map<String, String> _filters = const {};
+  ComicPaginationService? _pagination;
+  int _request = 0;
   String? _revision;
 
-  void setFilters(Map<String, String> values) {
-    final source = _catalog?.entries
-        .where((source) => source.id == entry.source.id)
-        .firstOrNull;
-    if (source != null) _catalog!.model.setFilters(source, values);
-  }
-
   @override
-  ComicPaginationState build() {
+  CategoryListState build() {
     final catalog = ref.watch(categoryCatalogProvider).value;
     _catalog = catalog;
-    if (catalog == null) return const ComicPaginationState();
-    void changed() {
-      final source = catalog.entries
-          .where((source) => source.id == entry.source.id)
-          .firstOrNull;
-      if (source?.revision != _revision ||
-          (source != null &&
-              !mapEquals(catalog.model.filtersFor(source), _filters))) {
-        state = _reset(catalog);
-      }
-    }
-
-    catalog.model.addListener(changed);
     ref.onDispose(() {
-      catalog.model.removeListener(changed);
+      _request++;
       _pagination?.dispose();
-      _pagination = null;
     });
-    return _reset(catalog);
+    if (catalog != null) {
+      void changed() {
+        final revision = catalog.entries
+            .where((s) => s.id == entry.source.id)
+            .firstOrNull
+            ?.revision;
+        if (revision != _revision) {
+          unawaited(refresh());
+        }
+      }
+
+      catalog.model.addListener(changed);
+      ref.onDispose(() => catalog.model.removeListener(changed));
+      scheduleMicrotask(() {
+        if (ref.mounted) unawaited(refresh());
+      });
+    }
+    return const CategoryListState();
   }
 
-  ComicPaginationState _reset(CategoryService catalog) {
+  Future<void> refresh() async {
+    final catalog = _catalog;
+    if (catalog == null) return;
+    final request = ++_request;
     _pagination?.dispose();
     _pagination = null;
     final source = catalog.entries
-        .where((source) => source.id == entry.source.id)
+        .where((s) => s.id == entry.source.id)
         .firstOrNull;
     _revision = source?.revision;
-    if (source == null) return const ComicPaginationState(error: '漫画源已不可用');
+    state = const CategoryListState();
+    if (source == null) {
+      state = const CategoryListState(
+        pagination: ComicPaginationState(error: '漫画源已不可用'),
+      );
+      return;
+    }
     final current = CategoryEntry(source, entry.title, entry.target);
-    final filters = catalog.model.filtersFor(source);
-    _filters = filters;
+    try {
+      final groups = await catalog.getFilters(current);
+      if (!ref.mounted || request != _request) return;
+      final filters = catalog.model.filtersFor(
+        source,
+        target: entry.target,
+        groups: groups,
+      );
+      _start(current, groups, filters);
+    } catch (error) {
+      if (ref.mounted && request == _request) {
+        state = CategoryListState(
+          pagination: ComicPaginationState(error: '加载筛选失败：$error'),
+        );
+      }
+    }
+  }
+
+  void _start(
+    CategoryEntry current,
+    List<SearchFilter> groups,
+    Map<String, String> filters,
+  ) {
+    _pagination?.dispose();
     final pagination = ComicPaginationService(
-      (page) => catalog.getPage(current, page, filters: filters),
+      (page) => _catalog!.getPage(
+        current,
+        page,
+        filters: filters,
+        filterGroups: groups,
+      ),
+      generation: state.pagination.generation + 1,
     );
     _pagination = pagination;
-    pagination.addListener(() => state = pagination.state);
-    scheduleMicrotask(() {
+    void publish() {
       if (ref.mounted && identical(_pagination, pagination)) {
-        unawaited(pagination.load());
+        state = CategoryListState(
+          pagination: pagination.state,
+          groups: groups,
+          filters: filters,
+        );
       }
-    });
-    return pagination.state;
+    }
+
+    pagination.addListener(publish);
+    publish();
+    unawaited(pagination.load());
+  }
+
+  void setFilters(Map<String, String> values) {
+    if (state.pagination.loading || _catalog == null) return;
+    final source = _catalog!.entries
+        .where((s) => s.id == entry.source.id)
+        .firstOrNull;
+    if (source == null) return;
+    final groups = state.groups;
+    _catalog!.model.setFilters(
+      source,
+      values,
+      target: entry.target,
+      groups: groups,
+    );
+    _start(
+      CategoryEntry(source, entry.title, entry.target),
+      groups,
+      _catalog!.model.filtersFor(source, target: entry.target, groups: groups),
+    );
   }
 
   Future<void> next() async => await _pagination?.next();
   Future<void> previous() async => await _pagination?.previous();
   Future<void> jumpTo(int page) async => await _pagination?.jumpTo(page);
-  Future<void> refresh() async => await _pagination?.refresh();
-  Future<void> retry() async => await _pagination?.retry();
+  Future<void> retry() async {
+    if (_pagination == null) {
+      await refresh();
+    } else {
+      await _pagination!.retry();
+    }
+  }
 }

@@ -76,10 +76,24 @@ class ComicSummary {
 
 /// Detail responses merge omitted fields, while explicit null clears them.
 class ComicDetails {
-  ComicDetails(this.summary, {this.description, this.status});
+  ComicDetails(
+    this.summary, {
+    this.description,
+    this.status,
+    this.updatedAt,
+    this.viewCount,
+    this.likeCount,
+    this.related = const [],
+  });
   final ComicSummary summary;
   final String? description;
   final String? status;
+  final DateTime? updatedAt;
+
+  /// Validated non-negative integer or the website's display text (e.g. 1.2万).
+  final Object? viewCount;
+  final Object? likeCount;
+  final List<ComicSummary> related;
 
   factory ComicDetails.merge(
     ComicSummary previous,
@@ -100,6 +114,23 @@ class ComicDetails {
       description: data.containsKey('description')
           ? data['description'] as String?
           : previousDetails?.description,
+      updatedAt: data.containsKey('updatedAt')
+          ? (data['updatedAt'] == null
+                ? null
+                : DateTime.parse(data['updatedAt'] as String))
+          : previousDetails?.updatedAt,
+      viewCount: data.containsKey('viewCount')
+          ? data['viewCount']
+          : previousDetails?.viewCount,
+      likeCount: data.containsKey('likeCount')
+          ? data['likeCount']
+          : previousDetails?.likeCount,
+      related: data.containsKey('related')
+          ? [
+              for (final item in data['related'] as List? ?? [])
+                ComicSummary.fromJson(previous.sourceId, item as Map),
+            ]
+          : previousDetails?.related ?? const [],
       status: data.containsKey('status')
           ? data['status'] as String?
           : previousDetails?.status,
@@ -198,4 +229,33 @@ class LocalComic {
 
   ComicSummary get summary =>
       ComicSummary(sourceId: 'local', id: id, title: title);
+}
+
+/// Plain text only; the host never renders source HTML or submits comments.
+class ComicComment {
+  ComicComment(Map data)
+    : id = data['id'] as String,
+      author = data['author'] as String,
+      content = data['content'] as String,
+      avatarUrl = data['avatarUrl'] as String?,
+      timeText = data['timeText'] as String?,
+      createdAt = data['createdAt'] == null
+          ? null
+          : DateTime.parse(data['createdAt'] as String);
+  final String id;
+  final String author;
+  final String content;
+  final String? avatarUrl;
+  final String? timeText;
+  final DateTime? createdAt;
+}
+
+class ComicCommentPage {
+  ComicCommentPage(Map data)
+    : items = [
+        for (final item in data['items'] as List) ComicComment(item as Map),
+      ],
+      totalPages = data['totalPages'] as int;
+  final List<ComicComment> items;
+  final int totalPages;
 }
