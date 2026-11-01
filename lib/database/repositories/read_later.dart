@@ -19,6 +19,7 @@ class ReadLaterRepository {
     required String comicId,
     required String title,
     String? coverUrl,
+    String? summaryJson,
   }) async {
     final now = DateTime.now().microsecondsSinceEpoch;
     _lastAddedAtMicros = now > _lastAddedAtMicros
@@ -32,6 +33,7 @@ class ReadLaterRepository {
             comicId: comicId,
             title: title,
             coverUrl: coverUrl,
+            summaryJson: summaryJson,
             addedAtMicros: _lastAddedAtMicros,
           ),
           mode: InsertMode.insertOrIgnore,

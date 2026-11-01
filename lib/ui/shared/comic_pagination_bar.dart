@@ -50,7 +50,9 @@ class _ComicPaginationBarState extends State<ComicPaginationBar> {
           ),
           TextButton(
             onPressed:
-                state.loading || (state.current == null && state.error == null)
+                state.isCursor ||
+                    state.loading ||
+                    (state.current == null && state.error == null)
                 ? null
                 : _jump,
             child: Text(

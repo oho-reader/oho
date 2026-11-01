@@ -72,6 +72,14 @@ class DownloadService implements Listenable {
   Future<Uint8List> cover(DownloadContent content) =>
       _page(content.id, 0).readAsBytes();
 
+  /// Offline previews validate only the requested local page, not the whole book.
+  Future<Uint8List> thumbnail(DownloadContent content, int pageIndex) async {
+    RangeError.checkValueInInterval(pageIndex, 0, content.pageCount - 1);
+    final bytes = await _page(content.id, pageIndex).readAsBytes();
+    await _validateImage(bytes);
+    return bytes;
+  }
+
   bool contains(ComicIdentity comic, String chapterId) =>
       model.contains(comic, chapterId);
   bool pending(ComicIdentity comic, String chapterId) =>
@@ -365,25 +373,14 @@ class DownloadService implements Listenable {
         if (!_valid(task, revision)) return;
         await Future.wait(
           missing.skip(offset).take(2).map((index) async {
-            Uint8List? bytes;
-            for (var attempt = 0; attempt < 3; attempt++) {
-              if (!_valid(task, revision)) return;
-              try {
-                bytes = await chapter.readPage(index);
-                await _validateImage(bytes);
-                break;
-              } on FileSystemException {
-                rethrow;
-              } catch (_) {
-                if (attempt == 2) rethrow;
-              }
-            }
-            if (bytes == null) return;
+            if (!_valid(task, revision)) return;
+            final bytes = await chapter.readPage(index);
+            await _validateImage(bytes);
             await _serialize(() async {
               if (!_valid(task, revision)) return;
               final target = _page(task.id, index);
               final temporary = File('${target.path}.pending');
-              await temporary.writeAsBytes(bytes!, flush: true);
+              await temporary.writeAsBytes(bytes, flush: true);
               if (await target.exists()) await target.delete();
               await temporary.rename(target.path);
               model.updateTask(task, completed: task.completed + 1);

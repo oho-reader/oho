@@ -8,6 +8,7 @@ import '../../services/favorites/network_favorites.dart';
 
 import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
+import '../../services/comics/pagination.dart';
 import '../../models/favorites/favorites.dart';
 
 final favoritesSnapshotProvider = StreamProvider.autoDispose<FavoritesSnapshot>(
@@ -101,6 +102,96 @@ final networkFavoriteComicsProvider = FutureProvider.autoDispose
       );
       return value.service.page(key.folder, key.page);
     });
+
+typedef NetworkBrowserKey = ({String source, String revision, String folder});
+
+class NetworkBrowserState {
+  const NetworkBrowserState({
+    this.pagination = const ComicPaginationState(loading: true),
+    this.items = const [],
+  });
+  final ComicPaginationState pagination;
+  final List<NetworkFavoriteComic> items;
+}
+
+final networkFavoriteBrowserProvider = NotifierProvider.autoDispose
+    .family<NetworkFavoriteBrowser, NetworkBrowserState, NetworkBrowserKey>(
+      NetworkFavoriteBrowser.new,
+    );
+
+class NetworkFavoriteBrowser extends Notifier<NetworkBrowserState> {
+  NetworkFavoriteBrowser(this.key);
+  final NetworkBrowserKey key;
+  ComicPaginationService? _pagination;
+  @override
+  NetworkBrowserState build() {
+    final folders = ref.watch(
+      networkFavoriteFoldersProvider((
+        source: key.source,
+        revision: key.revision,
+      )),
+    );
+    final service = folders.asData?.value.service;
+    if (service == null) {
+      return NetworkBrowserState(
+        pagination: ComicPaginationState(
+          loading: !folders.hasError,
+          error: folders.hasError ? '${folders.error}' : null,
+        ),
+      );
+    }
+    final pages = <ComicPage, NetworkFavoritePage>{};
+    Future<ComicPage> fetch(int page, {String? cursor}) async {
+      final value = await service.page(key.folder, page, cursor: cursor);
+      final result = ComicPage(
+        items: value.items.map((v) => v.summary),
+        totalPages: value.totalPages,
+        nextCursor: value.nextCursor,
+        pagination: value.pagination,
+      );
+      pages[result] = value;
+      return result;
+    }
+
+    final pagination = ComicPaginationService(
+      (page) => fetch(page),
+      fetchCursor: service.pagination == 'cursor'
+          ? (cursor) => fetch(1, cursor: cursor)
+          : null,
+    );
+    _pagination = pagination;
+    void publish() {
+      if (!ref.mounted || !identical(_pagination, pagination)) return;
+      final current = pagination.state.current;
+      pages.removeWhere(
+        (page, _) => !pagination.state.pages.containsValue(page),
+      );
+      final page = pages[current];
+      state = NetworkBrowserState(
+        pagination: pagination.state,
+        items: current == null ? [] : page?.items ?? [],
+      );
+    }
+
+    pagination.addListener(publish);
+    ref.onDispose(() {
+      pagination.dispose();
+      if (identical(_pagination, pagination)) _pagination = null;
+    });
+    scheduleMicrotask(() {
+      if (ref.mounted && identical(_pagination, pagination)) {
+        unawaited(pagination.load());
+      }
+    });
+    return NetworkBrowserState(pagination: pagination.state);
+  }
+
+  Future<void> next() async => await _pagination?.next();
+  Future<void> previous() async => await _pagination?.previous();
+  Future<void> jumpTo(int page) async => await _pagination?.jumpTo(page);
+  Future<void> retry() async => await _pagination?.retry();
+  Future<void> refresh() async => await _pagination?.refresh();
+}
 
 class FavoritesController extends Notifier<int?> {
   bool _initialized = false;

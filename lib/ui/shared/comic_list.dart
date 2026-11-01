@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/comics/comics.dart';
 import 'comic_cover_badge.dart';
+import 'comic_metadata.dart';
 
 class ComicListEntry {
   const ComicListEntry({
@@ -10,6 +11,7 @@ class ComicListEntry {
     required this.cover,
     required this.onOpen,
     this.coverLabel,
+    this.summary,
     this.footer,
     this.subtitle,
     this.identity,
@@ -17,6 +19,7 @@ class ComicListEntry {
     this.chapters = const [],
   });
 
+  final ComicSummary? summary;
   final String id;
   final String title;
   final Widget cover;
@@ -472,16 +475,25 @@ class _ComicEntryMetadata extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: titleStyle,
       ),
+      if (entry.summary case final summary?) ComicMetadata(comic: summary),
       if (entry.subtitle != null) ...[
         const SizedBox(height: 6),
         Expanded(
           child: Align(alignment: Alignment.topLeft, child: entry.subtitle!),
         ),
       ],
-      if (entry.footer != null) ...[
-        if (entry.subtitle == null) const Spacer(),
-        entry.footer!,
-      ],
+      if (entry.footer != null)
+        if (entry.subtitle == null)
+          Expanded(
+            child: ClipRect(
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                child: entry.footer!,
+              ),
+            ),
+          )
+        else
+          entry.footer!,
     ],
   );
 }

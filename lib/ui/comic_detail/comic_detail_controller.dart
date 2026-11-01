@@ -21,12 +21,14 @@ final comicDetailControllerProvider = Provider.autoDispose
 class ComicDetailController extends ChangeNotifier {
   ComicDetailController(this.catalog, ComicSummary summary)
     : details = ComicDetails(summary) {
-    directory = catalog.directory(identity);
+    directory = catalog.directory(identity, gallery: isGallery);
   }
   final ComicsService catalog;
   ComicDetails details;
   ComicIdentity get identity => details.summary.identity;
   late ComicDirectoryService directory;
+  bool get isGallery => details.readingMode == 'gallery';
+  DetailThumbnails? thumbnails;
   bool loadingDetails = false;
   bool canComment = false;
   bool loadingChapters = false;
@@ -56,6 +58,7 @@ class ComicDetailController extends ChangeNotifier {
   Object? detailError;
   Object? chapterError;
   bool _disposed = false;
+  bool _refreshing = false;
 
   List<ComicChapter> get visibleChapters {
     final chapters = _groupChapters.toList();
@@ -71,9 +74,35 @@ class ComicDetailController extends ChangeNotifier {
 
   Future<void> refresh() async {
     // Refresh never races a pending directory page or reverses stale results.
-    if (loadingDetails || loadingChapters) return;
-    directory = catalog.directory(identity);
-    await Future.wait([loadDetails(), loadChapters()]);
+    if (_refreshing || loadingDetails || loadingChapters || _disposed) return;
+    _refreshing = true;
+    try {
+      directory = catalog.directory(identity, gallery: isGallery);
+      await loadDetails();
+      if (detailError != null || _disposed) return;
+      directory = details.offline
+          ? catalog.downloads!.directory(identity)
+          : catalog.directory(identity, gallery: isGallery);
+      if (!isGallery) await loadChapters();
+      thumbnails?.removeListener(_changed);
+      thumbnails?.dispose();
+      thumbnails = null;
+      try {
+        final result = await catalog.thumbnails(details.summary);
+        if (_disposed) {
+          result?.dispose();
+          return;
+        }
+        thumbnails = result;
+        result?.addListener(_changed);
+        await result?.loadNext();
+      } catch (_) {
+        // An unavailable source must not break the existing detail actions.
+      }
+      _changed();
+    } finally {
+      _refreshing = false;
+    }
   }
 
   Future<void> loadDetails() async {
@@ -86,7 +115,8 @@ class ComicDetailController extends ChangeNotifier {
         details.summary,
         previousDetails: details,
       );
-      final supported = await catalog.supportsComments(identity);
+      final supported =
+          !result.offline && await catalog.supportsComments(identity);
       if (!_disposed) {
         details = result;
         canComment = supported;
@@ -100,7 +130,7 @@ class ComicDetailController extends ChangeNotifier {
   }
 
   Future<void> loadChapters() async {
-    if (loadingChapters || _disposed) return;
+    if (isGallery || loadingChapters || _disposed) return;
     loadingChapters = true;
     chapterError = null;
     _changed();
@@ -163,6 +193,8 @@ class ComicDetailController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    thumbnails?.removeListener(_changed);
+    thumbnails?.dispose();
     super.dispose();
   }
 }

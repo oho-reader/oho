@@ -34,6 +34,7 @@ class LibraryContent {
     ComicsService? content,
     ComicIdentity identity, {
     String? title,
+    ComicSummary? summary,
   }) async {
     if (_opening || !context.mounted) return;
     _opening = true;
@@ -43,12 +44,17 @@ class LibraryContent {
     );
     try {
       if (identity.source != 'local') {
+        final resolved =
+            summary ?? (await content?.detailsByIdentity(identity))?.summary;
+        if (!context.mounted) return;
         await openComicDetail(
           context,
-          ComicSummary.fromJson(identity.source, {
-            'id': identity.id,
-            'title': title ?? identity.id,
-          }),
+          resolved ??
+              ComicSummary(
+                sourceId: identity.source,
+                id: identity.id,
+                title: title ?? identity.id,
+              ),
         );
         return;
       }
@@ -62,7 +68,7 @@ class LibraryContent {
       await navigation.open(
         context,
         comic: identity,
-        loadChapter: (_) => chapter,
+        loadChapter: (id) => content.chapter(identity, id),
         summary: ComicSummary(
           sourceId: identity.source,
           id: identity.id,

@@ -117,6 +117,9 @@ const sourceMethods = {
   'getComic',
   'getChapters',
   'getChapter',
+  'getGallery',
+  'getThumbnails',
+  'onImageError',
   'resolveImage',
   'resolveCover',
   'transformImage',
@@ -136,13 +139,20 @@ const sourceMethods = {
 };
 
 /// Validate plugin results before any presentation or persistence consumes them.
-void validateSourceResult(String method, Object? result) {
+void validateSourceResult(
+  String method,
+  Object? result, {
+  String pagination = 'page',
+}) {
+  if (!{'page', 'cursor'}.contains(pagination)) {
+    throw const SourceException('invalidData', 'Invalid pagination mode');
+  }
   void comic(Object? value) {
     final item = sourceObject(value, 'comic');
     sourceString(item['id'], 'comic.id');
     sourceString(item['title'], 'comic.title');
     if (item['coverUrl'] != null) _url(item['coverUrl']);
-    for (final key in ['description', 'status']) {
+    for (final key in ['description', 'status', 'subtitle']) {
       if (item[key] != null && item[key] is! String) {
         throw SourceException(
           'invalidData',
@@ -158,6 +168,7 @@ void validateSourceResult(String method, Object? result) {
         throw SourceException('invalidData', 'Invalid comic.$key');
       }
     }
+    validateComicMetadata(item);
     if (item['updatedAt'] != null) validateSourceDate(item['updatedAt']);
     if (item['tags'] != null) {
       for (final tag in _list(item['tags'], 'tags')) {
@@ -165,6 +176,11 @@ void validateSourceResult(String method, Object? result) {
         sourceString(data['kind'], 'tag.kind');
         sourceString(data['name'], 'tag.name');
         if (data.containsKey('group')) sourceString(data['group'], 'tag.group');
+        if (data['translation'] != null) {
+          final identity = sourceObject(data['translation'], 'tag.translation');
+          sourceString(identity['namespace'], 'translation.namespace');
+          sourceString(identity['name'], 'translation.name');
+        }
         if (data['searchQuery'] != null) {
           sourceString(data['searchQuery'], 'tag.searchQuery');
         }
@@ -275,7 +291,11 @@ void validateSourceResult(String method, Object? result) {
       }
     case 'getFavoriteComics':
       final page = sourceObject(result, 'favorite page');
-      _positive(page['totalPages'], 'totalPages');
+      if (pagination == 'cursor') {
+        _cursor(page);
+      } else {
+        _positive(page['totalPages'], 'totalPages');
+      }
       for (final item in _list(page['items'], 'items')) {
         comic(item);
         final date = (item as Map)['addedAt'];
@@ -307,17 +327,8 @@ void validateSourceResult(String method, Object? result) {
     case 'search' || 'getList' || 'getChapters':
       final page = sourceObject(result, 'page');
       final items = _list(page['items'], 'page.items');
-      if (method == 'getChapters' &&
-          (!page.containsKey('nextCursor') ||
-              (page['nextCursor'] != null &&
-                  (page['nextCursor'] is! String ||
-                      (page['nextCursor'] as String).isEmpty)))) {
-        throw const SourceException(
-          'invalidData',
-          'nextCursor must be a string or null',
-        );
-      }
-      if (page['totalPages'] != null) {
+      if (method == 'getChapters' || pagination == 'cursor') _cursor(page);
+      if (pagination != 'cursor' && page['totalPages'] != null) {
         _positive(page['totalPages'], 'totalPages');
       }
       num? lastOrder;
@@ -347,7 +358,7 @@ void validateSourceResult(String method, Object? result) {
           }
         }
       }
-    case 'getChapter':
+    case 'getChapter' || 'getGallery':
       final chapter = sourceObject(result, 'chapter');
       sourceString(chapter['title'], 'chapter.title');
       final pages = _list(chapter['pages'], 'chapter.pages');
@@ -365,18 +376,35 @@ void validateSourceResult(String method, Object? result) {
           throw const SourceException('invalidData', 'Duplicate page id');
         }
       }
-    case 'resolveImage' || 'resolveCover':
-      final request = sourceObject(result, 'image request');
-      _url(request['url']);
-      if (request['headers'] != null) {
-        final headers = sourceObject(request['headers'], 'headers');
-        if (headers.values.any((value) => value is! String)) {
-          throw const SourceException(
-            'invalidData',
-            'Header values must be strings',
-          );
+    case 'getThumbnails':
+      final page = sourceObject(result, 'thumbnails');
+      _cursor(page);
+      final ids = <String>{};
+      for (final value in _list(page['items'], 'thumbnails.items')) {
+        final item = sourceObject(value, 'thumbnail');
+        if (!ids.add(sourceString(item['id'], 'thumbnail.id'))) {
+          throw const SourceException('invalidData', 'Duplicate thumbnail id');
+        }
+        _nonnegative(item['pageIndex'], 'pageIndex');
+        if (item['chapterId'] != null) {
+          sourceString(item['chapterId'], 'chapterId');
+        }
+        final image = sourceObject(item['image'], 'thumbnail.image');
+        validateImageRequest(image);
+        if (image['crop'] != null) {
+          final crop = sourceObject(image['crop'], 'crop');
+          for (final key in ['x', 'y']) {
+            _nonnegative(crop[key], 'crop.$key');
+          }
+          for (final key in ['width', 'height']) {
+            _positive(crop[key], 'crop.$key');
+          }
         }
       }
+    case 'onImageError':
+      if (result != null) validateImageRequest(result);
+    case 'resolveImage' || 'resolveCover':
+      validateImageRequest(result);
     case 'getCategories':
       for (final value in _list(result, 'categories')) {
         final group = sourceObject(value, 'category group');
@@ -392,7 +420,7 @@ void validateSourceResult(String method, Object? result) {
   }
 }
 
-void validateSourceSettings(Object? value) {
+void validateSourceSettings(Object? value, {bool allowMultiselect = false}) {
   final keys = <String>{};
   for (final item in _list(value, 'settings')) {
     final setting = sourceObject(item, 'setting');
@@ -405,6 +433,7 @@ void validateSourceSettings(Object? value) {
     }
     sourceString(setting['label'], 'setting.label');
     if (!{
+      if (allowMultiselect) 'multiselect',
       'dropdown',
       'button',
       'textfield',
@@ -424,7 +453,7 @@ void validateSourceSettings(Object? value) {
         'Only textfield can be secret',
       );
     }
-    if (setting['type'] == 'dropdown') {
+    if (setting['type'] == 'dropdown' || setting['type'] == 'multiselect') {
       final values = <String>{};
       for (final option in _list(setting['options'], 'options')) {
         final data = sourceObject(option, 'option');
@@ -434,9 +463,13 @@ void validateSourceSettings(Object? value) {
         }
         sourceString(data['label'], 'option.label');
       }
-      if (values.isEmpty ||
-          (setting['default'] != null &&
-              !values.contains(setting['default']))) {
+      final defaultValue = setting['default'];
+      final validDefault = setting['type'] == 'multiselect'
+          ? defaultValue is List &&
+                defaultValue.every((v) => v is String && values.contains(v)) &&
+                defaultValue.toSet().length == defaultValue.length
+          : defaultValue is String && values.contains(defaultValue);
+      if (values.isEmpty || (setting.containsKey('default') && !validDefault)) {
         throw const SourceException(
           'invalidData',
           'Invalid dropdown default or empty options',
@@ -454,12 +487,36 @@ void validateSourceSettings(Object? value) {
 
 void validateSourceDescription(Map<String, Object?> description) {
   final methods = _list(description['methods'], 'methods');
-  if (!methods.toSet().containsAll({
-        'getComic',
-        'getChapters',
-        'getChapter',
-        'resolveImage',
-      }) ||
+  final readingMode = description['readingMode'] ?? 'chapters';
+  if (methods.contains('getChapters') != methods.contains('getChapter')) {
+    throw const SourceException(
+      'invalidPlugin',
+      'Chapter hooks must be paired',
+    );
+  }
+  if (!{'chapters', 'gallery'}.contains(readingMode) ||
+      (readingMode == 'gallery'
+          ? !methods.contains('getGallery')
+          : !methods.toSet().containsAll({'getChapters', 'getChapter'}))) {
+    throw const SourceException('invalidPlugin', 'Missing reading mode hooks');
+  }
+  if (description['tagSystem'] != null && description['tagSystem'] != 'ehtag') {
+    throw const SourceException('invalidPlugin', 'Invalid tagSystem');
+  }
+  if (description['pagination'] != null) {
+    final modes = sourceObject(description['pagination'], 'pagination');
+    for (final entry in modes.entries) {
+      if (!{'search', 'getList', 'getFavoriteComics'}.contains(entry.key) ||
+          !methods.contains(entry.key) ||
+          !{'page', 'cursor'}.contains(entry.value)) {
+        throw const SourceException(
+          'invalidPlugin',
+          'Invalid pagination declaration',
+        );
+      }
+    }
+  }
+  if (!methods.toSet().containsAll({'getComic', 'resolveImage'}) ||
       methods.any((method) => !sourceMethods.contains(method))) {
     throw const SourceException('invalidPlugin', 'Invalid source methods');
   }
@@ -522,33 +579,39 @@ void validateSourceDescription(Map<String, Object?> description) {
   }
   final listFilters = description['listFilters'];
   if (listFilters != null) {
-    validateSourceSettings(listFilters);
+    validateSourceFilters(listFilters);
     if ((listFilters as List).isNotEmpty && !methods.contains('getList')) {
       throw const SourceException(
         'invalidPlugin',
         'List filters require getList',
       );
     }
-    if (listFilters.any((filter) => (filter as Map)['type'] != 'dropdown')) {
+    if (listFilters.any(
+      (filter) =>
+          !{'dropdown', 'multiselect'}.contains((filter as Map)['type']),
+    )) {
       throw const SourceException(
         'invalidData',
-        'List filters must be dropdowns',
+        'List filters must be dropdown or multiselect',
       );
     }
   }
   final searchFilters = description['searchFilters'];
   if (searchFilters != null) {
-    validateSourceSettings(searchFilters);
+    validateSourceFilters(searchFilters);
     if ((searchFilters as List).isNotEmpty && !methods.contains('search')) {
       throw const SourceException(
         'invalidPlugin',
         'Search filters require search',
       );
     }
-    if (searchFilters.any((filter) => (filter as Map)['type'] != 'dropdown')) {
+    if (searchFilters.any(
+      (filter) =>
+          !{'dropdown', 'multiselect'}.contains((filter as Map)['type']),
+    )) {
       throw const SourceException(
         'invalidData',
-        'Search filters must be dropdowns',
+        'Search filters must be dropdown or multiselect',
       );
     }
   }
@@ -576,10 +639,11 @@ void validateSourceDescription(Map<String, Object?> description) {
     sourceString(item['title'], 'explore.title');
     sourceObject(item['target'], 'explore.target');
     if (item['filters'] != null) {
-      validateSourceSettings(item['filters']);
+      validateSourceSettings(item['filters'], allowMultiselect: true);
       if ((item['filters'] as List).any(
         (filter) => !{
           'dropdown',
+          'multiselect',
           'textfield',
           'switch',
         }.contains((filter as Map)['type']),
@@ -588,6 +652,98 @@ void validateSourceDescription(Map<String, Object?> description) {
       }
     }
   }
+}
+
+String sourcePagination(Map<String, Object?> description, String method) =>
+    (description['pagination'] as Map?)?[method] as String? ?? 'page';
+
+void _cursor(Map<String, Object?> page) {
+  if (!page.containsKey('nextCursor') ||
+      (page['nextCursor'] != null &&
+          (page['nextCursor'] is! String ||
+              (page['nextCursor'] as String).isEmpty))) {
+    throw const SourceException(
+      'invalidData',
+      'nextCursor must be a non-empty string or null',
+    );
+  }
+}
+
+void _nonnegative(Object? value, String label) {
+  if (value is! int || value < 0) {
+    throw SourceException(
+      'invalidData',
+      '$label must be a nonnegative integer',
+    );
+  }
+}
+
+void validateComicMetadata(Map data) {
+  if (data['subtitle'] != null && data['subtitle'] is! String) {
+    throw const SourceException(
+      'invalidData',
+      'subtitle must be a string or null',
+    );
+  }
+  if (data['readingMode'] != null &&
+      !{'gallery', 'chapters'}.contains(data['readingMode'])) {
+    throw const SourceException('invalidData', 'Invalid comic readingMode');
+  }
+  if (data['rating'] != null) {
+    final rating = sourceObject(data['rating'], 'rating');
+    final value = rating['value'];
+    final max = rating['max'];
+    if (value is! num ||
+        max is! num ||
+        !value.isFinite ||
+        !max.isFinite ||
+        max <= 0 ||
+        value < 0 ||
+        value > max) {
+      throw const SourceException('invalidData', 'Invalid rating range');
+    }
+    if (rating.containsKey('count')) {
+      _nonnegative(rating['count'], 'rating.count');
+    }
+  }
+}
+
+void validateImageRequest(Object? value) {
+  final request = sourceObject(value, 'image request');
+  _url(request['url']);
+  if (request['headers'] != null &&
+      sourceObject(
+        request['headers'],
+        'headers',
+      ).values.any((v) => v is! String)) {
+    throw const SourceException('invalidData', 'Header values must be strings');
+  }
+  if (request.containsKey('retryContext')) _jsonValue(request['retryContext']);
+}
+
+void _jsonValue(Object? value) {
+  if (value == null ||
+      value is String ||
+      value is bool ||
+      (value is num && value.isFinite)) {
+    return;
+  }
+  if (value is List) {
+    for (final item in value) {
+      _jsonValue(item);
+    }
+    return;
+  }
+  if (value is Map && value.keys.every((k) => k is String)) {
+    for (final item in value.values) {
+      _jsonValue(item);
+    }
+    return;
+  }
+  throw const SourceException(
+    'invalidData',
+    'Expected finite JSON retryContext',
+  );
 }
 
 List<Object?> _list(Object? value, String label) {
@@ -617,9 +773,14 @@ void _url(Object? value) {
 }
 
 void validateSourceFilters(Object? value) {
-  validateSourceSettings(value);
-  if ((value as List).any((item) => (item as Map)['type'] != 'dropdown')) {
-    throw const SourceException('invalidData', 'Filters must be dropdowns');
+  validateSourceSettings(value, allowMultiselect: true);
+  if ((value as List).any(
+    (item) => !{'dropdown', 'multiselect'}.contains((item as Map)['type']),
+  )) {
+    throw const SourceException(
+      'invalidData',
+      'Filters must be dropdown or multiselect',
+    );
   }
 }
 

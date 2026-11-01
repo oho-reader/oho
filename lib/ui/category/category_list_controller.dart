@@ -15,7 +15,7 @@ class CategoryListState {
   });
   final ComicPaginationState pagination;
   final List<SearchFilter> groups;
-  final Map<String, String> filters;
+  final Map<String, Object?> filters;
 }
 
 final categoryListControllerProvider = NotifierProvider.autoDispose
@@ -99,7 +99,7 @@ class CategoryListController extends Notifier<CategoryListState> {
   void _start(
     CategoryEntry current,
     List<SearchFilter> groups,
-    Map<String, String> filters,
+    Map<String, Object?> filters,
   ) {
     _pagination?.dispose();
     final pagination = ComicPaginationService(
@@ -109,6 +109,15 @@ class CategoryListController extends Notifier<CategoryListState> {
         filters: filters,
         filterGroups: groups,
       ),
+      fetchCursor: current.source.pagination == 'cursor'
+          ? (cursor) => _catalog!.getPage(
+              current,
+              1,
+              cursor: cursor,
+              filters: filters,
+              filterGroups: groups,
+            )
+          : null,
       generation: state.pagination.generation + 1,
     );
     _pagination = pagination;
@@ -127,7 +136,7 @@ class CategoryListController extends Notifier<CategoryListState> {
     unawaited(pagination.load());
   }
 
-  void setFilters(Map<String, String> values) {
+  void setFilters(Map<String, Object?> values) {
     if (state.pagination.loading || _catalog == null) return;
     final source = _catalog!.entries
         .where((s) => s.id == entry.source.id)

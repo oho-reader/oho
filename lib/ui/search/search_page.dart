@@ -354,6 +354,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                         ComicListEntry(
                           id: comic.id,
                           title: comic.title,
+                          summary: comic,
                           cover: _SearchCover(
                             key: ValueKey(
                               '${state.revision}/${comic.sourceId}/${comic.id}/${comic.coverUrl}',
@@ -481,7 +482,7 @@ class _SearchFilterGroups extends StatelessWidget {
   });
   final SearchSource? source;
   final Map<String, Object?> values;
-  final void Function(String key, String value) onChanged;
+  final void Function(String key, Object? value) onChanged;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -505,9 +506,25 @@ class _SearchFilterGroups extends StatelessWidget {
                   for (final option in filter.options.entries)
                     _SearchChoice(
                       label: option.value,
-                      selected: values[filter.key] == option.key,
+                      selected: filter.multiple
+                          ? (values[filter.key] as List? ?? []).contains(
+                              option.key,
+                            )
+                          : values[filter.key] == option.key,
                       onSelected: filter.enabled
-                          ? (_) => onChanged(filter.key, option.key)
+                          ? (_) {
+                              if (filter.multiple) {
+                                final selected = List<String>.from(
+                                  values[filter.key] as List? ?? [],
+                                );
+                                selected.contains(option.key)
+                                    ? selected.remove(option.key)
+                                    : selected.add(option.key);
+                                onChanged(filter.key, selected);
+                              } else {
+                                onChanged(filter.key, option.key);
+                              }
+                            }
                           : null,
                     ),
                 ],
@@ -522,7 +539,7 @@ class _SearchFilterGroups extends StatelessWidget {
 class _SearchSelection {
   const _SearchSelection(this.sourceId, this.filters, this.filterEnabled);
   final String sourceId;
-  final Map<String, String> filters;
+  final Map<String, Object?> filters;
   final bool filterEnabled;
 }
 
@@ -544,14 +561,14 @@ class _SearchConditionsDialog extends StatefulWidget {
 class _SearchConditionsDialogState extends State<_SearchConditionsDialog> {
   late String? _sourceId = widget.catalog.selected?.id;
   late bool _filterEnabled = widget.filterEnabled;
-  final _drafts = <String, Map<String, String>>{};
+  final _drafts = <String, Map<String, Object?>>{};
   String? _error;
 
-  Map<String, String> _values(String sourceId) => _drafts.putIfAbsent(
+  Map<String, Object?> _values(String sourceId) => _drafts.putIfAbsent(
     sourceId,
     () => {
       for (final value in widget.catalog.filtersFor(sourceId).entries)
-        value.key: value.value! as String,
+        value.key: value.value,
     },
   );
 

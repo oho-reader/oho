@@ -15,12 +15,14 @@ class TagPill extends StatelessWidget {
     this.onPressed,
     this.compact = true,
     this.neutral = false,
+    this.originalText,
   });
   final String text;
   final int index;
   final VoidCallback? onPressed;
   final bool compact;
   final bool neutral;
+  final String? originalText;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +51,21 @@ class TagPill extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onPressed,
+        onLongPress: originalText == null
+            ? null
+            : () => showDialog<void>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('原文'),
+                  content: SelectableText(originalText!),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('关闭'),
+                    ),
+                  ],
+                ),
+              ),
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: compact ? 9 : 16,
@@ -103,15 +120,39 @@ class ComicTags extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sources = ref.watch(sourceCatalogProvider)?.model;
+    final translation = ref.watch(tagTranslationProvider);
+    return ListenableBuilder(
+      listenable: Listenable.merge([sources, translation]),
+      builder: (context, _) => _build(context, ref),
+    );
+  }
+
+  Widget _build(BuildContext context, WidgetRef ref) {
+    final sources = ref.watch(sourceCatalogProvider)?.model;
+    final translation = ref.watch(tagTranslationProvider);
+    final tagSystem = sources?.tagSystem(comic.sourceId);
+    final labels = [
+      for (final tag in comic.tags)
+        translation?.label(tag, tagSystem: tagSystem) ?? tag.name,
+    ];
+    final translatedGroup = groupLabel == null
+        ? null
+        : translation?.groupLabel(
+                groupLabel!,
+                comic.tags,
+                tagSystem: tagSystem,
+              ) ??
+              groupLabel;
     final canSearch =
         sources?.searchable.any((s) => s.id == comic.sourceId) == true;
     final groups = comic.tagGroups.keys.toList();
     final pills = <Widget>[
-      for (final tag in comic.tags)
+      for (final (tagIndex, tag) in comic.tags.indexed)
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 180),
           child: TagPill(
-            text: tag.name,
+            text: labels[tagIndex],
+            originalText: tag.name,
             index: colorIndex ?? groups.indexOf(tag.group ?? '标签'),
             compact: groupLabel == null,
             neutral: groupLabel != null,
@@ -127,7 +168,12 @@ class ComicTags extends ConsumerWidget {
         runSpacing: groupLabel == null ? 4 : 8,
         children: [
           if (groupLabel != null)
-            TagPill(text: groupLabel!, index: colorIndex ?? 0, compact: false),
+            TagPill(
+              text: translatedGroup!,
+              originalText: groupLabel,
+              index: colorIndex ?? 0,
+              compact: false,
+            ),
           ...pills,
         ],
       );
@@ -139,9 +185,9 @@ class ComicTags extends ConsumerWidget {
             .merge(Theme.of(context).textTheme.labelMedium);
         var row = 1;
         var usedWidth = 0.0;
-        for (final (index, tag) in comic.tags.indexed) {
+        for (var index = 0; index < comic.tags.length; index++) {
           final painter = TextPainter(
-            text: TextSpan(text: tag.name, style: style),
+            text: TextSpan(text: labels[index], style: style),
             textDirection: Directionality.of(context),
             textScaler: MediaQuery.textScalerOf(context),
             locale: Localizations.maybeLocaleOf(context),

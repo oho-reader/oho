@@ -66,6 +66,7 @@ class LibraryMetadata {
           id: entry.id,
           identity: entry.identity,
           title: entry.title,
+          summary: entry.summary,
           cover: entry.cover,
           onOpen: entry.onOpen,
           footer: entry.footer,
@@ -91,7 +92,11 @@ class LibraryMetadata {
         return await openAddToFavorites(context, target, [
           for (final entry in entries)
             if (entry.selectionIds.any(ids.contains) && entry.identity != null)
-              FavoriteItem(entry.identity!, entry.title),
+              FavoriteItem(
+                entry.identity!,
+                entry.title,
+                summary: entry.summary,
+              ),
         ], sources: sources);
       } finally {
         // A website may acknowledge only part of a bulk write before failing.

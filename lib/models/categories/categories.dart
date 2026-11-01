@@ -32,7 +32,7 @@ class CategoryCatalogModel extends ChangeNotifier {
   final SourceFilterSelections _filters;
   static const filtersStorageKey = 'category.filters';
 
-  Map<String, String> filtersFor(
+  Map<String, Object?> filtersFor(
     CategorySource source, {
     List<SearchFilter>? groups,
     Map<String, Object?>? target,
@@ -43,7 +43,7 @@ class CategoryCatalogModel extends ChangeNotifier {
 
   void setFilters(
     CategorySource source,
-    Map<String, String> values, {
+    Map<String, Object?> values, {
     List<SearchFilter>? groups,
     Map<String, Object?>? target,
   }) {

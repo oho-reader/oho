@@ -52,6 +52,10 @@ class ComicDirectoryService {
     }
   }
 
+  Future<void> requireChapter(String id) async {
+    await _find(id);
+  }
+
   Future<String?> adjacent(String id, int direction) async {
     final index = await _find(id);
     final target = index + direction;

@@ -16,6 +16,7 @@ import 'source_secrets.dart';
 class UiSourceRuntime implements SourceRuntime {
   UiSourceRuntime({this.home = true});
   final bool home;
+  final declaration = <String, Object?>{};
   bool single = true;
   final handlers = <String, FutureOr<Object?> Function(Map<String, Object?>)>{};
   final calls = <(String, Map<String, Object?>)>[];
@@ -53,6 +54,7 @@ class UiSourceRuntime implements SourceRuntime {
       'folders': true,
       'membership': single ? 'single' : 'multiple',
     },
+    ...declaration,
   };
   @override
   Future<Object?> invoke(String method, Map<String, Object?> args) async {
@@ -174,16 +176,19 @@ class UiSourceHarness {
   final SourceService sources;
   final UiSourceRuntime runtime;
   final preferences = PreferencesRepository();
-  static Future<UiSourceHarness> create({bool home = true}) async {
+  static Future<UiSourceHarness> create({
+    bool home = true,
+    UiSourceRuntime? runtime,
+  }) async {
     SharedPreferencesAsyncPlatform.instance =
         InMemorySharedPreferencesAsync.empty();
     final directory = await Directory.systemTemp.createTemp('oho_ui_');
     final database = AppDatabase.withExecutor(NativeDatabase.memory());
-    final runtime = UiSourceRuntime(home: home);
+    runtime ??= UiSourceRuntime(home: home);
     final service = SourceService(
       SourcesModel(SourcesRepository(database), secrets: MemorySourceSecrets()),
       directory,
-      runtimeFactory: (_, _) async => runtime,
+      runtimeFactory: (_, _) async => runtime!,
     );
     await service.initialize();
     await install(service, 'example.demo');

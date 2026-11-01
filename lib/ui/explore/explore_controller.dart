@@ -24,7 +24,7 @@ class ExploreViewState {
   final String? selectedKey;
   final Map<String, ComicPaginationState> tabs;
   final List<SearchFilter> groups;
-  final Map<String, String> filters;
+  final Map<String, Object?> filters;
   ComicPaginationState? get selected => tabs[selectedKey];
 }
 
@@ -32,7 +32,7 @@ class ExploreController extends Notifier<ExploreViewState> {
   ExploreService? _catalog;
   final _pagination = <String, ComicPaginationService>{};
   final _groups = <String, List<SearchFilter>>{};
-  final _filters = <String, Map<String, String>>{};
+  final _filters = <String, Map<String, Object?>>{};
   final _tabs = <String, ComicPaginationState>{};
   final _requests = <String, int>{};
   bool _active = true;
@@ -159,6 +159,15 @@ class ExploreController extends Notifier<ExploreViewState> {
         filters: filters,
         filterGroups: groups,
       ),
+      fetchCursor: entry.pagination == 'cursor'
+          ? (cursor) => _catalog!.getPage(
+              entry,
+              1,
+              cursor: cursor,
+              filters: filters,
+              filterGroups: groups,
+            )
+          : null,
     );
     _pagination[key] = pagination;
     pagination.addListener(() {
@@ -169,7 +178,7 @@ class ExploreController extends Notifier<ExploreViewState> {
     unawaited(pagination.load());
   }
 
-  void setFilters(Map<String, String> values) {
+  void setFilters(Map<String, Object?> values) {
     final entry = state.entries
         .where((e) => e.key == state.selectedKey)
         .firstOrNull;

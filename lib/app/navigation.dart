@@ -29,6 +29,7 @@ class ReadingNavigation {
     required FutureOr<ReadingChapter> Function(String chapterId) loadChapter,
     required ComicDirectoryService chapterDirectory,
     String? explicitChapterId,
+    int? explicitPageIndex,
     ReadingResumePolicy resumePolicy = ReadingResumePolicy.requireSavedChapter,
     Future<String?> Function(String chapterId, int direction)? adjacentChapter,
   }) async {
@@ -38,6 +39,7 @@ class ReadingNavigation {
       loadChapter: loadChapter,
       directory: chapterDirectory,
       explicitChapterId: explicitChapterId,
+      explicitPageIndex: explicitPageIndex,
       resumePolicy: resumePolicy,
       history: history,
       onSaveError: (error) {
@@ -71,8 +73,8 @@ class ReadingNavigation {
           progressWriters.add(next.progress);
           return next;
         },
-        adjacent: adjacentChapter,
-        directory: chapterDirectory,
+        adjacent: summary?.readingMode == 'gallery' ? null : adjacentChapter,
+        directory: summary?.readingMode == 'gallery' ? null : chapterDirectory,
       ),
     );
     final popped = Navigator.of(context).push<void>(route);

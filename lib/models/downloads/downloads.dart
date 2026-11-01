@@ -7,7 +7,7 @@ import '../../database/repositories/downloads.dart';
 import '../../database/repositories/preferences.dart';
 import '../comics/comics.dart';
 
-// URLs are deliberately not persisted: sources resolve them again on resume.
+// Body image URLs are not persisted: sources resolve them again on resume.
 class DownloadContent {
   DownloadContent(this.id, this.comic, this.chapter, this.pageCount);
   final String id;
@@ -18,9 +18,7 @@ class DownloadContent {
 
   String get metadata => jsonEncode({
     'source': comic.sourceId,
-    'comic': comic.id,
-    'title': comic.title,
-    'tags': [for (final tag in comic.tags) tag.toJson()],
+    'summary': comic.toJson(),
     'chapter': chapter.id,
     'chapterTitle': chapter.title,
     'order': chapter.order,
@@ -34,15 +32,7 @@ class DownloadContent {
     final data = jsonDecode(metadata) as Map;
     return DownloadContent(
       id,
-      ComicSummary(
-        sourceId: data['source'] as String,
-        id: data['comic'] as String,
-        title: data['title'] as String,
-        tags: [
-          for (final tag in data['tags'] as List? ?? const [])
-            ComicTag.fromJson(tag as Map),
-        ],
-      ),
+      ComicSummary.fromJson(data['source'] as String, data['summary'] as Map),
       ComicChapter(
         id: data['chapter'] as String,
         title: data['chapterTitle'] as String,

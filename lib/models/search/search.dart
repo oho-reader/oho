@@ -22,21 +22,17 @@ class SearchCatalogModel extends ChangeNotifier {
   final PreferencesRepository _store;
   final List<String> _history;
   String? _selectedId;
-  final Map<String, Map<String, String>> _filters;
+  final Map<String, Map<String, Object?>> _filters;
   final List<String> _order;
 
   Map<String, Object?> filtersFor(String sourceId) {
     final source = _entries.where((entry) => entry.id == sourceId).firstOrNull;
-    return Map.unmodifiable({
-      for (final filter in source?.filters ?? <SearchFilter>[])
-        if (filter.options.containsKey(_filters[sourceId]?[filter.key]))
-          filter.key: _filters[sourceId]![filter.key]
-        else if (filter.defaultValue != null)
-          filter.key: filter.defaultValue,
-    });
+    return Map.unmodifiable(
+      sourceFilterValues(source?.filters ?? [], _filters[sourceId] ?? {}),
+    );
   }
 
-  void setFilter(String key, String value) {
+  void setFilter(String key, Object? value) {
     final source = selected;
     final filter = source?.filters
         .where((filter) => filter.key == key)
@@ -44,7 +40,7 @@ class SearchCatalogModel extends ChangeNotifier {
     if (source == null ||
         filter == null ||
         !filter.enabled ||
-        !filter.options.containsKey(value)) {
+        !filter.accepts(value)) {
       return;
     }
     if (filtersFor(source.id)[key] == value) return;
@@ -55,16 +51,16 @@ class SearchCatalogModel extends ChangeNotifier {
 
   /// Commit a dialog's selection in one notification so consumers never search
   /// with a partially applied source/filter combination.
-  bool applySelection(String sourceId, Map<String, String> values) {
+  bool applySelection(String sourceId, Map<String, Object?> values) {
     final source = _entries.where((entry) => entry.id == sourceId).firstOrNull;
     if (source == null) return false;
     final current = filtersFor(sourceId);
     _filters[sourceId] = {
       for (final filter in source.filters)
-        if (filter.enabled && filter.options.containsKey(values[filter.key]))
-          filter.key: values[filter.key]!
-        else if (!filter.enabled && current[filter.key] is String)
-          filter.key: current[filter.key]! as String,
+        if (filter.enabled && filter.choice(values[filter.key]) != null)
+          filter.key: filter.choice(values[filter.key])
+        else if (!filter.enabled && current.containsKey(filter.key))
+          filter.key: current[filter.key],
     };
     _selectedId = sourceId;
     notifyListeners();
@@ -119,8 +115,9 @@ class SearchCatalogModel extends ChangeNotifier {
             if (entry.key is String && entry.value is Map)
               entry.key as String: {
                 for (final value in (entry.value as Map).entries)
-                  if (value.key is String && value.value is String)
-                    value.key as String: value.value as String,
+                  if (value.key is String &&
+                      (value.value is String || value.value is List))
+                    value.key as String: value.value,
               },
       },
       data['order'] is List

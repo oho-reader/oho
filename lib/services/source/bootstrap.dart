@@ -53,8 +53,10 @@ const sourceBootstrap = r'''
   };
   globalThis.__ohoLoad = () => {
     if (!plugin) throw new SourceError('invalidPlugin', 'Missing defineSource');
-    const required = ['getComic', 'getChapters', 'getChapter', 'resolveImage'];
-    const optional = ['getHome', 'getListFilters', 'getComments', 'resolveInput', 'getFavoriteStates', 'setFavorite', 'resolveCover', 'transformImage', 'search', 'getList', 'getCategories', 'getFavoriteFolders', 'getFavoriteComics', 'createFavoriteFolder', 'renameFavoriteFolder', 'deleteFavoriteFolder', 'addFavorite', 'removeFavorite', 'getSettings', 'onAction', 'onSettingChanged'];
+    const readingMode = plugin.readingMode === undefined ? 'chapters' : plugin.readingMode;
+    if (!['chapters', 'gallery'].includes(readingMode)) throw new SourceError('invalidPlugin', 'Invalid readingMode');
+    const required = ['getComic', 'resolveImage', ...(readingMode === 'gallery' ? ['getGallery'] : ['getChapters', 'getChapter'])];
+    const optional = ['getChapters', 'getChapter', 'getGallery', 'getThumbnails', 'onImageError', 'getHome', 'getListFilters', 'getComments', 'resolveInput', 'getFavoriteStates', 'setFavorite', 'resolveCover', 'transformImage', 'search', 'getList', 'getCategories', 'getFavoriteFolders', 'getFavoriteComics', 'createFavoriteFolder', 'renameFavoriteFolder', 'deleteFavoriteFolder', 'addFavorite', 'removeFavorite', 'getSettings', 'onAction', 'onSettingChanged'];
     for (const name of required) {
       if (typeof plugin[name] !== 'function') throw new SourceError('invalidPlugin', 'Missing ' + name);
     }
@@ -63,9 +65,12 @@ const sourceBootstrap = r'''
         throw new SourceError('invalidPlugin', name + ' must be a function');
       }
     }
-    const methods = [...required, ...optional].filter(name => typeof plugin[name] === 'function');
+    const methods = [...new Set([...required, ...optional])].filter(name => typeof plugin[name] === 'function');
     const description = JSON.parse(JSON.stringify({
       methods,
+      readingMode,
+      ...(plugin.pagination !== undefined ? {pagination: plugin.pagination} : {}),
+      ...(plugin.tagSystem !== undefined ? {tagSystem: plugin.tagSystem} : {}),
       settings: plugin.settings || [],
       explore: plugin.explore || [],
       searchFilters: plugin.searchFilters || [],

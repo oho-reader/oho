@@ -113,6 +113,15 @@ class SearchController extends Notifier<SearchState> {
         final pagination = ComicPaginationService(
           (page) => catalog.getPage(selected.id, query, page, filters: filters),
           generation: generation,
+          fetchCursor: selected.pagination == 'cursor'
+              ? (cursor) => catalog.getPage(
+                  selected.id,
+                  query,
+                  1,
+                  filters: filters,
+                  cursor: cursor,
+                )
+              : null,
         );
         _pagination = pagination;
         void publish() {
@@ -143,7 +152,7 @@ class SearchController extends Notifier<SearchState> {
     }());
   }
 
-  void search(String query, {String? sourceId, Map<String, String>? filters}) {
+  void search(String query, {String? sourceId, Map<String, Object?>? filters}) {
     query = query.trim();
     final catalog = _catalog;
     if (query.isEmpty || catalog == null) return;

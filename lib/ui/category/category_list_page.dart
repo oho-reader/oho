@@ -109,6 +109,7 @@ class CategoryListPage extends ConsumerWidget {
                             ComicListEntry(
                               id: comic.id,
                               title: comic.title,
+                              summary: comic,
                               cover: _CategoryCover(
                                 key: ValueKey('${comic.id}/${comic.coverUrl}'),
                                 catalog: catalog!,

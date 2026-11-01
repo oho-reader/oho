@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../models/tag_translation/tag_translation.dart';
 import '../database/database.dart';
 import '../database/repositories/read_later.dart';
 import '../models/read_later/read_later.dart';
@@ -30,8 +33,10 @@ class OhoApp extends StatefulWidget {
     this.sources,
     this.downloads,
     this.navigatorKey,
+    this.tagTranslation,
   });
 
+  final TagTranslationModel? tagTranslation;
   final ReaderSettingsModel readerSettings;
   final ThemeSettingsModel? themeSettings;
   final HomeSettingsModel? homeSettings;
@@ -47,12 +52,13 @@ class OhoApp extends StatefulWidget {
   State<OhoApp> createState() => _OhoAppState();
 }
 
-class _OhoAppState extends State<OhoApp> {
+class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
   final _messenger = GlobalKey<ScaffoldMessengerState>();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.readerSettings.addListener(_showSettingsError);
     WidgetsBinding.instance.addPostFrameCallback((_) => _showSettingsError());
   }
@@ -77,7 +83,15 @@ class _OhoAppState extends State<OhoApp> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(widget.tagTranslation?.checkForUpdates());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.readerSettings.removeListener(_showSettingsError);
     super.dispose();
   }
@@ -86,6 +100,7 @@ class _OhoAppState extends State<OhoApp> {
   Widget build(BuildContext context) {
     return ProviderScope(
       overrides: [
+        tagTranslationProvider.overrideWithValue(widget.tagTranslation),
         readerSettingsModelProvider.overrideWithValue(widget.readerSettings),
         if (widget.themeSettings case final settings?)
           themeSettingsModelProvider.overrideWithValue(settings),

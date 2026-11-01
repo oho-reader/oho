@@ -59,15 +59,7 @@ class ExploreService implements Listenable {
         ExploreSection(entry.sourceId, {
           'id': entry.id,
           'title': entry.title,
-          'comics': [
-            for (final item in page.items)
-              {
-                'id': item.id,
-                'title': item.title,
-                'coverUrl': item.coverUrl,
-                'tags': [for (final tag in item.tags) tag.toJson()],
-              },
-          ],
+          'comics': [for (final item in page.items) item.toJson()],
           'more': entry.target,
         }),
       ];
@@ -97,6 +89,7 @@ class ExploreService implements Listenable {
     int page, {
     Map<String, Object?> filters = const {},
     List<SearchFilter>? filterGroups,
+    String? cursor,
   }) async {
     _check(entry);
     final plugin = await _sources.load(entry.sourceId);
@@ -108,11 +101,15 @@ class ExploreService implements Listenable {
         await plugin.listFilters(target, fallback: entry.filterGroups);
     final data = await plugin.call('getList', {
       'target': target,
-      'page': page,
+      ...plugin.pageArguments('getList', page, cursor: cursor),
       'filters': sourceFilterValues(groups, filters),
     }) as Map;
     _check(entry);
-    return ComicPage.fromJson(entry.sourceId, data);
+    return ComicPage.fromJson(
+      entry.sourceId,
+      data,
+      pagination: plugin.pagination('getList'),
+    );
   }
 
   Future<ComicPage> getPage(
@@ -120,21 +117,28 @@ class ExploreService implements Listenable {
     int page, {
     Map<String, Object?>? filters,
     List<SearchFilter>? filterGroups,
+    String? cursor,
   }) async {
     _check(entry);
     final plugin = await _sources.load(entry.sourceId);
     final dynamicFilters = plugin.supports('getListFilters');
     final groups = dynamicFilters
         ? (filterGroups ?? await plugin.listFilters(entry.target))
-        : const <SearchFilter>[];
+        : entry.filterGroups;
     final choices = {...entry.filters, ...(filters ?? model.filtersFor(entry))};
     final data = await plugin.call('getList', {
       'target': entry.target,
-      'page': page,
-      'filters': dynamicFilters ? sourceFilterValues(groups, choices) : choices,
+      ...plugin.pageArguments('getList', page, cursor: cursor),
+      'filters': dynamicFilters
+          ? sourceFilterValues(groups, choices)
+          : {...entry.filters, ...sourceFilterValues(groups, choices)},
     }) as Map;
     _check(entry);
-    return ComicPage.fromJson(entry.sourceId, data);
+    return ComicPage.fromJson(
+      entry.sourceId,
+      data,
+      pagination: plugin.pagination('getList'),
+    );
   }
 
   (String, String, String) _coverKey(ComicSummary comic) => (

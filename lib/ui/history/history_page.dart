@@ -37,6 +37,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
               id: entry.identity.key,
               identity: entry.identity,
               title: entry.summary.title,
+              summary: entry.summary,
               cover: _presentation.cover(
                 resolved,
                 entry.identity,
@@ -50,6 +51,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                 resolved,
                 entry.identity,
                 title: entry.summary.title,
+                summary: entry.summary,
               ),
             ),
         ];
@@ -95,7 +97,7 @@ class _HistoryFooter extends StatelessWidget {
   Widget build(BuildContext context) => ComicSourceFooter(
     name: entry.source == 'local' ? 'Local' : entry.source,
     metadata: Text(
-      '${entry.chapterId == 'main' ? '第1章' : entry.chapterId}-第${entry.pageIndex + 1}页${entry.completed ? ' · 已读完' : ''}',
+      '${entry.summary.readingMode == 'gallery' ? '' : '${entry.chapterId == 'main' ? '第1章' : entry.chapterId}-'}第${entry.pageIndex + 1}页${entry.completed ? ' · 已读完' : ''}',
       maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: Theme.of(context).textTheme.bodySmall,

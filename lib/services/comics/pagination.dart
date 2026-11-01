@@ -11,10 +11,19 @@ class ComicPaginationService implements Listenable {
     this._fetchPage, {
     int generation = 0,
     ComicPaginationModel? model,
-  }) : model = model ?? ComicPaginationModel(generation: generation);
+    this.fetchCursor,
+  }) : model = model ?? ComicPaginationModel(generation: generation) {
+    if (fetchCursor != null) {
+      this.model.publish(
+        ComicPaginationState(generation: generation, pagination: 'cursor'),
+      );
+    }
+  }
 
   final ComicPaginationModel model;
   final Future<ComicPage> Function(int page) _fetchPage;
+  final Future<ComicPage> Function(String? cursor)? fetchCursor;
+  final _cursors = <int, String?>{0: null};
   bool _closed = false;
   bool _refreshFailed = false;
 
@@ -45,11 +54,17 @@ class ComicPaginationService implements Listenable {
       return;
     }
     final index = page - 1;
+    if (state.isCursor &&
+        !state.pages.containsKey(index) &&
+        !(index == state.index + 1 && state.current?.nextCursor != null)) {
+      return;
+    }
     if (state.pages.containsKey(index)) {
       _refreshFailed = false;
       model.publish(
         ComicPaginationState(
           pages: state.pages,
+          pagination: state.pagination,
           index: index,
           totalPages: state.totalPages,
           generation: state.generation,
@@ -71,9 +86,14 @@ class ComicPaginationService implements Listenable {
   Future<void> _fetch(int index, {bool refresh = false}) async {
     if (_closed || state.loading) return;
     final old = state;
+    final cursor = refresh || index == 0
+        ? null
+        : _cursors[index] ?? old.pages[index - 1]?.nextCursor;
+    if (old.isCursor && index > 0 && cursor == null) return;
     final pages = Map<int, ComicPage>.of(old.pages)..remove(index);
     final loading = ComicPaginationState(
       pages: Map.unmodifiable(pages),
+      pagination: old.pagination,
       index: index,
       totalPages: old.totalPages,
       loading: true,
@@ -83,14 +103,34 @@ class ComicPaginationService implements Listenable {
     model.publish(loading);
     bool current() => !_closed && identical(state, loading);
     try {
-      final page = await _fetchPage(index + 1);
+      final page = fetchCursor == null
+          ? await _fetchPage(index + 1)
+          : await fetchCursor!(cursor);
       if (!current()) return;
+      if (page.pagination != old.pagination) {
+        throw StateError('Pagination mode mismatch');
+      }
+      if (old.isCursor &&
+          page.nextCursor != null &&
+          (page.nextCursor == cursor ||
+              (!refresh &&
+                  _cursors.entries.any(
+                    (e) => e.key <= index && e.value == page.nextCursor,
+                  )))) {
+        throw StateError('Repeated cursor');
+      }
+      if (refresh) _cursors.clear();
+      _cursors[index] = cursor;
+      if (page.nextCursor != null) _cursors[index + 1] = page.nextCursor;
       // Empty and repeated content are real source results, not evidence of a
       // last page. Only an explicit total limits navigation.
-      final total = page.totalPages ?? (refresh ? null : old.totalPages);
+      final total = old.isCursor
+          ? null
+          : page.totalPages ?? (refresh ? null : old.totalPages);
       model.publish(
         ComicPaginationState(
           pages: Map.unmodifiable({if (!refresh) ...pages, index: page}),
+          pagination: old.pagination,
           index: index,
           totalPages: total,
           generation: old.generation + (refresh ? 1 : 0),
@@ -101,7 +141,8 @@ class ComicPaginationService implements Listenable {
       _refreshFailed = refresh;
       model.publish(
         ComicPaginationState(
-          pages: loading.pages,
+          pages: refresh ? const {} : loading.pages,
+          pagination: old.pagination,
           index: index,
           totalPages: old.totalPages,
           error: '$error',

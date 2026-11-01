@@ -59,6 +59,23 @@ class SourcePlugin {
   bool get isClosed => _closed;
   Map<String, Object?> get description =>
       Map.unmodifiable(_runtime.description);
+  String pagination(String method) => sourcePagination(description, method);
+  String get readingMode => description['readingMode'] as String? ?? 'chapters';
+  Map<String, Object?> pageArguments(
+    String method,
+    int page, {
+    String? cursor,
+  }) {
+    final mode = pagination(method);
+    if (page < 1 ||
+        (mode == 'cursor' && page > 1 && cursor == null) ||
+        (mode == 'page' && cursor != null) ||
+        (cursor != null && cursor.isEmpty)) {
+      throw const SourceException('invalidData', 'Invalid page/cursor request');
+    }
+    return mode == 'cursor' ? {'cursor': cursor} : {'page': page};
+  }
+
   bool supports(String method) =>
       (_runtime.description['methods'] as List).contains(method);
 
@@ -74,17 +91,90 @@ class SourcePlugin {
     }
     try {
       final value = await _runtime.invoke(method, args);
-      validateSourceResult(method, value);
+      validateSourceResult(method, value, pagination: pagination(method));
+      if ({
+            'search',
+            'getList',
+            'getFavoriteComics',
+            'getChapters',
+            'getThumbnails',
+          }.contains(method) &&
+          value is Map &&
+          value['nextCursor'] != null &&
+          value['nextCursor'] == args['cursor']) {
+        throw const SourceException('invalidData', 'Repeated cursor');
+      }
       if (method == 'transformImage' && value is! Uint8List) {
         throw const SourceException(
           'invalidData',
           'transformImage must return Uint8Array',
         );
       }
+      // Apply the source default only to new summaries. Detail omission must
+      // preserve the list's per-comic override during ComicDetails.merge.
+      Map<String, Object?> summary(Object? raw) {
+        final data = sourceObject(raw, 'comic');
+        _checkReadingMode(data['readingMode'] as String? ?? readingMode);
+        return {
+          'readingMode': readingMode,
+          ...data,
+          if (data['readingMode'] == null) 'readingMode': readingMode,
+        };
+      }
+
+      if ({'search', 'getList', 'getFavoriteComics'}.contains(method)) {
+        final data = sourceObject(value, 'comic page');
+        return {
+          ...data,
+          'items': [for (final item in data['items'] as List) summary(item)],
+        };
+      }
+      if (method == 'getHome') {
+        final data = sourceObject(value, 'home');
+        return {
+          ...data,
+          'sections': [
+            for (final raw in data['sections'] as List)
+              {
+                ...sourceObject(raw, 'section'),
+                'comics': [
+                  for (final item in (raw as Map)['comics'] as List)
+                    summary(item),
+                ],
+              },
+          ],
+        };
+      }
+      if (method == 'getComic') {
+        final data = sourceObject(value, 'comic');
+        if (data.containsKey('readingMode')) {
+          _checkReadingMode(data['readingMode'] as String? ?? readingMode);
+        }
+        return {
+          ...data,
+          if (data.containsKey('readingMode') && data['readingMode'] == null)
+            'readingMode': readingMode,
+          if (data['related'] != null)
+            'related': [
+              for (final item in data['related'] as List) summary(item),
+            ],
+        };
+      }
       return value;
     } on SourceException catch (error) {
       if ({'runtimeClosed', 'timeout'}.contains(error.code)) await close();
       rethrow;
+    }
+  }
+
+  void _checkReadingMode(String mode) {
+    if (mode == 'gallery'
+        ? !supports('getGallery')
+        : !(supports('getChapters') && supports('getChapter'))) {
+      throw const SourceException(
+        'invalidData',
+        'Comic readingMode needs matching hooks',
+      );
     }
   }
 
@@ -112,15 +202,59 @@ class SourcePlugin {
     return result;
   }
 
-  /// Resolve afresh on every retry; transport, cookies and transforms stay here.
-  Future<Uint8List> readImage(Map<String, Object?> args) async {
-    final request = Map<String, Object?>.from(
-      await call('resolveImage', args) as Map,
-    );
-    return _readImageRequest(request);
+  /// Thumbnail requests use source cookies/headers but never body recovery hooks.
+  Future<Uint8List> readThumbnail(Map<String, Object?> request) {
+    validateImageRequest(request);
+    if (request['transform'] != null) {
+      throw const SourceException('invalidData', '缩略图只允许声明图像和裁切');
+    }
+    return _transportImage(request);
   }
 
-  Future<Uint8List> _readImageRequest(Map<String, Object?> request) async {
+  /// Resolve once; only recoverable transport failures reach onImageError.
+  Future<Uint8List> readImage(Map<String, Object?> args) async {
+    var request = Map<String, Object?>.from(
+      await call('resolveImage', args) as Map,
+    );
+    Uint8List bytes;
+    Object? original;
+    for (var attempt = 0; ; attempt++) {
+      try {
+        bytes = await _transportImage(request);
+        break;
+      } on SourceException catch (error) {
+        original ??= error;
+        if (attempt >= 3 ||
+            !supports('onImageError') ||
+            !{
+              'networkError',
+              'timeout',
+              'imageServerError',
+            }.contains(error.code)) {
+          rethrow;
+        }
+        final replacement = await call('onImageError', {
+          ...args,
+          'request': request,
+          'error': {
+            ...error.toJson(),
+            if (error is _ImageHttpException) 'status': error.status,
+          },
+          'attempt': attempt + 1,
+        });
+        if (replacement == null) throw original;
+        final next = Map<String, Object?>.from(replacement as Map);
+        if (!next.containsKey('retryContext') &&
+            request.containsKey('retryContext')) {
+          next['retryContext'] = request['retryContext'];
+        }
+        request = next;
+      }
+    }
+    return _transformImage(bytes, request);
+  }
+
+  Future<Uint8List> _transportImage(Map<String, Object?> request) async {
     final response = await _host.call('http.request', {
       'url': request['url'],
       'headers': request['headers'],
@@ -128,17 +262,26 @@ class SourcePlugin {
     }) as Map;
     final status = response['status'] as int;
     if (status < 200 || status >= 300) {
-      throw SourceException('requestFailed', 'Image HTTP $status');
+      throw _ImageHttpException(status);
     }
-    var bytes = response['body'] as Uint8List;
+    return response['body'] as Uint8List;
+  }
+
+  Future<Uint8List> _transformImage(
+    Uint8List bytes,
+    Map<String, Object?> request,
+  ) async {
     if (request['transform'] != null) {
-      bytes = await call('transformImage', {
+      return await call('transformImage', {
         'bytes': bytes,
         'context': request['transform'],
       }) as Uint8List;
     }
     return bytes;
   }
+
+  Future<Uint8List> _readImageRequest(Map<String, Object?> request) async =>
+      _transformImage(await _transportImage(request), request);
 
   Future<List<Map<String, Object?>>> settings() async {
     final value = supports('getSettings')
@@ -183,6 +326,15 @@ class SourcePlugin {
       await _host.close();
     }
   }
+}
+
+class _ImageHttpException extends SourceException {
+  _ImageHttpException(this.status)
+    : super(
+        status >= 500 && status <= 599 ? 'imageServerError' : 'requestFailed',
+        'Image HTTP $status',
+      );
+  final int status;
 }
 
 /// Installs, persists and owns sources. Browsing/downloading do not own runtimes.

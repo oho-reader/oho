@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/database.dart';
+import '../models/tag_translation/tag_translation.dart';
 import '../database/repositories/preferences.dart';
 import '../services/categories/categories.dart';
 import '../services/explore/explore.dart';
@@ -58,6 +59,8 @@ final searchSettingsModelProvider = FutureProvider<SearchSettingsModel>((
 final preferencesRepositoryProvider = Provider<PreferencesRepository>(
   (ref) => PreferencesRepository(),
 );
+
+final tagTranslationProvider = Provider<TagTranslationModel?>((ref) => null);
 
 final sourceCatalogProvider = Provider<SourceService?>((ref) => null);
 final sourcesModelProvider = Provider<SourcesModel?>(

@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../models/tag_translation/tag_translation.dart';
+import '../services/tag_translation/tag_translation.dart';
 import '../database/database.dart';
 import '../database/repositories/downloads.dart';
 import '../database/repositories/favorites.dart';
@@ -36,8 +39,10 @@ class AppDependencies {
     this.sources,
     this.downloads,
     this.sourceWebView,
+    this.tagTranslation,
   );
 
+  final TagTranslationModel tagTranslation;
   final AppDatabase database;
   final ReaderSettingsModel readerSettings;
   final ThemeSettingsModel themeSettings;
@@ -54,6 +59,7 @@ class AppDependencies {
     final database = AppDatabase();
     SourceService? sources;
     DownloadService? downloads;
+    TagTranslationModel? tagTranslation;
     try {
       await database.open();
       final preferences = PreferencesRepository();
@@ -85,6 +91,15 @@ class AppDependencies {
       final readerSettings = await ReaderSettingsModel.load(preferences);
       final themeSettings = await ThemeSettingsModel.load(preferences);
       final homeSettings = await HomeSettingsModel.load(preferences);
+      tagTranslation = TagTranslationModel(
+        preferences: preferences,
+        cache: TranslationCache(
+          Directory(p.join(support.path, 'tag_translation')),
+        ),
+        downloader: TranslationDownloader(GithubTranslationTransport()),
+      );
+      await tagTranslation.restore();
+      unawaited(tagTranslation.ensureInitialized());
       return AppDependencies._(
         database,
         readerSettings,
@@ -96,8 +111,10 @@ class AppDependencies {
         sources,
         downloads,
         sourceWebView,
+        tagTranslation,
       );
     } catch (_) {
+      await tagTranslation?.close();
       try {
         await downloads?.close();
       } finally {
@@ -114,6 +131,7 @@ class AppDependencies {
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
+    await tagTranslation.close();
     readerSettings.dispose();
     await readerSettings.saved;
     themeSettings.dispose();

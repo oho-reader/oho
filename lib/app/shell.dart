@@ -14,6 +14,7 @@ import '../ui/history/history_page.dart';
 import '../ui/read_later/read_later_page.dart';
 import '../ui/local/local_page.dart';
 import '../ui/settings/settings_page.dart';
+import '../ui/settings/tag_translation_settings_page.dart';
 import '../ui/reader/reader_settings_page.dart';
 import '../ui/sources/sources_page.dart';
 import '../ui/theme/theme_settings_page.dart';
@@ -54,6 +55,8 @@ class _AppShellState extends State<AppShell> {
   void _openSettings() => _openPage(_settingsPage());
 
   Widget _settingsPage() => SettingsPage(
+    onOpenTagTranslationSettings: () =>
+        _openPage(const TagTranslationSettingsPage()),
     onOpenSources: () => _openPage(const SourcesPage()),
     onOpenReaderSettings: () => _openPage(const ReaderSettingsPage()),
     onOpenExploreSettings: () => _openPage(const ExploreSettingsPage()),

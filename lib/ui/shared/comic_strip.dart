@@ -3,13 +3,17 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/comics/comics.dart';
 import '../comic_detail/comic_detail_page.dart';
 import 'source_cover.dart';
+import 'comic_metadata.dart';
 
 class ComicStrip extends StatelessWidget {
   const ComicStrip({super.key, required this.comics});
   final List<ComicSummary> comics;
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 225,
+    height:
+        comics.any((comic) => comic.subtitle != null || comic.rating != null)
+        ? 260
+        : 225,
     child: ListView.separated(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       scrollDirection: Axis.horizontal,
@@ -37,6 +41,7 @@ class ComicStrip extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(comic.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                ComicMetadata(comic: comic),
                 if (comic.authors.isNotEmpty)
                   Text(
                     comic.authors.join(' / '),

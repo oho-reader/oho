@@ -186,6 +186,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                                 ComicListEntry(
                                   id: comic.id,
                                   title: comic.title,
+                                  summary: comic,
                                   cover: _SourceCover(
                                     key: ValueKey(
                                       '${comic.sourceId}/${comic.id}/${comic.coverUrl}',

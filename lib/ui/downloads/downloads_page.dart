@@ -7,6 +7,7 @@ import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
 import '../../services/downloads/downloads.dart';
 import '../shared/comic_cover.dart';
+import '../shared/comic_metadata.dart';
 
 class DownloadsPage extends ConsumerWidget {
   const DownloadsPage({super.key, this.comic});
@@ -175,9 +176,12 @@ class DownloadsPage extends ConsumerWidget {
                                                 .textTheme
                                                 .titleMedium,
                                           ),
+                                          ComicMetadata(comic: summary),
                                           const Spacer(),
                                           Text(
-                                            '${group.length} 章待完成${failed == 0 ? '' : ' · $failed 失败'}',
+                                            summary.readingMode == 'gallery'
+                                                ? '整本画廊${failed == 0 ? '' : ' · 下载失败'}'
+                                                : '${group.length} 章待完成${failed == 0 ? '' : ' · $failed 失败'}',
                                           ),
                                         ],
                                       ),

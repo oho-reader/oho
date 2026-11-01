@@ -78,6 +78,7 @@ class ReadingSession {
     required FutureOr<ReadingChapter> Function(String chapterId) loadChapter,
     required ComicDirectoryService directory,
     String? explicitChapterId,
+    int? explicitPageIndex,
     ReadingResumePolicy resumePolicy = ReadingResumePolicy.requireSavedChapter,
     History? history,
     void Function(Object error)? onSaveError,
@@ -85,7 +86,9 @@ class ReadingSession {
     final previous = explicitChapterId == null
         ? await history?.find(comic)
         : null;
-    var candidate = explicitChapterId ?? previous?.chapterId;
+    var candidate = summary?.readingMode == 'gallery'
+        ? ComicsService.galleryUnitId
+        : explicitChapterId ?? previous?.chapterId;
     if (explicitChapterId == null &&
         previous != null &&
         resumePolicy == ReadingResumePolicy.firstAvailableChapter) {
@@ -97,6 +100,7 @@ class ReadingSession {
       }
     }
     final chapterId = candidate ?? await directory.first();
+    if (explicitPageIndex != null) await directory.requireChapter(chapterId);
     final restoring = previous != null && previous.chapterId == chapterId;
     final ReadingChapter chapter;
     try {
@@ -109,7 +113,15 @@ class ReadingSession {
       }
       rethrow;
     }
-    final position = restoring ? previous.position : const ReadingPosition();
+    if (explicitPageIndex != null &&
+        (explicitPageIndex < 0 || explicitPageIndex >= chapter.pageCount)) {
+      throw const SourceException('invalidData', '缩略图阅读页超出范围');
+    }
+    final position = explicitPageIndex != null
+        ? ReadingPosition(pageIndex: explicitPageIndex)
+        : restoring
+        ? previous.position
+        : const ReadingPosition();
     return ReadingSession._(
       chapterId,
       chapter,

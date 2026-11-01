@@ -5,9 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/navigation.dart';
 import '../../app/providers.dart';
-import '../../models/comics/comics.dart';
 import '../../models/favorites/favorites.dart';
 import '../../models/history/history.dart';
+import '../../models/reader/reader.dart';
 import '../downloads/chapter_download_page.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
@@ -18,6 +18,9 @@ import '../shared/comic_tags.dart';
 import '../favorites/favorite_selection_page.dart';
 import 'comic_detail_controller.dart';
 import 'comic_detail_extras.dart';
+import 'detail_thumbnail_tile.dart';
+import '../../services/comics/comics.dart';
+import '../shared/comic_metadata.dart';
 
 Future<void> openComicDetail(BuildContext context, ComicSummary summary) =>
     Navigator.of(context).push<void>(
@@ -54,6 +57,12 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     final scrolled = _scroll.offset > 180;
     if (scrolled != _scrolled) setState(() => _scrolled = scrolled);
     final controller = _controller;
+    final thumbnails = controller.thumbnails;
+    if (_scroll.position.extentAfter < 500 &&
+        thumbnails != null &&
+        thumbnails.error == null) {
+      thumbnails.loadNext();
+    }
     if (controller.expanded &&
         !controller.loadingChapters &&
         controller.chapterError == null &&
@@ -69,7 +78,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     super.dispose();
   }
 
-  Future<void> _open([String? chapterId]) async {
+  Future<void> _open([String? chapterId, int? pageIndex]) async {
     if (_opening) return;
     setState(() => _opening = true);
     final controller = _controller;
@@ -84,7 +93,13 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         context,
         comic: controller.identity,
         summary: controller.details.summary,
-        explicitChapterId: chapterId,
+        explicitChapterId: controller.isGallery
+            ? (pageIndex == null ? null : ComicsService.galleryUnitId)
+            : chapterId,
+        explicitPageIndex: pageIndex,
+        resumePolicy: controller.details.offline
+            ? ReadingResumePolicy.firstAvailableChapter
+            : ReadingResumePolicy.requireSavedChapter,
         loadChapter: (id) => catalog.chapter(controller.identity, id),
         adjacentChapter: directory.adjacent,
         chapterDirectory: directory,
@@ -174,7 +189,12 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final chapters = controller.visibleChapters;
+        final chapters = controller.isGallery
+            ? <ComicChapter>[]
+            : controller.visibleChapters;
+        final thumbs = controller.thumbnails;
+        final chapterRows = (chapters.length + 1) ~/ 2;
+        final thumbRows = ((thumbs?.items.length ?? 0) + 2) ~/ 3;
         WidgetsBinding.instance.addPostFrameCallback((_) => _loadNearEnd());
         return Scaffold(
           appBar: AppBar(
@@ -197,7 +217,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
               controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: 96),
-              itemCount: (chapters.length + 1) ~/ 2 + 2,
+              itemCount: chapterRows + 2 + (thumbs == null ? 0 : thumbRows + 2),
               itemBuilder: (context, index) {
                 if (index == 0) {
                   return _header(
@@ -211,7 +231,54 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         !favorites.hasError,
                   );
                 }
-                if (index == (chapters.length + 1) ~/ 2 + 1) {
+                if (index > chapterRows + 1 && thumbs != null) {
+                  final row = index - chapterRows - 2;
+                  if (row == 0) {
+                    return Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        '缩略图',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                    );
+                  }
+                  if (row > thumbRows) {
+                    return Column(
+                      children: [
+                        if (thumbs.loading)
+                          const Center(child: CircularProgressIndicator()),
+                        if (thumbs.error != null)
+                          _Retry(
+                            message: '缩略图加载失败：${thumbs.error}',
+                            onRetry: thumbs.loadNext,
+                          ),
+                      ],
+                    );
+                  }
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Row(
+                      children: [
+                        for (var column = 0; column < 3; column++)
+                          Expanded(
+                            child: (row - 1) * 3 + column >= thumbs.items.length
+                                ? const SizedBox.shrink()
+                                : DetailThumbnailTile(
+                                    key: ValueKey(
+                                      '${identityHashCode(thumbs)}/${thumbs.items[(row - 1) * 3 + column].id}',
+                                    ),
+                                    thumbnails: thumbs,
+                                    item: thumbs.items[(row - 1) * 3 + column],
+                                    onOpen: (item) =>
+                                        _open(item.chapterId, item.pageIndex),
+                                  ),
+                          ),
+                      ],
+                    ),
+                  );
+                }
+                if (index == chapterRows + 1) {
+                  if (controller.isGallery) return const SizedBox.shrink();
                   return Column(
                     children: [
                       if (controller.loadingChapters)
@@ -314,6 +381,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    ComicMetadata(comic: summary),
                     const SizedBox(height: 8),
                     Text(
                       summary.sourceId,
@@ -359,14 +427,45 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                 Expanded(
                   child: FilledButton.icon(
                     style: _primaryActionStyle,
-                    onPressed: () => openChapterDownloadPage(
-                      context,
-                      comic: summary,
-                      directory: controller.catalog.directory(
-                        controller.identity,
-                      ),
-                      downloads: ref.read(downloadsProvider)!,
-                    ),
+                    onPressed:
+                        controller.loadingDetails ||
+                            controller.detailError != null ||
+                            controller.details.offline
+                        ? null
+                        : controller.isGallery
+                        ? () async {
+                            try {
+                              await ref.read(downloadsProvider)!.enqueue(
+                                summary,
+                                [
+                                  ComicChapter(
+                                    id: ComicsService.galleryUnitId,
+                                    title: summary.title,
+                                    order: 0,
+                                  ),
+                                ],
+                              );
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('已加入下载队列')),
+                                );
+                              }
+                            } catch (error) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('下载失败：$error')),
+                                );
+                              }
+                            }
+                          }
+                        : () => openChapterDownloadPage(
+                            context,
+                            comic: summary,
+                            directory: controller.catalog.directory(
+                              controller.identity,
+                            ),
+                            downloads: ref.read(downloadsProvider)!,
+                          ),
                     icon: const Icon(Icons.download_outlined),
                     label: const Text('下载'),
                   ),
@@ -376,7 +475,13 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
               Expanded(
                 child: FilledButton.icon(
                   style: _primaryActionStyle,
-                  onPressed: _opening || historyLoading ? null : () => _open(),
+                  onPressed:
+                      _opening ||
+                          historyLoading ||
+                          controller.loadingDetails ||
+                          controller.detailError != null
+                      ? null
+                      : () => _open(),
                   icon: const Icon(Icons.play_circle_outline),
                   label: Text(
                     _opening
@@ -404,7 +509,9 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      '上次阅读：${previous.title} · 第 ${previous.pageIndex + 1} 页',
+                      controller.isGallery
+                          ? '上次阅读：第 ${previous.pageIndex + 1} 页'
+                          : '上次阅读：${previous.title} · 第 ${previous.pageIndex + 1} 页',
                     ),
                   ),
                 ],
@@ -412,10 +519,15 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             ),
           ],
           if (controller.loadingDetails) const LinearProgressIndicator(),
+          if (details.offline)
+            _Retry(
+              message: '正在读取离线快照，仅显示已下载内容。源信息更新失败：${details.sourceError}',
+              onRetry: controller.refresh,
+            ),
           if (controller.detailError != null)
             _Retry(
               message: '信息加载失败：${controller.detailError}',
-              onRetry: controller.loadDetails,
+              onRetry: controller.refresh,
             ),
 
           if (details.description?.trim().isNotEmpty == true) ...[
@@ -446,38 +558,40 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             details: details,
             canComment: controller.canComment,
           ),
-          const Padding(
-            padding: EdgeInsets.only(top: 20, bottom: 12),
-            child: Divider(),
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '章节',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              IconButton(
-                tooltip: controller.descending ? '倒序' : '正序',
-                onPressed: controller.loadingChapters
-                    ? null
-                    : controller.toggleOrder,
-                icon: Icon(
-                  controller.descending
-                      ? Icons.arrow_upward
-                      : Icons.arrow_downward,
-                ),
-              ),
-            ],
-          ),
-          if (controller.hasChapterGroups)
-            ChapterGroupSelector(
-              groups: controller.chapterGroups,
-              selected: controller.selectedGroup,
-              onSelected: controller.selectGroup,
+          if (!controller.isGallery) ...[
+            const Padding(
+              padding: EdgeInsets.only(top: 20, bottom: 12),
+              child: Divider(),
             ),
-          const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '章节',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+                IconButton(
+                  tooltip: controller.descending ? '倒序' : '正序',
+                  onPressed: controller.loadingChapters
+                      ? null
+                      : controller.toggleOrder,
+                  icon: Icon(
+                    controller.descending
+                        ? Icons.arrow_upward
+                        : Icons.arrow_downward,
+                  ),
+                ),
+              ],
+            ),
+            if (controller.hasChapterGroups)
+              ChapterGroupSelector(
+                groups: controller.chapterGroups,
+                selected: controller.selectedGroup,
+                onSelected: controller.selectGroup,
+              ),
+            const SizedBox(height: 12),
+          ],
         ],
       ),
     );

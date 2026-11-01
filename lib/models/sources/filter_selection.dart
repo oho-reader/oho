@@ -14,8 +14,9 @@ class SourceFilterSelections {
         if (entry.key is! String || entry.value is! Map) continue;
         _values[entry.key as String] = {
           for (final choice in (entry.value as Map).entries)
-            if (choice.key is String && choice.value is String)
-              choice.key as String: choice.value as String,
+            if (choice.key is String &&
+                (choice.value is String || choice.value is List))
+              choice.key as String: choice.value,
         };
       }
     } on FormatException {
@@ -23,30 +24,27 @@ class SourceFilterSelections {
     }
   }
 
-  final _values = <String, Map<String, String>>{};
+  final _values = <String, Map<String, Object?>>{};
   String get json => jsonEncode(_values);
 
-  Map<String, String> forKey(String key, List<SearchFilter> groups) =>
+  Map<String, Object?> forKey(String key, List<SearchFilter> groups) =>
       Map.unmodifiable({
         for (final group in groups)
-          if (group.options.containsKey(_values[key]?[group.key]))
-            group.key: _values[key]![group.key]!
-          else if (group.defaultValue != null)
-            group.key: group.defaultValue!,
+          group.key: ?group.choice(_values[key]?[group.key]),
       });
 
   void apply(
     String key,
     List<SearchFilter> groups,
-    Map<String, String> choices,
+    Map<String, Object?> choices,
   ) {
     final current = forKey(key, groups);
     _values[key] = {
       for (final group in groups)
         if (!group.enabled && current.containsKey(group.key))
           group.key: current[group.key]!
-        else if (group.enabled && group.options.containsKey(choices[group.key]))
-          group.key: choices[group.key]!,
+        else if (group.enabled && group.choice(choices[group.key]) != null)
+          group.key: group.choice(choices[group.key]),
     };
   }
 }

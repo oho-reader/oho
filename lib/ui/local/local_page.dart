@@ -180,6 +180,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
                 id: group.first.comic.identity.key,
                 identity: group.first.comic.identity,
                 title: group.first.comic.title,
+                summary: group.first.comic,
                 cover: _DownloadedCover(
                   key: ValueKey(group.first.id),
                   downloads: downloads,
@@ -198,7 +199,9 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
                           .name ??
                       group.first.comic.sourceId,
                   metadata: Text(
-                    '${group.length} 章已下载',
+                    group.first.comic.readingMode == 'gallery'
+                        ? '已下载'
+                        : '${group.length} 章已下载',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall,

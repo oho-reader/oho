@@ -37,10 +37,14 @@ class NetworkFavoriteComic {
 class NetworkFavoritePage {
   NetworkFavoritePage({
     required Iterable<NetworkFavoriteComic> items,
-    required this.totalPages,
+    this.totalPages,
+    this.nextCursor,
+    this.pagination = 'page',
   }) : items = List.unmodifiable(items);
   final List<NetworkFavoriteComic> items;
-  final int totalPages;
+  final int? totalPages;
+  final String? nextCursor;
+  final String pagination;
 }
 
 /// Browsing reads one website page in its default order, without local filters.
@@ -49,6 +53,7 @@ class NetworkFavorites {
   NetworkFavorites(this.plugin);
   final SourcePlugin plugin;
   String get sourceId => plugin.manifest.id;
+  String get pagination => plugin.pagination('getFavoriteComics');
   bool get hasFolders =>
       (plugin.description['favorites'] as Map)['folders'] as bool;
   bool get singleMembership =>
@@ -170,11 +175,15 @@ class NetworkFavorites {
     return folders;
   }
 
-  Future<NetworkFavoritePage> page(String folderId, int page) async {
+  Future<NetworkFavoritePage> page(
+    String folderId,
+    int page, {
+    String? cursor,
+  }) async {
     if (page < 1) throw const SourceException('invalidData', '页码必须为正整数');
     final data = await plugin.call('getFavoriteComics', {
       'folderId': folderId,
-      'page': page,
+      ...plugin.pageArguments('getFavoriteComics', page, cursor: cursor),
     }) as Map;
     final seen = <String>{};
     final items = <NetworkFavoriteComic>[];
@@ -187,7 +196,9 @@ class NetworkFavorites {
     }
     return NetworkFavoritePage(
       items: items,
-      totalPages: data['totalPages'] as int,
+      totalPages: pagination == 'page' ? data['totalPages'] as int : null,
+      nextCursor: pagination == 'cursor' ? data['nextCursor'] as String? : null,
+      pagination: pagination,
     );
   }
 
@@ -198,15 +209,20 @@ class NetworkFavorites {
     final result = <NetworkFavoriteComic>[];
     final seen = <String>{};
     var total = 1;
-    for (var index = 1; index <= total; index++) {
+    String? cursor;
+    final cursors = <String>{};
+    for (var index = 1; pagination == 'cursor' || index <= total; index++) {
+      if (index > 10000) {
+        throw const SourceException('limitExceeded', '收藏分页数量过大');
+      }
       if (cancelled?.call() == true) {
         throw const SourceException('cancelled', '已取消');
       }
-      final value = await page(folderId, index);
-      if (index > 1 && value.totalPages != total) {
+      final value = await page(folderId, index, cursor: cursor);
+      if (pagination == 'page' && index > 1 && value.totalPages != total) {
         throw const SourceException('invalidData', '网络收藏在读取期间发生变化，请重试');
       }
-      total = value.totalPages;
+      total = value.totalPages ?? 1;
       if (total > 10000) {
         throw const SourceException('limitExceeded', '收藏分页数量过大');
       }
@@ -215,6 +231,13 @@ class NetworkFavorites {
           throw const SourceException('invalidData', '收藏内容在分页之间重复，请刷新重试');
         }
         result.add(comic);
+      }
+      if (pagination == 'cursor') {
+        cursor = value.nextCursor;
+        if (cursor == null) break;
+        if (!cursors.add(cursor)) {
+          throw const SourceException('invalidData', '收藏游标重复');
+        }
       }
     }
     if (cancelled?.call() == true) {

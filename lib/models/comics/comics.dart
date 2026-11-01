@@ -10,24 +10,60 @@ class ComicTag {
     required this.name,
     this.group,
     this.searchQuery,
+    this.translation,
   });
 
   ComicTag.fromJson(Map data)
     : kind = data['kind'] as String,
       name = data['name'] as String,
       group = data['group'] as String?,
-      searchQuery = data['searchQuery'] as String?;
+      searchQuery = data['searchQuery'] as String?,
+      translation = data['translation'] == null
+          ? null
+          : TagTranslationIdentity.fromJson(data['translation'] as Map);
 
   final String kind;
   final String name;
   final String? group;
   final String? searchQuery;
+  final TagTranslationIdentity? translation;
 
   Map<String, Object?> toJson() => {
     'kind': kind,
     'name': name,
     if (group != null) 'group': group,
     if (searchQuery != null) 'searchQuery': searchQuery,
+    if (translation != null) 'translation': translation!.toJson(),
+  };
+}
+
+class TagTranslationIdentity {
+  const TagTranslationIdentity({required this.namespace, required this.name});
+  TagTranslationIdentity.fromJson(Map data)
+    : namespace = data['namespace'] as String,
+      name = data['name'] as String;
+  final String namespace;
+  final String name;
+  Map<String, Object?> toJson() => {'namespace': namespace, 'name': name};
+}
+
+class ComicRating {
+  const ComicRating({required this.value, required this.max, this.count});
+  factory ComicRating.fromJson(Map data) {
+    validateComicMetadata({'rating': data});
+    return ComicRating(
+      value: data['value'] as num,
+      max: data['max'] as num,
+      count: data['count'] as int?,
+    );
+  }
+  final num value;
+  final num max;
+  final int? count;
+  Map<String, Object?> toJson() => {
+    'value': value,
+    'max': max,
+    if (count != null) 'count': count,
   };
 }
 
@@ -38,23 +74,48 @@ class ComicSummary {
     required this.id,
     required this.title,
     this.coverUrl,
+    this.subtitle,
+    this.rating,
+    this.readingMode = 'chapters',
     this.tags = const [],
   });
 
-  ComicSummary.fromJson(this.sourceId, Map data)
-    : id = data['id'] as String,
-      title = data['title'] as String,
-      coverUrl = data['coverUrl'] as String?,
-      tags = [
+  factory ComicSummary.fromJson(String sourceId, Map data) {
+    validateComicMetadata(data);
+    return ComicSummary(
+      sourceId: sourceId,
+      id: data['id'] as String,
+      title: data['title'] as String,
+      coverUrl: data['coverUrl'] as String?,
+      subtitle: data['subtitle'] as String?,
+      rating: data['rating'] == null
+          ? null
+          : ComicRating.fromJson(data['rating'] as Map),
+      readingMode: data['readingMode'] as String? ?? 'chapters',
+      tags: [
         for (final tag in data['tags'] as List? ?? const [])
           ComicTag.fromJson(tag as Map),
-      ];
+      ],
+    );
+  }
 
   final String sourceId;
   final String id;
   final String title;
   final String? coverUrl;
+  final String? subtitle;
+  final ComicRating? rating;
+  final String readingMode;
   final List<ComicTag> tags;
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'title': title,
+    'coverUrl': coverUrl,
+    'subtitle': subtitle,
+    'rating': rating?.toJson(),
+    'readingMode': readingMode,
+    'tags': [for (final tag in tags) tag.toJson()],
+  };
   List<String> get authors => [
     for (final tag in tags)
       if (tag.kind == 'author') tag.name,
@@ -84,8 +145,30 @@ class ComicDetails {
     this.viewCount,
     this.likeCount,
     this.related = const [],
+    this.offline = false,
+    this.sourceError,
   });
+
+  /// App-only state: this metadata is a snapshot, not a fresh source response.
+  final bool offline;
+  final SourceException? sourceError;
+
+  ComicDetails asOffline(SourceException error) => ComicDetails(
+    summary,
+    description: description,
+    status: status,
+    updatedAt: updatedAt,
+    viewCount: viewCount,
+    likeCount: likeCount,
+    related: related,
+    offline: true,
+    sourceError: error,
+  );
+
   final ComicSummary summary;
+  String? get subtitle => summary.subtitle;
+  ComicRating? get rating => summary.rating;
+  String get readingMode => summary.readingMode;
   final String? description;
   final String? status;
   final DateTime? updatedAt;
@@ -104,13 +187,7 @@ class ComicDetails {
       throw const SourceException('invalidData', '漫画详情 ID 不匹配');
     }
     return ComicDetails(
-      ComicSummary.fromJson(previous.sourceId, {
-        'id': previous.id,
-        'title': previous.title,
-        'coverUrl': previous.coverUrl,
-        'tags': [for (final tag in previous.tags) tag.toJson()],
-        ...data,
-      }),
+      ComicSummary.fromJson(previous.sourceId, {...previous.toJson(), ...data}),
       description: data.containsKey('description')
           ? data['description'] as String?
           : previousDetails?.description,

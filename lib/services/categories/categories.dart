@@ -76,6 +76,7 @@ class CategoryService implements Listenable {
     int page, {
     Map<String, Object?>? filters,
     List<SearchFilter>? filterGroups,
+    String? cursor,
   }) async {
     _check(entry.source);
     final plugin = await _sources.load(entry.source.id);
@@ -84,14 +85,18 @@ class CategoryService implements Listenable {
         await plugin.listFilters(entry.target, fallback: entry.source.filters);
     final data = await plugin.call('getList', {
       'target': entry.target,
-      'page': page,
+      ...plugin.pageArguments('getList', page, cursor: cursor),
       'filters': sourceFilterValues(
         groups,
         filters ?? model.filtersFor(entry.source),
       ),
     }) as Map;
     _check(entry.source);
-    return ComicPage.fromJson(entry.source.id, data);
+    return ComicPage.fromJson(
+      entry.source.id,
+      data,
+      pagination: plugin.pagination('getList'),
+    );
   }
 
   Future<Uint8List> readCover(CategoryEntry entry, ComicSummary comic) {

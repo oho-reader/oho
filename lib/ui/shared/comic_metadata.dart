@@ -1,0 +1,29 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../models/comics/comics.dart';
+
+class ComicMetadata extends StatelessWidget {
+  const ComicMetadata({super.key, required this.comic});
+  final ComicSummary comic;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (comic.subtitle?.isNotEmpty == true)
+        Text(
+          comic.subtitle!,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      if (comic.rating case final rating?)
+        Text(
+          '${rating.value}/${rating.max}${rating.count == null ? '' : ' (${rating.count}人)'}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+    ],
+  );
+}

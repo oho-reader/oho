@@ -51,8 +51,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     _networkPage = 1;
   }
 
-  void _changeNetworkPage(int page) => setState(() => _networkPage = page);
-
   void _message(String message) {
     if (mounted) {
       ScaffoldMessenger.of(context)
@@ -80,6 +78,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   void _refreshNetwork() {
     ref.invalidate(networkFavoriteFoldersProvider);
     ref.invalidate(networkFavoriteComicsProvider);
+    ref.invalidate(networkFavoriteBrowserProvider);
   }
 
   void _showNetworkFolders() => setState(() {
@@ -375,18 +374,24 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
         ? ref.watch(favoriteViewProvider(viewKey))
         : null;
     final settings = view?.asData?.value ?? const FavoriteViewSettings();
-    final remoteContent = source == null || folder == null
+    final browserKey = source == null || folder == null
         ? null
-        : ref.watch(
-            networkFavoriteComicsProvider((
-              source: source.id,
-              revision: source.revision,
-              folder: folder.id,
-              page: _networkPage,
-            )),
-          );
-    final remotePage = remoteContent?.asData?.value;
-    final remote = remotePage?.items ?? [];
+        : (source: source.id, revision: source.revision, folder: folder.id);
+    final browser = browserKey == null
+        ? null
+        : ref.watch(networkFavoriteBrowserProvider(browserKey));
+    final remoteContent = browser == null
+        ? null
+        : browser.pagination.error != null
+        ? AsyncValue<NetworkBrowserState>.error(
+            browser.pagination.error!,
+            StackTrace.current,
+          )
+        : browser.pagination.loading
+        ? const AsyncValue<NetworkBrowserState>.loading()
+        : AsyncValue<NetworkBrowserState>.data(browser);
+    final remote = browser?.items ?? <NetworkFavoriteComic>[];
+    _networkPage = (browser?.pagination.index ?? 0) + 1;
     final content = ref.watch(readingContentProvider);
     return LibraryView(
       builder: (context, metadata) {
@@ -435,6 +440,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                 id: comic.identity.key,
                 identity: comic.identity,
                 title: comic.title,
+                summary: snapshot.summary(comic),
                 cover: _FavoriteCover(comic: comic),
                 subtitle: _FavoriteTags(comic: comic),
                 footer: _dateSource(
@@ -447,6 +453,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                   content.asData?.value,
                   comic.identity,
                   title: comic.title,
+                  summary: snapshot.summary(comic),
                 ),
               ),
           if (_sourceId != null)
@@ -455,6 +462,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                 id: comic.summary.identity.key,
                 identity: comic.summary.identity,
                 title: comic.summary.title,
+                summary: comic.summary,
                 cover: ComicThumbnail(
                   content: ref.watch(comicsProvider),
                   summary: comic.summary,
@@ -467,6 +475,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                   ref.read(comicsProvider),
                   comic.summary.identity,
                   title: comic.summary.title,
+                  summary: comic.summary,
                 ),
               ),
         ];
@@ -569,22 +578,24 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             bottomNavigationBar: _sourceId == null || folder == null
                 ? null
                 : ComicPaginationBar(
-                    state: ComicPaginationState(
-                      index: _networkPage - 1,
-                      totalPages: remotePage?.totalPages,
-                      loading: remoteContent?.isLoading == true,
-                      error: remoteError?.toString(),
-                      pages: {
-                        if (remotePage != null)
-                          _networkPage - 1: ComicPage(
-                            items: remote.map((comic) => comic.summary),
-                            totalPages: remotePage.totalPages,
-                          ),
-                      },
-                    ),
-                    onPrevious: () => _changeNetworkPage(_networkPage - 1),
-                    onNext: () => _changeNetworkPage(_networkPage + 1),
-                    onJump: _changeNetworkPage,
+                    state:
+                        browser?.pagination ??
+                        const ComicPaginationState(loading: true),
+                    onPrevious: () => ref
+                        .read(
+                          networkFavoriteBrowserProvider(browserKey!).notifier,
+                        )
+                        .previous(),
+                    onNext: () => ref
+                        .read(
+                          networkFavoriteBrowserProvider(browserKey!).notifier,
+                        )
+                        .next(),
+                    onJump: (page) => ref
+                        .read(
+                          networkFavoriteBrowserProvider(browserKey!).notifier,
+                        )
+                        .jumpTo(page),
                   ),
             loading:
                 error == null &&
@@ -602,7 +613,13 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               ref.invalidate(favoritesSnapshotProvider);
               ref.invalidate(historyEntriesProvider);
               ref.invalidate(readingContentProvider);
-              _refreshNetwork();
+              if (browserKey != null && browser?.pagination.error != null) {
+                ref
+                    .read(networkFavoriteBrowserProvider(browserKey).notifier)
+                    .retry();
+              } else {
+                _refreshNetwork();
+              }
             },
             onRefresh: () async {
               ref.invalidate(favoriteSummaryProvider);

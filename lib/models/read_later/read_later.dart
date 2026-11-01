@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../database/repositories/read_later.dart';
 import '../comics/comics.dart';
 
@@ -9,12 +11,17 @@ class ReadLater {
   Stream<List<ComicSummary>> watch() => _repository.watch().map(
     (rows) => [
       for (final row in rows)
-        ComicSummary(
-          sourceId: row.source,
-          id: row.comicId,
-          title: row.title,
-          coverUrl: row.coverUrl,
-        ),
+        row.summaryJson != null
+            ? ComicSummary.fromJson(
+                row.source,
+                jsonDecode(row.summaryJson!) as Map,
+              )
+            : ComicSummary(
+                sourceId: row.source,
+                id: row.comicId,
+                title: row.title,
+                coverUrl: row.coverUrl,
+              ),
     ],
   );
 
@@ -23,6 +30,7 @@ class ReadLater {
     comicId: comic.id,
     title: comic.title,
     coverUrl: comic.coverUrl,
+    summaryJson: jsonEncode(comic.toJson()),
   );
 
   Future<void> delete(Iterable<ComicIdentity> comics) => _repository.delete(

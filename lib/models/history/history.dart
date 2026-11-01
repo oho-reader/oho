@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../../database/database.dart' as db;
 import '../../database/repositories/history.dart';
 import '../comics/comics.dart';
@@ -10,6 +12,7 @@ class HistoryEntry {
     required this.title,
     this.comicTitle,
     this.coverUrl,
+    this.snapshot,
     required this.pageCount,
     required this.position,
     required this.lastReadAt,
@@ -22,12 +25,15 @@ class HistoryEntry {
   final String title;
   final String? comicTitle;
   final String? coverUrl;
-  ComicSummary get summary => ComicSummary(
-    sourceId: identity.source,
-    id: identity.id,
-    title: comicTitle ?? title,
-    coverUrl: coverUrl,
-  );
+  final ComicSummary? snapshot;
+  ComicSummary get summary =>
+      snapshot ??
+      ComicSummary(
+        sourceId: identity.source,
+        id: identity.id,
+        title: comicTitle ?? title,
+        coverUrl: coverUrl,
+      );
   final int pageCount;
   final ReadingPosition position;
   final DateTime lastReadAt;
@@ -49,6 +55,12 @@ class History {
     title: row.title,
     comicTitle: row.comicTitle,
     coverUrl: row.coverUrl,
+    snapshot: row.summaryJson == null
+        ? null
+        : ComicSummary.fromJson(
+            row.source,
+            jsonDecode(row.summaryJson!) as Map,
+          ),
     pageCount: row.pageCount,
     position: ReadingPosition(
       pageIndex: row.pageIndex,
@@ -82,6 +94,9 @@ class History {
         position.pageOffset > 1) {
       throw ArgumentError('无效的阅读位置');
     }
+    final snapshotJson = summary == null
+        ? (await _repository.find(comic.source, comic.id))?.summaryJson
+        : jsonEncode(summary.toJson());
     await _repository.save(
       source: comic.source,
       comicId: comic.id,
@@ -89,6 +104,7 @@ class History {
       title: title,
       comicTitle: summary?.title,
       coverUrl: summary?.coverUrl,
+      summaryJson: snapshotJson,
       pageCount: pageCount,
       pageIndex: position.pageIndex,
       pageOffset: position.pageOffset,

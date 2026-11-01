@@ -12,14 +12,14 @@ class ExploreCatalogModel extends ChangeNotifier {
   final SourceFilterSelections _filters;
   static const filtersStorageKey = 'explore.filters';
 
-  Map<String, String> filtersFor(
+  Map<String, Object?> filtersFor(
     SourceExplore entry, {
     List<SearchFilter>? groups,
   }) => _filters.forKey(entry.key, groups ?? entry.filterGroups);
 
   void setFilters(
     SourceExplore entry,
-    Map<String, String> values, {
+    Map<String, Object?> values, {
     List<SearchFilter>? groups,
   }) {
     _filters.apply(entry.key, groups ?? entry.filterGroups, values);

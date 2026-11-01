@@ -7,6 +7,7 @@ class ReadingHistory extends Table {
   TextColumn get chapterId => text()();
   TextColumn get title => text()();
   TextColumn get comicTitle => text().nullable()();
+  TextColumn get summaryJson => text().nullable()();
   TextColumn get coverUrl => text().nullable()();
   IntColumn get pageCount => integer()();
   IntColumn get pageIndex => integer()();

@@ -169,12 +169,7 @@ class Favorites {
   Map<String, String> _metadata(Iterable<FavoriteItem> items) => {
     for (final item in items)
       if (item.summary case final summary?)
-        item.identity.key: jsonEncode({
-          'id': summary.id,
-          'title': summary.title,
-          'coverUrl': summary.coverUrl,
-          'tags': [for (final tag in summary.tags) tag.toJson()],
-        }),
+        item.identity.key: jsonEncode(summary.toJson()),
   };
 
   /// Called only after every remote page has been fetched. Target creation and

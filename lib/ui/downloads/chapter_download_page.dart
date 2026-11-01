@@ -9,15 +9,28 @@ Future<void> openChapterDownloadPage(
   required ComicSummary comic,
   required ComicDirectoryService directory,
   required DownloadService downloads,
-}) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
-    builder: (_) => ChapterDownloadPage(
-      comic: comic,
-      directory: directory,
-      downloads: downloads,
+}) async {
+  if (comic.readingMode == 'gallery') {
+    await downloads.enqueue(comic, [
+      ComicChapter(
+        id: ComicsService.galleryUnitId,
+        title: comic.title,
+        order: 0,
+      ),
+    ]);
+    return;
+  }
+  if (!context.mounted) return;
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => ChapterDownloadPage(
+        comic: comic,
+        directory: directory,
+        downloads: downloads,
+      ),
     ),
-  ),
-);
+  );
+}
 
 class ChapterDownloadPage extends StatefulWidget {
   const ChapterDownloadPage({

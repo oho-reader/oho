@@ -22,27 +22,45 @@ class SearchSource {
     this.name,
     this.revision, {
     this.filters = const [],
+    this.pagination = 'page',
   });
   final String id;
   final String name;
   final String revision;
   final List<SearchFilter> filters;
+  final String pagination;
 }
 
-/// One source-defined, single-choice search group.
+/// One source-defined dropdown or multi-select filter group.
 class SearchFilter {
   SearchFilter(Map<String, Object?> declaration)
     : key = declaration['key'] as String,
       label = declaration['label'] as String,
-      defaultValue = declaration['default'] as String?,
+      defaultValue = declaration['default'],
+      multiple = declaration['type'] == 'multiselect',
       enabled = declaration['enabled'] != false,
       options = Map.unmodifiable({
         for (final option in declaration['options'] as List)
           (option as Map)['value'] as String: option['label'] as String,
-      });
+      }) {
+    validateSourceFilters([declaration]);
+  }
   final String key;
   final String label;
-  final String? defaultValue;
+  final Object? defaultValue;
+  final bool multiple;
+  bool accepts(Object? value) => multiple
+      ? value is List &&
+            value.every((v) => v is String && options.containsKey(v)) &&
+            value.toSet().length == value.length
+      : value is String && options.containsKey(value);
+  Object? choice(Object? value) => accepts(value)
+      ? (value is List
+            ? List<String>.unmodifiable(value.cast<String>())
+            : value)
+      : defaultValue is List
+      ? List<String>.unmodifiable((defaultValue as List).cast<String>())
+      : defaultValue ?? (multiple ? const <String>[] : null);
   final bool enabled;
   final Map<String, String> options;
 }
@@ -54,11 +72,13 @@ class CategorySource {
     this.name,
     this.revision, {
     this.filters = const [],
+    this.pagination = 'page',
   });
   final String id;
   final String name;
   final String revision;
   final List<SearchFilter> filters;
+  final String pagination;
 }
 
 class SourceExplore {
@@ -68,14 +88,16 @@ class SourceExplore {
     this.revision, {
     List<SearchFilter> filters = const [],
     this.hasHome = false,
+    this.pagination = 'page',
   }) : _declaration = Map.unmodifiable(declaration),
        _commonFilters = filters;
   final List<SearchFilter> _commonFilters;
   final bool hasHome;
+  final String pagination;
   List<SearchFilter> get filterGroups => _declaration.containsKey('filters')
       ? [
           for (final filter in _declaration['filters'] as List)
-            if ((filter as Map)['type'] == 'dropdown')
+            if ({'dropdown', 'multiselect'}.contains((filter as Map)['type']))
               SearchFilter(Map<String, Object?>.from(filter)),
         ]
       : _commonFilters;
@@ -160,6 +182,9 @@ class SourcesModel extends ChangeNotifier {
   void describe(String id, Map<String, Object?> description) =>
       _descriptions[id] = Map.unmodifiable(description);
   void clearDescription(String id) => _descriptions.remove(id);
+
+  /// Only explicit, currently available source declarations enable translation.
+  String? tagSystem(String id) => _descriptions[id]?['tagSystem'] as String?;
   void changed() => notifyListeners();
   List<SourceData> get _ordered => _records.values.toList()
     ..sort((a, b) {
@@ -197,6 +222,7 @@ class SourcesModel extends ChangeNotifier {
             Map<String, Object?>.from(item as Map),
             _revision(row),
             filters: _listFilters(row.id),
+            pagination: sourcePagination(_descriptions[row.id]!, 'getList'),
             hasHome: (_descriptions[row.id]!['methods'] as List).contains(
               'getHome',
             ),
@@ -210,6 +236,7 @@ class SourcesModel extends ChangeNotifier {
           row.id,
           row.manifest.name,
           _revision(row),
+          pagination: sourcePagination(_descriptions[row.id]!, 'search'),
           filters: [
             for (final filter
                 in _descriptions[row.id]?['searchFilters'] as List? ?? const [])
@@ -225,7 +252,15 @@ class SourcesModel extends ChangeNotifier {
   List<CategorySource> get favoriteSources => [
     for (final row in _ordered)
       if (row.enabled && _descriptions[row.id]?['favorites'] != null)
-        CategorySource(row.id, row.manifest.name, _revision(row)),
+        CategorySource(
+          row.id,
+          row.manifest.name,
+          _revision(row),
+          pagination: sourcePagination(
+            _descriptions[row.id]!,
+            'getFavoriteComics',
+          ),
+        ),
   ];
 
   List<CategorySource> get categorySources => [
@@ -236,6 +271,10 @@ class SourcesModel extends ChangeNotifier {
           row.manifest.name,
           _revision(row),
           filters: _listFilters(row.id),
+          pagination: sourcePagination(
+            _descriptions[row.id] ?? const {},
+            'getList',
+          ),
         ),
   ];
   Future<List<SourceData>> list() async => [
@@ -356,10 +395,4 @@ class SourcesModel extends ChangeNotifier {
 Map<String, Object?> sourceFilterValues(
   List<SearchFilter> groups,
   Map<String, Object?> choices,
-) => {
-  for (final group in groups)
-    if (group.options.containsKey(choices[group.key]))
-      group.key: choices[group.key]
-    else if (group.defaultValue != null)
-      group.key: group.defaultValue,
-};
+) => {for (final group in groups) group.key: ?group.choice(choices[group.key])};

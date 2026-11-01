@@ -2,11 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/sources/sources.dart';
 
-Future<Map<String, String>?> showSourceFilters(
+Future<Map<String, Object?>?> showSourceFilters(
   BuildContext context, {
   required List<SearchFilter> groups,
-  required Map<String, String> values,
-}) => showModalBottomSheet<Map<String, String>>(
+  required Map<String, Object?> values,
+}) => showModalBottomSheet<Map<String, Object?>>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
@@ -17,14 +17,14 @@ Future<Map<String, String>?> showSourceFilters(
 class _SourceFilterSheet extends StatefulWidget {
   const _SourceFilterSheet({required this.groups, required this.values});
   final List<SearchFilter> groups;
-  final Map<String, String> values;
+  final Map<String, Object?> values;
 
   @override
   State<_SourceFilterSheet> createState() => _SourceFilterSheetState();
 }
 
 class _SourceFilterSheetState extends State<_SourceFilterSheet> {
-  late final _values = Map<String, String>.of(widget.values);
+  late final _values = Map<String, Object?>.of(widget.values);
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
@@ -60,11 +60,24 @@ class _SourceFilterSheetState extends State<_SourceFilterSheet> {
                             ChoiceChip(
                               label: Text(option.value),
                               showCheckmark: false,
-                              selected: _values[group.key] == option.key,
+                              selected: group.multiple
+                                  ? (_values[group.key] as List? ?? [])
+                                        .contains(option.key)
+                                  : _values[group.key] == option.key,
                               onSelected: group.enabled
-                                  ? (_) => setState(
-                                      () => _values[group.key] = option.key,
-                                    )
+                                  ? (_) => setState(() {
+                                      if (group.multiple) {
+                                        final values = List<String>.from(
+                                          _values[group.key] as List? ?? [],
+                                        );
+                                        values.contains(option.key)
+                                            ? values.remove(option.key)
+                                            : values.add(option.key);
+                                        _values[group.key] = values;
+                                      } else {
+                                        _values[group.key] = option.key;
+                                      }
+                                    })
                                   : null,
                             ),
                         ],
@@ -84,8 +97,8 @@ class _SourceFilterSheetState extends State<_SourceFilterSheet> {
                       (group) => group.enabled,
                     )) {
                       _values.remove(group.key);
-                      if (group.defaultValue != null) {
-                        _values[group.key] = group.defaultValue!;
+                      if (group.choice(null) case final value?) {
+                        _values[group.key] = value;
                       }
                     }
                   }),
@@ -94,7 +107,7 @@ class _SourceFilterSheetState extends State<_SourceFilterSheet> {
                 const Spacer(),
                 FilledButton(
                   onPressed: () =>
-                      Navigator.pop(context, Map<String, String>.of(_values)),
+                      Navigator.pop(context, Map<String, Object?>.of(_values)),
                   child: const Text('应用'),
                 ),
               ],

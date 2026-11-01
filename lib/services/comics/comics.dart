@@ -5,6 +5,8 @@ import '../downloads/downloads.dart';
 import '../source/catalog.dart';
 import 'directory.dart';
 import 'local.dart';
+import 'thumbnails.dart';
+export 'thumbnails.dart';
 
 export '../../models/comics/comics.dart';
 export '../../models/comics/local.dart';
@@ -49,16 +51,98 @@ class ComicsService {
     if (summary.sourceId == 'local') {
       return ComicDetails((await _findLocal(summary.id)).summary);
     }
-    final plugin = await _plugin(summary.identity);
-    return ComicDetails.merge(
-      summary,
-      await plugin.call('getComic', {'comicId': summary.id}) as Map,
-      previousDetails: previousDetails,
+    try {
+      final plugin = await _plugin(summary.identity);
+      return ComicDetails.merge(
+        summary,
+        await plugin.call('getComic', {'comicId': summary.id}) as Map,
+        previousDetails: previousDetails,
+      );
+    } on SourceException catch (error) {
+      if (downloads?.forComic(summary.identity).isNotEmpty == true) {
+        // Only published downloads make a snapshot readable. Preserve the exact
+        // source failure (including invalidData) for a non-blocking UI warning.
+        return (previousDetails ?? ComicDetails(summary)).asOffline(error);
+      }
+      rethrow;
+    }
+  }
+
+  Future<DetailThumbnails?> thumbnails(ComicSummary summary) async {
+    final comic = summary.identity;
+    final offline = downloads?.forComic(comic) ?? [];
+    if (comic.source == 'local' || offline.isNotEmpty) {
+      final units = comic.source == 'local'
+          ? (await _findLocal(comic.id)).chapters
+                .map((c) => (c.id, c.pageCount))
+                .toList()
+          : offline.map((c) => (c.chapter.id, c.pageCount)).toList();
+      final total = units.fold<int>(0, (count, unit) => count + unit.$2);
+      return DetailThumbnails(
+        gallery: summary.readingMode == 'gallery',
+        fetch: (cursor) async {
+          final start = cursor == null ? 0 : int.parse(cursor);
+          final items = <Map<String, Object?>>[];
+          var offset = 0;
+          for (
+            var unitIndex = 0;
+            unitIndex < units.length && items.length < 24;
+            unitIndex++
+          ) {
+            final unit = units[unitIndex];
+            final first = (start - offset).clamp(0, unit.$2);
+            for (
+              var page = first;
+              page < unit.$2 && items.length < 24;
+              page++
+            ) {
+              items.add({
+                'id': '${unit.$1}/$page',
+                'pageIndex': page,
+                if (summary.readingMode != 'gallery') 'chapterId': unit.$1,
+                'image': {'url': 'https://local.invalid/$unitIndex/$page'},
+              });
+            }
+            offset += unit.$2;
+          }
+          final end = start + items.length;
+          return {'items': items, 'nextCursor': end < total ? '$end' : null};
+        },
+        read: (request) async {
+          final path = Uri.parse(request['url'] as String).pathSegments;
+          final unitIndex = int.parse(path[0]);
+          final pageIndex = int.parse(path[1]);
+          if (comic.source != 'local') {
+            return downloads!.thumbnail(offline[unitIndex], pageIndex);
+          }
+          return (await chapter(
+            comic,
+            units[unitIndex].$1,
+          )).readPage(pageIndex);
+        },
+      );
+    }
+    final plugin = await _plugin(comic);
+    if (!plugin.supports('getThumbnails')) return null;
+    return DetailThumbnails(
+      gallery: summary.readingMode == 'gallery',
+      fetch: (cursor) async => await plugin.call('getThumbnails', {
+        'comicId': comic.id,
+        'cursor': cursor,
+      }) as Map,
+      read: plugin.readThumbnail,
     );
   }
 
-  Future<bool> supportsComments(ComicIdentity comic) async =>
-      comic.source != 'local' && (await _plugin(comic)).supports('getComments');
+  Future<bool> supportsComments(ComicIdentity comic) async {
+    if (comic.source == 'local') return false;
+    try {
+      return (await _plugin(comic)).supports('getComments');
+    } on SourceException catch (error) {
+      if ({'notFound', 'disabled'}.contains(error.code)) return false;
+      rethrow;
+    }
+  }
 
   Future<ComicCommentPage> comments(ComicIdentity comic, int page) async {
     if (page < 1) {
@@ -88,11 +172,15 @@ class ComicsService {
     if (comic.source == 'local') {
       return ComicDetails((await _findLocal(comic.id)).summary);
     }
-    final data = await (await _plugin(
-      comic,
-    )).call('getComic', {'comicId': comic.id}) as Map;
+    final plugin = await _plugin(comic);
+    final data = await plugin.call('getComic', {'comicId': comic.id}) as Map;
     return ComicDetails.merge(
-      ComicSummary(sourceId: comic.source, id: comic.id, title: comic.id),
+      ComicSummary(
+        sourceId: comic.source,
+        id: comic.id,
+        title: comic.id,
+        readingMode: plugin.readingMode,
+      ),
       data,
     );
   }
@@ -103,8 +191,13 @@ class ComicsService {
   /// Missing optional cover metadata is normal, not a source failure.
   Future<Uint8List?> cover(ComicSummary summary) async {
     if (summary.sourceId == 'local') {
-      return (await chapter(summary.identity, 'main')).readPage(0);
+      return (await chapter(
+        summary.identity,
+        await directory(summary.identity).first(),
+      )).readPage(0);
     }
+    final offline = downloads?.forComic(summary.identity).firstOrNull;
+    if (offline != null) return downloads!.cover(offline);
     if (summary.coverUrl == null || summary.coverUrl!.isEmpty) return null;
     return (await _plugin(summary.identity)).readCover(summary.coverUrl!);
   }
@@ -121,26 +214,38 @@ class ComicsService {
     return cover(resolved);
   }
 
-  ComicDirectoryService directory(ComicIdentity comic) =>
-      ComicDirectoryService((cursor) async {
-        if (comic.source == 'local') {
-          final record = await _findLocal(comic.id);
-          return {
-            'items': [
-              for (var index = 0; index < record.chapters.length; index++)
-                {
-                  'id': record.chapters[index].id,
-                  'title': record.chapters[index].title,
-                  'order': index,
-                },
-            ],
-            'nextCursor': null,
-          };
-        }
-        return await (await _plugin(comic))
-                .call('getChapters', {'comicId': comic.id, 'cursor': cursor})
-            as Map;
-      });
+  static const galleryUnitId = '__gallery__';
+
+  ComicDirectoryService directory(
+    ComicIdentity comic, {
+    bool gallery = false,
+  }) => ComicDirectoryService((cursor) async {
+    if (gallery) {
+      return {
+        'items': [
+          {'id': galleryUnitId, 'title': '', 'order': 0},
+        ],
+        'nextCursor': null,
+      };
+    }
+    if (comic.source == 'local') {
+      final record = await _findLocal(comic.id);
+      return {
+        'items': [
+          for (var index = 0; index < record.chapters.length; index++)
+            {
+              'id': record.chapters[index].id,
+              'title': record.chapters[index].title,
+              'order': index,
+            },
+        ],
+        'nextCursor': null,
+      };
+    }
+    return await (await _plugin(comic))
+            .call('getChapters', {'comicId': comic.id, 'cursor': cursor})
+        as Map;
+  });
 
   Future<ReadingChapter> chapter(ComicIdentity comic, String chapterId) async {
     if (downloads?.contains(comic, chapterId) == true) {
@@ -150,9 +255,11 @@ class ComicsService {
       final record = await _findLocal(comic.id);
       return _local!.chapter(record, chapterId);
     }
-    final data = await (await _plugin(
-      comic,
-    )).call('getChapter', {'comicId': comic.id, 'chapterId': chapterId}) as Map;
+    final gallery = chapterId == galleryUnitId;
+    final data = await (await _plugin(comic)).call(
+      gallery ? 'getGallery' : 'getChapter',
+      {'comicId': comic.id, if (!gallery) 'chapterId': chapterId},
+    ) as Map;
     return _SourceChapter(this, comic, chapterId, data);
   }
 
@@ -167,7 +274,7 @@ class ComicsService {
 
   Future<ReadingChapter?> availableChapter(ComicIdentity identity) async {
     try {
-      final result = await chapter(identity, 'main');
+      final result = await chapter(identity, await directory(identity).first());
       await result.readPage(0);
       return result;
     } catch (_) {
@@ -196,7 +303,7 @@ class _SourceChapter implements ReadingChapter {
     RangeError.checkValidIndex(index, _pages, 'index');
     return (await _catalog._plugin(_comic)).readImage({
       'comicId': _comic.id,
-      'chapterId': _chapterId,
+      if (_chapterId != ComicsService.galleryUnitId) 'chapterId': _chapterId,
       'pageIndex': index,
       'page': _pages[index],
     });

@@ -423,6 +423,17 @@ class $ReadingHistoryTable extends ReadingHistory
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _summaryJsonMeta = const VerificationMeta(
+    'summaryJson',
+  );
+  @override
+  late final GeneratedColumn<String> summaryJson = GeneratedColumn<String>(
+    'summary_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _coverUrlMeta = const VerificationMeta(
     'coverUrl',
   );
@@ -499,6 +510,7 @@ class $ReadingHistoryTable extends ReadingHistory
     chapterId,
     title,
     comicTitle,
+    summaryJson,
     coverUrl,
     pageCount,
     pageIndex,
@@ -554,6 +566,15 @@ class $ReadingHistoryTable extends ReadingHistory
       context.handle(
         _comicTitleMeta,
         comicTitle.isAcceptableOrUnknown(data['comic_title']!, _comicTitleMeta),
+      );
+    }
+    if (data.containsKey('summary_json')) {
+      context.handle(
+        _summaryJsonMeta,
+        summaryJson.isAcceptableOrUnknown(
+          data['summary_json']!,
+          _summaryJsonMeta,
+        ),
       );
     }
     if (data.containsKey('cover_url')) {
@@ -634,6 +655,10 @@ class $ReadingHistoryTable extends ReadingHistory
         DriftSqlType.string,
         data['${effectivePrefix}comic_title'],
       ),
+      summaryJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary_json'],
+      ),
       coverUrl: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}cover_url'],
@@ -673,6 +698,7 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
   final String chapterId;
   final String title;
   final String? comicTitle;
+  final String? summaryJson;
   final String? coverUrl;
   final int pageCount;
   final int pageIndex;
@@ -685,6 +711,7 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     required this.chapterId,
     required this.title,
     this.comicTitle,
+    this.summaryJson,
     this.coverUrl,
     required this.pageCount,
     required this.pageIndex,
@@ -701,6 +728,9 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     map['title'] = Variable<String>(title);
     if (!nullToAbsent || comicTitle != null) {
       map['comic_title'] = Variable<String>(comicTitle);
+    }
+    if (!nullToAbsent || summaryJson != null) {
+      map['summary_json'] = Variable<String>(summaryJson);
     }
     if (!nullToAbsent || coverUrl != null) {
       map['cover_url'] = Variable<String>(coverUrl);
@@ -722,6 +752,9 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
       comicTitle: comicTitle == null && nullToAbsent
           ? const Value.absent()
           : Value(comicTitle),
+      summaryJson: summaryJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(summaryJson),
       coverUrl: coverUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(coverUrl),
@@ -744,6 +777,7 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
       chapterId: serializer.fromJson<String>(json['chapterId']),
       title: serializer.fromJson<String>(json['title']),
       comicTitle: serializer.fromJson<String?>(json['comicTitle']),
+      summaryJson: serializer.fromJson<String?>(json['summaryJson']),
       coverUrl: serializer.fromJson<String?>(json['coverUrl']),
       pageCount: serializer.fromJson<int>(json['pageCount']),
       pageIndex: serializer.fromJson<int>(json['pageIndex']),
@@ -761,6 +795,7 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
       'chapterId': serializer.toJson<String>(chapterId),
       'title': serializer.toJson<String>(title),
       'comicTitle': serializer.toJson<String?>(comicTitle),
+      'summaryJson': serializer.toJson<String?>(summaryJson),
       'coverUrl': serializer.toJson<String?>(coverUrl),
       'pageCount': serializer.toJson<int>(pageCount),
       'pageIndex': serializer.toJson<int>(pageIndex),
@@ -776,6 +811,7 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     String? chapterId,
     String? title,
     Value<String?> comicTitle = const Value.absent(),
+    Value<String?> summaryJson = const Value.absent(),
     Value<String?> coverUrl = const Value.absent(),
     int? pageCount,
     int? pageIndex,
@@ -788,6 +824,7 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     chapterId: chapterId ?? this.chapterId,
     title: title ?? this.title,
     comicTitle: comicTitle.present ? comicTitle.value : this.comicTitle,
+    summaryJson: summaryJson.present ? summaryJson.value : this.summaryJson,
     coverUrl: coverUrl.present ? coverUrl.value : this.coverUrl,
     pageCount: pageCount ?? this.pageCount,
     pageIndex: pageIndex ?? this.pageIndex,
@@ -804,6 +841,9 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
       comicTitle: data.comicTitle.present
           ? data.comicTitle.value
           : this.comicTitle,
+      summaryJson: data.summaryJson.present
+          ? data.summaryJson.value
+          : this.summaryJson,
       coverUrl: data.coverUrl.present ? data.coverUrl.value : this.coverUrl,
       pageCount: data.pageCount.present ? data.pageCount.value : this.pageCount,
       pageIndex: data.pageIndex.present ? data.pageIndex.value : this.pageIndex,
@@ -825,6 +865,7 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
           ..write('chapterId: $chapterId, ')
           ..write('title: $title, ')
           ..write('comicTitle: $comicTitle, ')
+          ..write('summaryJson: $summaryJson, ')
           ..write('coverUrl: $coverUrl, ')
           ..write('pageCount: $pageCount, ')
           ..write('pageIndex: $pageIndex, ')
@@ -842,6 +883,7 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     chapterId,
     title,
     comicTitle,
+    summaryJson,
     coverUrl,
     pageCount,
     pageIndex,
@@ -858,6 +900,7 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
           other.chapterId == this.chapterId &&
           other.title == this.title &&
           other.comicTitle == this.comicTitle &&
+          other.summaryJson == this.summaryJson &&
           other.coverUrl == this.coverUrl &&
           other.pageCount == this.pageCount &&
           other.pageIndex == this.pageIndex &&
@@ -872,6 +915,7 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
   final Value<String> chapterId;
   final Value<String> title;
   final Value<String?> comicTitle;
+  final Value<String?> summaryJson;
   final Value<String?> coverUrl;
   final Value<int> pageCount;
   final Value<int> pageIndex;
@@ -885,6 +929,7 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     this.chapterId = const Value.absent(),
     this.title = const Value.absent(),
     this.comicTitle = const Value.absent(),
+    this.summaryJson = const Value.absent(),
     this.coverUrl = const Value.absent(),
     this.pageCount = const Value.absent(),
     this.pageIndex = const Value.absent(),
@@ -899,6 +944,7 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     required String chapterId,
     required String title,
     this.comicTitle = const Value.absent(),
+    this.summaryJson = const Value.absent(),
     this.coverUrl = const Value.absent(),
     required int pageCount,
     required int pageIndex,
@@ -921,6 +967,7 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     Expression<String>? chapterId,
     Expression<String>? title,
     Expression<String>? comicTitle,
+    Expression<String>? summaryJson,
     Expression<String>? coverUrl,
     Expression<int>? pageCount,
     Expression<int>? pageIndex,
@@ -935,6 +982,7 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
       if (chapterId != null) 'chapter_id': chapterId,
       if (title != null) 'title': title,
       if (comicTitle != null) 'comic_title': comicTitle,
+      if (summaryJson != null) 'summary_json': summaryJson,
       if (coverUrl != null) 'cover_url': coverUrl,
       if (pageCount != null) 'page_count': pageCount,
       if (pageIndex != null) 'page_index': pageIndex,
@@ -951,6 +999,7 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     Value<String>? chapterId,
     Value<String>? title,
     Value<String?>? comicTitle,
+    Value<String?>? summaryJson,
     Value<String?>? coverUrl,
     Value<int>? pageCount,
     Value<int>? pageIndex,
@@ -965,6 +1014,7 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
       chapterId: chapterId ?? this.chapterId,
       title: title ?? this.title,
       comicTitle: comicTitle ?? this.comicTitle,
+      summaryJson: summaryJson ?? this.summaryJson,
       coverUrl: coverUrl ?? this.coverUrl,
       pageCount: pageCount ?? this.pageCount,
       pageIndex: pageIndex ?? this.pageIndex,
@@ -992,6 +1042,9 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     }
     if (comicTitle.present) {
       map['comic_title'] = Variable<String>(comicTitle.value);
+    }
+    if (summaryJson.present) {
+      map['summary_json'] = Variable<String>(summaryJson.value);
     }
     if (coverUrl.present) {
       map['cover_url'] = Variable<String>(coverUrl.value);
@@ -1025,6 +1078,7 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
           ..write('chapterId: $chapterId, ')
           ..write('title: $title, ')
           ..write('comicTitle: $comicTitle, ')
+          ..write('summaryJson: $summaryJson, ')
           ..write('coverUrl: $coverUrl, ')
           ..write('pageCount: $pageCount, ')
           ..write('pageIndex: $pageIndex, ')
@@ -1072,6 +1126,17 @@ class $ReadLaterComicsTable extends ReadLaterComics
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _summaryJsonMeta = const VerificationMeta(
+    'summaryJson',
+  );
+  @override
+  late final GeneratedColumn<String> summaryJson = GeneratedColumn<String>(
+    'summary_json',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _coverUrlMeta = const VerificationMeta(
     'coverUrl',
   );
@@ -1099,6 +1164,7 @@ class $ReadLaterComicsTable extends ReadLaterComics
     source,
     comicId,
     title,
+    summaryJson,
     coverUrl,
     addedAtMicros,
   ];
@@ -1138,6 +1204,15 @@ class $ReadLaterComicsTable extends ReadLaterComics
     } else if (isInserting) {
       context.missing(_titleMeta);
     }
+    if (data.containsKey('summary_json')) {
+      context.handle(
+        _summaryJsonMeta,
+        summaryJson.isAcceptableOrUnknown(
+          data['summary_json']!,
+          _summaryJsonMeta,
+        ),
+      );
+    }
     if (data.containsKey('cover_url')) {
       context.handle(
         _coverUrlMeta,
@@ -1176,6 +1251,10 @@ class $ReadLaterComicsTable extends ReadLaterComics
         DriftSqlType.string,
         data['${effectivePrefix}title'],
       )!,
+      summaryJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary_json'],
+      ),
       coverUrl: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}cover_url'],
@@ -1197,12 +1276,14 @@ class ReadLaterEntry extends DataClass implements Insertable<ReadLaterEntry> {
   final String source;
   final String comicId;
   final String title;
+  final String? summaryJson;
   final String? coverUrl;
   final int addedAtMicros;
   const ReadLaterEntry({
     required this.source,
     required this.comicId,
     required this.title,
+    this.summaryJson,
     this.coverUrl,
     required this.addedAtMicros,
   });
@@ -1212,6 +1293,9 @@ class ReadLaterEntry extends DataClass implements Insertable<ReadLaterEntry> {
     map['source'] = Variable<String>(source);
     map['comic_id'] = Variable<String>(comicId);
     map['title'] = Variable<String>(title);
+    if (!nullToAbsent || summaryJson != null) {
+      map['summary_json'] = Variable<String>(summaryJson);
+    }
     if (!nullToAbsent || coverUrl != null) {
       map['cover_url'] = Variable<String>(coverUrl);
     }
@@ -1224,6 +1308,9 @@ class ReadLaterEntry extends DataClass implements Insertable<ReadLaterEntry> {
       source: Value(source),
       comicId: Value(comicId),
       title: Value(title),
+      summaryJson: summaryJson == null && nullToAbsent
+          ? const Value.absent()
+          : Value(summaryJson),
       coverUrl: coverUrl == null && nullToAbsent
           ? const Value.absent()
           : Value(coverUrl),
@@ -1240,6 +1327,7 @@ class ReadLaterEntry extends DataClass implements Insertable<ReadLaterEntry> {
       source: serializer.fromJson<String>(json['source']),
       comicId: serializer.fromJson<String>(json['comicId']),
       title: serializer.fromJson<String>(json['title']),
+      summaryJson: serializer.fromJson<String?>(json['summaryJson']),
       coverUrl: serializer.fromJson<String?>(json['coverUrl']),
       addedAtMicros: serializer.fromJson<int>(json['addedAtMicros']),
     );
@@ -1251,6 +1339,7 @@ class ReadLaterEntry extends DataClass implements Insertable<ReadLaterEntry> {
       'source': serializer.toJson<String>(source),
       'comicId': serializer.toJson<String>(comicId),
       'title': serializer.toJson<String>(title),
+      'summaryJson': serializer.toJson<String?>(summaryJson),
       'coverUrl': serializer.toJson<String?>(coverUrl),
       'addedAtMicros': serializer.toJson<int>(addedAtMicros),
     };
@@ -1260,12 +1349,14 @@ class ReadLaterEntry extends DataClass implements Insertable<ReadLaterEntry> {
     String? source,
     String? comicId,
     String? title,
+    Value<String?> summaryJson = const Value.absent(),
     Value<String?> coverUrl = const Value.absent(),
     int? addedAtMicros,
   }) => ReadLaterEntry(
     source: source ?? this.source,
     comicId: comicId ?? this.comicId,
     title: title ?? this.title,
+    summaryJson: summaryJson.present ? summaryJson.value : this.summaryJson,
     coverUrl: coverUrl.present ? coverUrl.value : this.coverUrl,
     addedAtMicros: addedAtMicros ?? this.addedAtMicros,
   );
@@ -1274,6 +1365,9 @@ class ReadLaterEntry extends DataClass implements Insertable<ReadLaterEntry> {
       source: data.source.present ? data.source.value : this.source,
       comicId: data.comicId.present ? data.comicId.value : this.comicId,
       title: data.title.present ? data.title.value : this.title,
+      summaryJson: data.summaryJson.present
+          ? data.summaryJson.value
+          : this.summaryJson,
       coverUrl: data.coverUrl.present ? data.coverUrl.value : this.coverUrl,
       addedAtMicros: data.addedAtMicros.present
           ? data.addedAtMicros.value
@@ -1287,6 +1381,7 @@ class ReadLaterEntry extends DataClass implements Insertable<ReadLaterEntry> {
           ..write('source: $source, ')
           ..write('comicId: $comicId, ')
           ..write('title: $title, ')
+          ..write('summaryJson: $summaryJson, ')
           ..write('coverUrl: $coverUrl, ')
           ..write('addedAtMicros: $addedAtMicros')
           ..write(')'))
@@ -1295,7 +1390,7 @@ class ReadLaterEntry extends DataClass implements Insertable<ReadLaterEntry> {
 
   @override
   int get hashCode =>
-      Object.hash(source, comicId, title, coverUrl, addedAtMicros);
+      Object.hash(source, comicId, title, summaryJson, coverUrl, addedAtMicros);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1303,6 +1398,7 @@ class ReadLaterEntry extends DataClass implements Insertable<ReadLaterEntry> {
           other.source == this.source &&
           other.comicId == this.comicId &&
           other.title == this.title &&
+          other.summaryJson == this.summaryJson &&
           other.coverUrl == this.coverUrl &&
           other.addedAtMicros == this.addedAtMicros);
 }
@@ -1311,6 +1407,7 @@ class ReadLaterComicsCompanion extends UpdateCompanion<ReadLaterEntry> {
   final Value<String> source;
   final Value<String> comicId;
   final Value<String> title;
+  final Value<String?> summaryJson;
   final Value<String?> coverUrl;
   final Value<int> addedAtMicros;
   final Value<int> rowid;
@@ -1318,6 +1415,7 @@ class ReadLaterComicsCompanion extends UpdateCompanion<ReadLaterEntry> {
     this.source = const Value.absent(),
     this.comicId = const Value.absent(),
     this.title = const Value.absent(),
+    this.summaryJson = const Value.absent(),
     this.coverUrl = const Value.absent(),
     this.addedAtMicros = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -1326,6 +1424,7 @@ class ReadLaterComicsCompanion extends UpdateCompanion<ReadLaterEntry> {
     required String source,
     required String comicId,
     required String title,
+    this.summaryJson = const Value.absent(),
     this.coverUrl = const Value.absent(),
     required int addedAtMicros,
     this.rowid = const Value.absent(),
@@ -1337,6 +1436,7 @@ class ReadLaterComicsCompanion extends UpdateCompanion<ReadLaterEntry> {
     Expression<String>? source,
     Expression<String>? comicId,
     Expression<String>? title,
+    Expression<String>? summaryJson,
     Expression<String>? coverUrl,
     Expression<int>? addedAtMicros,
     Expression<int>? rowid,
@@ -1345,6 +1445,7 @@ class ReadLaterComicsCompanion extends UpdateCompanion<ReadLaterEntry> {
       if (source != null) 'source': source,
       if (comicId != null) 'comic_id': comicId,
       if (title != null) 'title': title,
+      if (summaryJson != null) 'summary_json': summaryJson,
       if (coverUrl != null) 'cover_url': coverUrl,
       if (addedAtMicros != null) 'added_at_micros': addedAtMicros,
       if (rowid != null) 'rowid': rowid,
@@ -1355,6 +1456,7 @@ class ReadLaterComicsCompanion extends UpdateCompanion<ReadLaterEntry> {
     Value<String>? source,
     Value<String>? comicId,
     Value<String>? title,
+    Value<String?>? summaryJson,
     Value<String?>? coverUrl,
     Value<int>? addedAtMicros,
     Value<int>? rowid,
@@ -1363,6 +1465,7 @@ class ReadLaterComicsCompanion extends UpdateCompanion<ReadLaterEntry> {
       source: source ?? this.source,
       comicId: comicId ?? this.comicId,
       title: title ?? this.title,
+      summaryJson: summaryJson ?? this.summaryJson,
       coverUrl: coverUrl ?? this.coverUrl,
       addedAtMicros: addedAtMicros ?? this.addedAtMicros,
       rowid: rowid ?? this.rowid,
@@ -1380,6 +1483,9 @@ class ReadLaterComicsCompanion extends UpdateCompanion<ReadLaterEntry> {
     }
     if (title.present) {
       map['title'] = Variable<String>(title.value);
+    }
+    if (summaryJson.present) {
+      map['summary_json'] = Variable<String>(summaryJson.value);
     }
     if (coverUrl.present) {
       map['cover_url'] = Variable<String>(coverUrl.value);
@@ -1399,6 +1505,7 @@ class ReadLaterComicsCompanion extends UpdateCompanion<ReadLaterEntry> {
           ..write('source: $source, ')
           ..write('comicId: $comicId, ')
           ..write('title: $title, ')
+          ..write('summaryJson: $summaryJson, ')
           ..write('coverUrl: $coverUrl, ')
           ..write('addedAtMicros: $addedAtMicros, ')
           ..write('rowid: $rowid')

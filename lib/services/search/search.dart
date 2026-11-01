@@ -26,8 +26,8 @@ class SearchService implements Listenable {
   String? get error => model.error;
   Map<String, Object?> filtersFor(String sourceId) =>
       model.filtersFor(sourceId);
-  void setFilter(String key, String value) => model.setFilter(key, value);
-  bool applySelection(String sourceId, Map<String, String> filters) =>
+  void setFilter(String key, Object? value) => model.setFilter(key, value);
+  bool applySelection(String sourceId, Map<String, Object?> filters) =>
       model.applySelection(sourceId, filters);
   void select(String id) => model.select(id);
   Future<void> reorder(int oldIndex, int newIndex) =>
@@ -59,6 +59,7 @@ class SearchService implements Listenable {
     String query,
     int page, {
     Map<String, Object?>? filters,
+    String? cursor,
   }) async {
     final source = _entries.where((entry) => entry.id == sourceId).firstOrNull;
     if (source == null) {
@@ -68,11 +69,18 @@ class SearchService implements Listenable {
     final plugin = await _sources.load(sourceId);
     final data = await plugin.call('search', {
       'query': query,
-      'page': page,
-      'filters': Map<String, Object?>.from(filters ?? filtersFor(sourceId)),
+      ...plugin.pageArguments('search', page, cursor: cursor),
+      'filters': sourceFilterValues(
+        source.filters,
+        filters ?? filtersFor(sourceId),
+      ),
     }) as Map;
     _check(source);
-    return ComicPage.fromJson(sourceId, data);
+    return ComicPage.fromJson(
+      sourceId,
+      data,
+      pagination: plugin.pagination('search'),
+    );
   }
 
   Future<Uint8List> readCover(ComicSummary comic) {
