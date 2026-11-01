@@ -13,6 +13,8 @@ export '../../models/comics/local.dart';
 export 'directory.dart';
 export 'local.dart';
 
+typedef ComicInputSuggestion = ({String sourceName, ComicSummary comic});
+
 /// Shared access to comic information, covers, directories and readable chapters.
 /// Storage and source transport are implementation details, selected by identity.
 /// LocalComicsService retains ownership of imports/deletions; SourceService owns runtimes.
@@ -155,7 +157,39 @@ class ComicsService {
     );
   }
 
-  /// Only the explicitly selected source interprets input. No cross-source guessing.
+  /// Sources interpret shortcuts themselves. Resolving never fetches details.
+  Future<List<ComicInputSuggestion>> inputSuggestions(String input) async {
+    input = input.trim();
+    final sources = _sources;
+    if (sources == null || input.isEmpty) return [];
+    final candidates = sources.model.inputResolvers;
+    final results = await Future.wait([
+      for (final source in candidates)
+        () async {
+          try {
+            final identity = await resolveInput(source.id, input);
+            if (identity == null) return null;
+            final plugin = await _plugin(identity);
+            if (!sources.model.inputResolvers.contains(source)) return null;
+            return (
+              sourceName: source.name,
+              comic: ComicSummary(
+                sourceId: identity.source,
+                id: identity.id,
+                title: identity.id,
+                readingMode: plugin.readingMode,
+              ),
+            );
+          } catch (_) {
+            // A failing resolver must not hide other sources' shortcuts.
+            return null;
+          }
+        }(),
+    ]);
+    return results.whereType<ComicInputSuggestion>().toList();
+  }
+
+  /// Interpret input using one explicit source; identities remain source-local.
   Future<ComicIdentity?> resolveInput(String sourceId, String input) async {
     final sources = _sources;
     if (sources == null || sourceId == 'local') return null;

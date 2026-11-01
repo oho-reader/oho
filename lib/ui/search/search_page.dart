@@ -17,6 +17,7 @@ import '../shared/comic_pagination_bar.dart';
 import '../shared/retry_message.dart';
 import 'search_controller.dart';
 import 'search_settings_page.dart';
+import 'search_suggestions.dart';
 
 class SearchPage extends ConsumerStatefulWidget {
   const SearchPage({super.key, this.initialQuery = ''});
@@ -28,10 +29,12 @@ class SearchPage extends ConsumerStatefulWidget {
 
 class _SearchPageState extends ConsumerState<SearchPage> {
   late final _input = TextEditingController(text: widget.initialQuery);
+  final _focusNode = FocusNode();
 
   @override
   void dispose() {
     _input.dispose();
+    _focusNode.dispose();
     super.dispose();
   }
 
@@ -96,99 +99,107 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           appBar: AppBar(
             title: _SearchInput(
               controller: _input,
+              focusNode: _focusNode,
               autofocus: true,
               clearable: true,
-              enabled: catalog?.selected != null,
+              enabled:
+                  catalog?.selected != null ||
+                  (ref.read(sourcesModelProvider)?.inputResolvers.isNotEmpty ??
+                      false),
               onSubmit: (query) => _submit(catalog, query),
             ),
           ),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _SearchSources(
-                entries: catalog?.entries ?? const [],
-                selectedId: catalog?.selected?.id,
-                onSelected: (id) => catalog?.select(id),
-              ),
-              _SearchFilterGroups(
-                source: catalog?.selected,
-                values: catalog?.selected == null
-                    ? const {}
-                    : catalog!.filtersFor(catalog.selected!.id),
-                onChanged: (key, value) => catalog?.setFilter(key, value),
-              ),
-              if (catalog?.error != null)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(catalog!.error!),
+          body: SearchSuggestions(
+            input: _input,
+            focusNode: _focusNode,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                _SearchSources(
+                  entries: catalog?.entries ?? const [],
+                  selectedId: catalog?.selected?.id,
+                  onSelected: (id) => catalog?.select(id),
                 ),
-              Padding(
-                padding: const EdgeInsets.only(top: 24),
-                child: Row(
-                  children: [
-                    const Icon(Icons.history),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        '搜索历史',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '清空全部',
-                      onPressed: catalog == null || catalog.history.isEmpty
-                          ? null
-                          : () async {
-                              final clear = await showDialog<bool>(
-                                context: context,
-                                builder: (context) => AlertDialog(
-                                  title: const Text('清空搜索历史？'),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(context, false),
-                                      child: const Text('取消'),
-                                    ),
-                                    TextButton(
-                                      onPressed: () =>
-                                          Navigator.pop(context, true),
-                                      child: const Text('清空'),
-                                    ),
-                                  ],
-                                ),
-                              );
-                              if (clear == true && mounted) {
-                                catalog.clearHistory();
-                              }
-                            },
-                      icon: const Icon(Icons.delete_sweep_outlined),
-                    ),
-                  ],
+                _SearchFilterGroups(
+                  source: catalog?.selected,
+                  values: catalog?.selected == null
+                      ? const {}
+                      : catalog!.filtersFor(catalog.selected!.id),
+                  onChanged: (key, value) => catalog?.setFilter(key, value),
                 ),
-              ),
-              if (catalog != null)
-                for (final query in catalog.history)
-                  GestureDetector(
-                    onLongPressStart: (details) =>
-                        _historyMenu(catalog, query, details.globalPosition),
-                    onSecondaryTapDown: (details) =>
-                        _historyMenu(catalog, query, details.globalPosition),
-                    child: ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                      ),
-                      leading: const VerticalDivider(width: 1, thickness: 2),
-                      title: Text(
-                        query,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      onTap: catalog.selected == null
-                          ? null
-                          : () => _submit(catalog, query),
-                    ),
+                if (catalog?.error != null)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(catalog!.error!),
                   ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.only(top: 24),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.history),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          '搜索历史',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '清空全部',
+                        onPressed: catalog == null || catalog.history.isEmpty
+                            ? null
+                            : () async {
+                                final clear = await showDialog<bool>(
+                                  context: context,
+                                  builder: (context) => AlertDialog(
+                                    title: const Text('清空搜索历史？'),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, false),
+                                        child: const Text('取消'),
+                                      ),
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.pop(context, true),
+                                        child: const Text('清空'),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                                if (clear == true && mounted) {
+                                  catalog.clearHistory();
+                                }
+                              },
+                        icon: const Icon(Icons.delete_sweep_outlined),
+                      ),
+                    ],
+                  ),
+                ),
+                if (catalog != null)
+                  for (final query in catalog.history)
+                    GestureDetector(
+                      onLongPressStart: (details) =>
+                          _historyMenu(catalog, query, details.globalPosition),
+                      onSecondaryTapDown: (details) =>
+                          _historyMenu(catalog, query, details.globalPosition),
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                        ),
+                        leading: const VerticalDivider(width: 1, thickness: 2),
+                        title: Text(
+                          query,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        onTap: catalog.selected == null
+                            ? null
+                            : () => _submit(catalog, query),
+                      ),
+                    ),
+              ],
+            ),
           ),
         ),
       ),
@@ -197,13 +208,8 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 }
 
 class SearchResultsPage extends ConsumerStatefulWidget {
-  const SearchResultsPage({
-    super.key,
-    required this.initialQuery,
-    this.resolveInput = true,
-  });
+  const SearchResultsPage({super.key, required this.initialQuery});
   final String initialQuery;
-  final bool resolveInput;
 
   @override
   ConsumerState<SearchResultsPage> createState() => _SearchResultsPageState();
@@ -211,34 +217,18 @@ class SearchResultsPage extends ConsumerStatefulWidget {
 
 class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
   late final _input = TextEditingController(text: widget.initialQuery);
+  final _focusNode = FocusNode();
   bool _filterEnabled = true;
 
   @override
   void dispose() {
     _input.dispose();
+    _focusNode.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final provider = searchControllerProvider((
-      query: widget.initialQuery,
-      resolveInput: widget.resolveInput,
-    ));
-    ref.listen(provider, (previous, next) {
-      final result = next.directResult;
-      if (result == null || identical(previous?.directResult, result)) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || !identical(ref.read(provider).directResult, result)) {
-          return;
-        }
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(
-            builder: (_) => ComicDetailPage(summary: result),
-          ),
-        );
-      });
-    });
     final settings = ref.watch(searchSettingsModelProvider);
     return settings.when(
       loading: () => Scaffold(
@@ -260,10 +250,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
   }
 
   Widget _buildResults(BuildContext context, SearchSettingsModel settings) {
-    final provider = searchControllerProvider((
-      query: widget.initialQuery,
-      resolveInput: widget.resolveInput,
-    ));
+    final provider = searchControllerProvider(widget.initialQuery);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
     final catalog = ref.watch(searchCatalogProvider).value;
@@ -279,8 +266,12 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
       appBar: AppBar(
         title: _SearchInput(
           controller: _input,
+          focusNode: _focusNode,
           clearable: true,
-          enabled: state.sourceId != null,
+          enabled:
+              state.sourceId != null ||
+              (ref.read(sourcesModelProvider)?.inputResolvers.isNotEmpty ??
+                  false),
           onSubmit: (query) {
             FocusScope.of(context).unfocus();
             controller.search(query);
@@ -322,59 +313,66 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          if (hiddenCount > 0)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text('隐藏了 $hiddenCount 项'),
+      body: SearchSuggestions(
+        input: _input,
+        focusNode: _focusNode,
+        bottomNavigationBar: ComicPaginationBar(
+          state: pagination,
+          onPrevious: controller.previous,
+          onNext: controller.next,
+          onJump: controller.jumpTo,
+        ),
+        child: Column(
+          children: [
+            if (hiddenCount > 0)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('隐藏了 $hiddenCount 项'),
+                ),
               ),
-            ),
-          if (pagination.loading && page != null)
-            const LinearProgressIndicator(),
-          if (pagination.error != null)
-            RetryMessage(message: pagination.error!, onRetry: controller.retry),
-          Expanded(
-            child: state.sourceId == null
-                ? const SizedBox.expand()
-                : page == null
-                ? pagination.loading
-                      ? const Center(child: CircularProgressIndicator())
-                      : const SizedBox.expand()
-                : page.items.isEmpty
-                ? const Center(child: Text('暂无搜索结果'))
-                : ComicList(
-                    key: ValueKey(
-                      '${state.sourceId}/${state.query}/${pagination.index}/${pagination.generation}',
-                    ),
-                    entries: [
-                      for (final comic in items)
-                        ComicListEntry(
-                          id: comic.id,
-                          title: comic.title,
-                          summary: comic,
-                          cover: _SearchCover(
-                            key: ValueKey(
-                              '${state.revision}/${comic.sourceId}/${comic.id}/${comic.coverUrl}',
+            if (pagination.loading && page != null)
+              const LinearProgressIndicator(),
+            if (pagination.error != null)
+              RetryMessage(
+                message: pagination.error!,
+                onRetry: controller.retry,
+              ),
+            Expanded(
+              child: state.sourceId == null
+                  ? const SizedBox.expand()
+                  : page == null
+                  ? pagination.loading
+                        ? const Center(child: CircularProgressIndicator())
+                        : const SizedBox.expand()
+                  : page.items.isEmpty
+                  ? const Center(child: Text('暂无搜索结果'))
+                  : ComicList(
+                      key: ValueKey(
+                        '${state.sourceId}/${state.query}/${pagination.index}/${pagination.generation}',
+                      ),
+                      entries: [
+                        for (final comic in items)
+                          ComicListEntry(
+                            id: comic.id,
+                            title: comic.title,
+                            summary: comic,
+                            cover: _SearchCover(
+                              key: ValueKey(
+                                '${state.revision}/${comic.sourceId}/${comic.id}/${comic.coverUrl}',
+                              ),
+                              catalog: catalog!,
+                              comic: comic,
                             ),
-                            catalog: catalog!,
-                            comic: comic,
+                            onOpen: () => openComicDetail(context, comic),
+                            footer: ComicTags(comic: comic),
                           ),
-                          onOpen: () => openComicDetail(context, comic),
-                          footer: ComicTags(comic: comic),
-                        ),
-                    ],
-                  ),
-          ),
-        ],
-      ),
-      bottomNavigationBar: ComicPaginationBar(
-        state: pagination,
-        onPrevious: controller.previous,
-        onNext: controller.next,
-        onJump: controller.jumpTo,
+                      ],
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -383,12 +381,14 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
 class _SearchInput extends StatelessWidget {
   const _SearchInput({
     required this.controller,
+    required this.focusNode,
     required this.enabled,
     required this.onSubmit,
     this.autofocus = false,
     this.clearable = false,
   });
   final TextEditingController controller;
+  final FocusNode focusNode;
   final bool enabled;
   final bool autofocus;
   final bool clearable;
@@ -397,6 +397,7 @@ class _SearchInput extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TextField(
     controller: controller,
+    focusNode: focusNode,
     autofocus: autofocus,
     enabled: enabled,
     textInputAction: TextInputAction.search,

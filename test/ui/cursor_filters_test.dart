@@ -72,7 +72,7 @@ void main() {
     expect(explore.entries.single.pagination, 'cursor');
     expect(category.selected!.pagination, 'cursor');
     expect(h.sources.model.favoriteSources.single.pagination, 'cursor');
-    final sp = searchControllerProvider((query: 'q', resolveInput: false));
+    final sp = searchControllerProvider('q');
     final ep = exploreControllerProvider;
     final entry = CategoryEntry(category.selected!, 'List', {'kind': 'target'});
     final cp = categoryListControllerProvider(entry);

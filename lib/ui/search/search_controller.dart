@@ -3,15 +3,13 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/comics/comics.dart';
 import '../../services/comics/pagination.dart';
 import '../../services/search/search.dart';
 
-typedef SearchRequest = ({String query, bool resolveInput});
 final searchControllerProvider = NotifierProvider.autoDispose
-    .family<SearchController, SearchState, SearchRequest>(
+    .family<SearchController, SearchState, String>(
       SearchController.new,
-      dependencies: [comicsProvider],
+      dependencies: [searchCatalogProvider],
     );
 
 class SearchState {
@@ -20,29 +18,25 @@ class SearchState {
     this.sourceId,
     this.revision,
     this.pagination = const ComicPaginationState(),
-    this.directResult,
   });
   final String query;
   final String? sourceId;
   final String? revision;
   final ComicPaginationState pagination;
-  final ComicSummary? directResult;
 }
 
 class SearchController extends Notifier<SearchState> {
   SearchController(this.initial);
-  final SearchRequest initial;
+  final String initial;
   SearchService? _catalog;
   ComicPaginationService? _pagination;
   bool _applyingSelection = false;
-  late bool _resolveEnabled;
   int _request = 0;
 
   @override
   SearchState build() {
     final catalog = ref.watch(searchCatalogProvider).value;
     _catalog = catalog;
-    _resolveEnabled = initial.resolveInput;
     ref.onDispose(() {
       _request++;
       _pagination?.dispose();
@@ -61,10 +55,10 @@ class SearchController extends Notifier<SearchState> {
       catalog.model.addListener(changed);
       ref.onDispose(() => catalog.model.removeListener(changed));
       scheduleMicrotask(() {
-        if (ref.mounted && identical(_catalog, catalog)) _reset(initial.query);
+        if (ref.mounted && identical(_catalog, catalog)) _reset(initial);
       });
     }
-    return SearchState(query: initial.query);
+    return SearchState(query: initial);
   }
 
   void _reset(String query) {
@@ -92,23 +86,6 @@ class SearchController extends Notifier<SearchState> {
         catalog.selected?.revision == selected.revision;
     unawaited(() async {
       try {
-        if (_resolveEnabled) {
-          final comics = ref.read(comicsProvider);
-          final identity = await comics.resolveInput(selected.id, query);
-          if (!current()) return;
-          if (identity != null) {
-            final details = await comics.detailsByIdentity(identity);
-            if (!current()) return;
-            state = SearchState(
-              query: query,
-              sourceId: selected.id,
-              revision: selected.revision,
-              directResult: details.summary,
-              pagination: ComicPaginationState(generation: generation),
-            );
-            return;
-          }
-        }
         if (!current()) return;
         final pagination = ComicPaginationService(
           (page) => catalog.getPage(selected.id, query, page, filters: filters),
@@ -167,7 +144,6 @@ class SearchController extends Notifier<SearchState> {
     } finally {
       _applyingSelection = false;
     }
-    _resolveEnabled = true;
     _reset(query);
   }
 

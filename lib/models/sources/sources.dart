@@ -228,6 +228,17 @@ class SourcesModel extends ChangeNotifier {
             ),
           ),
   ];
+
+  /// Enabled sources that can interpret direct input, including non-search sources.
+  List<({String id, String name, String revision})> get inputResolvers => [
+    for (final row in _ordered)
+      if (row.enabled &&
+          (_descriptions[row.id]?['methods'] as List? ?? []).contains(
+            'resolveInput',
+          ))
+        (id: row.id, name: row.manifest.name, revision: _revision(row)),
+  ];
+
   List<SearchSource> get searchable => [
     for (final row in _ordered)
       if (row.enabled &&

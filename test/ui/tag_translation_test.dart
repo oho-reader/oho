@@ -105,7 +105,6 @@ void main() {
         find.byType(SearchResultsPage),
       );
       expect(results.initialQuery, 'language:english\$');
-      expect(results.resolveInput, isFalse);
       expect(
         harness.runtime.calls.where((c) => c.$1 == 'resolveInput'),
         isEmpty,
