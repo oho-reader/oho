@@ -453,6 +453,41 @@ void validateSourceSettings(Object? value, {bool allowMultiselect = false}) {
         'Only textfield can be secret',
       );
     }
+    final role = setting['role'];
+    if (role != null &&
+        (setting['type'] != 'button' || !{'login', 'logout'}.contains(role))) {
+      throw const SourceException('invalidData', 'Invalid action role');
+    }
+    if (setting.containsKey('loggedIn') &&
+        (role != 'login' || setting['loggedIn'] is! bool)) {
+      throw const SourceException('invalidData', 'Invalid login state');
+    }
+    if (role == 'login' && setting['loggedIn'] is! bool) {
+      throw const SourceException('invalidData', 'Login must declare loggedIn');
+    }
+    if (setting.containsKey('form') && role != 'login') {
+      throw const SourceException(
+        'invalidData',
+        'Only login can declare a form',
+      );
+    }
+    if (setting.containsKey('actionLabel')) {
+      if (setting['type'] != 'button' || role != null) {
+        throw const SourceException('invalidData', 'Invalid actionLabel');
+      }
+      sourceString(setting['actionLabel'], 'setting.actionLabel');
+    }
+    if (setting.containsKey('icon') &&
+        (setting['type'] != 'button' ||
+            !{
+              'refresh',
+              'check',
+              'login',
+              'logout',
+              'play',
+            }.contains(setting['icon']))) {
+      throw const SourceException('invalidData', 'Invalid action icon');
+    }
     if (setting['type'] == 'dropdown' || setting['type'] == 'multiselect') {
       final values = <String>{};
       for (final option in _list(setting['options'], 'options')) {
@@ -480,6 +515,26 @@ void validateSourceSettings(Object? value, {bool allowMultiselect = false}) {
       if ((setting['type'] == 'textfield' && setting['default'] is! String) ||
           (setting['type'] == 'switch' && setting['default'] is! bool)) {
         throw const SourceException('invalidData', 'Invalid setting default');
+      }
+    }
+  }
+  final settings = (value as List).cast<Map>();
+  final logins = settings.where((item) => item['role'] == 'login').toList();
+  if (logins.length > 1 ||
+      (settings.any((item) => item['role'] == 'logout') && logins.isEmpty)) {
+    throw const SourceException('invalidData', 'Invalid account actions');
+  }
+  for (final login in logins) {
+    final form = _list(login['form'] ?? [], 'login.form');
+    final used = <String>{};
+    for (final raw in form) {
+      final key = sourceString(raw, 'login.form key');
+      final matches = settings.where((item) => item['key'] == key);
+      if (!used.add(key) ||
+          matches.isEmpty ||
+          matches.single['role'] != null ||
+          !{'textfield', 'button', 'text'}.contains(matches.single['type'])) {
+        throw const SourceException('invalidData', 'Invalid login form item');
       }
     }
   }

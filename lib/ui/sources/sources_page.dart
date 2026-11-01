@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../services/source/catalog.dart';
-import 'source_settings_page.dart';
+import 'source_settings.dart';
 
 class SourcesPage extends ConsumerStatefulWidget {
   const SourcesPage({super.key});
@@ -12,13 +12,14 @@ class SourcesPage extends ConsumerStatefulWidget {
   ConsumerState<SourcesPage> createState() => _SourcesPageState();
 }
 
-enum _SourceAction { toggleEnabled, remove }
-
 class _SourcesPageState extends ConsumerState<SourcesPage> {
   bool _busy = false;
+  final _expanded = <String>{};
+  final _settingsBusy = <String>{};
+  bool get _locked => _busy || _settingsBusy.isNotEmpty;
 
   Future<void> _run(Future<void> Function() action) async {
-    if (_busy) return;
+    if (_locked) return;
     setState(() => _busy = true);
     try {
       await action();
@@ -63,10 +64,9 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
       file.readAsByteStream(),
     );
     if (!mounted) return;
-    final existing = catalog.installed.where(
+    final replace = catalog.installed.any(
       (source) => source.manifest.id == candidate.manifest.id,
     );
-    final replace = existing.isNotEmpty;
     final manifest = candidate.manifest;
     if (!await _confirm(
       replace ? '替换漫画源？' : '安装漫画源？',
@@ -75,168 +75,236 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
       return;
     }
     await catalog.install(candidate, replace: replace);
+    if (mounted) setState(() => _expanded.remove(manifest.id));
   });
+
+  Future<void> _remove(SourceService catalog, InstalledSource source) =>
+      _run(() async {
+        if (!await _confirm('移除漫画源？', source.manifest.name)) return;
+        await ref.read(downloadsProvider)?.cancelSource(source.manifest.id);
+        await catalog.remove(source.manifest.id);
+        if (mounted) setState(() => _expanded.remove(source.manifest.id));
+      });
+
+  Widget _sourceSection(
+    SourceService catalog,
+    InstalledSource source,
+    int index,
+  ) {
+    final id = source.manifest.id;
+    final expanded = source.enabled && _expanded.contains(id);
+    return Column(
+      key: ValueKey(id),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _SourceHeader(
+          source: source,
+          expanded: expanded,
+          locked: _locked,
+          index: index,
+          onExpand: () => setState(() {
+            if (!_expanded.add(id)) _expanded.remove(id);
+          }),
+          onToggleEnabled: () => _run(() async {
+            await catalog.setEnabled(id, !source.enabled);
+            if (mounted && source.enabled) {
+              setState(() => _expanded.remove(id));
+            }
+          }),
+          onRemove: () => _remove(catalog, source),
+        ),
+        if (expanded) ...[
+          const Divider(height: 1),
+          SourceSettings(
+            catalog: catalog,
+            sourceId: id,
+            enabled: !_locked,
+            onBusyChanged: (busy) {
+              if (!mounted) return;
+              setState(() {
+                if (busy) {
+                  _settingsBusy.add(id);
+                } else {
+                  _settingsBusy.remove(id);
+                }
+              });
+            },
+          ),
+        ],
+        const Divider(height: 1),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final catalog = ref.watch(sourceCatalogProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('漫画源'),
-        actions: [
-          IconButton(
-            tooltip: '导入 .js',
-            onPressed: _busy || catalog == null ? null : () => _import(catalog),
-            icon: const Icon(Icons.add),
-          ),
-        ],
+    return PopScope(
+      canPop: !_locked,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('漫画源'),
+          actions: [
+            IconButton(
+              tooltip: '导入 .js',
+              onPressed: _locked || catalog == null
+                  ? null
+                  : () => _import(catalog),
+              icon: const Icon(Icons.add),
+            ),
+          ],
+        ),
+        body: catalog == null
+            ? const Center(child: Text('漫画源尚未初始化'))
+            : ListenableBuilder(
+                listenable: catalog.model,
+                builder: (context, _) {
+                  final sources = catalog.installed;
+                  return Column(
+                    children: [
+                      if (_busy) const LinearProgressIndicator(),
+                      Expanded(
+                        child: sources.isEmpty
+                            ? const Center(child: Text('暂无漫画源'))
+                            : ReorderableListView(
+                                padding: EdgeInsets.fromLTRB(
+                                  8,
+                                  0,
+                                  8,
+                                  MediaQuery.paddingOf(context).bottom + 16,
+                                ),
+                                buildDefaultDragHandles: false,
+                                onReorderItem: (oldIndex, newIndex) {
+                                  if (_locked) return;
+                                  final ids = sources
+                                      .map((s) => s.manifest.id)
+                                      .toList();
+                                  ids.insert(newIndex, ids.removeAt(oldIndex));
+                                  _run(() => catalog.reorder(ids));
+                                },
+                                children: [
+                                  for (final (index, source) in sources.indexed)
+                                    _sourceSection(catalog, source, index),
+                                ],
+                              ),
+                      ),
+                    ],
+                  );
+                },
+              ),
       ),
-      body: catalog == null
-          ? const Center(child: Text('漫画源尚未初始化'))
-          : ListenableBuilder(
-              listenable: catalog.model,
-              builder: (context, _) {
-                final sources = catalog.installed;
-                return Column(
+    );
+  }
+}
+
+class _SourceHeader extends StatelessWidget {
+  const _SourceHeader({
+    required this.source,
+    required this.expanded,
+    required this.locked,
+    required this.index,
+    required this.onExpand,
+    required this.onToggleEnabled,
+    required this.onRemove,
+  });
+
+  final InstalledSource source;
+  final bool expanded;
+  final bool locked;
+  final int index;
+  final VoidCallback onExpand;
+  final VoidCallback onToggleEnabled;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = source.enabled ? null : theme.disabledColor;
+    return Row(
+      children: [
+        Expanded(
+          child: Semantics(
+            button: true,
+            expanded: expanded,
+            child: InkWell(
+              onTap: locked || !source.enabled ? null : onExpand,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  vertical: 20,
+                  horizontal: 4,
+                ),
+                child: Row(
                   children: [
-                    if (_busy) const LinearProgressIndicator(),
+                    Icon(
+                      expanded
+                          ? Icons.keyboard_arrow_up
+                          : Icons.keyboard_arrow_down,
+                      color: color,
+                    ),
+                    const SizedBox(width: 4),
                     Expanded(
-                      child: sources.isEmpty
-                          ? const Center(child: Text('暂无漫画源'))
-                          : ReorderableListView(
-                              padding: EdgeInsets.zero,
-                              buildDefaultDragHandles: false,
-                              onReorderItem: (oldIndex, newIndex) {
-                                if (_busy) return;
-                                final ids = sources
-                                    .map((s) => s.manifest.id)
-                                    .toList();
-                                ids.insert(newIndex, ids.removeAt(oldIndex));
-                                _run(() => catalog.reorder(ids));
-                              },
-                              children: [
-                                for (final (index, source) in sources.indexed)
-                                  Builder(
-                                    key: ValueKey(source.manifest.id),
-                                    builder: (context) => ListTile(
-                                      textColor: source.enabled
-                                          ? null
-                                          : Theme.of(context).disabledColor,
-                                      iconColor: source.enabled
-                                          ? null
-                                          : Theme.of(context).disabledColor,
-                                      title: Text(source.manifest.name),
-                                      subtitle: Text(source.manifest.version),
-                                      onLongPress: _busy
-                                          ? null
-                                          : () async {
-                                              final tile = context
-                                                  .findRenderObject();
-                                              final overlay =
-                                                  Overlay.of(context).context
-                                                          .findRenderObject()!
-                                                      as RenderBox;
-                                              final box = tile! as RenderBox;
-                                              final action =
-                                                  await showMenu<_SourceAction>(
-                                                    context: context,
-                                                    position:
-                                                        RelativeRect.fromRect(
-                                                          box.localToGlobal(
-                                                                Offset.zero,
-                                                                ancestor:
-                                                                    overlay,
-                                                              ) &
-                                                              box.size,
-                                                          Offset.zero &
-                                                              overlay.size,
-                                                        ),
-                                                    items: [
-                                                      PopupMenuItem(
-                                                        value: _SourceAction
-                                                            .toggleEnabled,
-                                                        child: Text(
-                                                          source.enabled
-                                                              ? '禁用'
-                                                              : '启用',
-                                                        ),
-                                                      ),
-                                                      const PopupMenuItem(
-                                                        value: _SourceAction
-                                                            .remove,
-                                                        child: Text('移除'),
-                                                      ),
-                                                    ],
-                                                  );
-                                              if (!mounted || action == null) {
-                                                return;
-                                              }
-                                              await _run(() async {
-                                                switch (action) {
-                                                  case _SourceAction
-                                                      .toggleEnabled:
-                                                    await catalog.setEnabled(
-                                                      source.manifest.id,
-                                                      !source.enabled,
-                                                    );
-                                                  case _SourceAction.remove:
-                                                    if (!await _confirm(
-                                                      '移除漫画源？',
-                                                      source.manifest.name,
-                                                    )) {
-                                                      return;
-                                                    }
-                                                    await ref
-                                                        .read(downloadsProvider)
-                                                        ?.cancelSource(
-                                                          source.manifest.id,
-                                                        );
-                                                    await catalog.remove(
-                                                      source.manifest.id,
-                                                    );
-                                                }
-                                              });
-                                            },
-                                      onTap: _busy || !source.enabled
-                                          ? null
-                                          : () => _run(() async {
-                                              final plugin = await catalog.load(
-                                                source.manifest.id,
-                                              );
-                                              if (!context.mounted) return;
-                                              await Navigator.of(context).push(
-                                                MaterialPageRoute<void>(
-                                                  builder: (_) =>
-                                                      SourceSettingsPage(
-                                                        catalog: catalog,
-                                                        plugin: plugin,
-                                                      ),
-                                                ),
-                                              );
-                                            }),
-                                      leading: ReorderableDragStartListener(
-                                        index: index,
-                                        enabled: !_busy,
-                                        child: const Padding(
-                                          padding: EdgeInsets.symmetric(
-                                            vertical: 12,
-                                          ),
-                                          child: Tooltip(
-                                            message: '拖动排序',
-                                            child: Icon(Icons.drag_handle),
-                                          ),
-                                        ),
-                                      ),
-                                      trailing: const Icon(Icons.chevron_right),
-                                    ),
-                                  ),
-                              ],
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            source.manifest.name,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: color,
                             ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.surfaceContainerHighest,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Text(
+                              source.manifest.version,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: color,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
-                );
-              },
+                ),
+              ),
             ),
+          ),
+        ),
+        ReorderableDragStartListener(
+          index: index,
+          enabled: !locked,
+          child: const SizedBox(
+            width: 40,
+            height: 48,
+            child: Tooltip(message: '拖动排序', child: Icon(Icons.drag_handle)),
+          ),
+        ),
+        IconButton(
+          tooltip: source.enabled ? '禁用' : '启用',
+          constraints: const BoxConstraints.tightFor(width: 40, height: 48),
+          onPressed: locked ? null : onToggleEnabled,
+          icon: Icon(
+            source.enabled
+                ? Icons.power_settings_new
+                : Icons.power_off_outlined,
+          ),
+        ),
+        IconButton(
+          tooltip: '移除',
+          constraints: const BoxConstraints.tightFor(width: 40, height: 48),
+          onPressed: locked ? null : onRemove,
+          icon: const Icon(Icons.delete_outline),
+        ),
+      ],
     );
   }
 }

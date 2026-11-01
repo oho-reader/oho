@@ -47,7 +47,7 @@ class NetworkFavoritePage {
   final String pagination;
 }
 
-/// Browsing reads one website page in its default order, without local filters.
+/// Browsing preserves source-provided server order, without local sorting/filters.
 /// Only explicit conversion to local favorites traverses all pages.
 class NetworkFavorites {
   NetworkFavorites(this.plugin);
