@@ -60,6 +60,43 @@ void main() {
     },
   );
 
+  test(
+    'Crypto worker is shared, bounded and survives an individual host closing',
+    () async {
+      final second = SourceHost(
+        read: (_, _) async => null,
+        write: (_, _, _) async {},
+        cookies: CookieJar(),
+      );
+      addTearDown(second.close);
+      final jobs = [
+        for (var i = 0; i < 4; i++) host.call('crypto.encode', {'text': 'abc'}),
+      ];
+      await expectLater(
+        host.call('crypto.encode', {'text': 'overflow'}),
+        throwsA(isA<SourceException>().having((e) => e.code, 'code', 'busy')),
+      );
+      final values = await Future.wait(jobs);
+      expect(values, everyElement(Uint8List.fromList([97, 98, 99])));
+      await host.close();
+      expect(
+        await second.call('crypto.decode', {'bytes': values.first}),
+        'abc',
+      );
+      await second.close();
+      final reopened = SourceHost(
+        read: (_, _) async => null,
+        write: (_, _, _) async {},
+        cookies: CookieJar(),
+      );
+      addTearDown(reopened.close);
+      expect(
+        await reopened.call('crypto.encode', {'text': 'abc'}),
+        values.first,
+      );
+    },
+  );
+
   test('MD5 and codecs have explicit raw byte semantics', () async {
     final bytes =
         await host.call('crypto.encode', {'text': 'abc'}) as Uint8List;

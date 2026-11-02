@@ -36,6 +36,8 @@ class SourceHost {
     this.composeImage,
     this.onLog,
   }) {
+    _crypto = _sharedCrypto ??= SourceCryptoHost();
+    _cryptoUsers++;
     _http.interceptors.add(CookieManager(cookies));
   }
   final SourceReadValue read;
@@ -44,7 +46,9 @@ class SourceHost {
   final SourceInteraction? interact;
   final SourceHostCall? composeImage;
   final void Function(String)? onLog;
-  static final _crypto = SourceCryptoHost();
+  static SourceCryptoHost? _sharedCrypto;
+  static int _cryptoUsers = 0;
+  late final SourceCryptoHost _crypto;
   final _http = Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 20),
@@ -396,5 +400,9 @@ class SourceHost {
         }
       }),
     );
+    if (--_cryptoUsers == 0) {
+      _sharedCrypto = null;
+      await _crypto.close();
+    }
   }
 }

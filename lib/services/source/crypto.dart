@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
@@ -23,7 +24,13 @@ Uint8List sourceBytes(Object? value, {int limit = maxCryptoBytes}) {
 class SourceCryptoHost {
   Future<void> _tail = Future.value();
   int _pending = 0;
+  bool _closed = false;
+  Future<SendPort>? _port;
+  Isolate? _worker;
+  ReceivePort? _messages;
+  Completer<Object?>? _result;
   Future<Object?> call(String method, Map<String, Object?> args) async {
+    if (_closed) throw const SourceException('cancelled', 'Crypto host closed');
     if (method == 'crypto.encode') {
       final text = args['text'];
       if (text is! String) {
@@ -40,9 +47,7 @@ class SourceCryptoHost {
       throw const SourceException('busy', 'Crypto processing queue full');
     }
     _pending++;
-    final result = _tail.then(
-      (_) => Isolate.run(() => sourceCrypto(method, args)),
-    );
+    final result = _tail.then((_) => _execute(method, args));
     _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     try {
       return await result;
@@ -50,6 +55,87 @@ class SourceCryptoHost {
       _pending--;
     }
   }
+
+  Future<Object?> _execute(String method, Map<String, Object?> args) async {
+    final port = await (_port ??= _start());
+    final result = _result = Completer<Object?>();
+    port.send((method, args));
+    return result.future;
+  }
+
+  Future<SendPort> _start() async {
+    final ready = Completer<SendPort>();
+    final messages = _messages = ReceivePort();
+    messages.listen((dynamic message) {
+      if (message is SendPort) {
+        ready.complete(message);
+      } else if (message is Map) {
+        final result = _result;
+        _result = null;
+        if (message['ok'] == true) {
+          result?.complete(message['value']);
+        } else {
+          result?.completeError(
+            SourceException.fromJson(
+              Map<String, Object?>.from(message['error'] as Map),
+            ),
+          );
+        }
+      } else {
+        const error = SourceException('cryptoError', 'Crypto worker exited');
+        if (!ready.isCompleted) ready.completeError(error);
+        _result?.completeError(error);
+        _result = null;
+        _port = null;
+        _worker = null;
+        messages.close();
+      }
+    });
+    try {
+      _worker = await Isolate.spawn(
+        _sourceCryptoWorker,
+        messages.sendPort,
+        onError: messages.sendPort,
+        onExit: messages.sendPort,
+        debugName: 'source-crypto',
+      );
+    } catch (_) {
+      messages.close();
+      _port = null;
+      rethrow;
+    }
+    return ready.future;
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await _tail;
+    _worker?.kill(priority: Isolate.immediate);
+    _messages?.close();
+    _worker = null;
+    _port = null;
+  }
+}
+
+void _sourceCryptoWorker(SendPort parent) {
+  final requests = ReceivePort();
+  parent.send(requests.sendPort);
+  requests.listen((dynamic message) {
+    final (method, args) = message as (String, Map<String, Object?>);
+    try {
+      parent.send({'ok': true, 'value': sourceCrypto(method, args)});
+    } catch (error) {
+      parent.send({
+        'ok': false,
+        'error':
+            (error is SourceException
+                    ? error
+                    : SourceException('cryptoError', '$error'))
+                .toJson(),
+      });
+    }
+  });
 }
 
 /// Raw keys only, no implicit password derivation, IV, or secret logging.
