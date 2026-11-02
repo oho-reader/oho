@@ -1,18 +1,135 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/models/sources/api.dart';
 import 'package:oho/services/comics/cache.dart';
 import 'package:oho/services/comics/comics.dart';
 import 'package:oho/services/explore/explore.dart';
+import 'package:oho/services/search/search.dart';
 import 'package:oho/ui/explore/explore_controller.dart';
+import 'package:oho/ui/shared/comic_cover.dart';
 
 import '../../support/ui_source.dart';
 
+class _VisibleCovers extends ComicsService {
+  _VisibleCovers({super.cache});
+  final visits = <String>[];
+
+  @override
+  void touchThumbnail(ComicSummary summary) => visits.add(summary.id);
+
+  @override
+  Future<Uint8List?> thumbnail(ComicSummary summary) async => null;
+}
+
 void main() {
+  testWidgets(
+    'Only visible covers on the active route refresh access, including route reentry',
+    (tester) async {
+      final cache = ComicCache();
+      cache.syncSources({'source': 'v1'});
+      final content = _VisibleCovers(cache: cache);
+      final scroll = ScrollController();
+      addTearDown(scroll.dispose);
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          home: Scaffold(
+            body: ListView(
+              controller: scroll,
+              children: [
+                ComicThumbnail(
+                  content: content,
+                  summary: const ComicSummary(
+                    sourceId: 'source',
+                    id: 'a',
+                    title: 'a',
+                  ),
+                ),
+                const SizedBox(height: 1200),
+                ComicThumbnail(
+                  content: content,
+                  summary: const ComicSummary(
+                    sourceId: 'source',
+                    id: 'b',
+                    title: 'b',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(content.visits, ['a']);
+      scroll.jumpTo(scroll.position.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(content.visits, ['a', 'b']);
+      navigator.currentState!.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const Scaffold(body: Text('covered')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(content.visits, ['a', 'b']);
+      navigator.currentState!.pop();
+      await tester.pumpAndSettle();
+      expect(content.visits, ['a', 'b', 'b']);
+      cache.syncSources({'source': 'v2'});
+      await tester.pumpAndSettle();
+      expect(content.visits, ['a', 'b', 'b', 'b']);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.runAsync(cache.close);
+    },
+  );
+
+  test('Repeated search queries the source but shares the same cover with library and detail', () async {
+    final h = await UiSourceHarness.create();
+    addTearDown(h.close);
+    final cache = ComicCache();
+    addTearDown(cache.close);
+    var searches = 0;
+    h.runtime.handlers['search'] = (_) => {
+      'items': [
+        {
+          'id': 'shared',
+          'title': 'result ${++searches}',
+          'coverUrl': 'https://covers/shared',
+        },
+      ],
+      'totalPages': 1,
+    };
+    final search = SearchService(
+      h.sources,
+      await SearchCatalogModel.load(h.sources.model, h.preferences),
+      cache: cache,
+    );
+    addTearDown(search.dispose);
+    final entry = search.entries.single;
+    final first = (await search.getPage(entry.id, 'same', 1)).items.single;
+    var transfers = 0;
+    await cache.cover(first, entry.revision, () async {
+      transfers++;
+      return Uint8List.fromList([1]);
+    });
+    final second = (await search.getPage(entry.id, 'same', 1)).items.single;
+    expect(searches, 2);
+    expect(second.title, 'result 2');
+    expect(await search.readCover(second), [1]);
+    final library = ComicsService(sources: h.sources, cache: cache);
+    final detail = ComicsService(sources: h.sources, cache: cache);
+    expect(await library.thumbnail(first), [1]);
+    expect(await detail.thumbnail(second), [1]);
+    expect(transfers, 1);
+    expect(h.runtime.calls.where((call) => call.$1 == 'resolveImage'), isEmpty);
+  });
+
   test('Absent optional covers do not repeatedly resolve details across library services', () async {
     final h = await UiSourceHarness.create();
     addTearDown(h.close);
@@ -33,7 +150,7 @@ void main() {
     );
   });
 
-  test('Explore persists identity-only home and pages, sharing fresh partial metadata', () async {
+  test('Explore shares identity-only session snapshots but queries again after restart', () async {
     final h = await UiSourceHarness.create();
     addTearDown(h.close);
     final directory = Directory('${h.directory.path}/comic-cache');
@@ -51,6 +168,17 @@ void main() {
     await service.getPage(entry, 1, filterGroups: groups);
     await service.getPage(entry, 2, filterGroups: groups);
     final calls = h.runtime.calls.length;
+    expect(service.homeStale(entry), isFalse);
+    expect(service.cachedHome(entry)!.first.comics.single.title, '漫画推荐');
+    expect((await service.getPage(entry, 1)).items.single.title, '漫画列表1');
+    expect((await service.getPage(entry, 2)).items.single.title, '漫画列表2');
+    expect(h.runtime.calls.length, calls);
+    first.remember(entry.sourceId, {'id': '推荐', 'title': 'new title'});
+    expect(service.cachedHome(entry)!.first.comics.single.title, 'new title');
+    now = now.add(const Duration(minutes: 16));
+    expect(service.homeStale(entry), isTrue);
+    expect(service.pageStale(entry), isTrue);
+    expect(service.cachedHome(entry), isNotEmpty);
     service.dispose();
     await first.close();
 
@@ -63,18 +191,11 @@ void main() {
       cache: restored,
     );
     addTearDown(next.dispose);
-    expect(next.homeStale(entry), isFalse);
-    expect(next.cachedHome(entry)!.first.comics.single.title, '漫画推荐');
-    expect((await next.getPage(entry, 1)).items.single.title, '漫画列表1');
-    expect((await next.getPage(entry, 2)).items.single.title, '漫画列表2');
-    expect(h.runtime.calls.length, calls);
-    restored.remember(entry.sourceId, {'id': '推荐', 'title': 'new title'});
-    expect(next.cachedHome(entry)!.first.comics.single.title, 'new title');
-    now = now.add(const Duration(minutes: 16));
     expect(next.homeStale(entry), isTrue);
-    expect(next.pageStale(entry), isTrue);
-    expect(next.cachedHome(entry), isNotEmpty);
-    expect(h.runtime.calls.length, calls);
+    expect(next.cachedHome(entry), isNull);
+    expect(restored.summary(ComicIdentity(entry.sourceId, '推荐')), isNull);
+    expect((await next.getPage(entry, 1)).items.single.title, '漫画列表1');
+    expect(h.runtime.calls.length, greaterThan(calls));
   });
 
   test('Expired pagination renders old data during refresh and on failure; success invalidates old pages', () async {

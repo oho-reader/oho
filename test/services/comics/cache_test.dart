@@ -3,8 +3,20 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oho/database/repositories/favorites.dart';
+import 'package:oho/database/repositories/history.dart';
+import 'package:oho/database/repositories/read_later.dart';
+import 'package:oho/database/repositories/downloads.dart';
 import 'package:oho/models/comics/comics.dart';
+import 'package:oho/models/favorites/favorites.dart';
+import 'package:oho/models/history/history.dart';
+import 'package:oho/models/read_later/read_later.dart';
+import 'package:oho/models/reader/reader.dart';
 import 'package:oho/services/comics/cache.dart';
+import 'package:oho/services/comics/cache_retention.dart';
+import 'package:oho/services/downloads/downloads.dart';
+
+import '../../support/ui_source.dart';
 
 ComicSummary comic(String id, {String source = 'source', String? url}) =>
     ComicSummary(
@@ -23,6 +35,7 @@ void main() {
       final cache = ComicCache(directory: directory);
       await cache.initialize();
       cache.syncSources({'source': 'v1'});
+      cache.retain({comic('a').identity.key});
       cache.remember('source', comic('a').toJson());
       cache.putList('explore', 'source', {
         'items': ['a'],
@@ -50,7 +63,7 @@ void main() {
         restored.summary(comic('a').identity)?.coverUrl,
         comic('a').coverUrl,
       );
-      expect(restored.list('explore')?['items'], ['a']);
+      expect(restored.list('explore'), isNull);
       expect(
         await restored.cover(
           comic('a'),
@@ -74,6 +87,7 @@ void main() {
       return Uint8List.fromList([1]);
     }
 
+    cache.retain({comic('old').identity.key});
     await cache.cover(comic('old'), 'v1', fetch);
     await cache.close();
     now = now.add(const Duration(days: 8));
@@ -100,6 +114,7 @@ void main() {
     await cache.initialize();
     addTearDown(cache.close);
     var calls = 0;
+    cache.retain({comic('a').identity.key});
     await cache.cover(comic('a'), 'v1', () async {
       calls++;
       return Uint8List.fromList([1]);
@@ -113,6 +128,188 @@ void main() {
     expect(covers, isEmpty);
     expect(calls, 1);
   });
+
+  // Retention spans independent durable records. Losing an owner must not
+  // discard bytes still owned by another record; this uses SQLite and a fake source.
+  test(
+    'Business records promote shared bytes and only the last removal demotes',
+    () async {
+      final h = await UiSourceHarness.create();
+      addTearDown(h.close);
+      final directory = Directory('${h.directory.path}/cache');
+      final cache = ComicCache(directory: directory);
+      await cache.initialize();
+      addTearDown(cache.close);
+      final favorites = Favorites(FavoritesRepository(h.database));
+      final history = History(HistoryRepository(h.database));
+      final later = ReadLater(ReadLaterRepository(h.database));
+      final downloads = DownloadService(
+        DownloadsModel(
+          DownloadsRepository(h.database),
+          preferences: h.preferences,
+        ),
+        Directory('${h.directory.path}/downloads'),
+        loadChapter: (_, _) async => throw StateError('Must not download'),
+      );
+      await downloads.initialize(monitorNetwork: false);
+      addTearDown(downloads.close);
+      final errors = <Object>[];
+      final retention = ComicCacheRetention(
+        cache,
+        favorites: favorites,
+        history: history,
+        readLater: later,
+        downloads: downloads,
+        onError: (error, _) => errors.add(error),
+      );
+      addTearDown(retention.close);
+      final summary = comic('a');
+      await cache.cover(summary, 'v1', () async => Uint8List.fromList([1]));
+      Future<void> disk(bool expected) async {
+        for (var attempt = 0; attempt < 100; attempt++) {
+          await cache.flush();
+          final files = await directory
+              .list()
+              .where((f) => !f.path.endsWith('.json'))
+              .toList();
+          if (files.isNotEmpty == expected) return;
+          await Future<void>.delayed(const Duration(milliseconds: 1));
+        }
+        fail('Cover persistence did not become $expected');
+      }
+
+      final list = await favorites.createList('Saved');
+      await favorites.add(
+        [FavoriteItem(summary.identity, summary.title, summary: summary)],
+        {list},
+      );
+      await disk(true);
+      await later.add(summary);
+      await history.save(
+        comic: summary.identity,
+        chapterId: 'chapter',
+        title: 'chapter',
+        summary: summary,
+        pageCount: 1,
+        position: const ReadingPosition(pageIndex: 0),
+      );
+      await downloads.enqueue(summary, [
+        const ComicChapter(id: 'chapter', title: 'chapter', order: 0),
+      ]);
+      await favorites.remove([summary.identity]);
+      await later.delete([summary.identity]);
+      await history.delete([summary.identity]);
+      await disk(true);
+      await downloads.cancel(downloads.tasks.single.id);
+      await disk(false);
+      expect(cache.peekCover(summary, 'v1'), [1]);
+      expect(errors, isEmpty);
+    },
+  );
+
+  test('Session covers and snapshots never survive restart', () async {
+    final directory = await Directory.systemTemp.createTemp('oho-session-');
+    addTearDown(() => directory.delete(recursive: true));
+    final cache = ComicCache(directory: directory);
+    await cache.initialize();
+    cache.remember('source', comic('a').toJson());
+    cache.putList('explore', 'source', {
+      'items': ['a'],
+    });
+    await cache.cover(comic('a'), 'v1', () async => Uint8List.fromList([1]));
+    expect(cache.peekCover(comic('a'), 'v1'), [1]);
+    await cache.close();
+    final restored = ComicCache(directory: directory);
+    await restored.initialize();
+    addTearDown(restored.close);
+    expect(restored.summary(comic('a').identity), isNull);
+    expect(restored.list('explore'), isNull);
+    expect(
+      await directory.list().where((f) => !f.path.endsWith('.json')).toList(),
+      isEmpty,
+    );
+    expect(
+      await restored.cover(
+        comic('a'),
+        'v1',
+        () async => Uint8List.fromList([2]),
+      ),
+      [2],
+    );
+  });
+
+  test(
+    'Promotion reuses bytes and removing the last owner demotes to session',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('oho-promote-');
+      addTearDown(() => directory.delete(recursive: true));
+      final cache = ComicCache(directory: directory);
+      await cache.initialize();
+      cache.remember('source', comic('a').toJson());
+      var calls = 0;
+      Future<Uint8List> fetch() async => Uint8List.fromList([++calls]);
+      await cache.cover(comic('a'), 'v1', fetch);
+      cache.retain({comic('a').identity.key});
+      await cache.flush();
+      expect(
+        await directory.list().where((f) => !f.path.endsWith('.json')).length,
+        1,
+      );
+      expect(await cache.cover(comic('a'), 'v1', fetch), [1]);
+      expect(calls, 1);
+      cache.retain({});
+      await cache.flush();
+      expect(cache.peekCover(comic('a'), 'v1'), [1]);
+      expect(
+        await directory.list().where((f) => !f.path.endsWith('.json')).toList(),
+        isEmpty,
+      );
+      await cache.close();
+      final restored = ComicCache(directory: directory);
+      await restored.initialize();
+      addTearDown(restored.close);
+      expect(restored.summary(comic('a').identity), isNull);
+    },
+  );
+
+  test(
+    'Visible access slides expiry; peeking and unvisited entries do not',
+    () async {
+      final directory = await Directory.systemTemp.createTemp('oho-sliding-');
+      addTearDown(() => directory.delete(recursive: true));
+      var now = DateTime(2026);
+      final cache = ComicCache(directory: directory, now: () => now);
+      await cache.initialize();
+      cache.retain({comic('a').identity.key, comic('b').identity.key});
+      Future<Uint8List> fetch() async => Uint8List.fromList([1]);
+      await cache.cover(comic('a'), 'v1', fetch);
+      await cache.cover(comic('b'), 'v1', fetch);
+      now = now.add(const Duration(days: 6));
+      cache.touch(comic('a'), 'v1');
+      expect(cache.peekCover(comic('b'), 'v1'), [1]);
+      await cache.close();
+      now = now.add(const Duration(days: 2));
+      final restored = ComicCache(directory: directory, now: () => now);
+      await restored.initialize();
+      addTearDown(restored.close);
+      expect(
+        await restored.cover(
+          comic('a'),
+          'v1',
+          () async => throw StateError('offline'),
+        ),
+        [1],
+      );
+      expect(
+        await restored.cover(
+          comic('b'),
+          'v1',
+          () async => Uint8List.fromList([2]),
+        ),
+        [2],
+      );
+    },
+  );
 
   test('Partial fresh metadata is shared without clearing omitted fields or other sources', () async {
     final cache = ComicCache();

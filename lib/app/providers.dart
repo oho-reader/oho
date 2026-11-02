@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/database.dart';
@@ -12,6 +15,7 @@ import '../models/history/history.dart';
 import '../models/home/home.dart';
 import '../services/comics/comics.dart';
 import '../services/comics/cache.dart';
+import '../services/comics/cache_retention.dart';
 import '../models/reader/reader.dart';
 import '../models/read_later/read_later.dart';
 import '../services/source/catalog.dart';
@@ -91,7 +95,24 @@ final sharedComicCacheProvider = Provider<ComicCache>((ref) {
   });
   sync();
   sources?.addListener(sync);
-  ref.onDispose(() => sources?.removeListener(sync));
+  final retention = ComicCacheRetention(
+    cache,
+    favorites: ref.watch(favoritesProvider),
+    history: ref.watch(historyProvider),
+    readLater: ref.watch(readLaterProvider),
+    downloads: ref.watch(downloadsProvider),
+    onError: (error, stack) => FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: error,
+        stack: stack,
+        library: 'comic cache retention',
+      ),
+    ),
+  );
+  ref.onDispose(() {
+    sources?.removeListener(sync);
+    unawaited(retention.close());
+  });
   return cache;
 });
 

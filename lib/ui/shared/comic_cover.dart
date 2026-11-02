@@ -45,8 +45,8 @@ class ComicCover extends StatelessWidget {
   }
 }
 
-/// Starts cover IO only when the content or cover identity changes, never on
-/// unrelated history/favorite rebuilds. Errors remain a placeholder.
+/// Loads and touches covers only while visible on the active route. Reentry
+/// checks the shared cache again and allows failed requests to be retried.
 class ComicThumbnail extends StatefulWidget {
   const ComicThumbnail({
     super.key,
@@ -63,9 +63,10 @@ class _ComicThumbnailState extends State<ComicThumbnail> {
   Future<Uint8List?>? _bytes;
   ComicCache? _cache;
   ScrollPosition? _position;
-  String? _url;
+  Object? _coverKey;
   bool _scheduled = false;
   bool _active = true;
+  bool _visible = false;
 
   @override
   void initState() {
@@ -77,7 +78,7 @@ class _ComicThumbnailState extends State<ComicThumbnail> {
     _cache?.removeListener(_cacheChanged);
     _cache = widget.content?.cache;
     _cache?.addListener(_cacheChanged);
-    _url = widget.content?.latest(widget.summary).coverUrl;
+    _coverKey = widget.content?.thumbnailKey(widget.summary);
   }
 
   @override
@@ -93,11 +94,12 @@ class _ComicThumbnailState extends State<ComicThumbnail> {
   }
 
   void _cacheChanged() {
-    final url = widget.content?.latest(widget.summary).coverUrl;
-    if (url == _url) return;
+    final key = widget.content?.thumbnailKey(widget.summary);
+    if (key == _coverKey) return;
     setState(() {
-      _url = url;
+      _coverKey = key;
       _bytes = null;
+      _visible = false;
     });
     _schedule();
   }
@@ -107,15 +109,26 @@ class _ComicThumbnailState extends State<ComicThumbnail> {
     _scheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scheduled = false;
-      if (!mounted || !_active || _bytes != null) return;
+      if (!mounted) return;
+      if (!_active) {
+        _visible = false;
+        return;
+      }
       final box = context.findRenderObject();
       if (box is! RenderBox || !box.hasSize || !box.attached) return;
       final viewport = RenderAbstractViewport.maybeOf(box);
       if (viewport != null) {
         final origin = box.localToGlobal(Offset.zero, ancestor: viewport);
-        if (!(origin & box.size).overlaps(viewport.paintBounds)) return;
+        if (!(origin & box.size).overlaps(viewport.paintBounds)) {
+          _visible = false;
+          return;
+        }
       }
       final content = widget.content;
+      final entering = !_visible;
+      _visible = true;
+      if (content != null && entering) content.touchThumbnail(widget.summary);
+      if (_bytes != null && !entering) return;
       if (content != null) {
         final bytes = content.thumbnail(widget.summary);
         setState(() {
@@ -133,6 +146,7 @@ class _ComicThumbnailState extends State<ComicThumbnail> {
         oldWidget.summary.identity.key != widget.summary.identity.key ||
         oldWidget.summary.coverUrl != widget.summary.coverUrl) {
       _bytes = null;
+      _visible = false;
       _listen();
       _schedule();
     }

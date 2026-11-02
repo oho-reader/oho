@@ -8,8 +8,8 @@ import 'package:path/path.dart' as p;
 
 import '../../models/comics/comics.dart';
 
-/// Shared source snapshots and bounded, demand-loaded covers. List snapshots
-/// contain identities, not independent copies of comic metadata.
+/// Shared session snapshots and bounded, demand-loaded covers. Only comics
+/// retained by library records have durable metadata and sliding-expiry covers.
 class ComicCache extends ChangeNotifier {
   ComicCache({
     this.directory,
@@ -29,6 +29,7 @@ class ComicCache extends ChangeNotifier {
   final _sourceEpochs = <String, int>{};
   final _memory = <String, Uint8List>{};
   final _pending = <String, Future<Uint8List>>{};
+  final _retained = <String>{};
   Future<void> _io = Future.value();
   Timer? _expiry;
   Timer? _saveTimer;
@@ -50,6 +51,7 @@ class ComicCache extends ChangeNotifier {
     try {
       await directory!.create(recursive: true);
       final index = jsonDecode(await _file('index.json').readAsString()) as Map;
+      if (index['version'] != 2) throw const FormatException('Old cache');
       void restore(String key, Map<String, Map<String, Object?>> target) {
         for (final entry in (index[key] as Map).entries) {
           target[entry.key as String] = Map<String, Object?>.from(
@@ -59,8 +61,9 @@ class ComicCache extends ChangeNotifier {
       }
 
       restore('comics', _comics);
-      restore('lists', _lists);
       restore('covers', _covers);
+      _retained.addAll(_comics.keys);
+      _retained.addAll(_covers.keys);
       _revisions.addAll(Map<String, String>.from(index['revisions'] as Map));
     } catch (_) {
       // Missing/corrupt cache never prevents the application from starting.
@@ -68,6 +71,7 @@ class ComicCache extends ChangeNotifier {
       _lists.clear();
       _covers.clear();
       _revisions.clear();
+      _retained.clear();
     }
     await _exclusive(() async {
       await _prune();
@@ -85,6 +89,80 @@ class ComicCache extends ChangeNotifier {
       } on FileSystemException catch (_) {}
     });
   }
+
+  /// Reconciles the union of all durable business records. Promotion reuses
+  /// existing bytes; removing the last owner keeps only a session copy.
+  void retain(Set<String> keys) {
+    if (_closed || setEquals(keys, _retained)) return;
+    _retained
+      ..clear()
+      ..addAll(keys);
+    unawaited(
+      _exclusive(() async {
+        for (final key in _covers.keys.toList()) {
+          final info = _covers[key];
+          if (info == null) continue;
+          final persistent = info['persistent'] == true;
+          if (_retained.contains(key) == persistent) continue;
+          if (_retained.contains(key)) {
+            final bytes = _memory[key];
+            if (bytes != null) await _persistCover(key, info, bytes);
+          } else {
+            Uint8List? bytes = _memory[key];
+            if (directory != null) {
+              try {
+                bytes ??= await _file(_name(key)).readAsBytes();
+                await _file(_name(key)).delete();
+              } on FileSystemException catch (_) {}
+            }
+            info['persistent'] = false;
+            if (bytes == null || !_keepBytes(key, bytes)) {
+              _covers.remove(key);
+            }
+          }
+        }
+        await _prune();
+        _scheduleSave();
+      }),
+    );
+  }
+
+  Future<void> _persistCover(
+    String key,
+    Map<String, Object?> info,
+    Uint8List bytes,
+  ) async {
+    if (directory == null) return;
+    try {
+      final temporary = _file('${_name(key)}.tmp');
+      await temporary.writeAsBytes(bytes, flush: true);
+      await temporary.rename(_file(_name(key)).path);
+      info['persistent'] = true;
+    } on FileSystemException catch (_) {
+      // A failed promotion leaves the session copy usable.
+    }
+  }
+
+  /// Called only for a cover actually visible on the active route. Peeking
+  /// during widget builds must not extend the lifetime of offscreen entries.
+  void touch(ComicSummary comic, String revision) {
+    final info = _covers[comic.identity.key];
+    if (info == null ||
+        info['url'] != comic.coverUrl ||
+        info['revision'] != revision ||
+        _expired(info)) {
+      return;
+    }
+    info['used'] = _time;
+    final bytes = _memory.remove(comic.identity.key);
+    if (bytes != null) _memory[comic.identity.key] = bytes;
+    _scheduleSave();
+    unawaited(_exclusive(_prune));
+  }
+
+  bool _expired(Map<String, Object?> info) =>
+      info['persistent'] == true &&
+      _time - (info['used'] as int) >= coverLifetime.inMilliseconds;
 
   ComicSummary resolve(ComicSummary fallback) {
     final data = _comics[fallback.identity.key];
@@ -139,6 +217,9 @@ class ComicCache extends ChangeNotifier {
     }
     _changed();
   }
+
+  /// Changes even when a source is removed and re-enabled at the same revision.
+  int sourceEpoch(String source) => _sourceEpochs[source] ?? 0;
 
   void syncSources(Map<String, String> revisions) {
     final changed = _revisions.keys
@@ -195,28 +276,29 @@ class ComicCache extends ChangeNotifier {
     if (info == null ||
         info['url'] != comic.coverUrl ||
         info['revision'] != revision ||
-        _time - (info['created'] as int) >= coverLifetime.inMilliseconds) {
+        _expired(info)) {
       return null;
     }
     return _memory[comic.identity.key];
   }
 
-  void _keepBytes(String key, Uint8List bytes) {
+  bool _keepBytes(String key, Uint8List bytes) {
     _memory.remove(key);
-    if (directory == null) {
-      _memory[key] = bytes;
-      return;
-    }
-    const limit = 32 * 1024 * 1024;
-    if (bytes.length > limit) return;
+    final limit = maxCoverBytes < 32 * 1024 * 1024
+        ? maxCoverBytes
+        : 32 * 1024 * 1024;
+    if (bytes.length > limit) return false;
     var size = _memory.values.fold<int>(
       bytes.length,
       (size, bytes) => size + bytes.length,
     );
     while (size > limit && _memory.isNotEmpty) {
-      size -= _memory.remove(_memory.keys.first)!.length;
+      final oldest = _memory.keys.first;
+      size -= _memory.remove(oldest)!.length;
+      if (_covers[oldest]?['persistent'] != true) _covers.remove(oldest);
     }
     _memory[key] = bytes;
+    return true;
   }
 
   Future<Uint8List> cover(
@@ -253,12 +335,17 @@ class ComicCache extends ChangeNotifier {
         try {
           final bytes =
               _memory[key] ??
-              (directory == null
+              (directory == null || info['persistent'] != true
                   ? null
                   : await _file(_name(key)).readAsBytes());
-          if (bytes == null) return null;
+          if (bytes == null) {
+            await _removeCover(key);
+            return null;
+          }
           _keepBytes(key, bytes);
+          // A cache read from a visible thumbnail also counts as an access.
           info['used'] = _time;
+          await _prune();
           _scheduleSave();
           return bytes;
         } on FileSystemException catch (_) {
@@ -281,25 +368,19 @@ class ComicCache extends ChangeNotifier {
           return;
         }
         if (bytes.length > maxCoverBytes) return;
-        try {
-          if (directory != null) {
-            final temporary = _file('${_name(key)}.tmp');
-            await temporary.writeAsBytes(bytes, flush: true);
-            await temporary.rename(_file(_name(key)).path);
-          }
-          _keepBytes(key, bytes);
-          _covers[key] = {
-            'url': comic.coverUrl,
-            'revision': revision,
-            'created': _time,
-            'used': _time,
-            'size': bytes.length,
-          };
-          await _prune();
-          _scheduleSave();
-        } on FileSystemException catch (_) {
-          // Cache IO is best effort; the fetched cover remains usable.
+        final info = <String, Object?>{
+          'url': comic.coverUrl,
+          'revision': revision,
+          'used': _time,
+          'size': bytes.length,
+          'persistent': false,
+        };
+        if (_retained.contains(key)) await _persistCover(key, info, bytes);
+        if (_keepBytes(key, bytes) || info['persistent'] == true) {
+          _covers[key] = info;
         }
+        await _prune();
+        _scheduleSave();
       });
       return bytes;
     } finally {
@@ -321,16 +402,18 @@ class ComicCache extends ChangeNotifier {
 
   Future<void> _prune() async {
     for (final key in _covers.keys.toList()) {
-      if (_time - (_covers[key]!['created'] as int) >=
-          coverLifetime.inMilliseconds) {
+      if (_expired(_covers[key]!)) {
         await _removeCover(key);
       }
     }
-    var size = _covers.values.fold<int>(
+    final persistent = _covers.keys
+        .where((key) => _covers[key]!['persistent'] == true)
+        .toList();
+    var size = persistent.fold<int>(
       0,
-      (sum, value) => sum + (value['size'] as int),
+      (sum, key) => sum + (_covers[key]!['size'] as int),
     );
-    final oldest = _covers.keys.toList()
+    final oldest = persistent
       ..sort(
         (a, b) =>
             (_covers[a]!['used'] as int).compareTo(_covers[b]!['used'] as int),
@@ -341,10 +424,11 @@ class ComicCache extends ChangeNotifier {
       await _removeCover(key);
     }
     _expiry?.cancel();
-    if (!_closed && _covers.isNotEmpty) {
+    final retained = _covers.values.where((info) => info['persistent'] == true);
+    if (!_closed && retained.isNotEmpty) {
       final next =
-          _covers.values
-              .map((v) => v['created'] as int)
+          retained
+              .map((v) => v['used'] as int)
               .reduce((a, b) => a < b ? a : b) +
           coverLifetime.inMilliseconds;
       _expiry = Timer(
@@ -382,9 +466,17 @@ class ComicCache extends ChangeNotifier {
       final file = _file('index.tmp');
       await file.writeAsString(
         jsonEncode({
-          'comics': _comics,
-          'lists': _lists,
-          'covers': _covers,
+          'version': 2,
+          'comics': {
+            for (final entry in _comics.entries)
+              if (_retained.contains(entry.key)) entry.key: entry.value,
+          },
+          'covers': {
+            for (final entry in _covers.entries)
+              if (_retained.contains(entry.key) &&
+                  entry.value['persistent'] == true)
+                entry.key: entry.value,
+          },
           'revisions': _revisions,
         }),
         flush: true,

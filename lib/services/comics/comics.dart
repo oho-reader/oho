@@ -270,6 +270,18 @@ class ComicsService {
         : cache!.cover(summary, _revision(summary.sourceId), fetch);
   }
 
+  /// Identifies the current thumbnail request, including source invalidations.
+  Object thumbnailKey(ComicSummary summary) => (
+    summary.identity.key,
+    latest(summary).coverUrl,
+    _revision(summary.sourceId),
+    cache?.sourceEpoch(summary.sourceId),
+  );
+
+  void touchThumbnail(ComicSummary summary) {
+    cache?.touch(latest(summary), _revision(summary.sourceId));
+  }
+
   Uint8List? cachedThumbnail(ComicSummary summary) {
     if (summary.sourceId == 'local' ||
         downloads?.forComic(summary.identity).isNotEmpty == true) {
