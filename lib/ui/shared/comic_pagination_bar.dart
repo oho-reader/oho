@@ -39,31 +39,67 @@ class _ComicPaginationBarState extends State<ComicPaginationBar> {
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
+    final colors = Theme.of(context).colorScheme;
+    final navigationStyle = FilledButton.styleFrom(
+      minimumSize: const Size(0, 48),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      shape: const StadiumBorder(),
+    );
     return SafeArea(
       top: false,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          TextButton(
-            onPressed: state.canPrevious ? widget.onPrevious : null,
-            child: const Text('上一页'),
-          ),
-          TextButton(
-            onPressed:
-                state.isCursor ||
-                    state.loading ||
-                    (state.current == null && state.error == null)
-                ? null
-                : _jump,
-            child: Text(
-              '第${state.index + 1}${state.totalPages == null ? '' : '/${state.totalPages}'}页',
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: FilledButton(
+                style: navigationStyle,
+                onPressed: state.canPrevious ? widget.onPrevious : null,
+                child: const Text('上一页'),
+              ),
             ),
-          ),
-          TextButton(
-            onPressed: state.canNext ? widget.onNext : null,
-            child: const Text('下一页'),
-          ),
-        ],
+            const SizedBox(width: 16),
+            Expanded(
+              flex: 4,
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  backgroundColor: colors.surfaceContainerHigh,
+                  foregroundColor: colors.onSurface,
+                  disabledForegroundColor: state.isCursor
+                      ? colors.onSurface
+                      : null,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed:
+                    state.isCursor ||
+                        state.loading ||
+                        (state.current == null && state.error == null)
+                    ? null
+                    : _jump,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '第${state.index + 1}${state.totalPages == null ? '' : '/${state.totalPages}'}页',
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              flex: 3,
+              child: FilledButton(
+                style: navigationStyle,
+                onPressed: state.canNext ? widget.onNext : null,
+                child: const Text('下一页'),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
