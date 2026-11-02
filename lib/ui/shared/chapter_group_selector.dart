@@ -26,6 +26,7 @@ class ChapterGroupSelector extends StatelessWidget {
               child: Semantics(
                 selected: entry.key == selected,
                 child: Container(
+                  constraints: const BoxConstraints(maxWidth: 160),
                   decoration: BoxDecoration(
                     border: Border(
                       bottom: BorderSide(
@@ -46,7 +47,15 @@ class ChapterGroupSelector extends StatelessWidget {
                           : colors.onSurfaceVariant,
                       shape: const RoundedRectangleBorder(),
                     ),
-                    child: Text(entry.value),
+                    child: Tooltip(
+                      message: entry.value,
+                      child: Text(
+                        entry.value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        softWrap: false,
+                      ),
+                    ),
                   ),
                 ),
               ),
