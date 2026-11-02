@@ -1,45 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../models/comics/comics.dart';
 import 'comic_cover_badge.dart';
-import 'comic_metadata.dart';
+import 'comic_list_item.dart';
 
-class ComicListEntry {
-  const ComicListEntry({
-    required this.id,
-    required this.title,
-    required this.cover,
-    required this.onOpen,
-    this.coverLabel,
-    this.summary,
-    this.footer,
-    this.subtitle,
-    this.identity,
-    this.isFavorite = false,
-    this.chapters = const [],
-  });
-
-  final ComicSummary? summary;
-  final String id;
-  final String title;
-  final Widget cover;
-  final VoidCallback? onOpen;
-  final String? coverLabel;
-  final Widget? footer;
-  final Widget? subtitle;
-  final ComicIdentity? identity;
-  final bool isFavorite;
-  final List<ComicChapterSelection> chapters;
-  Iterable<String> get selectionIds =>
-      chapters.isEmpty ? [id] : chapters.map((c) => c.id);
-}
-
-class ComicChapterSelection {
-  const ComicChapterSelection(this.id, this.title, {this.group});
-  final String id;
-  final String title;
-  final String? group;
-}
+export 'comic_list_item.dart';
 
 /// One list layout and selection interaction for local comics and history.
 /// The caller owns loading and deletion semantics; this widget owns selection,
@@ -386,9 +350,15 @@ class ComicGrid extends StatelessWidget {
   Widget build(BuildContext context) => GridView.builder(
     physics: const AlwaysScrollableScrollPhysics(),
     padding: const EdgeInsets.fromLTRB(16, 16, 24, 16),
-    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
       maxCrossAxisExtent: 180,
-      mainAxisExtent: 280,
+      mainAxisExtent:
+          166 +
+          128 *
+              (MediaQuery.textScalerOf(context).scale(11) / 11).clamp(
+                1.0,
+                double.infinity,
+              ),
       crossAxisSpacing: 12,
       mainAxisSpacing: 16,
     ),
@@ -444,9 +414,9 @@ class ComicGrid extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Expanded(
-                child: _ComicEntryMetadata(
-                  entry: entry,
-                  titleStyle: Theme.of(context).textTheme.titleSmall,
+                child: IgnorePointer(
+                  ignoring: selectedIds != null,
+                  child: ComicListItemContent(entry: entry),
                 ),
               ),
             ],
@@ -454,47 +424,6 @@ class ComicGrid extends StatelessWidget {
         ),
       );
     },
-  );
-}
-
-/// Shares a fixed content boundary for titles and right-aligned source footers.
-/// List and grid layouts use the same metadata layout.
-class _ComicEntryMetadata extends StatelessWidget {
-  const _ComicEntryMetadata({required this.entry, required this.titleStyle});
-
-  final ComicListEntry entry;
-  final TextStyle? titleStyle;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Text(
-        entry.title,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: titleStyle,
-      ),
-      if (entry.summary case final summary?) ComicMetadata(comic: summary),
-      if (entry.subtitle != null) ...[
-        const SizedBox(height: 6),
-        Expanded(
-          child: Align(alignment: Alignment.topLeft, child: entry.subtitle!),
-        ),
-      ],
-      if (entry.footer != null)
-        if (entry.subtitle == null)
-          Expanded(
-            child: ClipRect(
-              child: Align(
-                alignment: Alignment.bottomLeft,
-                child: entry.footer!,
-              ),
-            ),
-          )
-        else
-          entry.footer!,
-    ],
   );
 }
 
@@ -532,74 +461,28 @@ class ComicList extends StatelessWidget {
             entry.selectionIds.every(selectedIds!.contains);
         return Column(
           children: [
-            Ink(
+            ComicListItem(
               key: ValueKey(entry.id),
-              color: selected
-                  ? Theme.of(context).colorScheme.secondaryContainer
+              entry: entry,
+              selected: selected,
+              selecting: selectedIds != null,
+              onTap: onSelect == null
+                  ? entry.onOpen
+                  : () => onSelect!(entry.id),
+              onLongPress: onLongPress == null
+                  ? null
+                  : () => onLongPress!(entry.id),
+              trailing: selectedIds != null && entry.chapters.length > 1
+                  ? IconButton(
+                      tooltip: expandedIds.contains(entry.id) ? '收起章节' : '展开章节',
+                      onPressed: () => onToggleExpanded?.call(entry.id),
+                      icon: Icon(
+                        expandedIds.contains(entry.id)
+                            ? Icons.expand_less
+                            : Icons.expand_more,
+                      ),
+                    )
                   : null,
-              child: InkWell(
-                onTap: onSelect == null
-                    ? entry.onOpen
-                    : () => onSelect!(entry.id),
-                onLongPress: onLongPress == null
-                    ? null
-                    : () => onLongPress!(entry.id),
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 24, 12),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: Stack(
-                          children: [
-                            entry.cover,
-                            if (entry.isFavorite || entry.coverLabel != null)
-                              Positioned(
-                                top: 0,
-                                left: 0,
-                                child: ComicCoverBadge(
-                                  isFavorite: entry.isFavorite,
-                                  label: entry.coverLabel,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: SizedBox(
-                          height: 128,
-                          child: _ComicEntryMetadata(
-                            entry: entry,
-                            titleStyle: Theme.of(context).textTheme.titleMedium,
-                          ),
-                        ),
-                      ),
-                      if (selectedIds != null && entry.chapters.length > 1)
-                        IconButton(
-                          tooltip: expandedIds.contains(entry.id)
-                              ? '收起章节'
-                              : '展开章节',
-                          onPressed: () => onToggleExpanded?.call(entry.id),
-                          icon: Icon(
-                            expandedIds.contains(entry.id)
-                                ? Icons.expand_less
-                                : Icons.expand_more,
-                          ),
-                        ),
-                      if (selectedIds != null) ...[
-                        const SizedBox(width: 16),
-                        Icon(
-                          selected
-                              ? Icons.check_circle
-                              : Icons.radio_button_unchecked,
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
             ),
             if (selectedIds != null && expandedIds.contains(entry.id))
               for (final chapter in entry.chapters)

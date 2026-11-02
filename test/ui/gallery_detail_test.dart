@@ -20,6 +20,9 @@ import 'package:oho/ui/downloads/chapter_download_page.dart';
 import 'package:oho/ui/reader/reader_page.dart';
 import 'package:oho/ui/local/local_page.dart';
 import 'package:oho/ui/shared/comic_list.dart';
+import 'package:oho/ui/shared/comic_rating.dart';
+import 'package:oho/ui/shared/comic_source_badge.dart';
+import 'package:oho/ui/shared/comic_tags.dart';
 
 import '../support/ui_source.dart';
 
@@ -632,7 +635,9 @@ void main() {
           ),
         );
         await drain(tester);
-        expect(find.text('已下载'), findsOneWidget);
+        expect(find.text('已下载'), findsNothing);
+        expect(find.text('example.demo'), findsOneWidget);
+        expect(find.text('4/6'), findsOneWidget);
         expect(find.text('副标题'), findsOneWidget);
         await tester.tap(find.text('Book'));
         await drain(tester);
@@ -649,30 +654,92 @@ void main() {
   );
 
   testWidgets(
-    'Shared list and grid display original subtitle and rating without extra calls',
+    'Shared list and grid keep subtitle and use page-selected footer',
     (tester) async {
-      for (final grid in [false, true]) {
+      final comic = ComicSummary.fromJson(book.sourceId, {
+        ...book.toJson(),
+        'rating': {'value': 7, 'max': 10},
+        'footer': '174 likes',
+        'badge': {'text': 'English', 'tagGroup': 'language'},
+        'tags': [
+          {'kind': 'genre', 'name': 'english', 'group': 'language'},
+          {'kind': 'genre', 'name': '标签'},
+        ],
+      });
+      for (final (grid, scale, source, hasMetadata) in [
+        (false, 1.0, true, true),
+        (false, 2.0, true, true),
+        (false, 1.0, false, true),
+        (false, 1.0, true, false),
+        (true, 1.0, true, true),
+      ]) {
         final entries = [
           ComicListEntry(
             id: 'b',
-            title: 'Book',
-            summary: book,
+            title: 'A long comic title that needs two full lines to display',
+            summary: hasMetadata
+                ? comic
+                : ComicSummary.fromJson(comic.sourceId, {
+                    ...comic.toJson(),
+                    'rating': null,
+                    'footer': null,
+                    'badge': null,
+                  }),
             cover: const SizedBox(width: 90, height: 128),
-            footer: Wrap(children: [Text('标签' * 25)]),
+            useSourceMetadata: source,
+            badge: source ? null : 'Local',
             onOpen: () {},
           ),
         ];
         await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: grid
-                  ? ComicGrid(entries: entries)
-                  : ComicList(entries: entries),
+          ProviderScope(
+            child: MaterialApp(
+              home: Scaffold(
+                body: grid
+                    ? ComicGrid(entries: entries)
+                    : MediaQuery(
+                        data: MediaQueryData(
+                          textScaler: TextScaler.linear(scale),
+                        ),
+                        child: SizedBox(
+                          width: 320,
+                          child: ComicList(entries: entries),
+                        ),
+                      ),
+              ),
             ),
           ),
         );
         expect(find.text('副标题'), findsOneWidget);
-        expect(find.text('4.7/5 (99人)'), findsOneWidget);
+        expect(find.text('标签'), findsOneWidget);
+        expect(
+          find.byType(ComicRatingStars),
+          source && hasMetadata ? findsOneWidget : findsNothing,
+        );
+        if (source && hasMetadata) {
+          expect(
+            tester
+                .widget<ComicRatingStars>(find.byType(ComicRatingStars))
+                .stars,
+            3.5,
+          );
+          expect(find.text('174 likes'), findsOneWidget);
+          expect(find.text('English'), findsOneWidget);
+          expect(find.text('english'), findsNothing);
+          expect(find.text('7/10'), findsNothing);
+          if (!grid) {
+            expect(
+              tester.widget<ComicTags>(find.byType(ComicTags)).maxLines,
+              1,
+            );
+          }
+        } else {
+          expect(find.text('Local'), source ? findsNothing : findsOneWidget);
+          expect(find.text('english'), findsOneWidget);
+          expect(find.text('174 likes'), findsNothing);
+        }
+        final badge = find.byType(ComicSourceBadge);
+        expect(badge, source && !hasMetadata ? findsNothing : findsOneWidget);
         expect(tester.takeException(), isNull);
       }
     },

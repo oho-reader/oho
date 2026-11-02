@@ -25,24 +25,6 @@ final favoritesControllerProvider =
       dependencies: [favoritesProvider, favoritesSnapshotProvider],
     );
 
-final favoriteSummaryProvider = FutureProvider.autoDispose
-    .family<ComicSummary, FavoriteComic>((ref, comic) async {
-      final snapshot = ref.watch(favoritesSnapshotProvider).asData?.value;
-      final summary =
-          snapshot?.summary(comic) ??
-          ComicSummary(
-            sourceId: comic.source,
-            id: comic.comicId,
-            title: comic.title,
-          );
-      if (comic.source == 'local') return summary;
-      try {
-        return (await ref.watch(comicsProvider).details(summary)).summary;
-      } catch (_) {
-        return summary;
-      }
-    }, dependencies: [favoritesSnapshotProvider, comicsProvider]);
-
 final favoriteViewProvider = FutureProvider.autoDispose
     .family<FavoriteViewSettings, String>(
       (ref, key) async => FavoriteViewSettings.decode(

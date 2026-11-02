@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
 import '../search/search_page.dart';
+import 'comic_list_style.dart';
 
 class TagPill extends StatelessWidget {
   const TagPill({
@@ -16,6 +17,7 @@ class TagPill extends StatelessWidget {
     this.compact = true,
     this.neutral = false,
     this.originalText,
+    this.dense = false,
   });
   final String text;
   final int index;
@@ -23,6 +25,7 @@ class TagPill extends StatelessWidget {
   final bool compact;
   final bool neutral;
   final String? originalText;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
@@ -40,14 +43,16 @@ class TagPill extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style:
-          (compact
+          (dense
+                  ? ComicListStyle.tag
+                  : compact
                   ? Theme.of(context).textTheme.labelMedium
                   : Theme.of(context).textTheme.bodyMedium)
               ?.copyWith(color: color.$2),
     );
     return Material(
       color: color.$1,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(dense ? 6 : 10),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onPressed,
@@ -68,8 +73,16 @@ class TagPill extends StatelessWidget {
               ),
         child: Padding(
           padding: EdgeInsets.symmetric(
-            horizontal: compact ? 9 : 16,
-            vertical: compact ? 4 : 8,
+            horizontal: dense
+                ? ComicListStyle.tagHorizontalPadding
+                : compact
+                ? 9
+                : 16,
+            vertical: dense
+                ? ComicListStyle.tagVerticalPadding
+                : compact
+                ? 4
+                : 8,
           ),
           child: label,
         ),
@@ -86,11 +99,18 @@ class ComicTags extends ConsumerWidget {
     this.compact = true,
     this.colorIndex,
     this.groupLabel,
-  }) : assert(groupLabel == null || !compact);
+    this.dense = false,
+    this.maxLines = 2,
+    this.excludedGroup,
+  }) : assert(groupLabel == null || !compact),
+       assert(maxLines > 0);
   final ComicSummary comic;
   final bool compact;
   final int? colorIndex;
   final String? groupLabel;
+  final bool dense;
+  final int maxLines;
+  final String? excludedGroup;
 
   Future<void> _open(BuildContext context, WidgetRef ref, ComicTag tag) async {
     try {
@@ -130,23 +150,23 @@ class ComicTags extends ConsumerWidget {
     final sources = ref.watch(sourceCatalogProvider)?.model;
     final translation = ref.watch(tagTranslationProvider);
     final tagSystem = sources?.tagSystem(comic.sourceId);
-    final labels = [
+    final tags = [
       for (final tag in comic.tags)
+        if (excludedGroup == null || tag.group != excludedGroup) tag,
+    ];
+    final labels = [
+      for (final tag in tags)
         translation?.label(tag, tagSystem: tagSystem) ?? tag.name,
     ];
     final translatedGroup = groupLabel == null
         ? null
-        : translation?.groupLabel(
-                groupLabel!,
-                comic.tags,
-                tagSystem: tagSystem,
-              ) ??
+        : translation?.groupLabel(groupLabel!, tags, tagSystem: tagSystem) ??
               groupLabel;
     final canSearch =
         sources?.searchable.any((s) => s.id == comic.sourceId) == true;
     final groups = comic.tagGroups.keys.toList();
     final pills = <Widget>[
-      for (final (tagIndex, tag) in comic.tags.indexed)
+      for (final (tagIndex, tag) in tags.indexed)
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 180),
           child: TagPill(
@@ -154,6 +174,7 @@ class ComicTags extends ConsumerWidget {
             originalText: tag.name,
             index: colorIndex ?? groups.indexOf(tag.group ?? '标签'),
             compact: groupLabel == null,
+            dense: dense,
             neutral: groupLabel != null,
             onPressed: canSearch && tag.searchQuery?.trim().isNotEmpty == true
                 ? () => _open(context, ref, tag)
@@ -180,11 +201,12 @@ class ComicTags extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final visible = <Widget>[];
-        final style = DefaultTextStyle.of(context).style
-            .merge(Theme.of(context).textTheme.labelMedium);
+        final style = DefaultTextStyle.of(context).style.merge(
+          dense ? ComicListStyle.tag : Theme.of(context).textTheme.labelMedium,
+        );
         var row = 1;
         var usedWidth = 0.0;
-        for (var index = 0; index < comic.tags.length; index++) {
+        for (var index = 0; index < tags.length; index++) {
           final painter = TextPainter(
             text: TextSpan(text: labels[index], style: style),
             textDirection: Directionality.of(context),
@@ -194,12 +216,13 @@ class ComicTags extends ConsumerWidget {
           )..layout();
           final width = math.min(
             math.min(180.0, constraints.maxWidth),
-            painter.width.ceilToDouble() + 18,
+            painter.width.ceilToDouble() +
+                (dense ? 2 * ComicListStyle.tagHorizontalPadding : 18),
           );
           painter.dispose();
           final gap = usedWidth == 0 ? 0.0 : 4.0;
           if (usedWidth + gap + width > constraints.maxWidth) {
-            if (++row > 2) break;
+            if (++row > maxLines) break;
             usedWidth = 0;
           }
           usedWidth += (usedWidth == 0 ? 0 : 4) + width;

@@ -12,7 +12,7 @@ import '../../services/search/search.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
-import '../shared/comic_tags.dart';
+import '../shared/library_metadata.dart';
 import '../shared/comic_pagination_bar.dart';
 import '../shared/retry_message.dart';
 import 'search_controller.dart';
@@ -348,7 +348,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                         : const SizedBox.expand()
                   : page.items.isEmpty
                   ? const Center(child: Text('暂无搜索结果'))
-                  : ComicList(
+                  : LibraryComicList(
                       key: ValueKey(
                         '${state.sourceId}/${state.query}/${pagination.index}/${pagination.generation}',
                       ),
@@ -356,6 +356,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                         for (final comic in items)
                           ComicListEntry(
                             id: comic.id,
+                            identity: comic.identity,
                             title: comic.title,
                             summary: comic,
                             cover: _SearchCover(
@@ -366,7 +367,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                               comic: comic,
                             ),
                             onOpen: () => openComicDetail(context, comic),
-                            footer: ComicTags(comic: comic),
+                            useSourceMetadata: true,
                           ),
                       ],
                     ),

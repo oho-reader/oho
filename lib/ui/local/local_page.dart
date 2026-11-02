@@ -18,8 +18,6 @@ import '../history/history_controller.dart';
 import '../shared/library_metadata.dart';
 import '../shared/comic_list.dart';
 import '../shared/comic_cover.dart';
-import '../shared/comic_tags.dart';
-import '../shared/comic_source_badge.dart';
 import 'local_controller.dart';
 
 enum _ImportType {
@@ -187,26 +185,15 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
                   content: group.first,
                 ),
                 onOpen: () => _openDownload(group.first.comic),
-                subtitle: ComicTags(comic: group.first.comic),
-                footer: ComicSourceFooter(
-                  name:
-                      metadata.sources?.installed
-                          .where(
-                            (s) => s.manifest.id == group.first.comic.sourceId,
-                          )
-                          .firstOrNull
-                          ?.manifest
-                          .name ??
-                      group.first.comic.sourceId,
-                  metadata: Text(
-                    group.first.comic.readingMode == 'gallery'
-                        ? '已下载'
-                        : '${group.length} 章已下载',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
+                badge:
+                    metadata.sources?.installed
+                        .where(
+                          (s) => s.manifest.id == group.first.comic.sourceId,
+                        )
+                        .firstOrNull
+                        ?.manifest
+                        .name ??
+                    group.first.comic.sourceId,
                 chapters: [
                   for (final content in group)
                     ComicChapterSelection(
@@ -222,7 +209,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
               identity: ComicIdentity.local(comic.id),
               title: comic.title,
               cover: ChapterCover(chapter: catalog?.chapter(comic)),
-              footer: const ComicSourceFooter(name: 'Local'),
+              badge: 'Local',
               onOpen: () => _open(comic),
             ),
         ];

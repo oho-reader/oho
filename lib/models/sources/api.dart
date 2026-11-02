@@ -734,11 +734,17 @@ void _nonnegative(Object? value, String label) {
 }
 
 void validateComicMetadata(Map data) {
-  if (data['subtitle'] != null && data['subtitle'] is! String) {
-    throw const SourceException(
-      'invalidData',
-      'subtitle must be a string or null',
-    );
+  for (final field in ['subtitle', 'footer']) {
+    if (data[field] != null && data[field] is! String) {
+      throw SourceException('invalidData', '$field must be a string or null');
+    }
+  }
+  if (data['badge'] != null) {
+    final badge = sourceObject(data['badge'], 'badge');
+    sourceString(badge['text'], 'badge.text');
+    if (badge['tagGroup'] != null) {
+      sourceString(badge['tagGroup'], 'badge.tagGroup');
+    }
   }
   if (data['readingMode'] != null &&
       !{'gallery', 'chapters'}.contains(data['readingMode'])) {

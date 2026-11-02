@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/comics/comics.dart';
 
+/// Detail and horizontal-card metadata. Vertical rows have their own fixed style.
 class ComicMetadata extends StatelessWidget {
   const ComicMetadata({super.key, required this.comic});
   final ComicSummary comic;

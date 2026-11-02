@@ -67,6 +67,23 @@ class ComicRating {
   };
 }
 
+/// Optional source-defined corner label. [tagGroup] suppresses duplicate list tags.
+class ComicBadge {
+  const ComicBadge({required this.text, this.tagGroup});
+
+  ComicBadge.fromJson(Map data)
+    : text = data['text'] as String,
+      tagGroup = data['tagGroup'] as String?;
+
+  final String text;
+  final String? tagGroup;
+
+  Map<String, Object?> toJson() => {
+    'text': text,
+    if (tagGroup != null) 'tagGroup': tagGroup,
+  };
+}
+
 /// List metadata shared by imported comics and source-provided comics.
 class ComicSummary {
   const ComicSummary({
@@ -75,6 +92,8 @@ class ComicSummary {
     required this.title,
     this.coverUrl,
     this.subtitle,
+    this.footer,
+    this.badge,
     this.rating,
     this.readingMode = 'chapters',
     this.tags = const [],
@@ -88,6 +107,10 @@ class ComicSummary {
       title: data['title'] as String,
       coverUrl: data['coverUrl'] as String?,
       subtitle: data['subtitle'] as String?,
+      footer: data['footer'] as String?,
+      badge: data['badge'] == null
+          ? null
+          : ComicBadge.fromJson(data['badge'] as Map),
       rating: data['rating'] == null
           ? null
           : ComicRating.fromJson(data['rating'] as Map),
@@ -104,6 +127,8 @@ class ComicSummary {
   final String title;
   final String? coverUrl;
   final String? subtitle;
+  final String? footer;
+  final ComicBadge? badge;
   final ComicRating? rating;
   final String readingMode;
   final List<ComicTag> tags;
@@ -112,6 +137,8 @@ class ComicSummary {
     'title': title,
     'coverUrl': coverUrl,
     'subtitle': subtitle,
+    'footer': footer,
+    'badge': badge?.toJson(),
     'rating': rating?.toJson(),
     'readingMode': readingMode,
     'tags': [for (final tag in tags) tag.toJson()],

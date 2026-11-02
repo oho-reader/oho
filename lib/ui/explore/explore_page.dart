@@ -11,7 +11,7 @@ import '../../services/explore/explore.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
-import '../shared/comic_tags.dart';
+import '../shared/library_metadata.dart';
 import '../shared/comic_pagination_bar.dart';
 import '../shared/main_page_actions.dart';
 import '../shared/retry_message.dart';
@@ -177,7 +177,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                               : const SizedBox.expand()
                         : page.items.isEmpty
                         ? const Center(child: Text('暂无漫画'))
-                        : ComicList(
+                        : LibraryComicList(
                             key: PageStorageKey(
                               '${view.selectedKey}/${tab.index}/${tab.generation}',
                             ),
@@ -185,6 +185,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                               for (final comic in page.items)
                                 ComicListEntry(
                                   id: comic.id,
+                                  identity: comic.identity,
                                   title: comic.title,
                                   summary: comic,
                                   cover: _SourceCover(
@@ -195,7 +196,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                                     comic: comic,
                                   ),
                                   onOpen: () => openComicDetail(context, comic),
-                                  footer: ComicTags(comic: comic),
+                                  useSourceMetadata: true,
                                 ),
                             ],
                           ),

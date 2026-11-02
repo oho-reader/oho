@@ -129,6 +129,8 @@ void main() {
       'id': '1',
       'title': 'One',
       'subtitle': 'Alternate',
+      'footer': '174 likes',
+      'badge': {'text': 'English', 'tagGroup': 'language'},
       'rating': {'value': 4.5, 'max': 5, 'count': 0},
       'readingMode': 'gallery',
       'tags': [
@@ -150,18 +152,43 @@ void main() {
     expect(restored.toJson(), summary.toJson());
     final retained = ComicDetails.merge(summary, {'id': '1', 'title': 'New'});
     expect(retained.subtitle, 'Alternate');
+    expect(restored.footer, '174 likes');
+    expect(retained.summary.footer, '174 likes');
+    expect(restored.badge!.text, 'English');
+    expect(retained.summary.badge!.tagGroup, 'language');
     expect(retained.rating!.value, 4.5);
     expect(retained.readingMode, 'gallery');
     final cleared = ComicDetails.merge(retained.summary, {
       'id': '1',
       'title': 'New',
       'subtitle': null,
+      'footer': null,
+      'badge': null,
       'rating': null,
       'readingMode': null,
     });
     expect(cleared.subtitle, isNull);
+    expect(cleared.summary.footer, isNull);
+    expect(cleared.summary.badge, isNull);
     expect(cleared.rating, isNull);
     expect(cleared.readingMode, 'chapters');
+    for (final badge in [
+      'English',
+      <String, Object?>{},
+      {'text': ''},
+      {'text': 4},
+      {'text': 'English', 'tagGroup': ''},
+      {'text': 'English', 'tagGroup': 4},
+    ]) {
+      expect(
+        () => validateSourceResult('getComic', {...data, 'badge': badge}),
+        invalid,
+      );
+      expect(
+        () => ComicSummary.fromJson('x', {...data, 'badge': badge}),
+        invalid,
+      );
+    }
     for (final rating in [
       {'value': double.nan, 'max': 5},
       {'value': 1, 'max': double.infinity},
@@ -185,10 +212,13 @@ void main() {
         invalid,
       );
     }
-    expect(
-      () => validateSourceResult('getComic', {...data, 'subtitle': 4}),
-      invalid,
-    );
+    for (final field in ['subtitle', 'footer']) {
+      expect(
+        () => validateSourceResult('getComic', {...data, field: 4}),
+        invalid,
+      );
+      expect(() => ComicSummary.fromJson('x', {...data, field: 4}), invalid);
+    }
     expect(
       () =>
           validateSourceResult('getComic', {...data, 'readingMode': 'webtoon'}),
@@ -401,6 +431,8 @@ void main() {
             'id': args['cursor'] == null ? '1' : '2',
             'title': 'Comic',
             'subtitle': 'Sub',
+            'footer': '174 likes',
+            'badge': {'text': 'English', 'tagGroup': 'language'},
             'rating': {'value': 1, 'max': 2},
             'readingMode': 'chapters',
           },
@@ -429,6 +461,9 @@ void main() {
     expect(snapshot.inList(folder), hasLength(2));
     final saved = snapshot.summary(snapshot.inList(folder).first);
     expect(saved.subtitle, 'Sub');
+    expect(saved.footer, '174 likes');
+    expect(saved.badge!.text, 'English');
+    expect(saved.badge!.tagGroup, 'language');
     expect(saved.rating!.max, 2);
     final before = snapshot.lists.length;
     var cancelled = false;

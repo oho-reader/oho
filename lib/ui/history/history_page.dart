@@ -2,11 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
-import '../../models/history/history.dart';
 import '../favorites/favorites_controller.dart';
 import '../local/local_controller.dart';
 import '../shared/comic_list.dart';
-import '../shared/comic_source_badge.dart';
 import '../shared/content_controller.dart';
 import '../shared/library_content.dart';
 import '../shared/library_metadata.dart';
@@ -44,7 +42,14 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                 summary: entry.summary,
               ),
               coverLabel: '${entry.pageIndex + 1}/${entry.pageCount}',
-              footer: _HistoryFooter(entry: entry),
+              badge: entry.source == 'local'
+                  ? 'Local'
+                  : metadata.sources?.installed
+                            .where((s) => s.manifest.id == entry.source)
+                            .firstOrNull
+                            ?.manifest
+                            .name ??
+                        entry.source,
               onOpen: () => _presentation.open(
                 context,
                 ref,
@@ -85,22 +90,4 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       },
     );
   }
-}
-
-/// History-specific metadata stays with history, not in the shared list.
-class _HistoryFooter extends StatelessWidget {
-  const _HistoryFooter({required this.entry});
-
-  final HistoryEntry entry;
-
-  @override
-  Widget build(BuildContext context) => ComicSourceFooter(
-    name: entry.source == 'local' ? 'Local' : entry.source,
-    metadata: Text(
-      '${entry.summary.readingMode == 'gallery' ? '' : '${entry.chapterId == 'main' ? '第1章' : entry.chapterId}-'}第${entry.pageIndex + 1}页${entry.completed ? ' · 已读完' : ''}',
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.bodySmall,
-    ),
-  );
 }

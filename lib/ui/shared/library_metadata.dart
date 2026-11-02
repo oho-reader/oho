@@ -39,6 +39,20 @@ class LibraryView extends ConsumerWidget {
   }
 }
 
+/// Adds local badges without making the presentation query library state.
+class LibraryComicList extends StatelessWidget {
+  const LibraryComicList({super.key, required this.entries, this.physics});
+
+  final List<ComicListEntry> entries;
+  final ScrollPhysics? physics;
+
+  @override
+  Widget build(BuildContext context) => LibraryView(
+    builder: (context, metadata) =>
+        ComicList(entries: metadata.decorate(entries), physics: physics),
+  );
+}
+
 class LibraryMetadata {
   LibraryMetadata({
     required this.store,
@@ -58,8 +72,11 @@ class LibraryMetadata {
   final bool loading;
   final Object? error;
 
+  late final _progress = {
+    for (final entry in history) entry.identity.key: entry,
+  };
+
   List<ComicListEntry> decorate(List<ComicListEntry> entries) {
-    final progress = {for (final entry in history) entry.identity.key: entry};
     return [
       for (final entry in entries)
         ComicListEntry(
@@ -70,13 +87,16 @@ class LibraryMetadata {
           cover: entry.cover,
           onOpen: entry.onOpen,
           footer: entry.footer,
-          subtitle: entry.subtitle,
+          badge: entry.badge,
+          useSourceMetadata: entry.useSourceMetadata,
+          showSubtitle: entry.showSubtitle,
+          showTags: entry.showTags,
           chapters: entry.chapters,
           isFavorite:
               entry.identity != null && favorites.contains(entry.identity!),
-          coverLabel: progress[entry.identity?.key] == null
+          coverLabel: _progress[entry.identity?.key] == null
               ? entry.coverLabel
-              : '${progress[entry.identity?.key]!.pageIndex + 1}/${progress[entry.identity?.key]!.pageCount}',
+              : '${_progress[entry.identity?.key]!.pageIndex + 1}/${_progress[entry.identity?.key]!.pageCount}',
         ),
     ];
   }

@@ -10,7 +10,7 @@ import '../../models/comics/comics.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
-import '../shared/comic_tags.dart';
+import '../shared/library_metadata.dart';
 import '../shared/comic_pagination_bar.dart';
 import '../shared/source_filter_sheet.dart';
 import 'category_list_controller.dart';
@@ -99,7 +99,7 @@ class CategoryListPage extends ConsumerWidget {
                             ),
                         ],
                       )
-                    : ComicList(
+                    : LibraryComicList(
                         physics: const AlwaysScrollableScrollPhysics(),
                         key: PageStorageKey(
                           'category-list/${entry.source.id}/${entry.title}/${state.index}/${state.generation}',
@@ -108,6 +108,7 @@ class CategoryListPage extends ConsumerWidget {
                           for (final comic in page.items)
                             ComicListEntry(
                               id: comic.id,
+                              identity: comic.identity,
                               title: comic.title,
                               summary: comic,
                               cover: _CategoryCover(
@@ -117,7 +118,7 @@ class CategoryListPage extends ConsumerWidget {
                                 comic: comic,
                               ),
                               onOpen: () => openComicDetail(context, comic),
-                              footer: ComicTags(comic: comic),
+                              useSourceMetadata: true,
                             ),
                         ],
                       ),

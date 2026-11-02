@@ -11,8 +11,6 @@ import '../history/history_controller.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
 import '../shared/comic_pagination_bar.dart';
-import '../shared/comic_tags.dart';
-import '../shared/comic_source_badge.dart';
 import '../shared/content_controller.dart';
 import '../shared/favorite_dialogs.dart';
 import '../shared/library_content.dart';
@@ -419,16 +417,12 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
           final authors = settings.sort == FavoriteSort.author
               ? {
                   for (final comic in local)
-                    comic.identity.key:
-                        (ref
-                                    .watch(favoriteSummaryProvider(comic))
-                                    .asData
-                                    ?.value ??
-                                snapshot.summary(comic))
-                            .authors
-                            .map((name) => name.trim().toLowerCase())
-                            .where((name) => name.isNotEmpty)
-                            .join('、'),
+                    comic.identity.key: snapshot
+                        .summary(comic)
+                        .authors
+                        .map((name) => name.trim().toLowerCase())
+                        .where((name) => name.isNotEmpty)
+                        .join('、'),
                 }
               : const <String, String>{};
           _sortLocal(local, settings, snapshot, selectedId, authors);
@@ -441,12 +435,14 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                 identity: comic.identity,
                 title: comic.title,
                 summary: snapshot.summary(comic),
-                cover: _FavoriteCover(comic: comic),
-                subtitle: _FavoriteTags(comic: comic),
-                footer: _dateSource(
-                  DateTime.fromMicrosecondsSinceEpoch(comic.addedAt),
-                  _sourceName(comic.source),
+                cover: ComicThumbnail(
+                  content: ref.watch(comicsProvider),
+                  summary: snapshot.summary(comic),
                 ),
+                footer: _dateText(
+                  DateTime.fromMicrosecondsSinceEpoch(comic.addedAt),
+                ),
+                badge: _sourceName(comic.source),
                 onOpen: () => _presentation.open(
                   context,
                   ref,
@@ -467,8 +463,8 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                   content: ref.watch(comicsProvider),
                   summary: comic.summary,
                 ),
-                subtitle: ComicTags(comic: comic.summary),
-                footer: _dateSource(comic.addedAt, source?.name ?? _sourceId!),
+                footer: _dateText(comic.addedAt),
+                badge: source?.name ?? _sourceId!,
                 onOpen: () => _presentation.open(
                   context,
                   ref,
@@ -622,7 +618,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               }
             },
             onRefresh: () async {
-              ref.invalidate(favoriteSummaryProvider);
               ref.invalidate(favoritesSnapshotProvider);
               _refreshNetwork();
             },
@@ -685,17 +680,8 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                 ?.manifest
                 .name ??
             source;
-  Widget _dateSource(DateTime? date, String source) => ComicSourceFooter(
-    name: source,
-    metadata: date == null
-        ? null
-        : Text(
-            date.toLocal().toIso8601String().substring(0, 10),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-  );
+  String? _dateText(DateTime? date) =>
+      date?.toLocal().toIso8601String().substring(0, 10);
 
   void _sortLocal(
     List<FavoriteComic> comics,
@@ -747,28 +733,5 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
       }
       return result == 0 ? a.identity.key.compareTo(b.identity.key) : result;
     });
-  }
-}
-
-class _FavoriteCover extends ConsumerWidget {
-  const _FavoriteCover({required this.comic});
-  final FavoriteComic comic;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final summary = ref.watch(favoriteSummaryProvider(comic)).asData?.value;
-    if (summary == null) return const ComicCover(loading: true);
-    return ComicThumbnail(content: ref.watch(comicsProvider), summary: summary);
-  }
-}
-
-class _FavoriteTags extends ConsumerWidget {
-  const _FavoriteTags({required this.comic});
-  final FavoriteComic comic;
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final summary = ref.watch(favoriteSummaryProvider(comic)).asData?.value;
-    return summary == null
-        ? const SizedBox.shrink()
-        : ComicTags(comic: summary);
   }
 }

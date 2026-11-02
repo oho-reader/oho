@@ -7,7 +7,8 @@ import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
 import '../../services/downloads/downloads.dart';
 import '../shared/comic_cover.dart';
-import '../shared/comic_metadata.dart';
+import '../shared/comic_list.dart';
+import '../shared/library_metadata.dart';
 
 class DownloadsPage extends ConsumerWidget {
   const DownloadsPage({super.key, this.comic});
@@ -54,6 +55,7 @@ class DownloadsPage extends ConsumerWidget {
         for (final content in contents) {
           groups.putIfAbsent(content.comic.identity.key, () => []).add(content);
         }
+        final comicGroups = groups.values.toList();
         final chapterGroups = <String?, List<DownloadContent>>{};
         for (final content in contents) {
           (chapterGroups[content.chapter.groupId] ??= []).add(content);
@@ -114,88 +116,71 @@ class DownloadsPage extends ConsumerWidget {
                 child: contents.isEmpty
                     ? const Center(child: Text('暂无下载任务'))
                     : comic == null
-                    ? ListView.builder(
-                        itemCount: groups.length,
-                        itemBuilder: (context, index) {
-                          final group = groups.values.elementAt(index);
-                          final summary = group.first.comic;
-                          final failed = group
-                              .where(
-                                (c) =>
-                                    pending[c.id]?.state ==
-                                    DownloadState.failed,
-                              )
-                              .length;
-                          // Prefer a downloaded first page, including partial checkpoints.
-                          final cover =
-                              group
-                                  .where((c) => pending[c.id]!.completed > 0)
-                                  .firstOrNull ??
-                              group.first;
-                          return InkWell(
-                            onTap: () => Navigator.of(context).push<void>(
-                              MaterialPageRoute(
-                                builder: (_) => DownloadsPage(comic: summary),
-                              ),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 12,
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: SizedBox(
-                                      width: 96,
-                                      height: 128,
-                                      child: _DownloadThumbnail(
-                                        key: ValueKey(
-                                          '${cover.id}:${pending[cover.id]?.completed != 0}',
+                    ? LibraryView(
+                        builder: (context, metadata) => ListView.builder(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          itemCount: comicGroups.length,
+                          itemBuilder: (context, index) {
+                            final group = comicGroups[index];
+                            final summary = group.first.comic;
+                            final failed = group
+                                .where(
+                                  (c) =>
+                                      pending[c.id]?.state ==
+                                      DownloadState.failed,
+                                )
+                                .length;
+                            // Prefer a downloaded first page, including partial checkpoints.
+                            final cover =
+                                group
+                                    .where((c) => pending[c.id]!.completed > 0)
+                                    .firstOrNull ??
+                                group.first;
+                            return ComicListItem(
+                              key: ValueKey(summary.identity.key),
+                              entry: metadata.decorate([
+                                ComicListEntry(
+                                  id: summary.identity.key,
+                                  identity: summary.identity,
+                                  title: summary.title,
+                                  summary: summary,
+                                  cover: _DownloadThumbnail(
+                                    key: ValueKey(
+                                      '${cover.id}:${pending[cover.id]?.completed != 0}',
+                                    ),
+                                    downloads: downloads,
+                                    content: cover,
+                                  ),
+                                  badge:
+                                      metadata.sources?.installed
+                                          .where(
+                                            (s) =>
+                                                s.manifest.id ==
+                                                summary.sourceId,
+                                          )
+                                          .firstOrNull
+                                          ?.manifest
+                                          .name ??
+                                      summary.sourceId,
+                                  footer: summary.readingMode == 'gallery'
+                                      ? '整本画廊${failed == 0 ? '' : ' · 下载失败'}'
+                                      : '${group.length} 章待完成${failed == 0 ? '' : ' · $failed 失败'}',
+                                  onOpen: () => Navigator.of(context)
+                                      .push<void>(
+                                        MaterialPageRoute(
+                                          builder: (_) =>
+                                              DownloadsPage(comic: summary),
                                         ),
-                                        downloads: downloads,
-                                        content: cover,
                                       ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 16),
-                                  Expanded(
-                                    child: SizedBox(
-                                      height: 128,
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            summary.title,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleMedium,
-                                          ),
-                                          ComicMetadata(comic: summary),
-                                          const Spacer(),
-                                          Text(
-                                            summary.readingMode == 'gallery'
-                                                ? '整本画廊${failed == 0 ? '' : ' · 下载失败'}'
-                                                : '${group.length} 章待完成${failed == 0 ? '' : ' · $failed 失败'}',
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(
-                                    height: 128,
-                                    child: Icon(Icons.chevron_right),
-                                  ),
-                                ],
+                                ),
+                              ]).single,
+                              trailing: const SizedBox(
+                                height: 128,
+                                child: Icon(Icons.chevron_right),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                          },
+                        ),
                       )
                     : ListView.builder(
                         itemCount: chapterRows.length,
