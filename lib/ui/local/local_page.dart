@@ -39,8 +39,16 @@ class LocalComicsPage extends ConsumerStatefulWidget {
 }
 
 class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
+  final _query = TextEditingController();
+  bool _searching = false;
   bool _opening = false;
   bool _selectingFile = false;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
 
   void _showError(String operation, Object error) {
     if (!mounted) return;
@@ -213,11 +221,29 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
               onOpen: () => _open(comic),
             ),
         ];
+        final query = _query.text.trim().toLowerCase();
+        final visibleEntries = entries
+            .where((entry) => entry.title.toLowerCase().contains(query))
+            .toList();
         final error = comics.error ?? downloaded.error ?? metadata.error;
         return ComicListPage(
           title: '本地',
-          entries: metadata.decorate(entries),
-          onAddToFavorites: metadata.addAction(context, entries),
+          entries: metadata.decorate(visibleEntries),
+          onAddToFavorites: metadata.addAction(context, visibleEntries),
+          header: _searching
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: TextField(
+                    controller: _query,
+                    autofocus: true,
+                    decoration: const InputDecoration(
+                      hintText: '搜索本地漫画',
+                      prefixIcon: Icon(Icons.search),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                )
+              : null,
           loading:
               error == null &&
               (comics.isLoading || downloaded.isLoading || metadata.loading),
@@ -228,7 +254,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
             ref.invalidate(favoritesSnapshotProvider);
             ref.invalidate(historyEntriesProvider);
           },
-          emptyText: '暂无本地漫画',
+          emptyText: query.isEmpty ? '暂无本地漫画' : '未找到匹配的漫画',
           busyMessage: _selectingFile ? '正在选择导入内容…' : busyMessage,
           onDelete: (ids) async {
             await downloads?.deleteChapters(ids);
@@ -238,6 +264,14 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
               groups.isEmpty ? '删除 $count 本漫画？' : '删除 $count 项本地内容？',
           deleteMessage: '',
           actions: [
+            IconButton(
+              tooltip: '搜索本地漫画',
+              onPressed: () => setState(() {
+                _searching = !_searching;
+                if (!_searching) _query.clear();
+              }),
+              icon: const Icon(Icons.search),
+            ),
             IconButton(
               tooltip: '下载',
               onPressed: () => Navigator.of(context).push<void>(
