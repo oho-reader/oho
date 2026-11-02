@@ -1,6 +1,5 @@
-import 'dart:typed_data';
-
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/navigation.dart';
@@ -19,6 +18,7 @@ import '../shared/source_comic_sliver.dart';
 import '../favorites/favorite_selection_page.dart';
 import 'comic_detail_controller.dart';
 import 'comments_page.dart';
+import 'cover_image_page.dart';
 import 'detail_thumbnail_tile.dart';
 import '../../services/comics/comics.dart';
 import '../shared/comic_metadata.dart';
@@ -98,6 +98,21 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       }
     } finally {
       if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  Future<void> _copy(String text) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('已复制')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('复制失败：$error')));
+      }
     }
   }
 
@@ -204,6 +219,21 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         return Scaffold(
           appBar: AppBar(
             title: _scrolled ? Text(controller.details.summary.title) : null,
+            actions: [
+              PopupMenuButton<String>(
+                tooltip: '更多',
+                icon: const Icon(Icons.more_horiz),
+                onSelected: (action) => _copy(
+                  action == 'title'
+                      ? controller.details.summary.title
+                      : controller.details.summary.id,
+                ),
+                itemBuilder: (_) => const [
+                  PopupMenuItem(value: 'title', child: Text('复制标题')),
+                  PopupMenuItem(value: 'id', child: Text('复制ID')),
+                ],
+              ),
+            ],
           ),
           floatingActionButton: _scrolled
               ? FloatingActionButton.small(
@@ -216,154 +246,148 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                   child: const Icon(Icons.arrow_upward),
                 )
               : null,
-          body: RefreshIndicator(
-            onRefresh: controller.refresh,
-            child: CustomScrollView(
-              controller: _scroll,
-              physics: const AlwaysScrollableScrollPhysics(),
-              slivers: [
-                SliverList.builder(
-                  itemCount:
-                      chapterRows + 2 + (thumbs == null ? 0 : thumbRows + 2),
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      return _header(
-                        controller,
-                        previous,
-                        isFavorite,
-                        queued,
-                        queueReady,
-                        store != null &&
-                            !favorites.isLoading &&
-                            !favorites.hasError,
-                      );
-                    }
-                    if (index > chapterRows + 1 && thumbs != null) {
-                      final row = index - chapterRows - 2;
-                      if (row == 0) {
-                        return Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(
-                            '缩略图',
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                        );
-                      }
-                      if (row > thumbRows) {
-                        // Load at the thumbnail boundary, not after recommendations.
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (mounted &&
-                              identical(controller.thumbnails, thumbs) &&
-                              thumbs.error == null) {
-                            thumbs.loadNext();
-                          }
-                        });
-                        return Column(
-                          children: [
-                            if (thumbs.loading)
-                              const Center(child: CircularProgressIndicator()),
-                            if (thumbs.error != null)
-                              _Retry(
-                                message: '缩略图加载失败：${thumbs.error}',
-                                onRetry: thumbs.loadNext,
-                              ),
-                          ],
-                        );
-                      }
+          body: CustomScrollView(
+            controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverList.builder(
+                itemCount:
+                    chapterRows + 2 + (thumbs == null ? 0 : thumbRows + 2),
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return _header(
+                      controller,
+                      previous,
+                      isFavorite,
+                      queued,
+                      queueReady,
+                      store != null &&
+                          !favorites.isLoading &&
+                          !favorites.hasError,
+                    );
+                  }
+                  if (index > chapterRows + 1 && thumbs != null) {
+                    final row = index - chapterRows - 2;
+                    if (row == 0) {
                       return Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                        child: Row(
-                          children: [
-                            for (var column = 0; column < 3; column++)
-                              Expanded(
-                                child:
-                                    (row - 1) * 3 + column >=
-                                        thumbs.items.length
-                                    ? const SizedBox.shrink()
-                                    : DetailThumbnailTile(
-                                        key: ValueKey(
-                                          '${identityHashCode(thumbs)}/${thumbs.items[(row - 1) * 3 + column].id}',
-                                        ),
-                                        thumbnails: thumbs,
-                                        item: thumbs
-                                            .items[(row - 1) * 3 + column],
-                                        onOpen: (item) => _open(
-                                          item.chapterId,
-                                          item.pageIndex,
-                                        ),
-                                      ),
-                              ),
-                          ],
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          '缩略图',
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
                       );
                     }
-                    if (index == chapterRows + 1) {
-                      if (controller.isGallery) return const SizedBox.shrink();
+                    if (row > thumbRows) {
+                      // Load at the thumbnail boundary, not after recommendations.
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted &&
+                            identical(controller.thumbnails, thumbs) &&
+                            thumbs.error == null) {
+                          thumbs.loadNext();
+                        }
+                      });
                       return Column(
                         children: [
-                          if (controller.loadingChapters)
-                            const Padding(
-                              padding: EdgeInsets.all(16),
-                              child: CircularProgressIndicator(),
-                            ),
-                          if (controller.chapterError != null)
+                          if (thumbs.loading)
+                            const Center(child: CircularProgressIndicator()),
+                          if (thumbs.error != null)
                             _Retry(
-                              message: '章节加载失败：${controller.chapterError}',
-                              onRetry: controller.loadChapters,
-                            ),
-                          if (!controller.loadingChapters &&
-                              controller.chapterError == null &&
-                              chapters.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Text('暂无章节'),
-                            ),
-                          if (controller.canExpand || controller.expanded)
-                            _expansionButton(
-                              expanded: controller.expanded,
-                              onPressed: controller.toggleExpanded,
-                              label: controller.expanded
-                                  ? '收起章节'
-                                  : '显示全部 (${controller.groupChapterCount}${controller.directory.complete ? '' : '+'})',
+                              message: '缩略图加载失败：${thumbs.error}',
+                              onRetry: thumbs.loadNext,
                             ),
                         ],
                       );
                     }
-                    final first = (index - 1) * 2;
                     return Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                       child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: _chapterButton(chapters[first], previous),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: first + 1 < chapters.length
-                                ? _chapterButton(chapters[first + 1], previous)
-                                : const SizedBox.shrink(),
-                          ),
+                          for (var column = 0; column < 3; column++)
+                            Expanded(
+                              child:
+                                  (row - 1) * 3 + column >= thumbs.items.length
+                                  ? const SizedBox.shrink()
+                                  : DetailThumbnailTile(
+                                      key: ValueKey(
+                                        '${identityHashCode(thumbs)}/${thumbs.items[(row - 1) * 3 + column].id}',
+                                      ),
+                                      thumbnails: thumbs,
+                                      item:
+                                          thumbs.items[(row - 1) * 3 + column],
+                                      onOpen: (item) =>
+                                          _open(item.chapterId, item.pageIndex),
+                                    ),
+                            ),
                         ],
                       ),
                     );
-                  },
-                ),
-                if (controller.details.related.isNotEmpty) ...[
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-                      child: Text(
-                        '相关推荐',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
+                  }
+                  if (index == chapterRows + 1) {
+                    if (controller.isGallery) return const SizedBox.shrink();
+                    return Column(
+                      children: [
+                        if (controller.loadingChapters)
+                          const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: CircularProgressIndicator(),
+                          ),
+                        if (controller.chapterError != null)
+                          _Retry(
+                            message: '章节加载失败：${controller.chapterError}',
+                            onRetry: controller.loadChapters,
+                          ),
+                        if (!controller.loadingChapters &&
+                            controller.chapterError == null &&
+                            chapters.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(16),
+                            child: Text('暂无章节'),
+                          ),
+                        if (controller.canExpand || controller.expanded)
+                          _expansionButton(
+                            expanded: controller.expanded,
+                            onPressed: controller.toggleExpanded,
+                            label: controller.expanded
+                                ? '收起章节'
+                                : '显示全部 (${controller.groupChapterCount}${controller.directory.complete ? '' : '+'})',
+                          ),
+                      ],
+                    );
+                  }
+                  final first = (index - 1) * 2;
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: _chapterButton(chapters[first], previous),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: first + 1 < chapters.length
+                              ? _chapterButton(chapters[first + 1], previous)
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+              if (controller.details.related.isNotEmpty) ...[
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+                    child: Text(
+                      '相关推荐',
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
-                  SourceComicSliver(comics: controller.details.related),
-                ],
-                const SliverToBoxAdapter(child: SizedBox(height: 96)),
+                ),
+                SourceComicSliver(comics: controller.details.related),
               ],
-            ),
+              const SliverToBoxAdapter(child: SizedBox(height: 96)),
+            ],
           ),
         );
       },
@@ -398,9 +422,20 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                 height: 148,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: _DetailCover(
-                    key: ValueKey('${summary.coverUrl}/${controller.catalog}'),
-                    load: () => controller.catalog.cover(summary),
+                  child: InkWell(
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => CoverImagePage(
+                          load: () => controller.catalog.cover(summary),
+                        ),
+                      ),
+                    ),
+                    child: _DetailCover(
+                      key: ValueKey(
+                        '${summary.coverUrl}/${controller.catalog}',
+                      ),
+                      load: () => controller.catalog.cover(summary),
+                    ),
                   ),
                 ),
               ),
@@ -409,7 +444,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    SelectableText(
                       summary.title,
                       style: theme.textTheme.titleLarge?.copyWith(
                         fontSize: 20,
@@ -667,11 +702,15 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            description,
-            style: style,
-            maxLines: collapsed ? 4 : null,
-            overflow: collapsed ? TextOverflow.ellipsis : TextOverflow.visible,
+          SelectionArea(
+            child: Text(
+              description,
+              style: style,
+              maxLines: collapsed ? 4 : null,
+              overflow: collapsed
+                  ? TextOverflow.ellipsis
+                  : TextOverflow.visible,
+            ),
           ),
           if (canExpand)
             Center(

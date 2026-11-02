@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
@@ -58,19 +59,20 @@ class TagPill extends StatelessWidget {
         onTap: onPressed,
         onLongPress: originalText == null
             ? null
-            : () => showDialog<void>(
-                context: context,
-                builder: (context) => AlertDialog(
-                  title: const Text('原文'),
-                  content: SelectableText(originalText!),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('关闭'),
-                    ),
-                  ],
-                ),
-              ),
+            : () async {
+                try {
+                  await Clipboard.setData(ClipboardData(text: originalText!));
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(const SnackBar(content: Text('已复制')));
+                  }
+                } catch (error) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context)
+                        .showSnackBar(SnackBar(content: Text('复制失败：$error')));
+                  }
+                }
+              },
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: dense

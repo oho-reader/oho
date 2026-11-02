@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,8 +78,24 @@ void main() {
   );
 
   widgetTest(
-    'same translated tags and rows, long press original, original search query',
+    'same translated tags and rows, long press copies original, original search query',
     (tester) async {
+      String? copied;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copied = (call.arguments as Map)['text'] as String;
+          }
+          return null;
+        },
+      );
+      addTearDown(() {
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        );
+      });
       await tester.pumpWidget(
         app(
           const ComicTags(
@@ -96,9 +113,9 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 650));
       await gesture.up();
       await tester.pumpAndSettle();
-      expect(find.text('english'), findsOneWidget);
-      await tester.tap(find.text('关闭'));
-      await tester.pumpAndSettle();
+      expect(copied, 'english');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.text('已复制'), findsOneWidget);
       await tester.tap(find.text('英语'));
       await tester.pumpAndSettle();
       final results = tester.widget<SearchResultsPage>(
