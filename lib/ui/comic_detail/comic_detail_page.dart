@@ -18,6 +18,7 @@ import '../shared/comic_tags.dart';
 import '../favorites/favorite_selection_page.dart';
 import 'comic_detail_controller.dart';
 import 'comic_detail_extras.dart';
+import 'comments_page.dart';
 import 'detail_thumbnail_tile.dart';
 import '../../services/comics/comics.dart';
 import '../shared/comic_metadata.dart';
@@ -62,13 +63,6 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         thumbnails != null &&
         thumbnails.error == null) {
       thumbnails.loadNext();
-    }
-    if (controller.expanded &&
-        !controller.loadingChapters &&
-        controller.chapterError == null &&
-        !controller.directory.complete &&
-        _scroll.position.extentAfter < 400) {
-      controller.loadChapters();
     }
   }
 
@@ -189,6 +183,25 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
+        if (!controller.ready ||
+            favorites.isLoading ||
+            history.isLoading ||
+            readLater.isLoading) {
+          final error = controller.detailError ?? controller.chapterError;
+          return Scaffold(
+            appBar: AppBar(),
+            body: Center(
+              child: error == null
+                  ? const CircularProgressIndicator()
+                  : _Retry(
+                      message: controller.detailError != null
+                          ? '信息加载失败：$error'
+                          : '章节加载失败：$error',
+                      onRetry: controller.refresh,
+                    ),
+            ),
+          );
+        }
         final chapters = controller.isGallery
             ? <ComicChapter>[]
             : controller.visibleChapters;
@@ -399,6 +412,16 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             children: [
               OutlinedButton.icon(
                 style: _secondaryActionStyle,
+                onPressed: !queueReady || _editingReadLater
+                    ? null
+                    : () => _toggleReadLater(queued),
+                icon: Icon(
+                  queued ? Icons.watch_later : Icons.watch_later_outlined,
+                ),
+                label: Text(queued ? '取消稍后再看' : '稍后再看'),
+              ),
+              OutlinedButton.icon(
+                style: _secondaryActionStyle,
                 onPressed: !favoritesReady || _editingFavorite
                     ? null
                     : () => _favorite(isFavorite),
@@ -408,16 +431,17 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                 ),
                 label: Text(isFavorite ? '已收藏' : '收藏'),
               ),
-              OutlinedButton.icon(
-                style: _secondaryActionStyle,
-                onPressed: !queueReady || _editingReadLater
-                    ? null
-                    : () => _toggleReadLater(queued),
-                icon: Icon(
-                  queued ? Icons.watch_later : Icons.watch_later_outlined,
+              if (controller.canComment)
+                OutlinedButton.icon(
+                  style: _secondaryActionStyle,
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CommentsPage(comic: summary.identity),
+                    ),
+                  ),
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  label: const Text('评论'),
                 ),
-                label: Text(queued ? '取消稍后再看' : '稍后再看'),
-              ),
             ],
           ),
           const SizedBox(height: 16),
@@ -518,15 +542,9 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
               ),
             ),
           ],
-          if (controller.loadingDetails) const LinearProgressIndicator(),
           if (details.offline)
             _Retry(
               message: '正在读取离线快照，仅显示已下载内容。源信息更新失败：${details.sourceError}',
-              onRetry: controller.refresh,
-            ),
-          if (controller.detailError != null)
-            _Retry(
-              message: '信息加载失败：${controller.detailError}',
               onRetry: controller.refresh,
             ),
 
@@ -554,10 +572,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             if (details.status?.isNotEmpty == true)
               TagPill(text: details.status!, index: groups.length),
           ],
-          ComicDetailExtras(
-            details: details,
-            canComment: controller.canComment,
-          ),
+          ComicDetailExtras(details: details),
           if (!controller.isGallery) ...[
             const Padding(
               padding: EdgeInsets.only(top: 20, bottom: 12),

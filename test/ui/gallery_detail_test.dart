@@ -258,13 +258,8 @@ void main() {
         await drain(tester);
         expect(find.textContaining('信息加载失败'), findsOneWidget);
         expect(find.textContaining('离线快照'), findsNothing);
-        final button = tester.widget<FilledButton>(
-          find.ancestor(
-            of: find.text('开始阅读'),
-            matching: find.byType(FilledButton),
-          ),
-        );
-        expect(button.onPressed, isNull);
+        expect(find.text('开始阅读'), findsNothing);
+        expect(find.text('重试'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
         await drain(tester);
       });
@@ -274,6 +269,19 @@ void main() {
       (tester) async {
         await tester.runAsync(() async {
           final r = runtime(gallery: gallery);
+          if (!gallery) {
+            r.handlers['getChapters'] = (args) => {
+              'items': [
+                for (
+                  var i = args['cursor'] == null ? 0 : 10;
+                  i < (args['cursor'] == null ? 10 : 11);
+                  i++
+                )
+                  {'id': i == 0 ? 'c' : 'c$i', 'title': '章节$i', 'order': i},
+              ],
+              'nextCursor': args['cursor'] == null ? 'next' : null,
+            };
+          }
           final h = await UiSourceHarness.create(runtime: r);
           addTearDown(h.close);
           final png = Uint8List.fromList(
@@ -308,6 +316,19 @@ void main() {
           expect(find.text('开始阅读'), findsOneWidget);
           expect(find.text('缩略图'), findsNothing);
           expect(find.text('章节'), gallery ? findsNothing : findsOneWidget);
+          final controller = ProviderScope.containerOf(
+            tester.element(find.byType(ComicDetailPage)),
+          ).read(comicDetailControllerProvider(book));
+          expect(controller.ready, isTrue);
+          if (!gallery) {
+            expect(controller.directory.complete, isTrue);
+            expect(controller.directory.items, hasLength(11));
+            expect(controller.visibleChapters, hasLength(10));
+          }
+          expect(
+            r.calls.where((c) => c.$1 == 'getChapter' || c.$1 == 'getGallery'),
+            isEmpty,
+          );
           await tester.tap(find.text('下载'));
           await drain(tester);
           if (gallery) {

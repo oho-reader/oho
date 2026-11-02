@@ -100,7 +100,7 @@ void main() {
   );
 
   testWidgets(
-    'Detail metadata and related navigation connect to read-only paged comments with timeText',
+    'Detail metadata and related navigation connect to appended comments with retry and timeText',
     (tester) async {
       await tester.runAsync(() async {
         final h = await UiSourceHarness.create();
@@ -151,27 +151,32 @@ void main() {
         await tester.pumpAndSettle();
         await tester.drag(find.byType(ListView).first, const Offset(0, 250));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('查看评论'));
+        await tester.ensureVisible(find.text('评论'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('查看评论'));
+        expect(h.runtime.calls.where((c) => c.$1 == 'getComments'), isEmpty);
+        await tester.tap(find.text('评论'));
         await tester.pumpAndSettle();
         expect(find.text('昨天 12:30'), findsOneWidget);
         expect(find.text('<b>评论1</b>'), findsOneWidget);
         expect(find.text('发送'), findsNothing);
         expect(find.text('回复'), findsNothing);
-        await tester.tap(find.text('下一页'));
-        await tester.pumpAndSettle();
+        // A short first page automatically requests page two to fill the view.
         expect(find.textContaining('评论加载失败'), findsOneWidget);
+        expect(find.text('<b>评论1</b>'), findsOneWidget);
         fail = false;
         await tester.tap(find.text('重试'));
         await tester.pumpAndSettle();
+        expect(find.text('<b>评论1</b>'), findsOneWidget);
         expect(find.text('<b>评论2</b>'), findsOneWidget);
-        await tester.tap(find.text('第2/3页'));
-        await tester.pumpAndSettle();
-        await tester.enterText(find.byType(TextFormField), '3');
-        await tester.tap(find.text('确认'));
-        await tester.pumpAndSettle();
         expect(find.text('<b>评论3</b>'), findsOneWidget);
+        expect(find.text('下一页'), findsNothing);
+        expect(find.text('没有更多评论了'), findsOneWidget);
+        expect(
+          h.runtime.calls
+              .where((c) => c.$1 == 'getComments')
+              .map((c) => c.$2['page']),
+          [1, 2, 2, 3],
+        );
         await tester.pumpWidget(const SizedBox());
       });
     },

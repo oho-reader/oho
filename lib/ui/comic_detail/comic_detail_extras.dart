@@ -2,16 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/comics/comics.dart';
 import '../shared/comic_strip.dart';
-import 'comments_page.dart';
 
 class ComicDetailExtras extends StatelessWidget {
-  const ComicDetailExtras({
-    super.key,
-    required this.details,
-    required this.canComment,
-  });
+  const ComicDetailExtras({super.key, required this.details});
   final ComicDetails details;
-  final bool canComment;
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -33,19 +27,6 @@ class ComicDetailExtras extends StatelessWidget {
           ],
         ),
       ],
-      if (canComment)
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: OutlinedButton.icon(
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => CommentsPage(comic: details.summary.identity),
-              ),
-            ),
-            icon: const Icon(Icons.chat_bubble_outline),
-            label: const Text('查看评论'),
-          ),
-        ),
       if (details.related.isNotEmpty) ...[
         Padding(
           padding: const EdgeInsets.only(top: 20, bottom: 12),

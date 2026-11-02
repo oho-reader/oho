@@ -59,6 +59,8 @@ class ComicDetailController extends ChangeNotifier {
   Object? chapterError;
   bool _disposed = false;
   bool _refreshing = false;
+  bool ready = false;
+  int _generation = 0;
 
   List<ComicChapter> get visibleChapters {
     final chapters = _groupChapters.toList();
@@ -76,6 +78,14 @@ class ComicDetailController extends ChangeNotifier {
     // Refresh never races a pending directory page or reverses stale results.
     if (_refreshing || loadingDetails || loadingChapters || _disposed) return;
     _refreshing = true;
+    ready = false;
+    detailError = null;
+    chapterError = null;
+    final generation = ++_generation;
+    thumbnails?.removeListener(_changed);
+    thumbnails?.dispose();
+    thumbnails = null;
+    _changed();
     try {
       directory = catalog.directory(identity, gallery: isGallery);
       await loadDetails();
@@ -84,24 +94,28 @@ class ComicDetailController extends ChangeNotifier {
           ? catalog.downloads!.directory(identity)
           : catalog.directory(identity, gallery: isGallery);
       if (!isGallery) await loadChapters();
-      thumbnails?.removeListener(_changed);
-      thumbnails?.dispose();
-      thumbnails = null;
-      try {
-        final result = await catalog.thumbnails(details.summary);
-        if (_disposed) {
-          result?.dispose();
-          return;
-        }
-        thumbnails = result;
-        result?.addListener(_changed);
-        await result?.loadNext();
-      } catch (_) {
-        // An unavailable source must not break the existing detail actions.
-      }
-      _changed();
+      if (chapterError != null || _disposed) return;
+      ready = true;
+      unawaited(_prepareThumbnails(generation));
     } finally {
       _refreshing = false;
+      _changed();
+    }
+  }
+
+  Future<void> _prepareThumbnails(int generation) async {
+    try {
+      final result = await catalog.thumbnails(details.summary);
+      if (_disposed || generation != _generation) {
+        result?.dispose();
+        return;
+      }
+      thumbnails = result;
+      result?.addListener(_changed);
+      // Metadata pages and image bytes load only as the user approaches them.
+      _changed();
+    } catch (_) {
+      // Optional thumbnails must not block the detail page.
     }
   }
 
@@ -135,18 +149,8 @@ class ComicDetailController extends ChangeNotifier {
     chapterError = null;
     _changed();
     try {
-      final target = directory;
-      if (descending) {
-        await target.loadAll();
-      } else {
-        do {
-          await target.loadNext();
-        } while (!_disposed && target.items.length < 10 && !target.complete);
-        // Discover every group before presenting tabs or per-group counts.
-        if (!_disposed && target.items.any((c) => c.groupId != null)) {
-          await target.loadAll();
-        }
-      }
+      // Fetch directory metadata only, never chapter content or page images.
+      await directory.loadAll();
     } catch (error) {
       if (!_disposed) chapterError = error;
     } finally {
