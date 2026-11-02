@@ -8,7 +8,13 @@ import '../comics/comics.dart';
 import '../sources/filter_selection.dart';
 
 class ExploreCatalogModel extends ChangeNotifier {
-  ExploreCatalogModel._(this._sources, this._store, this._order, this._filters);
+  ExploreCatalogModel._(
+    this._sources,
+    this._store,
+    this._order,
+    this._filters,
+    this._disabled,
+  );
   final SourceFilterSelections _filters;
   static const filtersStorageKey = 'explore.filters';
 
@@ -28,6 +34,8 @@ class ExploreCatalogModel extends ChangeNotifier {
   }
 
   static const storageKey = 'explore.order';
+  static const disabledStorageKey = 'explore.disabled';
+  final Set<String> _disabled;
   final SourcesModel _sources;
   final PreferencesRepository _store;
   final List<String> _order;
@@ -36,7 +44,26 @@ class ExploreCatalogModel extends ChangeNotifier {
   bool _disposed = false;
   String? _error;
 
-  List<SourceExplore> get entries => List.unmodifiable(_entries);
+  List<SourceExplore> get allEntries => List.unmodifiable(_entries);
+  List<SourceExplore> get entries =>
+      List.unmodifiable(_entries.where((entry) => isEnabled(entry.key)));
+
+  bool isEnabled(String key) => !_disabled.contains(key);
+
+  Future<void> setEnabled(String key, bool enabled) {
+    if (!_entries.any((entry) => entry.key == key) ||
+        isEnabled(key) == enabled) {
+      return Future.value();
+    }
+    if (enabled) {
+      _disabled.remove(key);
+    } else {
+      _disabled.add(key);
+    }
+    notifyListeners();
+    return _save();
+  }
+
   String? get error => _error;
   Future<void> get saved => _pendingWrite;
 
@@ -51,6 +78,7 @@ class ExploreCatalogModel extends ChangeNotifier {
       store,
       raw.toSet().toList(),
       SourceFilterSelections(await store.getString(filtersStorageKey)),
+      (await store.getStringList(disabledStorageKey) ?? []).toSet(),
     );
     catalog._sync();
     sources.addListener(catalog._sync);
@@ -97,9 +125,11 @@ class ExploreCatalogModel extends ChangeNotifier {
   Future<void> _save() {
     final snapshot = List<String>.of(_order);
     final filters = _filters.json;
+    final disabled = _disabled.toList();
     return _pendingWrite = _pendingWrite.then((_) async {
       try {
         await _store.setStringList(storageKey, snapshot);
+        await _store.setStringList(disabledStorageKey, disabled);
         await _store.setString(filtersStorageKey, filters);
         if (!_disposed) {
           _error = null;
@@ -107,7 +137,7 @@ class ExploreCatalogModel extends ChangeNotifier {
         }
       } catch (_) {
         if (!_disposed) {
-          _error = '未能保存探索排序，重启后可能丢失';
+          _error = '未能保存探索设置，重启后可能丢失';
           notifyListeners();
         }
       }

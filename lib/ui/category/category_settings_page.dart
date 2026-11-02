@@ -31,7 +31,7 @@ class CategorySettingsPage extends ConsumerWidget {
           return ListenableBuilder(
             listenable: catalog.model,
             builder: (context, _) {
-              final entries = catalog.entries;
+              final entries = catalog.model.allEntries;
               return Column(
                 children: [
                   if (catalog.error != null)
@@ -60,6 +60,13 @@ class CategorySettingsPage extends ConsumerWidget {
                                 ),
                               ),
                               title: Text(entries[index].name),
+                              trailing: Switch(
+                                value: catalog.model.isEnabled(
+                                  entries[index].id,
+                                ),
+                                onChanged: (enabled) => catalog.model
+                                    .setEnabled(entries[index].id, enabled),
+                              ),
                             ),
                           ),
                   ),

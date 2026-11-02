@@ -12,7 +12,7 @@ class SearchSettingsPage extends StatelessWidget {
     body: ListView(
       children: [
         ListTile(
-          title: const Text('漫画源排序'),
+          title: const Text('漫画源管理'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(

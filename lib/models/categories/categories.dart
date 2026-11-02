@@ -28,6 +28,7 @@ class CategoryCatalogModel extends ChangeNotifier {
     this._selectedId,
     this._order,
     this._filters,
+    this._disabled,
   );
   final SourceFilterSelections _filters;
   static const filtersStorageKey = 'category.filters';
@@ -58,6 +59,8 @@ class CategoryCatalogModel extends ChangeNotifier {
 
   static const storageKey = 'category.source';
   static const orderStorageKey = 'category.order';
+  static const disabledStorageKey = 'category.disabled';
+  final Set<String> _disabled;
   final SourcesModel _sources;
   final PreferencesRepository _store;
   String? _selectedId;
@@ -67,9 +70,28 @@ class CategoryCatalogModel extends ChangeNotifier {
   bool _disposed = false;
   String? error;
 
-  List<CategorySource> get entries => List.unmodifiable(_entries);
+  List<CategorySource> get allEntries => List.unmodifiable(_entries);
+  List<CategorySource> get entries =>
+      List.unmodifiable(_entries.where((entry) => isEnabled(entry.id)));
   CategorySource? get selected =>
-      _entries.where((entry) => entry.id == _selectedId).firstOrNull;
+      entries.where((entry) => entry.id == _selectedId).firstOrNull;
+
+  bool isEnabled(String id) => !_disabled.contains(id);
+
+  Future<void> setEnabled(String id, bool enabled) {
+    if (!_entries.any((entry) => entry.id == id) || isEnabled(id) == enabled) {
+      return Future.value();
+    }
+    if (enabled) {
+      _disabled.remove(id);
+    } else {
+      _disabled.add(id);
+    }
+    if (selected == null) _selectedId = entries.firstOrNull?.id;
+    notifyListeners();
+    return _saveOrder();
+  }
+
   Future<void> get saved => _saved;
 
   static Future<CategoryCatalogModel> load(
@@ -83,6 +105,7 @@ class CategoryCatalogModel extends ChangeNotifier {
       await store.getString(storageKey),
       (await store.getStringList(orderStorageKey) ?? []).toSet().toList(),
       SourceFilterSelections(await store.getString(filtersStorageKey)),
+      (await store.getStringList(disabledStorageKey) ?? []).toSet(),
     );
     catalog._sync();
     sources.addListener(catalog._sync);
@@ -109,13 +132,13 @@ class CategoryCatalogModel extends ChangeNotifier {
               entries[i].revision != _entries[i].revision,
         );
     _entries = entries;
-    if (selected == null) _selectedId = entries.firstOrNull?.id;
+    if (selected == null) _selectedId = this.entries.firstOrNull?.id;
     if (added) unawaited(_saveOrder());
     if (changed) notifyListeners();
   }
 
   void select(String id) {
-    if (id == _selectedId || !_entries.any((entry) => entry.id == id)) return;
+    if (id == _selectedId || !entries.any((entry) => entry.id == id)) return;
     _selectedId = id;
     notifyListeners();
     _saved = _saved.then((_) async {
@@ -151,9 +174,11 @@ class CategoryCatalogModel extends ChangeNotifier {
     final snapshot = List<String>.of(_order);
     final filters = _filters.json;
     final selectedId = _selectedId;
+    final disabled = _disabled.toList();
     return _saved = _saved.then((_) async {
       try {
         await _store.setStringList(orderStorageKey, snapshot);
+        await _store.setStringList(disabledStorageKey, disabled);
         await _store.setString(filtersStorageKey, filters);
         if (selectedId != null) await _store.setString(storageKey, selectedId);
         if (!_disposed) {
@@ -162,7 +187,7 @@ class CategoryCatalogModel extends ChangeNotifier {
         }
       } catch (_) {
         if (!_disposed) {
-          error = '未能保存分类排序，重启后可能丢失';
+          error = '未能保存分类设置，重启后可能丢失';
           notifyListeners();
         }
       }

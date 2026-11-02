@@ -10,7 +10,7 @@ class SearchSourceOrderPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = ref.watch(searchCatalogProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('漫画源排序')),
+      appBar: AppBar(title: const Text('漫画源管理')),
       body: catalog.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(
@@ -24,7 +24,7 @@ class SearchSourceOrderPage extends ConsumerWidget {
             : ListenableBuilder(
                 listenable: catalog,
                 builder: (context, _) {
-                  final entries = catalog.entries;
+                  final entries = catalog.model.allEntries;
                   return Column(
                     children: [
                       if (catalog.error case final message?)
@@ -55,6 +55,13 @@ class SearchSourceOrderPage extends ConsumerWidget {
                                     ),
                                   ),
                                   title: Text(entries[index].name),
+                                  trailing: Switch(
+                                    value: catalog.model.isEnabled(
+                                      entries[index].id,
+                                    ),
+                                    onChanged: (enabled) => catalog.model
+                                        .setEnabled(entries[index].id, enabled),
+                                  ),
                                 ),
                               ),
                       ),

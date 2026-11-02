@@ -14,6 +14,7 @@ class SearchCatalogModel extends ChangeNotifier {
     this._selectedId,
     this._filters,
     this._order,
+    this._disabled,
   );
 
   static const storageKey = 'search.preferences';
@@ -24,6 +25,7 @@ class SearchCatalogModel extends ChangeNotifier {
   String? _selectedId;
   final Map<String, Map<String, Object?>> _filters;
   final List<String> _order;
+  final Set<String> _disabled;
 
   Map<String, Object?> filtersFor(String sourceId) {
     final source = _entries.where((entry) => entry.id == sourceId).firstOrNull;
@@ -52,7 +54,7 @@ class SearchCatalogModel extends ChangeNotifier {
   /// Commit a dialog's selection in one notification so consumers never search
   /// with a partially applied source/filter combination.
   bool applySelection(String sourceId, Map<String, Object?> values) {
-    final source = _entries.where((entry) => entry.id == sourceId).firstOrNull;
+    final source = entries.where((entry) => entry.id == sourceId).firstOrNull;
     if (source == null) return false;
     final current = filtersFor(sourceId);
     _filters[sourceId] = {
@@ -74,9 +76,28 @@ class SearchCatalogModel extends ChangeNotifier {
   String? _error;
 
   List<String> get history => List.unmodifiable(_history);
-  List<SearchSource> get entries => List.unmodifiable(_entries);
+  List<SearchSource> get allEntries => List.unmodifiable(_entries);
+  List<SearchSource> get entries =>
+      List.unmodifiable(_entries.where((entry) => isEnabled(entry.id)));
   SearchSource? get selected =>
-      _entries.where((entry) => entry.id == _selectedId).firstOrNull;
+      entries.where((entry) => entry.id == _selectedId).firstOrNull;
+
+  bool isEnabled(String id) => !_disabled.contains(id);
+
+  Future<void> setEnabled(String id, bool enabled) {
+    if (!_entries.any((entry) => entry.id == id) || isEnabled(id) == enabled) {
+      return Future.value();
+    }
+    if (enabled) {
+      _disabled.remove(id);
+    } else {
+      _disabled.add(id);
+    }
+    if (selected == null) _selectedId = entries.firstOrNull?.id;
+    notifyListeners();
+    return _save();
+  }
+
   String? get error => _error;
   Future<void> get saved => _pendingWrite;
 
@@ -123,6 +144,9 @@ class SearchCatalogModel extends ChangeNotifier {
       data['order'] is List
           ? (data['order'] as List).whereType<String>().toSet().toList()
           : [],
+      data['disabled'] is List
+          ? (data['disabled'] as List).whereType<String>().toSet()
+          : <String>{},
     );
     catalog._sync();
     sources.addListener(catalog._sync);
@@ -151,7 +175,7 @@ class SearchCatalogModel extends ChangeNotifier {
               entries[i].revision != _entries[i].revision,
         );
     _entries = entries;
-    if (selected == null) _selectedId = entries.firstOrNull?.id;
+    if (selected == null) _selectedId = this.entries.firstOrNull?.id;
     if (added) unawaited(_save());
     if (changed) notifyListeners();
   }
@@ -170,7 +194,7 @@ class SearchCatalogModel extends ChangeNotifier {
   }
 
   void select(String id) {
-    if (id == _selectedId || !_entries.any((entry) => entry.id == id)) return;
+    if (id == _selectedId || !entries.any((entry) => entry.id == id)) return;
     _selectedId = id;
     notifyListeners();
     unawaited(_save());
@@ -204,6 +228,7 @@ class SearchCatalogModel extends ChangeNotifier {
       'history': _history,
       'filters': _filters,
       'order': _order,
+      'disabled': _disabled.toList(),
     });
     return _pendingWrite = _pendingWrite.then((_) async {
       try {
