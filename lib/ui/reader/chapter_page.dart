@@ -1,28 +1,34 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 
 import '../shared/loading_overlay.dart';
 
 import '../../services/comics/comics.dart';
 import '../shared/chapter_group_selector.dart';
 
-Future<String?> showReaderChapters(
+Future<String?> openReaderChapters(
   BuildContext context,
   ComicDirectoryService directory,
   String current,
-) => showDialog<String>(
-  context: context,
-  builder: (_) => _ChapterDialog(directory: directory, current: current),
+) => Navigator.of(context).push<String>(
+  MaterialPageRoute(
+    builder: (_) => ChapterPage(directory: directory, current: current),
+  ),
 );
 
-class _ChapterDialog extends StatefulWidget {
-  const _ChapterDialog({required this.directory, required this.current});
+class ChapterPage extends StatefulWidget {
+  const ChapterPage({
+    super.key,
+    required this.directory,
+    required this.current,
+  });
   final ComicDirectoryService directory;
   final String current;
   @override
-  State<_ChapterDialog> createState() => _ChapterDialogState();
+  State<ChapterPage> createState() => _ChapterPageState();
 }
 
-class _ChapterDialogState extends State<_ChapterDialog> {
+class _ChapterPageState extends State<ChapterPage> {
   bool _loading = false;
   final _descendingGroups = <String?>{};
   String? _selectedGroup;
@@ -84,10 +90,10 @@ class _ChapterDialogState extends State<_ChapterDialog> {
   Widget build(BuildContext context) {
     final items = widget.directory.groupItems(_group);
     final ordered = _descending ? items.reversed.toList() : items;
-    return AlertDialog(
-      title: Row(
-        children: [
-          const Expanded(child: Text('章节')),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('章节'),
+        actions: [
           TextButton(
             onPressed: _loading
                 ? null
@@ -109,9 +115,7 @@ class _ChapterDialogState extends State<_ChapterDialog> {
           ),
         ],
       ),
-      content: SizedBox(
-        width: 440,
-        height: 420,
+      body: SafeArea(
         child: LoadingOverlay(
           loading: _loading,
           child: Column(
@@ -128,20 +132,13 @@ class _ChapterDialogState extends State<_ChapterDialog> {
                         }),
                 ),
               Expanded(
-                child: ListView.builder(
-                  itemCount: ordered.length,
-                  itemBuilder: (context, index) {
-                    final chapter = ordered[index];
-                    return ListTile(
-                      title: Text(chapter.title),
-                      selected: chapter.id == widget.current,
-                      trailing: chapter.id == widget.current
-                          ? const Icon(Icons.bookmark)
-                          : null,
-                      onTap: () => Navigator.pop(context, chapter.id),
-                    );
-                  },
-                ),
+                child: ordered.isEmpty || (_loading && !_groupInitialized)
+                    ? const SizedBox.shrink()
+                    : _ChapterList(
+                        key: ValueKey((_group, _descending, _groupInitialized)),
+                        chapters: ordered,
+                        current: widget.current,
+                      ),
               ),
               if (_error != null) Text('加载失败：$_error'),
               if (!widget.directory.complete)
@@ -153,12 +150,87 @@ class _ChapterDialogState extends State<_ChapterDialog> {
           ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('关闭'),
+    );
+  }
+}
+
+class _ChapterList extends StatefulWidget {
+  const _ChapterList({
+    super.key,
+    required this.chapters,
+    required this.current,
+  });
+
+  final List<ComicChapter> chapters;
+  final String current;
+
+  @override
+  State<_ChapterList> createState() => _ChapterListState();
+}
+
+class _ChapterListState extends State<_ChapterList> {
+  bool _ready = false;
+  bool _positionScheduled = false;
+  bool _fromStart = false;
+
+  void _preparePosition(BuildContext context) {
+    if (_positionScheduled) return;
+    _positionScheduled = true;
+    final position = Scrollable.of(context).position;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // A directory that fits on screen must start at the top. The indexed
+      // viewport otherwise preserves its anchor and leaves space above it.
+      if (!_fromStart &&
+          widget.current != widget.chapters.first.id &&
+          position.minScrollExtent == position.maxScrollExtent) {
+        setState(() {
+          _fromStart = true;
+          _positionScheduled = false;
+        });
+        return;
+      }
+      // The indexed list can initially place the target past its scroll bounds.
+      // Clamp before revealing it instead of showing the ballistic correction.
+      if (position.outOfRange) {
+        position.jumpTo(
+          position.pixels.clamp(
+            position.minScrollExtent,
+            position.maxScrollExtent,
+          ),
+        );
+      }
+      setState(() => _ready = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentIndex = widget.chapters.indexWhere(
+      (c) => c.id == widget.current,
+    );
+    final colors = Theme.of(context).colorScheme;
+    return Opacity(
+      opacity: _ready ? 1 : 0,
+      child: ScrollablePositionedList.builder(
+        key: ValueKey(_fromStart),
+        initialScrollIndex: _fromStart || currentIndex < 0 ? 0 : currentIndex,
+        initialAlignment: !_fromStart && currentIndex > 0 ? 0.5 : 0,
+        itemCount: widget.chapters.length,
+        itemBuilder: (_, index) => Builder(
+          builder: (context) {
+            _preparePosition(context);
+            final chapter = widget.chapters[index];
+            return ListTile(
+              title: Text(chapter.title),
+              selected: chapter.id == widget.current,
+              selectedColor: colors.primary,
+              selectedTileColor: colors.primaryContainer,
+              onTap: () => Navigator.pop(context, chapter.id),
+            );
+          },
         ),
-      ],
+      ),
     );
   }
 }

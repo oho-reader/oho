@@ -6,7 +6,7 @@ import '../services/comics/comics.dart';
 import '../models/history/history.dart';
 import '../services/reader/reader.dart';
 import '../models/read_later/read_later.dart';
-import '../ui/reader/chapter_dialog.dart';
+import '../ui/reader/chapter_page.dart';
 import '../ui/reader/reader_page.dart';
 import '../ui/reader/reader_settings_page.dart';
 
@@ -116,7 +116,7 @@ class _ReadingRouteState extends State<_ReadingRoute> {
 
   Future<void> _choose() async {
     if (_switching) return;
-    final id = await showReaderChapters(
+    final id = await openReaderChapters(
       context,
       widget.directory!,
       _session.chapterId,
