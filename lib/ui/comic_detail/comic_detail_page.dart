@@ -14,6 +14,7 @@ import '../read_later/read_later_controller.dart';
 import '../shared/chapter_group_selector.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_tags.dart';
+import '../shared/comic_rating.dart';
 import '../shared/source_comic_sliver.dart';
 import '../favorites/favorite_selection_page.dart';
 import 'comic_detail_controller.dart';
@@ -215,7 +216,9 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             : controller.visibleChapters;
         final thumbs = controller.thumbnails;
         final chapterRows = (chapters.length + 1) ~/ 2;
-        final thumbRows = ((thumbs?.items.length ?? 0) + 2) ~/ 3;
+        const thumbColumns = 2;
+        final thumbRows =
+            ((thumbs?.items.length ?? 0) + thumbColumns - 1) ~/ thumbColumns;
         return Scaffold(
           appBar: AppBar(
             title: _scrolled ? Text(controller.details.summary.title) : null,
@@ -272,7 +275,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                       return Padding(
                         padding: const EdgeInsets.all(16),
                         child: Text(
-                          '缩略图',
+                          '预览',
                           style: Theme.of(context).textTheme.titleLarge,
                         ),
                       );
@@ -302,18 +305,21 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                       child: Row(
                         children: [
-                          for (var column = 0; column < 3; column++)
+                          for (var column = 0; column < thumbColumns; column++)
                             Expanded(
                               child:
-                                  (row - 1) * 3 + column >= thumbs.items.length
+                                  (row - 1) * thumbColumns + column >=
+                                      thumbs.items.length
                                   ? const SizedBox.shrink()
                                   : DetailThumbnailTile(
                                       key: ValueKey(
-                                        '${identityHashCode(thumbs)}/${thumbs.items[(row - 1) * 3 + column].id}',
+                                        '${identityHashCode(thumbs)}/${thumbs.items[(row - 1) * thumbColumns + column].id}',
                                       ),
                                       thumbnails: thumbs,
                                       item:
-                                          thumbs.items[(row - 1) * 3 + column],
+                                          thumbs.items[(row - 1) *
+                                                  thumbColumns +
+                                              column],
                                       onOpen: (item) =>
                                           _open(item.chapterId, item.pageIndex),
                                     ),
@@ -451,7 +457,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    ComicMetadata(comic: summary),
+                    ComicMetadata(comic: summary, showRating: false),
                     const SizedBox(height: 8),
                     Text(
                       summary.sourceId,
@@ -609,8 +615,15 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             _sectionHeading('简介'),
             _description(details.description!),
           ],
-          if (groups.isNotEmpty || details.status?.isNotEmpty == true) ...[
+          if (summary.rating != null ||
+              groups.isNotEmpty ||
+              details.status?.isNotEmpty == true) ...[
             _sectionHeading('信息'),
+            if (summary.rating case final rating?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: ComicRatingStars(rating: rating),
+              ),
             for (final (index, entry) in groups.entries.indexed)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),

@@ -312,9 +312,20 @@ void main() {
           );
           await drain(tester);
           expect(find.text('副标题'), findsOneWidget);
-          expect(find.text('4.7/5 (99人)'), findsOneWidget);
+          expect(find.text('4.7/5 (99人)'), findsNothing);
+          expect(find.byType(ComicRatingStars), findsOneWidget);
+          expect(
+            tester
+                .widget<ComicRatingStars>(find.byType(ComicRatingStars))
+                .stars,
+            4.7,
+          );
+          expect(
+            tester.getTopLeft(find.byType(ComicRatingStars)).dy,
+            greaterThan(tester.getTopLeft(find.text('信息')).dy),
+          );
           expect(find.text('开始阅读'), findsOneWidget);
-          expect(find.text('缩略图'), findsNothing);
+          expect(find.text('预览'), findsNothing);
           expect(find.text('章节'), gallery ? findsNothing : findsOneWidget);
           final controller = ProviderScope.containerOf(
             tester.element(find.byType(ComicDetailPage)),
@@ -461,6 +472,30 @@ void main() {
             .state<ScrollableState>(find.byType(Scrollable).first)
             .position
             .pixels;
+        final tileFinder = find.byKey(target.key!);
+        final previewImage = tester
+            .widget<Image>(
+              find.descendant(of: tileFinder, matching: find.byType(Image)),
+            )
+            .image;
+        final scroll = tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position;
+        scroll.jumpTo(0);
+        await drain(tester);
+        expect(tileFinder, findsNothing);
+        expect(
+          (await previewImage.obtainCacheStatus(
+            configuration: ImageConfiguration.empty,
+          ))?.keepAlive,
+          isTrue,
+        );
+        scroll.jumpTo(detailScroll);
+        await tester.pump();
+        expect(
+          find.descendant(of: tileFinder, matching: find.byType(Image)),
+          findsOneWidget,
+        );
         target.onOpen(target.item);
         await drain(tester);
         expect(

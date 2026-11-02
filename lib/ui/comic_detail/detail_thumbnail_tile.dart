@@ -33,54 +33,58 @@ class _DetailThumbnailTileState extends State<DetailThumbnailTile> {
   }
 
   @override
-  void dispose() {
-    _image?.evict();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.all(4),
-    child: AspectRatio(
-      aspectRatio: 0.7,
-      child: FutureBuilder<Uint8List>(
-        future: _bytes,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return TextButton(onPressed: _retry, child: const Text('重试'));
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (!identical(_encoded, snapshot.data)) {
-            _encoded = snapshot.data;
-            _image = ResizeImage.resizeIfNeeded(
-              240,
-              null,
-              comicImageProvider(_encoded!),
-            );
-          }
-          return InkWell(
-            onTap: () => widget.onOpen(widget.item),
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image(
-                  image: _image!,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) =>
-                      TextButton(onPressed: _retry, child: const Text('重试')),
-                ),
-                Positioned(
-                  bottom: 0,
-                  right: 0,
-                  child: Text('${widget.item.pageIndex + 1}'),
-                ),
-              ],
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AspectRatio(
+          aspectRatio: 0.7,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.surfaceContainerLow,
+              border: Border.all(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
             ),
-          );
-        },
-      ),
+            child: FutureBuilder<Uint8List>(
+              future: _bytes,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return TextButton(onPressed: _retry, child: const Text('重试'));
+                }
+                if (!snapshot.hasData) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (!identical(_encoded, snapshot.data)) {
+                  _encoded = snapshot.data;
+                  _image = ResizeImage.resizeIfNeeded(
+                    240,
+                    null,
+                    comicImageProvider(_encoded!),
+                  );
+                }
+                return InkWell(
+                  onTap: () => widget.onOpen(widget.item),
+                  child: Image(
+                    image: _image!,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) =>
+                        TextButton(onPressed: _retry, child: const Text('重试')),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '${widget.item.pageIndex + 1}',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
     ),
   );
 }

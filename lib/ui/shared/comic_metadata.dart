@@ -4,8 +4,9 @@ import '../../models/comics/comics.dart';
 
 /// Detail and horizontal-card metadata. Vertical rows have their own fixed style.
 class ComicMetadata extends StatelessWidget {
-  const ComicMetadata({super.key, required this.comic});
+  const ComicMetadata({super.key, required this.comic, this.showRating = true});
   final ComicSummary comic;
+  final bool showRating;
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
@@ -18,7 +19,7 @@ class ComicMetadata extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodySmall,
         ),
-      if (comic.rating case final rating?)
+      if (comic.rating case final rating? when showRating)
         Text(
           '${rating.value}/${rating.max}${rating.count == null ? '' : ' (${rating.count}人)'}',
           maxLines: 1,

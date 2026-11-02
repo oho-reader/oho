@@ -473,6 +473,9 @@ void main() {
           thumbnails.bytes(target('b', 2)),
         ]);
         expect(reads, 1);
+        Uint8List? cached;
+        thumbnails.bytes(target('a', 0)).then((value) => cached = value);
+        expect(identical(cached, images[0]), isTrue);
         final red = img.decodePng(images[0])!;
         final blue = img.decodePng(images[1])!;
         expect(red.width, 2);
@@ -488,8 +491,23 @@ void main() {
         ]);
         expect(peak, lessThanOrEqualTo(3));
         final count = reads;
+        expect(
+          identical(await thumbnails.bytes(target('a', 0)), images[0]),
+          isTrue,
+        );
+        expect(reads, count);
+        thumbnails.invalidate(target('a', 0));
         await thumbnails.bytes(target('a', 0));
         expect(reads, count + 1);
+        await Future.wait([
+          for (var i = 0; i < 128; i++)
+            thumbnails.bytes(
+              target('evict$i', 0, url: 'https://example.org/evict$i'),
+            ),
+        ]);
+        final afterEviction = reads;
+        await thumbnails.bytes(target('a', 0));
+        expect(reads, afterEviction + 1);
         thumbnails.dispose();
         await expectLater(thumbnails.bytes(target('a', 0)), throwsStateError);
         final gate = Completer<void>();
