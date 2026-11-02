@@ -126,26 +126,33 @@ void main() {
   );
 
   test(
-    'Formatted display counts survive validation and detail merging',
+    'Display-only metadata tags survive validation and detail merging',
     () async {
       final comics = ComicsService(sources: sources);
       runtime.handlers['getComic'] = (_) => {
         'id': '1',
         'title': 'One',
-        'viewCount': '1.2万',
-        'likeCount': '1,234',
+        'tags': [
+          {'kind': 'info', 'group': '浏览', 'name': '1.2万'},
+          {'kind': 'info', 'group': '点赞', 'name': '1,234'},
+        ],
       };
       final details = await comics.details(
         const ComicSummary(sourceId: 'example.demo', id: '1', title: 'One'),
       );
-      expect(details.viewCount, '1.2万');
-      expect(details.likeCount, '1,234');
+      expect(details.summary.tags.map((tag) => tag.name), ['1.2万', '1,234']);
+      expect(
+        details.summary.tags.every((tag) => tag.searchQuery == null),
+        isTrue,
+      );
       for (final invalid in [-1, 1.5, true, '', '  ']) {
         expect(
           () => validateSourceResult('getComic', {
             'id': '1',
             'title': 'One',
-            'viewCount': invalid,
+            'tags': [
+              {'kind': 'info', 'group': '浏览', 'name': invalid},
+            ],
           }),
           throwsA(isA<SourceException>()),
         );
@@ -220,26 +227,29 @@ void main() {
       runtime.handlers['getComic'] = (_) => {
         'id': '1',
         'title': 'One',
-        'updatedAt': '2026-01-01T00:00:00Z',
-        'viewCount': 0,
-        'likeCount': 12,
+        'tags': [
+          {'kind': 'info', 'group': '更新', 'name': '2026-01-01'},
+          {'kind': 'info', 'group': '浏览', 'name': '0'},
+          {'kind': 'info', 'group': '点赞', 'name': '12'},
+        ],
         'related': [
           {'id': '2', 'title': 'Two'},
         ],
       };
       final details = await comics.details(summary);
-      expect(details.likeCount, 12);
+      expect(details.summary.tagGroups['点赞']!.single.name, '12');
       expect(details.related.single.id, '2');
       runtime.handlers['getComic'] = (_) => {
         'id': '1',
         'title': 'One',
-        'likeCount': null,
         'related': null,
       };
       final next = await comics.details(summary, previousDetails: details);
-      expect(next.likeCount, isNull);
-      expect(next.viewCount, 0);
-      expect(next.updatedAt, details.updatedAt);
+      expect(next.summary.tags.map((tag) => tag.name), [
+        '2026-01-01',
+        '0',
+        '12',
+      ]);
       expect(next.related, isEmpty);
       runtime.handlers['getComments'] = (args) => {
         'items': [

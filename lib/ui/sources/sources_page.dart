@@ -1,5 +1,8 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../shared/loading_overlay.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
@@ -160,35 +163,41 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                 listenable: catalog.model,
                 builder: (context, _) {
                   final sources = catalog.installed;
-                  return Column(
-                    children: [
-                      if (_busy) const LinearProgressIndicator(),
-                      Expanded(
-                        child: sources.isEmpty
-                            ? const Center(child: Text('暂无漫画源'))
-                            : ReorderableListView(
-                                padding: EdgeInsets.fromLTRB(
-                                  8,
-                                  0,
-                                  8,
-                                  MediaQuery.paddingOf(context).bottom + 16,
+                  return LoadingOverlay(
+                    loading: _busy,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: sources.isEmpty
+                              ? const Center(child: Text('暂无漫画源'))
+                              : ReorderableListView(
+                                  padding: EdgeInsets.fromLTRB(
+                                    8,
+                                    0,
+                                    8,
+                                    MediaQuery.paddingOf(context).bottom + 16,
+                                  ),
+                                  buildDefaultDragHandles: false,
+                                  onReorderItem: (oldIndex, newIndex) {
+                                    if (_locked) return;
+                                    final ids = sources
+                                        .map((s) => s.manifest.id)
+                                        .toList();
+                                    ids.insert(
+                                      newIndex,
+                                      ids.removeAt(oldIndex),
+                                    );
+                                    _run(() => catalog.reorder(ids));
+                                  },
+                                  children: [
+                                    for (final (index, source)
+                                        in sources.indexed)
+                                      _sourceSection(catalog, source, index),
+                                  ],
                                 ),
-                                buildDefaultDragHandles: false,
-                                onReorderItem: (oldIndex, newIndex) {
-                                  if (_locked) return;
-                                  final ids = sources
-                                      .map((s) => s.manifest.id)
-                                      .toList();
-                                  ids.insert(newIndex, ids.removeAt(oldIndex));
-                                  _run(() => catalog.reorder(ids));
-                                },
-                                children: [
-                                  for (final (index, source) in sources.indexed)
-                                    _sourceSection(catalog, source, index),
-                                ],
-                              ),
-                      ),
-                    ],
+                        ),
+                      ],
+                    ),
                   );
                 },
               ),

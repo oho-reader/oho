@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../shared/loading_overlay.dart';
+
 import '../../services/comics/comics.dart';
 import '../../services/downloads/downloads.dart';
 import '../shared/chapter_group_selector.dart';
@@ -164,63 +166,68 @@ class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          if (widget.directory.hasGroups)
-            ChapterGroupSelector(
-              groups: widget.directory.groups,
-              selected: _group,
-              onSelected: _saving || _loading
-                  ? null
-                  : (id) => setState(() {
-                      _selectedGroup = id;
-                      _hasSelectedGroup = true;
-                    }),
+      body: LoadingOverlay(
+        loading: _loading || _saving,
+        child: Column(
+          children: [
+            if (widget.directory.hasGroups)
+              ChapterGroupSelector(
+                groups: widget.directory.groups,
+                selected: _group,
+                onSelected: _saving || _loading
+                    ? null
+                    : (id) => setState(() {
+                        _selectedGroup = id;
+                        _hasSelectedGroup = true;
+                      }),
+              ),
+            if (!widget.directory.complete)
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Text('目录尚未加载完整'),
+              ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: _visible.length,
+                itemBuilder: (context, index) {
+                  final chapter = _visible[index];
+                  final available = _available(chapter);
+                  return CheckboxListTile(
+                    controlAffinity: ListTileControlAffinity.trailing,
+                    title: Text(chapter.title),
+                    subtitle: available
+                        ? null
+                        : Text(
+                            widget.downloads.contains(
+                                  widget.comic.identity,
+                                  chapter.id,
+                                )
+                                ? '已下载'
+                                : '已在下载队列',
+                          ),
+                    value: available && _selected.contains(chapter.id),
+                    onChanged: !available || _saving
+                        ? null
+                        : (value) => setState(() {
+                            if (value == true) {
+                              _selected.add(chapter.id);
+                            } else {
+                              _selected.remove(chapter.id);
+                            }
+                          }),
+                  );
+                },
+              ),
             ),
-          if (!widget.directory.complete)
-            const Padding(padding: EdgeInsets.all(12), child: Text('目录尚未加载完整')),
-          if (_loading || _saving) const LinearProgressIndicator(),
-          Expanded(
-            child: ListView.builder(
-              itemCount: _visible.length,
-              itemBuilder: (context, index) {
-                final chapter = _visible[index];
-                final available = _available(chapter);
-                return CheckboxListTile(
-                  controlAffinity: ListTileControlAffinity.trailing,
-                  title: Text(chapter.title),
-                  subtitle: available
-                      ? null
-                      : Text(
-                          widget.downloads.contains(
-                                widget.comic.identity,
-                                chapter.id,
-                              )
-                              ? '已下载'
-                              : '已在下载队列',
-                        ),
-                  value: available && _selected.contains(chapter.id),
-                  onChanged: !available || _saving
-                      ? null
-                      : (value) => setState(() {
-                          if (value == true) {
-                            _selected.add(chapter.id);
-                          } else {
-                            _selected.remove(chapter.id);
-                          }
-                        }),
-                );
-              },
-            ),
-          ),
-          if (_error != null) Text('操作失败：$_error'),
-          if (!widget.directory.complete)
-            IconButton(
-              tooltip: _error == null ? '加载更多章节' : '重试',
-              onPressed: _loading || _saving ? null : _load,
-              icon: Icon(_error == null ? Icons.expand_more : Icons.refresh),
-            ),
-        ],
+            if (_error != null) Text('操作失败：$_error'),
+            if (!widget.directory.complete)
+              IconButton(
+                tooltip: _error == null ? '加载更多章节' : '重试',
+                onPressed: _loading || _saving ? null : _load,
+                icon: Icon(_error == null ? Icons.expand_more : Icons.refresh),
+              ),
+          ],
+        ),
       ),
       bottomNavigationBar: SafeArea(
         child: Padding(

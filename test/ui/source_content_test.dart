@@ -6,6 +6,7 @@ import 'package:oho/models/comics/comics.dart';
 import 'package:oho/models/sources/api.dart';
 import 'package:oho/ui/explore/explore_page.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
+import 'package:oho/ui/shared/comic_tags.dart';
 
 import '../support/ui_source.dart';
 
@@ -100,7 +101,7 @@ void main() {
   );
 
   testWidgets(
-    'Detail metadata and related navigation connect to appended comments with retry and timeText',
+    'Detail metadata and related navigation connect to top comments with retry and timeText',
     (tester) async {
       await tester.runAsync(() async {
         final h = await UiSourceHarness.create();
@@ -135,10 +136,30 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('浏览：20'), findsOneWidget);
-        expect(find.text('点赞：3'), findsOneWidget);
+        expect(find.text('浏览'), findsOneWidget);
+        expect(find.text('20'), findsOneWidget);
+        expect(find.text('点赞'), findsOneWidget);
+        expect(find.text('3'), findsOneWidget);
+        for (final label in ['2026-10-31', '20', '3']) {
+          final pill = tester.widget<TagPill>(
+            find.byWidgetPredicate(
+              (widget) => widget is TagPill && widget.text == label,
+            ),
+          );
+          expect(pill.onPressed, isNull);
+        }
+        expect(find.text('浏览：20'), findsNothing);
+        await tester.scrollUntilVisible(
+          find.text('相关推荐'),
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
         expect(find.text('相关推荐'), findsOneWidget);
-        await tester.drag(find.byType(ListView).first, const Offset(0, -350));
+        await tester.scrollUntilVisible(
+          find.text('漫画推荐详情'),
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text('漫画推荐详情'));
         await tester.pumpAndSettle();
@@ -149,7 +170,10 @@ void main() {
         );
         await tester.pageBack();
         await tester.pumpAndSettle();
-        await tester.drag(find.byType(ListView).first, const Offset(0, 250));
+        await tester.drag(
+          find.byType(CustomScrollView).first,
+          const Offset(0, 250),
+        );
         await tester.pumpAndSettle();
         await tester.ensureVisible(find.text('评论'));
         await tester.pumpAndSettle();

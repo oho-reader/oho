@@ -160,16 +160,7 @@ void validateSourceResult(
         );
       }
     }
-    for (final key in ['viewCount', 'likeCount']) {
-      final count = item[key];
-      if (count != null &&
-          !(count is int && count >= 0) &&
-          !(count is String && count.trim().isNotEmpty)) {
-        throw SourceException('invalidData', 'Invalid comic.$key');
-      }
-    }
     validateComicMetadata(item);
-    if (item['updatedAt'] != null) validateSourceDate(item['updatedAt']);
     if (item['tags'] != null) {
       for (final tag in _list(item['tags'], 'tags')) {
         final data = sourceObject(tag, 'tag');

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/favorites/favorites.dart';
 import '../../services/favorites/network_favorites.dart';
+import '../shared/loading_overlay.dart';
 import 'favorites_controller.dart';
 import 'single_favorite_controller.dart';
 
@@ -16,6 +17,7 @@ class SingleNetworkFavorites extends ConsumerStatefulWidget {
     required this.items,
     required this.folders,
     this.onBusy,
+    this.onLoadingChanged,
     this.onChanged,
     this.removalOnly = false,
     this.enabled = true,
@@ -24,6 +26,7 @@ class SingleNetworkFavorites extends ConsumerStatefulWidget {
   final List<FavoriteItem> items;
   final List<NetworkFavoriteFolder> folders;
   final ValueChanged<bool>? onBusy;
+  final ValueChanged<bool>? onLoadingChanged;
   final VoidCallback? onChanged;
   final bool removalOnly;
   final bool enabled;
@@ -38,6 +41,7 @@ class _SingleNetworkFavoritesState
   String? _target;
   bool _initialized = false;
   bool _writing = false;
+  bool _loading = false;
   int _writeVersion = 0;
   @override
   void initState() {
@@ -65,6 +69,10 @@ class _SingleNetworkFavoritesState
     if (_writing != _controller.writing) {
       _writing = _controller.writing;
       widget.onBusy?.call(_writing);
+    }
+    if (_loading != _controller.loading) {
+      _loading = _controller.loading;
+      widget.onLoadingChanged?.call(_loading);
     }
     if (_writeVersion != _controller.writeVersion) {
       _writeVersion = _controller.writeVersion;
@@ -125,7 +133,8 @@ class _SingleNetworkFavoritesState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (controller.busy) const LinearProgressIndicator(),
+        if (controller.busy && widget.onLoadingChanged == null)
+          const Center(child: CircularProgressIndicator()),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Text(
@@ -251,18 +260,23 @@ class _SingleFavoriteRemovalPage extends StatefulWidget {
 class _SingleFavoriteRemovalPageState
     extends State<_SingleFavoriteRemovalPage> {
   bool _busy = false;
+  bool _loading = false;
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: Scaffold(
       appBar: AppBar(title: const Text('取消网络收藏')),
-      body: SingleChildScrollView(
-        child: SingleNetworkFavorites(
-          service: widget.service,
-          items: widget.items,
-          folders: widget.folders,
-          removalOnly: true,
-          onBusy: (busy) => setState(() => _busy = busy),
+      body: LoadingOverlay(
+        loading: _busy || _loading,
+        child: SingleChildScrollView(
+          child: SingleNetworkFavorites(
+            service: widget.service,
+            items: widget.items,
+            folders: widget.folders,
+            removalOnly: true,
+            onBusy: (busy) => setState(() => _busy = busy),
+            onLoadingChanged: (loading) => setState(() => _loading = loading),
+          ),
         ),
       ),
       bottomNavigationBar: SafeArea(

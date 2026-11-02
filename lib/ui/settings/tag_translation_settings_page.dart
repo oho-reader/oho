@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
+import '../shared/loading_overlay.dart';
 import '../../services/tag_translation/tag_translation.dart';
 
 class TagTranslationSettingsPage extends ConsumerWidget {
@@ -20,10 +21,7 @@ class TagTranslationSettingsPage extends ConsumerWidget {
           onChanged: model == null ? null : (value) => model.setEnabled(value),
         ),
         const Text('首次启用下载后可离线使用。应用运行或恢复前台时，每周仅在 Wi-Fi 下自动检查；应用被关闭后不会下载。'),
-        if (model?.busy == true) ...[
-          const LinearProgressIndicator(),
-          const Text('正在检查或下载标签翻译…'),
-        ],
+        if (model?.busy == true) ...[const Text('正在检查或下载标签翻译…')],
         if (model?.error case final error?) SelectableText(error),
         FilledButton.tonal(
           onPressed: model == null || !model.enabled || model.busy
@@ -53,7 +51,11 @@ class TagTranslationSettingsPage extends ConsumerWidget {
       appBar: AppBar(title: const Text('标签翻译')),
       body: model == null
           ? content()
-          : ListenableBuilder(listenable: model, builder: (_, _) => content()),
+          : ListenableBuilder(
+              listenable: model,
+              builder: (_, _) =>
+                  LoadingOverlay(loading: model.busy, child: content()),
+            ),
     );
   }
 }

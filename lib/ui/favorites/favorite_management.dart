@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../shared/loading_overlay.dart';
+
 import '../../models/favorites/favorites.dart';
 import '../../models/favorites/view_settings.dart';
 import '../../models/sources/api.dart' show SourceException;
@@ -95,40 +97,42 @@ class _FavoriteOrderPageState extends State<FavoriteOrderPage> {
           TextButton(onPressed: busy ? null : save, child: const Text('保存')),
         ],
       ),
-      body: Column(
-        children: [
-          if (busy) const LinearProgressIndicator(),
-          if (error != null)
-            Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
-          Expanded(
-            child: AbsorbPointer(
-              absorbing: busy,
-              child: ReorderableListView.builder(
-                padding: EdgeInsets.zero,
-                buildDefaultDragHandles: false,
-                itemCount: order.length,
-                onReorderItem: (oldIndex, newIndex) => setState(() {
-                  final item = order.removeAt(oldIndex);
-                  order.insert(newIndex, item);
-                }),
-                itemBuilder: (_, index) => ListTile(
-                  key: ValueKey(order[index]),
-                  leading: ReorderableDragStartListener(
-                    index: index,
-                    child: const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Tooltip(
-                        message: '拖动排序',
-                        child: Icon(Icons.drag_handle),
+      body: LoadingOverlay(
+        loading: busy,
+        child: Column(
+          children: [
+            if (error != null)
+              Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
+            Expanded(
+              child: AbsorbPointer(
+                absorbing: busy,
+                child: ReorderableListView.builder(
+                  padding: EdgeInsets.zero,
+                  buildDefaultDragHandles: false,
+                  itemCount: order.length,
+                  onReorderItem: (oldIndex, newIndex) => setState(() {
+                    final item = order.removeAt(oldIndex);
+                    order.insert(newIndex, item);
+                  }),
+                  itemBuilder: (_, index) => ListTile(
+                    key: ValueKey(order[index]),
+                    leading: ReorderableDragStartListener(
+                      index: index,
+                      child: const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Tooltip(
+                          message: '拖动排序',
+                          child: Icon(Icons.drag_handle),
+                        ),
                       ),
                     ),
+                    title: Text(widget.items[order[index]]!),
                   ),
-                  title: Text(widget.items[order[index]]!),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );
@@ -382,95 +386,96 @@ class _CopyNetworkFavoritesDialogState
           scrollable: true,
           content: SizedBox(
             width: 360,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    const Text('转换方式'),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: DropdownButtonFormField<bool>(
-                        initialValue: createFolder,
-                        style: textStyle,
-                        isExpanded: true,
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
+            child: LoadingOverlay(
+              loading: !snapshot.hasData && !snapshot.hasError || busy,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Text('转换方式'),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: DropdownButtonFormField<bool>(
+                          initialValue: createFolder,
+                          style: textStyle,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            border: OutlineInputBorder(),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: true,
+                              child: Text(
+                                '新建文件夹',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            DropdownMenuItem(
+                              value: false,
+                              child: Text(
+                                '添加到文件夹',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                          onChanged: busy
+                              ? null
+                              : (value) => setState(() {
+                                  createFolder = value!;
+                                  error = null;
+                                }),
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: true,
-                            child: Text(
-                              '新建文件夹',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          DropdownMenuItem(
-                            value: false,
-                            child: Text(
-                              '添加到文件夹',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ],
-                        onChanged: busy
-                            ? null
-                            : (value) => setState(() {
-                                createFolder = value!;
-                                error = null;
-                              }),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 20),
-                if (createFolder)
-                  TextField(
-                    controller: input,
-                    enabled: !busy,
-                    decoration: InputDecoration(
-                      labelText: '文件夹名称',
-                      errorText: fieldError,
-                      errorMaxLines: 3,
-                    ),
-                    onChanged: (_) {
-                      if (error != null) setState(() => error = null);
-                    },
-                  )
-                else
-                  DropdownButtonFormField<int>(
-                    initialValue: selectedTarget,
-                    style: textStyle,
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: '目标文件夹',
-                      errorText: fieldError,
-                      errorMaxLines: 3,
-                    ),
-                    hint: folders.isEmpty && snapshot.hasData
-                        ? const Text('暂无本地文件夹')
-                        : null,
-                    items: [
-                      for (final list in folders)
-                        DropdownMenuItem(
-                          value: list.id,
-                          child: Text(
-                            list.name,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
                     ],
-                    onChanged: busy || folders.isEmpty
-                        ? null
-                        : (value) => setState(() {
-                            target = value;
-                            error = null;
-                          }),
                   ),
-                if (!snapshot.hasData && !snapshot.hasError || busy)
-                  const LinearProgressIndicator(),
-              ],
+                  const SizedBox(height: 20),
+                  if (createFolder)
+                    TextField(
+                      controller: input,
+                      enabled: !busy,
+                      decoration: InputDecoration(
+                        labelText: '文件夹名称',
+                        errorText: fieldError,
+                        errorMaxLines: 3,
+                      ),
+                      onChanged: (_) {
+                        if (error != null) setState(() => error = null);
+                      },
+                    )
+                  else
+                    DropdownButtonFormField<int>(
+                      initialValue: selectedTarget,
+                      style: textStyle,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: '目标文件夹',
+                        errorText: fieldError,
+                        errorMaxLines: 3,
+                      ),
+                      hint: folders.isEmpty && snapshot.hasData
+                          ? const Text('暂无本地文件夹')
+                          : null,
+                      items: [
+                        for (final list in folders)
+                          DropdownMenuItem(
+                            value: list.id,
+                            child: Text(
+                              list.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                      ],
+                      onChanged: busy || folders.isEmpty
+                          ? null
+                          : (value) => setState(() {
+                              target = value;
+                              error = null;
+                            }),
+                    ),
+                ],
+              ),
             ),
           ),
           actions: [

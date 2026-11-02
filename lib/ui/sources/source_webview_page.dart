@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../shared/loading_overlay.dart';
+
 import '../../models/sources/api.dart';
 import '../../services/webview/webview_session.dart';
 
@@ -345,17 +347,19 @@ class _SourceWebViewPageState extends State<_SourceWebViewPage>
           ),
         ],
       ),
-      body: Column(
-        children: [
-          if (_progress < 1) LinearProgressIndicator(value: _progress),
-          if (_error != null)
-            Padding(padding: const EdgeInsets.all(8), child: Text(_error!)),
-          Expanded(
-            child: _initialized
-                ? WebViewWidget(controller: _controller)
-                : const Center(child: CircularProgressIndicator()),
-          ),
-        ],
+      body: LoadingOverlay(
+        loading: !_initialized || _progress < 1,
+        child: Column(
+          children: [
+            if (_error != null)
+              Padding(padding: const EdgeInsets.all(8), child: Text(_error!)),
+            Expanded(
+              child: _initialized
+                  ? WebViewWidget(controller: _controller)
+                  : const SizedBox.expand(),
+            ),
+          ],
+        ),
       ),
     );
   }

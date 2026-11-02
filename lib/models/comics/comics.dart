@@ -168,9 +168,6 @@ class ComicDetails {
     this.summary, {
     this.description,
     this.status,
-    this.updatedAt,
-    this.viewCount,
-    this.likeCount,
     this.related = const [],
     this.offline = false,
     this.sourceError,
@@ -184,9 +181,6 @@ class ComicDetails {
     summary,
     description: description,
     status: status,
-    updatedAt: updatedAt,
-    viewCount: viewCount,
-    likeCount: likeCount,
     related: related,
     offline: true,
     sourceError: error,
@@ -198,11 +192,6 @@ class ComicDetails {
   String get readingMode => summary.readingMode;
   final String? description;
   final String? status;
-  final DateTime? updatedAt;
-
-  /// Validated non-negative integer or the website's display text (e.g. 1.2万).
-  final Object? viewCount;
-  final Object? likeCount;
   final List<ComicSummary> related;
 
   factory ComicDetails.merge(
@@ -214,21 +203,13 @@ class ComicDetails {
       throw const SourceException('invalidData', '漫画详情 ID 不匹配');
     }
     return ComicDetails(
-      ComicSummary.fromJson(previous.sourceId, {...previous.toJson(), ...data}),
+      ComicSummary.fromJson(previous.sourceId, {
+        ...(previousDetails?.summary ?? previous).toJson(),
+        ...data,
+      }),
       description: data.containsKey('description')
           ? data['description'] as String?
           : previousDetails?.description,
-      updatedAt: data.containsKey('updatedAt')
-          ? (data['updatedAt'] == null
-                ? null
-                : DateTime.parse(data['updatedAt'] as String))
-          : previousDetails?.updatedAt,
-      viewCount: data.containsKey('viewCount')
-          ? data['viewCount']
-          : previousDetails?.viewCount,
-      likeCount: data.containsKey('likeCount')
-          ? data['likeCount']
-          : previousDetails?.likeCount,
       related: data.containsKey('related')
           ? [
               for (final item in data['related'] as List? ?? [])

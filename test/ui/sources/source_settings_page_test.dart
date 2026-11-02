@@ -138,6 +138,23 @@ void main() {
         await tester.tap(find.text('Alternative').last);
         await tester.pumpAndSettle();
         expect(await plugin.settingValue('cdn'), 'https://cdn.example.org');
+        Future<void> waitForSave() async {
+          for (var i = 0; i < 100; i++) {
+            final enabledEdit = find.byWidgetPredicate(
+              (widget) =>
+                  widget is IconButton &&
+                  widget.tooltip == '编辑' &&
+                  widget.onPressed != null,
+            );
+            if (enabledEdit.evaluate().isNotEmpty) return;
+            await Future<void>.delayed(const Duration(milliseconds: 10));
+            await tester.pump();
+          }
+          fail('Settings did not finish saving');
+        }
+
+        await waitForSave();
+        expect(find.byType(LinearProgressIndicator), findsNothing);
 
         await tester.tap(find.byTooltip('编辑'));
         await tester.pumpAndSettle();
@@ -148,6 +165,7 @@ void main() {
         await tester.tap(find.text('确认'));
         await tester.pumpAndSettle();
         expect(await plugin.settingValue('token'), 'new-secret');
+        await waitForSave();
         expect(find.text('new-secret'), findsNothing);
 
         fixture.action = (host, key) async {

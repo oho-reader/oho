@@ -245,7 +245,6 @@ class _SourceSettingsState extends State<SourceSettings> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_busy) const LinearProgressIndicator(),
         if (_error != null)
           ListTile(
             title: Text('$_error'),

@@ -438,14 +438,20 @@ void main() {
           i < 8 && find.textContaining('缩略图加载失败').evaluate().isEmpty;
           i++
         ) {
-          await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+          await tester.drag(
+            find.byType(CustomScrollView).first,
+            const Offset(0, -500),
+          );
           await drain(tester);
         }
         expect(find.textContaining('缩略图加载失败'), findsOneWidget);
         fail = false;
         await tester.tap(find.text('重试').last);
         await drain(tester);
-        await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+        await tester.drag(
+          find.byType(CustomScrollView).first,
+          const Offset(0, -600),
+        );
         await drain(tester);
         final tiles = tester
             .widgetList<DetailThumbnailTile>(find.byType(DetailThumbnailTile))
@@ -552,14 +558,20 @@ void main() {
           i < 8 && find.textContaining('缩略图加载失败').evaluate().isEmpty;
           i++
         ) {
-          await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+          await tester.drag(
+            find.byType(CustomScrollView).first,
+            const Offset(0, -500),
+          );
           await drain(tester);
         }
         expect(find.textContaining('缩略图加载失败'), findsOneWidget);
         fail = false;
         await tester.tap(find.text('重试').last);
         await drain(tester);
-        await tester.drag(find.byType(ListView).first, const Offset(0, -600));
+        await tester.drag(
+          find.byType(CustomScrollView).first,
+          const Offset(0, -600),
+        );
         await drain(tester);
         final tiles = tester
             .widgetList<DetailThumbnailTile>(find.byType(DetailThumbnailTile))

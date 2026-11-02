@@ -13,6 +13,7 @@ import '../shared/comic_list.dart';
 import '../shared/library_metadata.dart';
 import '../shared/comic_pagination_bar.dart';
 import '../shared/source_filter_sheet.dart';
+import '../shared/loading_overlay.dart';
 import 'category_list_controller.dart';
 
 class CategoryListPage extends ConsumerWidget {
@@ -64,73 +65,77 @@ class CategoryListPage extends ConsumerWidget {
       body: catalog.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => Center(child: Text('$error')),
-        data: (catalog) => Column(
-          children: [
-            if (state.loading) const LinearProgressIndicator(),
-            if (state.error != null)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      state.error!,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    TextButton(
-                      onPressed: state.loading ? null : controller.retry,
-                      child: const Text('重试'),
-                    ),
-                  ],
+        data: (catalog) => LoadingOverlay(
+          loading: state.loading,
+          child: Column(
+            children: [
+              if (state.error != null)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        state.error!,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      TextButton(
+                        onPressed: state.loading ? null : controller.retry,
+                        child: const Text('重试'),
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: controller.refresh,
+                  child: page == null || page.items.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: [
+                            if (!state.loading && state.error == null)
+                              const Padding(
+                                padding: EdgeInsets.all(48),
+                                child: Center(child: Text('暂无漫画')),
+                              ),
+                          ],
+                        )
+                      : LibraryComicList(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          key: PageStorageKey(
+                            'category-list/${entry.source.id}/${entry.title}/${state.index}/${state.generation}',
+                          ),
+                          entries: [
+                            for (final comic in page.items)
+                              ComicListEntry(
+                                id: comic.id,
+                                identity: comic.identity,
+                                title: comic.title,
+                                summary: comic,
+                                cover: _CategoryCover(
+                                  key: ValueKey(
+                                    '${comic.id}/${comic.coverUrl}',
+                                  ),
+                                  catalog: catalog!,
+                                  entry: currentEntry,
+                                  comic: comic,
+                                ),
+                                onOpen: () => openComicDetail(context, comic),
+                                useSourceMetadata: true,
+                              ),
+                          ],
+                        ),
                 ),
               ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: controller.refresh,
-                child: page == null || page.items.isEmpty
-                    ? ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        children: [
-                          if (!state.loading && state.error == null)
-                            const Padding(
-                              padding: EdgeInsets.all(48),
-                              child: Center(child: Text('暂无漫画')),
-                            ),
-                        ],
-                      )
-                    : LibraryComicList(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        key: PageStorageKey(
-                          'category-list/${entry.source.id}/${entry.title}/${state.index}/${state.generation}',
-                        ),
-                        entries: [
-                          for (final comic in page.items)
-                            ComicListEntry(
-                              id: comic.id,
-                              identity: comic.identity,
-                              title: comic.title,
-                              summary: comic,
-                              cover: _CategoryCover(
-                                key: ValueKey('${comic.id}/${comic.coverUrl}'),
-                                catalog: catalog!,
-                                entry: currentEntry,
-                                comic: comic,
-                              ),
-                              onOpen: () => openComicDetail(context, comic),
-                              useSourceMetadata: true,
-                            ),
-                        ],
-                      ),
+              ComicPaginationBar(
+                state: state,
+                onPrevious: controller.previous,
+                onNext: controller.next,
+                onJump: controller.jumpTo,
               ),
-            ),
-            ComicPaginationBar(
-              state: state,
-              onPrevious: controller.previous,
-              onNext: controller.next,
-              onJump: controller.jumpTo,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

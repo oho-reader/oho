@@ -5,6 +5,7 @@ import '../../models/favorites/favorites.dart';
 import '../../services/source/catalog.dart';
 import '../../services/favorites/network_favorites.dart';
 import '../shared/favorite_dialogs.dart';
+import '../shared/loading_overlay.dart';
 import 'favorite_management.dart';
 import 'single_network_favorites.dart';
 
@@ -76,6 +77,7 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
   NetworkFavorites? _network;
   List<NetworkFavoriteFolder> _folders = [];
   bool _networkLoading = false;
+  bool _networkStatesLoading = false;
   bool _networkReady = false;
   String? _networkError;
   bool _initialized = false;
@@ -229,7 +231,6 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
       ListTile(
         title: Text('网络收藏', style: Theme.of(context).textTheme.titleMedium),
       ),
-    if (_networkLoading) const LinearProgressIndicator(),
     if (_networkError != null) ...[
       Padding(padding: const EdgeInsets.all(16), child: Text(_networkError!)),
       TextButton(
@@ -247,6 +248,9 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
         enabled: !_saving && _networkReady && !_networkLoading,
         onBusy: (busy) {
           if (mounted) setState(() => _saving = busy);
+        },
+        onLoadingChanged: (loading) {
+          if (mounted) setState(() => _networkStatesLoading = loading);
         },
         onChanged: () {
           if (mounted) setState(() => _changed = true);
@@ -310,51 +314,57 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
         canPop: !_saving,
         child: Scaffold(
           appBar: AppBar(title: Text(widget.editing ? '编辑收藏列表' : '添加到收藏')),
-          body: Column(
-            children: [
-              if (_saving) const LinearProgressIndicator(),
-              Expanded(
-                child: ListView(
-                  children: [
-                    _sectionHeader('本地收藏', '新建列表', _saving ? null : _create),
-                    if (snapshot.hasError)
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text('无法加载列表：${snapshot.error}'),
-                      )
-                    else if (!snapshot.hasData)
-                      const Center(child: CircularProgressIndicator())
-                    else if (lists.isEmpty)
-                      const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Text('暂无收藏列表'),
-                      )
-                    else
-                      for (final list in lists)
-                        CheckboxListTile(
-                          controlAffinity: ListTileControlAffinity.trailing,
-                          title: Text(list.name),
-                          value: selected.contains(list.id),
-                          onChanged: _saving
-                              ? null
-                              : (value) => setState(() {
-                                  if (value == true) {
-                                    _selected.add(list.id);
-                                  } else {
-                                    _selected.remove(list.id);
-                                  }
-                                }),
+          body: LoadingOverlay(
+            loading:
+                _saving ||
+                _networkLoading ||
+                _networkStatesLoading ||
+                (!snapshot.hasData && !snapshot.hasError),
+            child: Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    children: [
+                      _sectionHeader('本地收藏', '新建列表', _saving ? null : _create),
+                      if (snapshot.hasError)
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text('无法加载列表：${snapshot.error}'),
+                        )
+                      else if (!snapshot.hasData)
+                        const SizedBox.shrink()
+                      else if (lists.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.all(16),
+                          child: Text('暂无收藏列表'),
+                        )
+                      else
+                        for (final list in lists)
+                          CheckboxListTile(
+                            controlAffinity: ListTileControlAffinity.trailing,
+                            title: Text(list.name),
+                            value: selected.contains(list.id),
+                            onChanged: _saving
+                                ? null
+                                : (value) => setState(() {
+                                    if (value == true) {
+                                      _selected.add(list.id);
+                                    } else {
+                                      _selected.remove(list.id);
+                                    }
+                                  }),
+                          ),
+                      if (_networkSource != null) ..._networkSection(),
+                      if (_error != null)
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Text(_error!),
                         ),
-                    if (_networkSource != null) ..._networkSection(),
-                    if (_error != null)
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(_error!),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
           bottomNavigationBar: SafeArea(
             child: Padding(

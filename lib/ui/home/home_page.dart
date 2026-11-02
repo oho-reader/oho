@@ -82,7 +82,7 @@ class _CardPreview extends ConsumerWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
       child: SizedBox(
-        height: 112,
+        height: 128,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
           itemCount: comics.length,
@@ -94,8 +94,8 @@ class _CardPreview extends ConsumerWidget {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(6),
                 child: SizedBox(
-                  width: 84,
-                  height: 112,
+                  width: 96,
+                  height: 128,
                   child: ComicThumbnail(
                     key: ValueKey(comic.identity.key),
                     content: content,

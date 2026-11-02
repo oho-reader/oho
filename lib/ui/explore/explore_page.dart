@@ -15,6 +15,7 @@ import '../shared/library_metadata.dart';
 import '../shared/comic_pagination_bar.dart';
 import '../shared/main_page_actions.dart';
 import '../shared/retry_message.dart';
+import '../shared/loading_overlay.dart';
 import 'explore_controller.dart';
 import 'explore_home.dart';
 import '../shared/source_filter_sheet.dart';
@@ -30,6 +31,7 @@ class ExplorePage extends ConsumerStatefulWidget {
 
 class _ExplorePageState extends ConsumerState<ExplorePage> {
   bool _showRefresh = false;
+  int _homeRefreshRevision = 0;
 
   bool _onScroll(UserScrollNotification notification) {
     if (notification.depth != 0 ||
@@ -115,10 +117,14 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                 ),
               ),
       ),
-      floatingActionButton: !hasHome && _showRefresh && view.selectedKey != null
+      floatingActionButton: _showRefresh && view.selectedKey != null
           ? FloatingActionButton(
               tooltip: '刷新',
-              onPressed: tab?.loading == true ? null : controller.refresh,
+              onPressed: hasHome
+                  ? () => setState(() => _homeRefreshRevision++)
+                  : tab?.loading == true
+                  ? null
+                  : controller.refresh,
               child: const Icon(Icons.refresh),
             )
           : null,
@@ -155,53 +161,54 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                   key: ValueKey('${entry!.key}/${entry.revision}'),
                   catalog: catalog,
                   entry: entry,
+                  refreshRevision: _homeRefreshRevision,
                 );
               }
               final page = tab?.current;
               if (tab == null) {
                 return const Center(child: CircularProgressIndicator());
               }
-              return Column(
-                children: [
-                  if (tab.loading && page != null)
-                    const LinearProgressIndicator(),
-                  if (tab.error != null)
-                    RetryMessage(
-                      message: tab.error!,
-                      onRetry: controller.retry,
-                    ),
-                  Expanded(
-                    child: page == null
-                        ? tab.loading
-                              ? const Center(child: CircularProgressIndicator())
-                              : const SizedBox.expand()
-                        : page.items.isEmpty
-                        ? const Center(child: Text('暂无漫画'))
-                        : LibraryComicList(
-                            key: PageStorageKey(
-                              '${view.selectedKey}/${tab.index}/${tab.generation}',
-                            ),
-                            entries: [
-                              for (final comic in page.items)
-                                ComicListEntry(
-                                  id: comic.id,
-                                  identity: comic.identity,
-                                  title: comic.title,
-                                  summary: comic,
-                                  cover: _SourceCover(
-                                    key: ValueKey(
-                                      '${comic.sourceId}/${comic.id}/${comic.coverUrl}',
+              return LoadingOverlay(
+                loading: tab.loading,
+                child: Column(
+                  children: [
+                    if (tab.error != null)
+                      RetryMessage(
+                        message: tab.error!,
+                        onRetry: controller.retry,
+                      ),
+                    Expanded(
+                      child: page == null
+                          ? const SizedBox.expand()
+                          : page.items.isEmpty
+                          ? const Center(child: Text('暂无漫画'))
+                          : LibraryComicList(
+                              key: PageStorageKey(
+                                '${view.selectedKey}/${tab.index}/${tab.generation}',
+                              ),
+                              entries: [
+                                for (final comic in page.items)
+                                  ComicListEntry(
+                                    id: comic.id,
+                                    identity: comic.identity,
+                                    title: comic.title,
+                                    summary: comic,
+                                    cover: _SourceCover(
+                                      key: ValueKey(
+                                        '${comic.sourceId}/${comic.id}/${comic.coverUrl}',
+                                      ),
+                                      catalog: catalog!,
+                                      comic: comic,
                                     ),
-                                    catalog: catalog!,
-                                    comic: comic,
+                                    onOpen: () =>
+                                        openComicDetail(context, comic),
+                                    useSourceMetadata: true,
                                   ),
-                                  onOpen: () => openComicDetail(context, comic),
-                                  useSourceMetadata: true,
-                                ),
-                            ],
-                          ),
-                  ),
-                ],
+                              ],
+                            ),
+                    ),
+                  ],
+                ),
               );
             },
           ),

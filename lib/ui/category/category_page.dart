@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/main_page_actions.dart';
+import '../shared/loading_overlay.dart';
 import 'category_controller.dart';
 import 'category_list_page.dart';
 
@@ -65,71 +66,73 @@ class CategoryPage extends ConsumerWidget {
           if (view.sources.isEmpty) {
             return const Center(child: Text('暂无已启用的漫画源'));
           }
-          return Column(
-            children: [
-              if (view.loading) const LinearProgressIndicator(),
-              if (view.preferenceError != null)
-                Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: Text(view.preferenceError!),
-                ),
-              Expanded(
-                child: ListView(
-                  key: PageStorageKey('category/${view.source?.id}'),
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    if (view.error != null) ...[
-                      Text(view.error!),
-                      TextButton(
-                        onPressed: view.loading ? null : controller.refresh,
-                        child: const Text('重试'),
-                      ),
-                    ],
-                    if (!view.loading &&
-                        view.error == null &&
-                        view.groups.every((group) => group.items.isEmpty))
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 48),
-                        child: Center(child: Text('此漫画源暂无分类')),
-                      ),
-                    for (final group in view.groups) ...[
-                      Text(
-                        group.title,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 16),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 12,
-                        children: [
-                          for (final entry in group.items)
-                            FilledButton.tonal(
-                              style: FilledButton.styleFrom(
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
+          return LoadingOverlay(
+            loading: view.loading,
+            child: Column(
+              children: [
+                if (view.preferenceError != null)
+                  Padding(
+                    padding: const EdgeInsets.all(8),
+                    child: Text(view.preferenceError!),
+                  ),
+                Expanded(
+                  child: ListView(
+                    key: PageStorageKey('category/${view.source?.id}'),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (view.error != null) ...[
+                        Text(view.error!),
+                        TextButton(
+                          onPressed: view.loading ? null : controller.refresh,
+                          child: const Text('重试'),
+                        ),
+                      ],
+                      if (!view.loading &&
+                          view.error == null &&
+                          view.groups.every((group) => group.items.isEmpty))
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 48),
+                          child: Center(child: Text('此漫画源暂无分类')),
+                        ),
+                      for (final group in view.groups) ...[
+                        Text(
+                          group.title,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [
+                            for (final entry in group.items)
+                              FilledButton.tonal(
+                                style: FilledButton.styleFrom(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                    vertical: 14,
+                                  ),
                                 ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 20,
-                                  vertical: 14,
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        CategoryListPage(entry: entry),
+                                  ),
                                 ),
+                                child: Text(entry.title),
                               ),
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      CategoryListPage(entry: entry),
-                                ),
-                              ),
-                              child: Text(entry.title),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 32),
+                          ],
+                        ),
+                        const SizedBox(height: 32),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           );
         },
       ),

@@ -109,9 +109,11 @@ class UiSourceRuntime implements SourceRuntime {
       case 'getComic':
         return {
           ...comic(args['comicId'] as String),
-          'viewCount': 20,
-          'likeCount': 3,
-          'updatedAt': '2026-10-31T00:00:00Z',
+          'tags': [
+            {'kind': 'info', 'group': '更新', 'name': '2026-10-31'},
+            {'kind': 'info', 'group': '浏览', 'name': '20'},
+            {'kind': 'info', 'group': '点赞', 'name': '3'},
+          ],
           'related': [comic('推荐详情')],
         };
       case 'getChapters':

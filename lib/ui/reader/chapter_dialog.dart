@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../shared/loading_overlay.dart';
+
 import '../../services/comics/comics.dart';
 import '../shared/chapter_group_selector.dart';
 
@@ -110,43 +112,45 @@ class _ChapterDialogState extends State<_ChapterDialog> {
       content: SizedBox(
         width: 440,
         height: 420,
-        child: Column(
-          children: [
-            if (widget.directory.hasGroups)
-              ChapterGroupSelector(
-                groups: widget.directory.groups,
-                selected: _group,
-                onSelected: _loading
-                    ? null
-                    : (id) => setState(() {
-                        _selectedGroup = id;
-                        _groupInitialized = true;
-                      }),
+        child: LoadingOverlay(
+          loading: _loading,
+          child: Column(
+            children: [
+              if (widget.directory.hasGroups)
+                ChapterGroupSelector(
+                  groups: widget.directory.groups,
+                  selected: _group,
+                  onSelected: _loading
+                      ? null
+                      : (id) => setState(() {
+                          _selectedGroup = id;
+                          _groupInitialized = true;
+                        }),
+                ),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: ordered.length,
+                  itemBuilder: (context, index) {
+                    final chapter = ordered[index];
+                    return ListTile(
+                      title: Text(chapter.title),
+                      selected: chapter.id == widget.current,
+                      trailing: chapter.id == widget.current
+                          ? const Icon(Icons.bookmark)
+                          : null,
+                      onTap: () => Navigator.pop(context, chapter.id),
+                    );
+                  },
+                ),
               ),
-            if (_loading) const LinearProgressIndicator(),
-            Expanded(
-              child: ListView.builder(
-                itemCount: ordered.length,
-                itemBuilder: (context, index) {
-                  final chapter = ordered[index];
-                  return ListTile(
-                    title: Text(chapter.title),
-                    selected: chapter.id == widget.current,
-                    trailing: chapter.id == widget.current
-                        ? const Icon(Icons.bookmark)
-                        : null,
-                    onTap: () => Navigator.pop(context, chapter.id),
-                  );
-                },
-              ),
-            ),
-            if (_error != null) Text('加载失败：$_error'),
-            if (!widget.directory.complete)
-              TextButton(
-                onPressed: _loading ? null : _load,
-                child: Text(_error == null ? '加载更多' : '重试'),
-              ),
-          ],
+              if (_error != null) Text('加载失败：$_error'),
+              if (!widget.directory.complete)
+                TextButton(
+                  onPressed: _loading ? null : _load,
+                  child: Text(_error == null ? '加载更多' : '重试'),
+                ),
+            ],
+          ),
         ),
       ),
       actions: [
