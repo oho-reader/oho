@@ -11,6 +11,7 @@ import '../models/favorites/favorites.dart';
 import '../models/history/history.dart';
 import '../models/home/home.dart';
 import '../services/comics/comics.dart';
+import '../services/comics/cache.dart';
 import '../models/reader/reader.dart';
 import '../models/read_later/read_later.dart';
 import '../services/source/catalog.dart';
@@ -73,14 +74,36 @@ final localComicsModelProvider = Provider<LocalComicsModel?>(
   (ref) => ref.watch(localCatalogProvider)?.model,
 );
 
+final comicCacheProvider = Provider<ComicCache>((ref) {
+  final cache = ComicCache();
+  ref.onDispose(() {
+    cache.close();
+  });
+  return cache;
+});
+
+final sharedComicCacheProvider = Provider<ComicCache>((ref) {
+  final cache = ref.watch(comicCacheProvider);
+  final sources = ref.watch(sourceCatalogProvider);
+  void sync() => cache.syncSources({
+    for (final source in sources?.model.categorySources ?? <CategorySource>[])
+      source.id: source.revision,
+  });
+  sync();
+  sources?.addListener(sync);
+  ref.onDispose(() => sources?.removeListener(sync));
+  return cache;
+});
+
 final exploreCatalogProvider = FutureProvider<ExploreService?>((ref) async {
+  final cache = ref.watch(sharedComicCacheProvider);
   final sources = ref.watch(sourceCatalogProvider);
   if (sources == null) return null;
   final model = await ExploreCatalogModel.load(
     sources.model,
     ref.watch(preferencesRepositoryProvider),
   );
-  final service = ExploreService(sources, model);
+  final service = ExploreService(sources, model, cache: cache);
   if (!ref.mounted) {
     service.dispose();
     return null;
@@ -90,13 +113,14 @@ final exploreCatalogProvider = FutureProvider<ExploreService?>((ref) async {
 });
 
 final categoryCatalogProvider = FutureProvider<CategoryService?>((ref) async {
+  final cache = ref.watch(sharedComicCacheProvider);
   final sources = ref.watch(sourceCatalogProvider);
   if (sources == null) return null;
   final model = await CategoryCatalogModel.load(
     sources.model,
     ref.watch(preferencesRepositoryProvider),
   );
-  final service = CategoryService(sources, model);
+  final service = CategoryService(sources, model, cache: cache);
   if (!ref.mounted) {
     service.dispose();
     return null;
@@ -106,13 +130,14 @@ final categoryCatalogProvider = FutureProvider<CategoryService?>((ref) async {
 });
 
 final searchCatalogProvider = FutureProvider<SearchService?>((ref) async {
+  final cache = ref.watch(sharedComicCacheProvider);
   final sources = ref.watch(sourceCatalogProvider);
   if (sources == null) return null;
   final model = await SearchCatalogModel.load(
     sources.model,
     ref.watch(preferencesRepositoryProvider),
   );
-  final service = SearchService(sources, model);
+  final service = SearchService(sources, model, cache: cache);
   if (!ref.mounted) {
     service.dispose();
     return null;
@@ -129,11 +154,13 @@ final comicsProvider = Provider<ComicsService>(
     local: ref.watch(localCatalogProvider),
     sources: ref.watch(sourceCatalogProvider),
     downloads: ref.watch(downloadsProvider),
+    cache: ref.watch(sharedComicCacheProvider),
   ),
   dependencies: [
     localCatalogProvider,
     sourceCatalogProvider,
     downloadsProvider,
+    sharedComicCacheProvider,
   ],
 );
 

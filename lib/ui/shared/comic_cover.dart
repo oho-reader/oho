@@ -1,6 +1,9 @@
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
+
+import '../../services/comics/cache.dart';
 
 import '../../services/comics/comics.dart';
 import '../../services/reader/images.dart';
@@ -58,10 +61,69 @@ class ComicThumbnail extends StatefulWidget {
 
 class _ComicThumbnailState extends State<ComicThumbnail> {
   Future<Uint8List?>? _bytes;
+  ComicCache? _cache;
+  ScrollPosition? _position;
+  String? _url;
+  bool _scheduled = false;
+  bool _active = true;
+
   @override
   void initState() {
     super.initState();
-    _bytes = widget.content?.thumbnail(widget.summary);
+    _listen();
+  }
+
+  void _listen() {
+    _cache?.removeListener(_cacheChanged);
+    _cache = widget.content?.cache;
+    _cache?.addListener(_cacheChanged);
+    _url = widget.content?.latest(widget.summary).coverUrl;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _position?.removeListener(_schedule);
+    _position = Scrollable.maybeOf(context)?.position;
+    _position?.addListener(_schedule);
+    _active =
+        TickerMode.valuesOf(context).enabled &&
+        (ModalRoute.isCurrentOf(context) ?? true);
+    _schedule();
+  }
+
+  void _cacheChanged() {
+    final url = widget.content?.latest(widget.summary).coverUrl;
+    if (url == _url) return;
+    setState(() {
+      _url = url;
+      _bytes = null;
+    });
+    _schedule();
+  }
+
+  void _schedule() {
+    if (_scheduled || !mounted) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (!mounted || !_active || _bytes != null) return;
+      final box = context.findRenderObject();
+      if (box is! RenderBox || !box.hasSize || !box.attached) return;
+      final viewport = RenderAbstractViewport.maybeOf(box);
+      if (viewport != null) {
+        final origin = box.localToGlobal(Offset.zero, ancestor: viewport);
+        if (!(origin & box.size).overlaps(viewport.paintBounds)) return;
+      }
+      final content = widget.content;
+      if (content != null) {
+        final bytes = content.thumbnail(widget.summary);
+        setState(() {
+          _bytes = bytes;
+        });
+      }
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   @override
@@ -70,13 +132,23 @@ class _ComicThumbnailState extends State<ComicThumbnail> {
     if (oldWidget.content != widget.content ||
         oldWidget.summary.identity.key != widget.summary.identity.key ||
         oldWidget.summary.coverUrl != widget.summary.coverUrl) {
-      _bytes = widget.content?.thumbnail(widget.summary);
+      _bytes = null;
+      _listen();
+      _schedule();
     }
+  }
+
+  @override
+  void dispose() {
+    _position?.removeListener(_schedule);
+    _cache?.removeListener(_cacheChanged);
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
     future: _bytes,
+    initialData: widget.content?.cachedThumbnail(widget.summary),
     builder: (_, snapshot) => ComicCover.snapshot(snapshot),
   );
 }

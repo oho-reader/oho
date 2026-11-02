@@ -1,19 +1,22 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../app/providers.dart';
 
 import '../../models/comics/comics.dart';
 import '../comic_detail/comic_detail_page.dart';
 import 'comic_list_item.dart';
 import 'library_metadata.dart';
-import 'source_cover.dart';
+import 'comic_cover.dart';
 
 /// Source recommendations use the same rows and library badges as result lists.
-class SourceComicSliver extends StatelessWidget {
+class SourceComicSliver extends ConsumerWidget {
   const SourceComicSliver({super.key, required this.comics});
 
   final List<ComicSummary> comics;
 
   @override
-  Widget build(BuildContext context) => LibraryView(
+  Widget build(BuildContext context, WidgetRef ref) => LibraryView(
     builder: (context, metadata) {
       final entries = metadata.decorate([
         for (final comic in comics)
@@ -22,7 +25,10 @@ class SourceComicSliver extends StatelessWidget {
             identity: comic.identity,
             title: comic.title,
             summary: comic,
-            cover: SourceCover(sourceId: comic.sourceId, url: comic.coverUrl),
+            cover: ComicThumbnail(
+              content: ref.watch(comicsProvider),
+              summary: comic,
+            ),
             onOpen: () => openComicDetail(context, comic),
             useSourceMetadata: true,
           ),

@@ -4,13 +4,15 @@ import '../../models/categories/categories.dart';
 import '../source/catalog.dart';
 import '../../models/comics/comics.dart';
 import '../comics/pagination.dart';
+import '../comics/cache.dart';
 export '../../models/categories/categories.dart';
 
 class CategoryService implements Listenable {
-  CategoryService(this._sources, this.model) {
+  CategoryService(this._sources, this.model, {this.cache}) {
     model.addListener(_syncCovers);
   }
   final SourceService _sources;
+  final ComicCache? cache;
 
   /// Ownership of the injected model transfers to this service.
   final CategoryCatalogModel model;
@@ -92,6 +94,9 @@ class CategoryService implements Listenable {
       ),
     }) as Map;
     _check(entry.source);
+    for (final comic in data['items'] as List) {
+      cache?.remember(entry.source.id, comic as Map);
+    }
     return ComicPage.fromJson(
       entry.source.id,
       data,
@@ -101,6 +106,16 @@ class CategoryService implements Listenable {
 
   Future<Uint8List> readCover(CategoryEntry entry, ComicSummary comic) {
     _check(entry.source);
+    final shared = cache;
+    if (shared != null) {
+      comic = shared.resolve(comic);
+      return shared.cover(
+        comic,
+        entry.source.revision,
+        () async =>
+            (await _sources.load(entry.source.id)).readCover(comic.coverUrl!),
+      );
+    }
     final key = (entry.source.id, entry.source.revision, comic.coverUrl!);
     return _covers.putIfAbsent(key, () {
       final future = () async {

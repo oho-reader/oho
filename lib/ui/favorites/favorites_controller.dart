@@ -11,13 +11,10 @@ import '../../models/comics/comics.dart';
 import '../../services/comics/pagination.dart';
 import '../../models/favorites/favorites.dart';
 
-final favoritesSnapshotProvider = StreamProvider.autoDispose<FavoritesSnapshot>(
-  (ref) {
-    return ref.watch(favoritesProvider)?.watch() ??
-        Stream.value(const FavoritesSnapshot());
-  },
-  dependencies: [favoritesProvider],
-);
+final favoritesSnapshotProvider = StreamProvider<FavoritesSnapshot>((ref) {
+  return ref.watch(favoritesProvider)?.watch() ??
+      Stream.value(const FavoritesSnapshot());
+}, dependencies: [favoritesProvider]);
 
 final favoritesControllerProvider =
     NotifierProvider.autoDispose<FavoritesController, int?>(

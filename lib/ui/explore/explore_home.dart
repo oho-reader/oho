@@ -29,7 +29,18 @@ class _ExploreHomeState extends State<ExploreHome> {
   @override
   void initState() {
     super.initState();
-    _load();
+    _sections = widget.catalog.cachedHome(widget.entry);
+    if (_sections == null || widget.catalog.homeStale(widget.entry)) _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (TickerMode.valuesOf(context).enabled &&
+        (ModalRoute.isCurrentOf(context) ?? true) &&
+        widget.catalog.homeStale(widget.entry)) {
+      _load();
+    }
   }
 
   @override
@@ -71,8 +82,11 @@ class _ExploreHomeState extends State<ExploreHome> {
 
   @override
   Widget build(BuildContext context) => LoadingOverlay(
-    loading: _loading,
+    loading: _loading && _sections == null,
     child: CustomScrollView(
+      key: PageStorageKey(
+        'explore-home/${widget.entry.key}/${widget.entry.revision}',
+      ),
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
         if (_error != null)

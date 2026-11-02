@@ -19,6 +19,7 @@ import '../models/favorites/favorites.dart';
 import '../models/history/history.dart';
 import '../models/home/home.dart';
 import '../services/comics/comics.dart';
+import '../services/comics/cache.dart';
 import '../models/reader/reader.dart';
 import '../services/source/catalog.dart';
 import '../services/source/jsf_runtime.dart';
@@ -40,8 +41,10 @@ class AppDependencies {
     this.downloads,
     this.sourceWebView,
     this.tagTranslation,
+    this.comicCache,
   );
 
+  final ComicCache comicCache;
   final TagTranslationModel tagTranslation;
   final AppDatabase database;
   final ReaderSettingsModel readerSettings;
@@ -60,6 +63,7 @@ class AppDependencies {
     SourceService? sources;
     DownloadService? downloads;
     TagTranslationModel? tagTranslation;
+    ComicCache? comicCache;
     try {
       await database.open();
       final preferences = PreferencesRepository();
@@ -82,6 +86,10 @@ class AppDependencies {
         composeImage: SourceImageHost().call,
       );
       await sources.initialize();
+      comicCache = ComicCache(
+        directory: Directory(p.join(support.path, 'comic_cache')),
+      );
+      await comicCache.initialize();
       downloads = DownloadService(
         DownloadsModel(DownloadsRepository(database), preferences: preferences),
         Directory(p.join(support.path, 'downloads')),
@@ -112,8 +120,10 @@ class AppDependencies {
         downloads,
         sourceWebView,
         tagTranslation,
+        comicCache,
       );
     } catch (_) {
+      await comicCache?.close();
       await tagTranslation?.close();
       try {
         await downloads?.close();
@@ -131,6 +141,7 @@ class AppDependencies {
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
+    await comicCache.close();
     await tagTranslation.close();
     readerSettings.dispose();
     await readerSettings.saved;

@@ -5,6 +5,7 @@ import '../../app/providers.dart';
 import '../../models/favorites/favorites.dart';
 import '../../models/history/history.dart';
 import '../../services/source/catalog.dart';
+import '../../services/comics/cache.dart';
 import '../favorites/favorites_controller.dart';
 import '../history/history_controller.dart';
 import 'comic_list.dart';
@@ -20,20 +21,25 @@ class LibraryView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final favorites = ref.watch(favoritesSnapshotProvider);
     final history = ref.watch(historyEntriesProvider);
-    return builder(
-      context,
-      LibraryMetadata(
-        store: ref.watch(favoritesProvider),
-        sources: ref.watch(sourceCatalogProvider),
-        onAdded: () {
-          if (!context.mounted) return;
-          ref.invalidate(networkFavoriteFoldersProvider);
-          ref.invalidate(networkFavoriteComicsProvider);
-        },
-        favorites: favorites.asData?.value ?? const FavoritesSnapshot(),
-        history: history.asData?.value ?? const [],
-        loading: favorites.isLoading || history.isLoading,
-        error: favorites.error ?? history.error,
+    final cache = ref.watch(sharedComicCacheProvider);
+    return ListenableBuilder(
+      listenable: cache,
+      builder: (context, _) => builder(
+        context,
+        LibraryMetadata(
+          cache: cache,
+          store: ref.watch(favoritesProvider),
+          sources: ref.watch(sourceCatalogProvider),
+          onAdded: () {
+            if (!context.mounted) return;
+            ref.invalidate(networkFavoriteFoldersProvider);
+            ref.invalidate(networkFavoriteComicsProvider);
+          },
+          favorites: favorites.asData?.value ?? const FavoritesSnapshot(),
+          history: history.asData?.value ?? const [],
+          loading: favorites.isLoading || history.isLoading,
+          error: favorites.error ?? history.error,
+        ),
       ),
     );
   }
@@ -60,10 +66,12 @@ class LibraryMetadata {
     required this.history,
     required this.loading,
     this.sources,
+    this.cache,
     this.onAdded,
     this.error,
   });
 
+  final ComicCache? cache;
   final Favorites? store;
   final SourceService? sources;
   final VoidCallback? onAdded;
@@ -82,8 +90,12 @@ class LibraryMetadata {
         ComicListEntry(
           id: entry.id,
           identity: entry.identity,
-          title: entry.title,
-          summary: entry.summary,
+          title: entry.summary == null
+              ? entry.title
+              : cache?.resolve(entry.summary!).title ?? entry.title,
+          summary: entry.summary == null
+              ? null
+              : cache?.resolve(entry.summary!) ?? entry.summary,
           cover: entry.cover,
           onOpen: entry.onOpen,
           footer: entry.footer,

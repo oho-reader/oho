@@ -47,9 +47,15 @@ class _AppShellState extends State<AppShell> {
     AppTab.category,
   ];
   AppTab _selectedTab = AppTab.home;
+  final _visited = <AppTab>{AppTab.home};
+  final _pageStorage = PageStorageBucket();
 
   void _openPage(Widget page) {
-    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PageStorage(bucket: _pageStorage, child: page),
+      ),
+    );
   }
 
   void _openSettings() => _openPage(_settingsPage());
@@ -85,16 +91,35 @@ class _AppShellState extends State<AppShell> {
               actions: [MainPageActions(onOpenSettings: _openSettings)],
             )
           : null,
-      body: switch (_selectedTab) {
-        AppTab.home => HomePage(onOpen: _openHomeDestination),
-        AppTab.favorites => FavoritesPage(onOpenSettings: _openSettings),
-        AppTab.explore => ExplorePage(onOpenSettings: _openSettings),
-        AppTab.category => CategoryPage(onOpenSettings: _openSettings),
-      },
+      body: IndexedStack(
+        index: _tabs.indexOf(_selectedTab),
+        children: [
+          for (final tab in _tabs)
+            TickerMode(
+              enabled: tab == _selectedTab,
+              child: !_visited.contains(tab)
+                  ? const SizedBox.shrink()
+                  : switch (tab) {
+                      AppTab.home => HomePage(onOpen: _openHomeDestination),
+                      AppTab.favorites => FavoritesPage(
+                        onOpenSettings: _openSettings,
+                      ),
+                      AppTab.explore => ExplorePage(
+                        onOpenSettings: _openSettings,
+                      ),
+                      AppTab.category => CategoryPage(
+                        onOpenSettings: _openSettings,
+                      ),
+                    },
+            ),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tabs.indexOf(_selectedTab),
-        onDestinationSelected: (index) =>
-            setState(() => _selectedTab = _tabs[index]),
+        onDestinationSelected: (index) => setState(() {
+          _selectedTab = _tabs[index];
+          _visited.add(_selectedTab);
+        }),
         destinations: [
           for (final tab in _tabs)
             NavigationDestination(icon: Icon(tab.icon), label: tab.label),

@@ -12,6 +12,7 @@ class ComicPaginationService implements Listenable {
     int generation = 0,
     ComicPaginationModel? model,
     this.fetchCursor,
+    this.retainOnRefresh = false,
   }) : model = model ?? ComicPaginationModel(generation: generation) {
     if (fetchCursor != null) {
       this.model.publish(
@@ -21,6 +22,7 @@ class ComicPaginationService implements Listenable {
   }
 
   final ComicPaginationModel model;
+  final bool retainOnRefresh;
   final Future<ComicPage> Function(int page) _fetchPage;
   final Future<ComicPage> Function(String? cursor)? fetchCursor;
   final _cursors = <int, String?>{0: null};
@@ -79,7 +81,7 @@ class ComicPaginationService implements Listenable {
 
   Future<void> retry() async {
     if (state.error != null) {
-      await _fetch(state.index, refresh: _refreshFailed);
+      await _fetch(_refreshFailed ? 0 : state.index, refresh: _refreshFailed);
     }
   }
 
@@ -90,11 +92,12 @@ class ComicPaginationService implements Listenable {
         ? null
         : _cursors[index] ?? old.pages[index - 1]?.nextCursor;
     if (old.isCursor && index > 0 && cursor == null) return;
-    final pages = Map<int, ComicPage>.of(old.pages)..remove(index);
+    final pages = Map<int, ComicPage>.of(old.pages);
+    if (!refresh || !retainOnRefresh) pages.remove(index);
     final loading = ComicPaginationState(
       pages: Map.unmodifiable(pages),
       pagination: old.pagination,
-      index: index,
+      index: refresh && retainOnRefresh ? old.index : index,
       totalPages: old.totalPages,
       loading: true,
       generation: old.generation,
@@ -141,9 +144,11 @@ class ComicPaginationService implements Listenable {
       _refreshFailed = refresh;
       model.publish(
         ComicPaginationState(
-          pages: refresh ? const {} : loading.pages,
+          pages: refresh
+              ? (retainOnRefresh ? old.pages : const {})
+              : loading.pages,
           pagination: old.pagination,
-          index: index,
+          index: refresh && retainOnRefresh ? old.index : index,
           totalPages: old.totalPages,
           error: '$error',
           generation: old.generation,

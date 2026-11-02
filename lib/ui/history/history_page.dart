@@ -61,6 +61,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
             ),
         ];
         return ComicListPage(
+          key: const PageStorageKey('history'),
           title: '历史',
           entries: metadata.decorate(listEntries),
           onAddToFavorites: metadata.addAction(context, listEntries),

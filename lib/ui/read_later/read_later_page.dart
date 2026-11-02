@@ -20,6 +20,7 @@ class ReadLaterPage extends ConsumerWidget {
     final presentation = LibraryContent();
     return LibraryView(
       builder: (context, metadata) => ComicListPage(
+        key: const PageStorageKey('read-later'),
         title: '稍后再看',
         entries: metadata.decorate([
           for (final comic in entries)

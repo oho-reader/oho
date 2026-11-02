@@ -1,13 +1,9 @@
 import 'package:oho/app/providers.dart';
 
-import 'dart:typed_data';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../models/comics/comics.dart';
-import '../../services/explore/explore.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
@@ -53,7 +49,10 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
     final catalog = ref.watch(exploreCatalogProvider);
     final view = ref.watch(exploreControllerProvider);
     final controller = ref.read(exploreControllerProvider.notifier);
-    controller.setActive(ModalRoute.isCurrentOf(context) ?? true);
+    controller.setActive(
+      TickerMode.valuesOf(context).enabled &&
+          (ModalRoute.isCurrentOf(context) ?? true),
+    );
     final tab = view.selected;
     final entry = view.entries
         .where((e) => e.key == view.selectedKey)
@@ -169,7 +168,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                 return const Center(child: CircularProgressIndicator());
               }
               return LoadingOverlay(
-                loading: tab.loading,
+                loading: tab.loading && tab.current == null,
                 child: Column(
                   children: [
                     if (tab.error != null)
@@ -193,12 +192,9 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                                     identity: comic.identity,
                                     title: comic.title,
                                     summary: comic,
-                                    cover: _SourceCover(
-                                      key: ValueKey(
-                                        '${comic.sourceId}/${comic.id}/${comic.coverUrl}',
-                                      ),
-                                      catalog: catalog!,
-                                      comic: comic,
+                                    cover: ComicThumbnail(
+                                      content: ref.watch(comicsProvider),
+                                      summary: comic,
                                     ),
                                     onOpen: () =>
                                         openComicDetail(context, comic),
@@ -216,28 +212,4 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
       ),
     );
   }
-}
-
-class _SourceCover extends StatefulWidget {
-  const _SourceCover({super.key, required this.catalog, required this.comic});
-  final ExploreService catalog;
-  final ComicSummary comic;
-
-  @override
-  State<_SourceCover> createState() => _SourceCoverState();
-}
-
-class _SourceCoverState extends State<_SourceCover> {
-  late final Future<Uint8List>? _bytes = widget.comic.coverUrl == null
-      ? null
-      : widget.catalog.readCover(widget.comic);
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
-    future: _bytes,
-    initialData: widget.comic.coverUrl == null
-        ? null
-        : widget.catalog.cachedCover(widget.comic),
-    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
-  );
 }

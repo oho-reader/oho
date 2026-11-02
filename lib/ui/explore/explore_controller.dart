@@ -35,6 +35,7 @@ class ExploreController extends Notifier<ExploreViewState> {
   final _filters = <String, Map<String, Object?>>{};
   final _tabs = <String, ComicPaginationState>{};
   final _requests = <String, int>{};
+  final _refreshing = <String>{};
   bool _active = true;
   int _epoch = 0;
 
@@ -121,8 +122,13 @@ class ExploreController extends Notifier<ExploreViewState> {
     final entry = state.entries.where((e) => e.key == key).firstOrNull;
     if (entry == null) return;
     _publish(key);
-    if (_active && !entry.hasHome && !_tabs.containsKey(key)) {
-      unawaited(_prepare(entry));
+    if (_active && !entry.hasHome) {
+      if (!_tabs.containsKey(key)) {
+        unawaited(_prepare(entry));
+      } else if (_catalog!.pageStale(entry, filters: _filters[key]) &&
+          _tabs[key]?.loading != true) {
+        unawaited(refresh());
+      }
     }
   }
 
@@ -156,16 +162,19 @@ class ExploreController extends Notifier<ExploreViewState> {
       (page) => _catalog!.getPage(
         entry,
         page,
-        filters: filters,
-        filterGroups: groups,
+        filters: _filters[key] ?? filters,
+        filterGroups: _groups[key] ?? groups,
+        forceRefresh: _refreshing.contains(key),
       ),
+      retainOnRefresh: true,
       fetchCursor: entry.pagination == 'cursor'
           ? (cursor) => _catalog!.getPage(
               entry,
               1,
               cursor: cursor,
-              filters: filters,
-              filterGroups: groups,
+              filters: _filters[key] ?? filters,
+              filterGroups: _groups[key] ?? groups,
+              forceRefresh: _refreshing.contains(key),
             )
           : null,
     );
@@ -175,7 +184,15 @@ class ExploreController extends Notifier<ExploreViewState> {
       _tabs[key] = pagination.state;
       _publish();
     });
-    unawaited(pagination.load());
+    unawaited(() async {
+      await pagination.load();
+      if (ref.mounted &&
+          identical(_pagination[key], pagination) &&
+          _catalog!.pageStale(entry, filters: filters) &&
+          pagination.state.current != null) {
+        await _refresh(entry);
+      }
+    }());
   }
 
   void setFilters(Map<String, Object?> values) {
@@ -197,11 +214,45 @@ class ExploreController extends Notifier<ExploreViewState> {
     final entry = state.entries
         .where((e) => e.key == state.selectedKey)
         .firstOrNull;
-    if (entry != null && !entry.hasHome) await _prepare(entry);
+    if (entry != null && !entry.hasHome) {
+      if (_pagination[entry.key] == null) {
+        await _prepare(entry);
+      } else {
+        await _refresh(entry);
+      }
+    }
+  }
+
+  Future<void> _refresh(SourceExplore entry) async {
+    final key = entry.key;
+    if (!_refreshing.add(key)) return;
+    final pagination = _pagination[key];
+    final catalog = _catalog!;
+    try {
+      final groups = await catalog.getFilters(entry, forceRefresh: true);
+      if (!ref.mounted || !identical(_pagination[key], pagination)) return;
+      _groups[key] = groups;
+      _filters[key] = catalog.model.filtersFor(entry, groups: groups);
+      await pagination?.refresh();
+    } catch (error) {
+      if (!ref.mounted || !identical(_pagination[key], pagination)) return;
+      final old = pagination!.state;
+      _tabs[key] = ComicPaginationState(
+        pages: old.pages,
+        index: old.index,
+        totalPages: old.totalPages,
+        pagination: old.pagination,
+        generation: old.generation,
+        error: '刷新失败：$error',
+      );
+      _publish();
+    } finally {
+      _refreshing.remove(key);
+    }
   }
 
   Future<void> retry() async {
-    if (_selected == null) {
+    if (_selected == null || state.selected?.current != null) {
       await refresh();
     } else {
       await _selected!.retry();

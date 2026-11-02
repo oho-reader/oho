@@ -5,7 +5,7 @@ import '../../models/comics/comics.dart';
 import '../../services/comics/local.dart';
 import '../../services/import/directory.dart';
 
-final localComicsProvider = StreamProvider.autoDispose<List<LocalComic>>((ref) {
+final localComicsProvider = StreamProvider<List<LocalComic>>((ref) {
   final catalog = ref.watch(localCatalogProvider);
   return catalog?.model.watch() ?? Stream.value(const []);
 });

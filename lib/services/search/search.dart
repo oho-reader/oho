@@ -4,13 +4,15 @@ import '../../models/search/search.dart';
 import '../source/catalog.dart';
 import '../../models/comics/comics.dart';
 import '../comics/pagination.dart';
+import '../comics/cache.dart';
 export '../../models/search/search.dart';
 
 class SearchService implements Listenable {
-  SearchService(this._sources, this.model) {
+  SearchService(this._sources, this.model, {this.cache}) {
     model.addListener(_syncCovers);
   }
   final SourceService _sources;
+  final ComicCache? cache;
 
   /// Ownership of the injected model transfers to this service.
   final SearchCatalogModel model;
@@ -76,6 +78,9 @@ class SearchService implements Listenable {
       ),
     }) as Map;
     _check(source);
+    for (final comic in data['items'] as List) {
+      cache?.remember(sourceId, comic as Map);
+    }
     return ComicPage.fromJson(
       sourceId,
       data,
@@ -85,6 +90,15 @@ class SearchService implements Listenable {
 
   Future<Uint8List> readCover(ComicSummary comic) {
     final entry = _entries.where((entry) => entry.id == comic.sourceId).first;
+    final shared = cache;
+    if (shared != null) {
+      comic = shared.resolve(comic);
+      return shared.cover(
+        comic,
+        entry.revision,
+        () async => (await _sources.load(entry.id)).readCover(comic.coverUrl!),
+      );
+    }
     final key = (entry.id, entry.revision, comic.coverUrl!);
     return _covers.putIfAbsent(key, () {
       final future = () async {

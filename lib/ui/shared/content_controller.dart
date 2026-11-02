@@ -4,7 +4,7 @@ import '../../app/providers.dart';
 import '../../services/comics/comics.dart';
 import '../local/local_controller.dart';
 
-final readingContentProvider = FutureProvider.autoDispose<ComicsService>(
+final readingContentProvider = FutureProvider<ComicsService>(
   (ref) async {
     final catalog = ref.watch(localCatalogProvider);
     final comics = await ref.watch(localComicsProvider.future);
@@ -13,6 +13,7 @@ final readingContentProvider = FutureProvider.autoDispose<ComicsService>(
       sources: ref.watch(sourceCatalogProvider),
       downloads: ref.watch(downloadsProvider),
       localRecords: comics,
+      cache: ref.watch(sharedComicCacheProvider),
     );
   },
   dependencies: [
@@ -20,5 +21,6 @@ final readingContentProvider = FutureProvider.autoDispose<ComicsService>(
     sourceCatalogProvider,
     downloadsProvider,
     localComicsProvider,
+    sharedComicCacheProvider,
   ],
 );

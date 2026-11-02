@@ -258,10 +258,11 @@ class _ComicListPageState extends State<ComicListPage> {
   @override
   Widget build(BuildContext context) {
     final busy = _deleting ? '正在删除…' : widget.busyMessage;
+    final active = TickerMode.valuesOf(context).enabled;
     return PopScope(
-      canPop: busy == null && !_selecting && widget.onBack == null,
+      canPop: !active || (busy == null && !_selecting && widget.onBack == null),
       onPopInvokedWithResult: (didPop, _) {
-        if (didPop || busy != null) return;
+        if (!active || didPop || busy != null) return;
         if (_selecting) {
           _exitSelection();
         } else {

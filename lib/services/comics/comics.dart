@@ -6,6 +6,7 @@ import '../source/catalog.dart';
 import 'directory.dart';
 import 'local.dart';
 import 'thumbnails.dart';
+import 'cache.dart';
 export 'thumbnails.dart';
 
 export '../../models/comics/comics.dart';
@@ -23,12 +24,24 @@ class ComicsService {
     this._local,
     this._sources,
     this.downloads,
+    this.cache,
     Iterable<LocalComic> localRecords = const [],
   }) : _localRecords = {for (final comic in localRecords) comic.id: comic};
 
   final LocalComicsService? _local;
   final SourceService? _sources;
   final DownloadService? downloads;
+  final ComicCache? cache;
+
+  ComicSummary latest(ComicSummary summary) =>
+      cache?.resolve(summary) ?? summary;
+
+  String _revision(String source) =>
+      _sources?.model.categorySources
+          .where((entry) => entry.id == source)
+          .firstOrNull
+          ?.revision ??
+      '';
   final Map<String, LocalComic> _localRecords;
 
   Future<LocalComic> _findLocal(String id) async {
@@ -53,13 +66,22 @@ class ComicsService {
     if (summary.sourceId == 'local') {
       return ComicDetails((await _findLocal(summary.id)).summary);
     }
+    summary = latest(summary);
+    previousDetails = cache?.details(summary.identity) ?? previousDetails;
     try {
       final plugin = await _plugin(summary.identity);
-      return ComicDetails.merge(
+      final data =
+          await plugin.call('getComic', {'comicId': summary.id}) as Map;
+      final result = ComicDetails.merge(
         summary,
-        await plugin.call('getComic', {'comicId': summary.id}) as Map,
+        data,
         previousDetails: previousDetails,
       );
+      cache?.remember(summary.sourceId, {
+        ...result.summary.toJson(),
+        ...data,
+      }, details: true);
+      return result;
     } on SourceException catch (error) {
       if (downloads?.forComic(summary.identity).isNotEmpty == true) {
         // Only published downloads make a snapshot readable. Preserve the exact
@@ -208,15 +230,22 @@ class ComicsService {
     }
     final plugin = await _plugin(comic);
     final data = await plugin.call('getComic', {'comicId': comic.id}) as Map;
-    return ComicDetails.merge(
-      ComicSummary(
-        sourceId: comic.source,
-        id: comic.id,
-        title: comic.id,
-        readingMode: plugin.readingMode,
-      ),
+    final result = ComicDetails.merge(
+      cache?.summary(comic) ??
+          ComicSummary(
+            sourceId: comic.source,
+            id: comic.id,
+            title: comic.id,
+            readingMode: plugin.readingMode,
+          ),
       data,
+      previousDetails: cache?.details(comic),
     );
+    cache?.remember(comic.source, {
+      ...result.summary.toJson(),
+      ...data,
+    }, details: true);
+    return result;
   }
 
   Future<Uint8List> sourceImage(String sourceId, String url) async =>
@@ -224,6 +253,7 @@ class ComicsService {
 
   /// Missing optional cover metadata is normal, not a source failure.
   Future<Uint8List?> cover(ComicSummary summary) async {
+    summary = latest(summary);
     if (summary.sourceId == 'local') {
       return (await chapter(
         summary.identity,
@@ -233,16 +263,31 @@ class ComicsService {
     final offline = downloads?.forComic(summary.identity).firstOrNull;
     if (offline != null) return downloads!.cover(offline);
     if (summary.coverUrl == null || summary.coverUrl!.isEmpty) return null;
-    return (await _plugin(summary.identity)).readCover(summary.coverUrl!);
+    Future<Uint8List> fetch() async =>
+        (await _plugin(summary.identity)).readCover(summary.coverUrl!);
+    return cache == null
+        ? fetch()
+        : cache!.cover(summary, _revision(summary.sourceId), fetch);
+  }
+
+  Uint8List? cachedThumbnail(ComicSummary summary) {
+    if (summary.sourceId == 'local' ||
+        downloads?.forComic(summary.identity).isNotEmpty == true) {
+      return null;
+    }
+    return cache?.peekCover(latest(summary), _revision(summary.sourceId));
   }
 
   /// Library thumbnails use published downloads when available, otherwise the
   /// source's cover resolver. Chapter caches alone only cover imported comics.
   Future<Uint8List?> thumbnail(ComicSummary summary) async {
+    summary = latest(summary);
     if (summary.sourceId == 'local') return cover(summary);
     final offline = downloads?.forComic(summary.identity).firstOrNull;
     if (offline != null) return downloads!.cover(offline);
-    final resolved = summary.coverUrl == null || summary.coverUrl!.isEmpty
+    final missing = summary.coverUrl == null || summary.coverUrl!.isEmpty;
+    final resolved =
+        missing && cache?.hasRecentDetails(summary.identity) != true
         ? (await details(summary)).summary
         : summary;
     return cover(resolved);

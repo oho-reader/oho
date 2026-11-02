@@ -13,6 +13,7 @@ import '../models/history/history.dart';
 import '../models/home/home.dart';
 import '../models/favorites/favorites.dart';
 import '../services/comics/comics.dart';
+import '../services/comics/cache.dart';
 import '../models/reader/reader.dart';
 import '../services/source/catalog.dart';
 import '../models/theme/theme.dart';
@@ -34,8 +35,10 @@ class OhoApp extends StatefulWidget {
     this.downloads,
     this.navigatorKey,
     this.tagTranslation,
+    this.comicCache,
   });
 
+  final ComicCache? comicCache;
   final TagTranslationModel? tagTranslation;
   final ReaderSettingsModel readerSettings;
   final ThemeSettingsModel? themeSettings;
@@ -86,6 +89,8 @@ class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(widget.tagTranslation?.checkForUpdates());
+    } else if (state == AppLifecycleState.paused) {
+      unawaited(widget.comicCache?.flush());
     }
   }
 
@@ -100,6 +105,8 @@ class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return ProviderScope(
       overrides: [
+        if (widget.comicCache case final cache?)
+          comicCacheProvider.overrideWithValue(cache),
         tagTranslationProvider.overrideWithValue(widget.tagTranslation),
         readerSettingsModelProvider.overrideWithValue(widget.readerSettings),
         if (widget.themeSettings case final settings?)
