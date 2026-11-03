@@ -52,6 +52,7 @@ class ComicPaginationService implements Listenable {
     if (_closed ||
         state.loading ||
         page < 1 ||
+        (state.singlePage && page != 1) ||
         (state.totalPages != null && page > state.totalPages!)) {
       return;
     }
@@ -67,6 +68,7 @@ class ComicPaginationService implements Listenable {
         ComicPaginationState(
           pages: state.pages,
           pagination: state.pagination,
+          singlePage: state.singlePage,
           index: index,
           totalPages: state.totalPages,
           generation: state.generation,
@@ -97,6 +99,7 @@ class ComicPaginationService implements Listenable {
     final loading = ComicPaginationState(
       pages: Map.unmodifiable(pages),
       pagination: old.pagination,
+      singlePage: old.singlePage,
       index: refresh && retainOnRefresh ? old.index : index,
       totalPages: old.totalPages,
       loading: true,
@@ -113,6 +116,12 @@ class ComicPaginationService implements Listenable {
       if (page.pagination != old.pagination) {
         throw StateError('Pagination mode mismatch');
       }
+      if (page.singlePage &&
+          (index != 0 ||
+              (page.totalPages != null && page.totalPages != 1) ||
+              page.nextCursor != null)) {
+        throw StateError('Single-page list has conflicting pagination');
+      }
       if (old.isCursor &&
           page.nextCursor != null &&
           (page.nextCursor == cursor ||
@@ -126,14 +135,17 @@ class ComicPaginationService implements Listenable {
       _cursors[index] = cursor;
       if (page.nextCursor != null) _cursors[index + 1] = page.nextCursor;
       // Empty and repeated content are real source results, not evidence of a
-      // last page. Only an explicit total limits navigation.
-      final total = old.isCursor
+      // last page. Only an explicit declaration limits navigation.
+      final total = page.singlePage
+          ? 1
+          : old.isCursor
           ? null
           : page.totalPages ?? (refresh ? null : old.totalPages);
       model.publish(
         ComicPaginationState(
           pages: Map.unmodifiable({if (!refresh) ...pages, index: page}),
           pagination: old.pagination,
+          singlePage: page.singlePage,
           index: index,
           totalPages: total,
           generation: old.generation + (refresh ? 1 : 0),
@@ -148,6 +160,7 @@ class ComicPaginationService implements Listenable {
               ? (retainOnRefresh ? old.pages : const {})
               : loading.pages,
           pagination: old.pagination,
+          singlePage: old.singlePage,
           index: refresh && retainOnRefresh ? old.index : index,
           totalPages: old.totalPages,
           error: '$error',

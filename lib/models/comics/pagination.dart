@@ -9,12 +9,14 @@ class ComicPage {
     this.totalPages,
     this.nextCursor,
     this.pagination = 'page',
+    this.singlePage = false,
   }) : items = List.unmodifiable(items);
 
   factory ComicPage.fromJson(
     String sourceId,
     Map data, {
     String pagination = 'page',
+    bool allowSinglePage = true,
   }) => ComicPage(
     items: [
       for (final item in data['items'] as List)
@@ -23,12 +25,14 @@ class ComicPage {
     totalPages: pagination == 'page' ? data['totalPages'] as int? : null,
     nextCursor: pagination == 'cursor' ? data['nextCursor'] as String? : null,
     pagination: pagination,
+    singlePage: allowSinglePage && data['singlePage'] == true,
   );
 
   final List<ComicSummary> items;
   final int? totalPages;
   final String? nextCursor;
   final String pagination;
+  final bool singlePage;
 }
 
 /// Sparse cached pages keyed by zero-based index, including the requested index
@@ -42,6 +46,7 @@ class ComicPaginationState {
     this.error,
     this.generation = 0,
     this.pagination = 'page',
+    this.singlePage = false,
   });
 
   final Map<int, ComicPage> pages;
@@ -51,10 +56,12 @@ class ComicPaginationState {
   final String? error;
   final int generation;
   final String pagination;
+  final bool singlePage;
   bool get isCursor => pagination == 'cursor';
   ComicPage? get current => pages[index];
-  bool get canPrevious => !loading && index > 0;
+  bool get canPrevious => !singlePage && !loading && index > 0;
   bool get canNext =>
+      !singlePage &&
       !loading &&
       (isCursor
           ? current != null && current!.nextCursor != null

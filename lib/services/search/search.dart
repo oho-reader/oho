@@ -85,6 +85,7 @@ class SearchService implements Listenable {
       sourceId,
       data,
       pagination: plugin.pagination('search'),
+      allowSinglePage: false,
     );
   }
 

@@ -221,6 +221,7 @@ class ExploreService implements Listenable {
         pagination: cached['pagination'] as String,
         totalPages: cached['totalPages'] as int?,
         nextCursor: cached['nextCursor'] as String?,
+        singlePage: cached['singlePage'] == true,
       );
     }
     final plugin = await _sources.load(entry.sourceId);
@@ -253,6 +254,7 @@ class ExploreService implements Listenable {
       'pagination': result.pagination,
       'totalPages': result.totalPages,
       'nextCursor': result.nextCursor,
+      'singlePage': result.singlePage,
     });
     return result;
   }

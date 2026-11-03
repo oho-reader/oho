@@ -39,7 +39,7 @@ class _ComicPaginationBarState extends State<ComicPaginationBar> {
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
-    if (state.loading) return const SizedBox.shrink();
+    if (state.loading || state.singlePage) return const SizedBox.shrink();
     final colors = Theme.of(context).colorScheme;
     final navigationStyle = FilledButton.styleFrom(
       minimumSize: const Size(0, 48),

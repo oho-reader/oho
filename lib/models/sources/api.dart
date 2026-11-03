@@ -332,6 +332,22 @@ void validateSourceResult(
     case 'search' || 'getList' || 'getChapters':
       final page = sourceObject(result, 'page');
       final items = _list(page['items'], 'page.items');
+      if (method == 'getList' && page.containsKey('singlePage')) {
+        if (page['singlePage'] is! bool) {
+          throw const SourceException(
+            'invalidData',
+            'singlePage must be boolean',
+          );
+        }
+        if (page['singlePage'] == true &&
+            ((page['totalPages'] != null && page['totalPages'] != 1) ||
+                page['nextCursor'] != null)) {
+          throw const SourceException(
+            'invalidData',
+            'Single-page list has conflicting pagination',
+          );
+        }
+      }
       if (method == 'getChapters' || pagination == 'cursor') _cursor(page);
       if (pagination != 'cursor' && page['totalPages'] != null) {
         _positive(page['totalPages'], 'totalPages');
