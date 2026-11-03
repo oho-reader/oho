@@ -191,7 +191,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
                 title: group.first.comic.title,
                 summary: group.first.comic,
                 cover: _DownloadedCover(
-                  key: ValueKey(group.first.id),
+                  key: ValueKey(group.first.comic.identity.key),
                   downloads: downloads,
                   content: group.first,
                 ),
