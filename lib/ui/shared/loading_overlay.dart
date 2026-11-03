@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Keeps content mounted and centers loading feedback in the available area.
+/// Hides content while loading, preserving its state and layout.
 class LoadingOverlay extends StatelessWidget {
   const LoadingOverlay({super.key, required this.loading, required this.child});
 
@@ -11,7 +11,16 @@ class LoadingOverlay extends StatelessWidget {
   Widget build(BuildContext context) => Stack(
     fit: StackFit.passthrough,
     children: [
-      child,
+      ExcludeFocus(
+        excluding: loading,
+        child: Visibility(
+          visible: !loading,
+          maintainState: true,
+          maintainAnimation: true,
+          maintainSize: true,
+          child: child,
+        ),
+      ),
       if (loading)
         const Positioned.fill(
           child: IgnorePointer(
