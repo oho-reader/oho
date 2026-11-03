@@ -468,7 +468,14 @@ class SourceService implements Listenable {
   Future<SourcePlugin> _create(SourceManifest manifest, String script) async {
     final id = manifest.id;
     final jar = PersistCookieJar(storage: FileStorage(_cookies(id).path));
-    Map<String, Object?> defaults = {};
+    Map<String, Map<String, Object?>> declarations = {};
+    Object? settingValue(String key, Object? value) {
+      final declaration = declarations[key];
+      // Empty defaults represent an address that has not been configured yet.
+      if (declaration == null || value == '') return value;
+      return normalizeSourceSetting(declaration, value);
+    }
+
     var ready = false;
     late SourceHost host;
     host = SourceHost(
@@ -488,11 +495,16 @@ class SourceService implements Listenable {
         }
         if (namespace == 'state') return model.state(id, key);
         final setting = await model.setting(id, key);
-        if (setting == null) return defaults[key];
+        if (setting == null) {
+          return settingValue(key, declarations[key]?['default']);
+        }
         final value = setting.secret
             ? await model.readSecret(id, 'settings/$key')
             : setting.valueJson;
-        return value == null ? defaults[key] : jsonDecode(value);
+        return settingValue(
+          key,
+          value == null ? (declarations[key]?['default']) : jsonDecode(value),
+        );
       },
       write: (namespace, key, value) async {
         if (namespace == 'secret') {
@@ -516,15 +528,14 @@ class SourceService implements Listenable {
       });
       final description = runtime.description;
       validateSourceDescription(description);
-      defaults = {
+      declarations = {
         for (final value in description['settings'] as List)
-          (value as Map)['key'] as String: value['default'],
+          (value as Map)['key'] as String: Map<String, Object?>.from(value),
       };
       ready = true;
       return SourcePlugin._(manifest, runtime, host, (settings) {
-        defaults = {
-          for (final setting in settings)
-            setting['key'] as String: setting['default'],
+        declarations = {
+          for (final setting in settings) setting['key'] as String: setting,
         };
       });
     } catch (_) {
@@ -660,10 +671,14 @@ class SourceService implements Listenable {
         final plugin = await _load(record);
         final settings = await plugin.settings();
         if (values.isEmpty) return;
-        await model.saveDeclaredSettings(id, values, settings);
+        final savedValues = await model.saveDeclaredSettings(
+          id,
+          values,
+          settings,
+        );
         try {
           if (plugin.supports('onSettingChanged')) {
-            for (final entry in values.entries) {
+            for (final entry in savedValues.entries) {
               await plugin.call('onSettingChanged', {
                 'key': entry.key,
                 'value': entry.value,

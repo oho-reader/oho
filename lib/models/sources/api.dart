@@ -425,6 +425,84 @@ void validateSourceResult(
   }
 }
 
+/// Shared, offline parsing for source-declared server address settings.
+/// Never silently discard credentials, queries, fragments or deployment paths.
+String normalizeSourceAddress(String value, {bool allowPath = false}) {
+  const invalid = SourceException('invalidData', '请输入有效的 HTTP(S) 服务器地址');
+  final input = value.trim();
+  if (input.isEmpty || RegExp(r'[\s\\\x00-\x1f\x7f]').hasMatch(input)) {
+    throw invalid;
+  }
+  final url = input.contains('://') ? input : 'https://$input';
+  final match = RegExp(
+    r'^https?://([^/?#]+)(/[^?#]*)?$',
+    caseSensitive: false,
+  ).firstMatch(url);
+  if (match == null || match[1]!.contains('@')) throw invalid;
+  final authority = match[1]!;
+  if (!RegExp(
+    r'^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(:\d+)?$',
+    caseSensitive: false,
+  ).hasMatch(authority)) {
+    throw invalid;
+  }
+  final Uri uri;
+  try {
+    uri = Uri.parse(url);
+    if (uri.host.isEmpty || uri.port < 1 || uri.port > 65535) throw invalid;
+  } on FormatException {
+    throw invalid;
+  }
+  if (!uri.host.contains(':')) {
+    final host = uri.host.endsWith('.')
+        ? uri.host.substring(0, uri.host.length - 1)
+        : uri.host;
+    if (host.length > 253 ||
+        host
+            .split('.')
+            .any(
+              (label) =>
+                  label.isEmpty ||
+                  label.length > 63 ||
+                  !RegExp(
+                    r'^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$',
+                    caseSensitive: false,
+                  ).hasMatch(label),
+            )) {
+      throw invalid;
+    }
+    if (RegExp(r'^[0-9.]+$').hasMatch(host) &&
+        (host.split('.').length != 4 ||
+            host.split('.').any((part) => (int.tryParse(part) ?? 256) > 255))) {
+      throw invalid;
+    }
+  }
+  // Check before Uri can normalize away traversal segments.
+  final path = (match[2] ?? '').replaceFirst(RegExp(r'/+$'), '');
+  if (RegExp(
+    r'(?:^|/)\.{1,2}(?:/|$)|%2e|%2f|%5c',
+    caseSensitive: false,
+  ).hasMatch(path)) {
+    throw invalid;
+  }
+  if (!allowPath && path.isNotEmpty) {
+    throw const SourceException('invalidData', '服务器地址不能包含部署路径');
+  }
+  return '${uri.origin}$path';
+}
+
+/// Returns the value consumed by both persistence and source settings.get.
+Object? normalizeSourceSetting(Map<String, Object?> setting, Object? value) {
+  if (setting['address'] == null || value == null) return value;
+  if (value is! String) {
+    throw const SourceException('invalidData', 'Expected text');
+  }
+  return normalizeSourceAddress(
+    value,
+    allowPath: (setting['address'] as Map)['allowPath'] == true,
+  );
+}
+
 void validateSourceSettings(Object? value, {bool allowMultiselect = false}) {
   final keys = <String>{};
   for (final item in _list(value, 'settings')) {
@@ -457,6 +535,22 @@ void validateSourceSettings(Object? value, {bool allowMultiselect = false}) {
         'invalidData',
         'Only textfield can be secret',
       );
+    }
+    if (setting.containsKey('address')) {
+      final address = sourceObject(setting['address'], 'setting.address');
+      if (setting['type'] != 'textfield' ||
+          setting['secret'] == true ||
+          address.keys.any((key) => key != 'allowPath') ||
+          (address.containsKey('allowPath') && address['allowPath'] is! bool)) {
+        throw const SourceException(
+          'invalidData',
+          'Invalid server address declaration',
+        );
+      }
+      final initial = setting['default'];
+      if (initial != null && initial != '') {
+        normalizeSourceSetting(setting, initial);
+      }
     }
     final role = setting['role'];
     if (role != null &&

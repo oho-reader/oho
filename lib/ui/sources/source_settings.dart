@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../shared/page_error.dart';
 
+import '../../models/sources/api.dart';
 import '../../services/source/catalog.dart';
 import 'source_action.dart';
 import 'source_login_page.dart';
@@ -106,6 +107,7 @@ class _SourceSettingsState extends State<SourceSettings> {
         label: item['label']! as String,
         value: _values[key] as String? ?? '',
         secret: item['secret'] == true,
+        setting: item,
       ),
     );
     if (value != null && mounted) await _save(key, value);
@@ -338,10 +340,12 @@ class _SettingTextDialog extends StatefulWidget {
     required this.label,
     required this.value,
     required this.secret,
+    required this.setting,
   });
   final String label;
   final String value;
   final bool secret;
+  final Map<String, Object?> setting;
 
   @override
   State<_SettingTextDialog> createState() => _SettingTextDialogState();
@@ -351,6 +355,17 @@ class _SettingTextDialogState extends State<_SettingTextDialog> {
   late final _input = TextEditingController(
     text: widget.secret ? '' : widget.value,
   );
+
+  String? _error;
+
+  void _submit() {
+    try {
+      final value = normalizeSourceSetting(widget.setting, _input.text);
+      Navigator.pop(context, value);
+    } on SourceException catch (error) {
+      setState(() => _error = error.message);
+    }
+  }
 
   @override
   void dispose() {
@@ -367,18 +382,21 @@ class _SettingTextDialogState extends State<_SettingTextDialog> {
       obscureText: widget.secret,
       autocorrect: false,
       enableSuggestions: !widget.secret,
-      decoration: const InputDecoration(border: OutlineInputBorder()),
-      onSubmitted: (value) => Navigator.pop(context, value),
+      decoration: InputDecoration(
+        border: const OutlineInputBorder(),
+        errorText: _error,
+      ),
+      onChanged: (_) {
+        if (_error != null) setState(() => _error = null);
+      },
+      onSubmitted: (_) => _submit(),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
         child: const Text('取消'),
       ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, _input.text),
-        child: const Text('确认'),
-      ),
+      FilledButton(onPressed: _submit, child: const Text('确认')),
     ],
   );
 }

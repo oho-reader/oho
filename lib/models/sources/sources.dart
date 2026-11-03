@@ -425,7 +425,7 @@ class SourcesModel extends ChangeNotifier {
     return setting;
   }
 
-  Future<void> saveDeclaredSettings(
+  Future<Map<String, Object?>> saveDeclaredSettings(
     String id,
     Map<String, Object?> values,
     List<Map<String, Object?>> settings,
@@ -434,9 +434,16 @@ class SourcesModel extends ChangeNotifier {
       for (final entry in values.entries)
         entry.key: validateDeclaredSetting(entry.key, entry.value, settings),
     };
+    final normalized = {
+      for (final entry in values.entries)
+        entry.key: normalizeSourceSetting(
+          declarations[entry.key]!,
+          entry.value,
+        ),
+    };
     final previousSecrets = <String, String?>{};
     try {
-      for (final entry in values.entries) {
+      for (final entry in normalized.entries) {
         final key = entry.key;
         previousSecrets[key] = await readSecret(id, 'settings/$key');
         await writeSecret(
@@ -446,7 +453,7 @@ class SourcesModel extends ChangeNotifier {
         );
       }
       await _repository.saveSettings(id, {
-        for (final entry in values.entries)
+        for (final entry in normalized.entries)
           entry.key: (
             value: entry.value,
             secret: declarations[entry.key]!['secret'] == true,
@@ -458,6 +465,7 @@ class SourcesModel extends ChangeNotifier {
       }
       rethrow;
     }
+    return normalized;
   }
 
   Future<String?> readSecret(String id, String key) => _secrets.read(id, key);
