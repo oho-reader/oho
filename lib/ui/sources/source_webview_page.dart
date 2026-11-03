@@ -348,11 +348,11 @@ class _SourceWebViewPageState extends State<_SourceWebViewPage>
         ],
       ),
       body: LoadingOverlay(
-        loading: !_initialized || _progress < 1,
+        loading: _error == null && (!_initialized || _progress < 1),
+        error: _error,
+        onRetry: _reload,
         child: Column(
           children: [
-            if (_error != null)
-              Padding(padding: const EdgeInsets.all(8), child: Text(_error!)),
             Expanded(
               child: _initialized
                   ? WebViewWidget(controller: _controller)

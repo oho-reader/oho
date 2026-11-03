@@ -13,7 +13,7 @@ import '../shared/comic_list.dart';
 import '../shared/library_metadata.dart';
 import '../shared/comic_pagination_bar.dart';
 import '../shared/main_page_actions.dart';
-import '../shared/retry_message.dart';
+import '../shared/page_error.dart';
 import '../shared/loading_overlay.dart';
 import 'explore_controller.dart';
 import 'explore_home.dart';
@@ -167,7 +167,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
           onNotification: _onScroll,
           child: catalog.when(
             loading: () => const Center(child: CircularProgressIndicator()),
-            error: (error, _) => RetryMessage(
+            error: (error, _) => PageError(
               message: '$error',
               onRetry: () => ref.invalidate(exploreCatalogProvider),
             ),
@@ -190,13 +190,10 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
               }
               return LoadingOverlay(
                 loading: tab.loading,
+                error: tab.error,
+                onRetry: controller.retry,
                 child: Column(
                   children: [
-                    if (tab.error != null)
-                      RetryMessage(
-                        message: tab.error!,
-                        onRetry: controller.retry,
-                      ),
                     Expanded(
                       child: page == null
                           ? const SizedBox.expand()

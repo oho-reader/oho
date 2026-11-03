@@ -16,6 +16,7 @@ import '../shared/favorite_dialogs.dart';
 import '../shared/library_content.dart';
 import '../shared/library_metadata.dart';
 import '../shared/main_page_actions.dart';
+import '../shared/page_error.dart';
 import 'favorite_folder_drawer.dart';
 import 'favorite_management.dart';
 import 'favorites_controller.dart';
@@ -105,15 +106,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     Object? error,
   }) {
     if (error != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('无法加载收藏：$error'),
-            TextButton(onPressed: _refreshNetwork, child: const Text('重试')),
-          ],
-        ),
-      );
+      return PageError(message: '无法加载收藏：$error', onRetry: _refreshNetwork);
     }
     if (loading || service == null) {
       return const Center(child: CircularProgressIndicator());

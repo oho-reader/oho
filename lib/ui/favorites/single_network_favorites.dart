@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/favorites/favorites.dart';
 import '../../services/favorites/network_favorites.dart';
 import '../shared/loading_overlay.dart';
+import '../shared/page_error.dart';
 import 'favorites_controller.dart';
 import 'single_favorite_controller.dart';
 
@@ -18,6 +19,7 @@ class SingleNetworkFavorites extends ConsumerStatefulWidget {
     required this.folders,
     this.onBusy,
     this.onLoadingChanged,
+    this.onErrorChanged,
     this.onChanged,
     this.removalOnly = false,
     this.enabled = true,
@@ -27,6 +29,7 @@ class SingleNetworkFavorites extends ConsumerStatefulWidget {
   final List<NetworkFavoriteFolder> folders;
   final ValueChanged<bool>? onBusy;
   final ValueChanged<bool>? onLoadingChanged;
+  final void Function(String? error, VoidCallback retry)? onErrorChanged;
   final VoidCallback? onChanged;
   final bool removalOnly;
   final bool enabled;
@@ -42,6 +45,7 @@ class _SingleNetworkFavoritesState
   bool _initialized = false;
   bool _writing = false;
   bool _loading = false;
+  String? _error;
   int _writeVersion = 0;
   @override
   void initState() {
@@ -73,6 +77,10 @@ class _SingleNetworkFavoritesState
     if (_loading != _controller.loading) {
       _loading = _controller.loading;
       widget.onLoadingChanged?.call(_loading);
+    }
+    if (_error != _controller.error) {
+      _error = _controller.error;
+      widget.onErrorChanged?.call(_error, _controller.load);
     }
     if (_writeVersion != _controller.writeVersion) {
       _writeVersion = _controller.writeVersion;
@@ -130,6 +138,9 @@ class _SingleNetworkFavoritesState
         widget.items.length == 1 &&
         controller.states[widget.items.single.identity.id]?.isFavorited == true;
     final enabled = widget.enabled && !controller.busy;
+    if (controller.error != null && widget.onErrorChanged == null) {
+      return PageError(message: controller.error!, onRetry: controller.load);
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -143,11 +154,6 @@ class _SingleNetworkFavoritesState
                 : '已选择 ${widget.items.length} 册。每册按提交前最新状态处理；状态未知的册不会写入。批量操作可能部分成功。',
           ),
         ),
-        if (controller.error != null)
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(controller.error!),
-          ),
         for (final item in widget.items)
           ListTile(
             title: Text(item.title),
@@ -261,6 +267,8 @@ class _SingleFavoriteRemovalPageState
     extends State<_SingleFavoriteRemovalPage> {
   bool _busy = false;
   bool _loading = false;
+  String? _error;
+  VoidCallback? _retry;
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
@@ -268,6 +276,8 @@ class _SingleFavoriteRemovalPageState
       appBar: AppBar(title: const Text('取消网络收藏')),
       body: LoadingOverlay(
         loading: _busy || _loading,
+        error: _error,
+        onRetry: _retry,
         child: SingleChildScrollView(
           child: SingleNetworkFavorites(
             service: widget.service,
@@ -276,6 +286,10 @@ class _SingleFavoriteRemovalPageState
             removalOnly: true,
             onBusy: (busy) => setState(() => _busy = busy),
             onLoadingChanged: (loading) => setState(() => _loading = loading),
+            onErrorChanged: (error, retry) => setState(() {
+              _error = error;
+              _retry = retry;
+            }),
           ),
         ),
       ),

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../shared/main_page_actions.dart';
 import '../shared/loading_overlay.dart';
+import '../shared/page_error.dart';
 import 'category_controller.dart';
 import 'category_list_page.dart';
 
@@ -50,17 +51,9 @@ class CategoryPage extends ConsumerWidget {
       ),
       body: catalog.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('$error'),
-              TextButton(
-                onPressed: () => ref.invalidate(categoryCatalogProvider),
-                child: const Text('重试'),
-              ),
-            ],
-          ),
+        error: (error, _) => PageError(
+          message: '$error',
+          onRetry: () => ref.invalidate(categoryCatalogProvider),
         ),
         data: (_) {
           if (view.sources.isEmpty) {
@@ -68,26 +61,16 @@ class CategoryPage extends ConsumerWidget {
           }
           return LoadingOverlay(
             loading: view.loading,
+            error: view.error ?? view.preferenceError,
+            onRetry: controller.refresh,
             child: Column(
               children: [
-                if (view.preferenceError != null)
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(view.preferenceError!),
-                  ),
                 Expanded(
                   child: ListView(
                     key: PageStorageKey('category/${view.source?.id}'),
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(16),
                     children: [
-                      if (view.error != null) ...[
-                        Text(view.error!),
-                        TextButton(
-                          onPressed: view.loading ? null : controller.refresh,
-                          child: const Text('重试'),
-                        ),
-                      ],
                       if (!view.loading &&
                           view.error == null &&
                           view.groups.every((group) => group.items.isEmpty))

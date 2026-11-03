@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../models/comics/comics.dart';
 import 'comic_cover_badge.dart';
 import 'comic_list_item.dart';
+import 'page_error.dart';
 
 export 'comic_list_item.dart';
 
@@ -282,18 +283,7 @@ class _ComicListPageState extends State<ComicListPage> {
   Widget _body() {
     if (widget.loading) return const Center(child: CircularProgressIndicator());
     if (widget.error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(widget.error!),
-              TextButton(onPressed: widget.onRetry, child: const Text('重试')),
-            ],
-          ),
-        ),
-      );
+      return PageError(message: widget.error!, onRetry: widget.onRetry);
     }
     if (widget.entries.isEmpty) return Center(child: Text(widget.emptyText));
     if (widget.grid) {
@@ -372,7 +362,11 @@ class _ComicListPageState extends State<ComicListPage> {
               ),
               body: Column(
                 children: [
-                  if (!_selecting && widget.header != null) widget.header!,
+                  if (!_selecting &&
+                      !widget.loading &&
+                      widget.error == null &&
+                      widget.header != null)
+                    widget.header!,
                   Expanded(
                     child: widget.onRefresh == null
                         ? _body()

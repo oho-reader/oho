@@ -67,7 +67,7 @@ class FavoriteSelectionPage extends StatefulWidget {
 }
 
 class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
-  late final _stream = widget.store.watch();
+  late var _stream = widget.store.watch();
   final _selected = <int>{};
   final _savedLocal = <int>{};
   final _selectedNetwork = <String>{};
@@ -80,6 +80,8 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
   bool _networkStatesLoading = false;
   bool _networkReady = false;
   String? _networkError;
+  String? _networkStateError;
+  VoidCallback? _retryNetworkState;
   bool _initialized = false;
   bool _saving = false;
   bool _changed = false;
@@ -231,13 +233,6 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
       ListTile(
         title: Text('网络收藏', style: Theme.of(context).textTheme.titleMedium),
       ),
-    if (_networkError != null) ...[
-      Padding(padding: const EdgeInsets.all(16), child: Text(_networkError!)),
-      TextButton(
-        onPressed: _saving || _networkLoading ? null : _loadNetwork,
-        child: const Text('重试网络收藏'),
-      ),
-    ],
     if (_networkReady && _folders.isEmpty)
       const Padding(padding: EdgeInsets.all(16), child: Text('暂无网络收藏文件夹')),
     if (_network?.singleMembership == true)
@@ -251,6 +246,14 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
         },
         onLoadingChanged: (loading) {
           if (mounted) setState(() => _networkStatesLoading = loading);
+        },
+        onErrorChanged: (error, retry) {
+          if (mounted) {
+            setState(() {
+              _networkStateError = error;
+              _retryNetworkState = retry;
+            });
+          }
         },
         onChanged: () {
           if (mounted) setState(() => _changed = true);
@@ -310,6 +313,8 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
                   _network?.singleMembership != true &&
                   _selectedNetwork.isNotEmpty) ||
               _changed);
+      final pageError =
+          _error ?? snapshot.error ?? _networkError ?? _networkStateError;
       return PopScope(
         canPop: !_saving,
         child: Scaffold(
@@ -320,18 +325,21 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
                 _networkLoading ||
                 _networkStatesLoading ||
                 (!snapshot.hasData && !snapshot.hasError),
+            error: pageError,
+            onRetry: _error != null
+                ? () => setState(() => _error = null)
+                : snapshot.hasError
+                ? () => setState(() => _stream = widget.store.watch())
+                : _networkError != null
+                ? _loadNetwork
+                : _retryNetworkState,
             child: Column(
               children: [
                 Expanded(
                   child: ListView(
                     children: [
                       _sectionHeader('本地收藏', '新建列表', _saving ? null : _create),
-                      if (snapshot.hasError)
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text('无法加载列表：${snapshot.error}'),
-                        )
-                      else if (!snapshot.hasData)
+                      if (!snapshot.hasData)
                         const SizedBox.shrink()
                       else if (lists.isEmpty)
                         const Padding(
@@ -355,54 +363,52 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
                                   }),
                           ),
                       if (_networkSource != null) ..._networkSection(),
-                      if (_error != null)
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(_error!),
-                        ),
                     ],
                   ),
                 ),
               ],
             ),
           ),
-          bottomNavigationBar: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: _saving
-                          ? null
-                          : () => Navigator.pop(context, _changed),
-                      child: const Text('取消'),
+          bottomNavigationBar: pageError != null
+              ? null
+              : SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: _saving
+                                ? null
+                                : () => Navigator.pop(context, _changed),
+                            child: const Text('取消'),
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: canSave
+                                ? () => _save(
+                                    localReady &&
+                                            (widget.editing ||
+                                                selected.isNotEmpty)
+                                        ? selected
+                                        : null,
+                                  )
+                                : null,
+                            child: Text(
+                              _network?.singleMembership == true && _changed
+                                  ? '完成'
+                                  : widget.editing
+                                  ? '保存'
+                                  : '添加',
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: canSave
-                          ? () => _save(
-                              localReady &&
-                                      (widget.editing || selected.isNotEmpty)
-                                  ? selected
-                                  : null,
-                            )
-                          : null,
-                      child: Text(
-                        _network?.singleMembership == true && _changed
-                            ? '完成'
-                            : widget.editing
-                            ? '保存'
-                            : '添加',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+                ),
         ),
       );
     },

@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../shared/page_error.dart';
+
 import '../../services/source/catalog.dart';
 import 'source_action.dart';
 import 'source_login_page.dart';
@@ -246,13 +248,9 @@ class _SourceSettingsState extends State<SourceSettings> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_error != null)
-          ListTile(
-            title: Text('$_error'),
-            trailing: IconButton(
-              tooltip: '重试',
-              onPressed: _busy || !widget.enabled ? null : _load,
-              icon: const Icon(Icons.refresh),
-            ),
+          PageError(
+            message: '$_error',
+            onRetry: _busy || !widget.enabled ? null : _load,
           )
         else ...[
           for (final item in _visibleSettings)

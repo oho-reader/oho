@@ -86,6 +86,8 @@ class _SourceLoginPageState extends State<SourceLoginPage> {
       appBar: AppBar(title: const Text('登录')),
       body: LoadingOverlay(
         loading: _busy,
+        error: _error,
+        onRetry: () => setState(() => _error = null),
         child: Column(
           children: [
             Expanded(
@@ -125,32 +127,24 @@ class _SourceLoginPageState extends State<SourceLoginPage> {
                         title: Text(item['label']! as String),
                         subtitle: Text('${item['value'] ?? ''}'),
                       ),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text(
-                        _error!,
-                        style: TextStyle(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
           ],
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.all(16),
-        child: FilledButton.icon(
-          onPressed: _busy || widget.login['enabled'] == false
-              ? null
-              : () => _submit(widget.login['key']! as String),
-          icon: const Icon(Icons.login),
-          label: Text(widget.login['label']! as String),
-        ),
-      ),
+      bottomNavigationBar: _error != null
+          ? null
+          : SafeArea(
+              minimum: const EdgeInsets.all(16),
+              child: FilledButton.icon(
+                onPressed: _busy || widget.login['enabled'] == false
+                    ? null
+                    : () => _submit(widget.login['key']! as String),
+                icon: const Icon(Icons.login),
+                label: Text(widget.login['label']! as String),
+              ),
+            ),
     ),
   );
 }

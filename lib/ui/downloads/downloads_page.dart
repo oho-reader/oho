@@ -9,6 +9,7 @@ import '../../services/downloads/downloads.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
 import '../shared/library_metadata.dart';
+import '../shared/page_error.dart';
 
 class DownloadsPage extends ConsumerWidget {
   const DownloadsPage({super.key, this.comic});
@@ -98,150 +99,158 @@ class DownloadsPage extends ConsumerWidget {
               ),
             ],
           ),
-          body: Column(
-            children: [
-              if (downloads.error != null)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(downloads.error!),
-                ),
-              if (!downloads.networkAllowed && tasks.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: Text(
-                    downloads.wifiOnly ? '等待 Wi-Fi，手动暂停的任务需要继续' : '等待网络连接',
-                  ),
-                ),
-              Expanded(
-                child: contents.isEmpty
-                    ? const Center(child: Text('暂无下载任务'))
-                    : comic == null
-                    ? LibraryView(
-                        builder: (context, metadata) => ListView.builder(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          itemCount: comicGroups.length,
-                          itemBuilder: (context, index) {
-                            final group = comicGroups[index];
-                            final summary = group.first.comic;
-                            final failed = group
-                                .where(
-                                  (c) =>
-                                      pending[c.id]?.state ==
-                                      DownloadState.failed,
-                                )
-                                .length;
-                            // Prefer a downloaded first page, including partial checkpoints.
-                            final cover =
-                                group
-                                    .where((c) => pending[c.id]!.completed > 0)
-                                    .firstOrNull ??
-                                group.first;
-                            return ComicListItem(
-                              key: ValueKey(summary.identity.key),
-                              entry: metadata.decorate([
-                                ComicListEntry(
-                                  id: summary.identity.key,
-                                  identity: summary.identity,
-                                  title: summary.title,
-                                  summary: summary,
-                                  cover: _DownloadThumbnail(
-                                    key: ValueKey(
-                                      '${cover.id}:${pending[cover.id]?.completed != 0}',
-                                    ),
-                                    downloads: downloads,
-                                    content: cover,
-                                  ),
-                                  badge:
-                                      metadata.sources?.installed
+          body: downloads.error != null
+              ? PageError(message: downloads.error!)
+              : Column(
+                  children: [
+                    if (!downloads.networkAllowed && tasks.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(
+                          downloads.wifiOnly
+                              ? '等待 Wi-Fi，手动暂停的任务需要继续'
+                              : '等待网络连接',
+                        ),
+                      ),
+                    Expanded(
+                      child: contents.isEmpty
+                          ? const Center(child: Text('暂无下载任务'))
+                          : comic == null
+                          ? LibraryView(
+                              builder: (context, metadata) => ListView.builder(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                itemCount: comicGroups.length,
+                                itemBuilder: (context, index) {
+                                  final group = comicGroups[index];
+                                  final summary = group.first.comic;
+                                  final failed = group
+                                      .where(
+                                        (c) =>
+                                            pending[c.id]?.state ==
+                                            DownloadState.failed,
+                                      )
+                                      .length;
+                                  // Prefer a downloaded first page, including partial checkpoints.
+                                  final cover =
+                                      group
                                           .where(
-                                            (s) =>
-                                                s.manifest.id ==
-                                                summary.sourceId,
+                                            (c) => pending[c.id]!.completed > 0,
                                           )
-                                          .firstOrNull
-                                          ?.manifest
-                                          .name ??
-                                      summary.sourceId,
-                                  footer: summary.readingMode == 'gallery'
-                                      ? '整本画廊${failed == 0 ? '' : ' · 下载失败'}'
-                                      : '${group.length} 章待完成${failed == 0 ? '' : ' · $failed 失败'}',
-                                  onOpen: () => Navigator.of(context)
-                                      .push<void>(
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              DownloadsPage(comic: summary),
+                                          .firstOrNull ??
+                                      group.first;
+                                  return ComicListItem(
+                                    key: ValueKey(summary.identity.key),
+                                    entry: metadata.decorate([
+                                      ComicListEntry(
+                                        id: summary.identity.key,
+                                        identity: summary.identity,
+                                        title: summary.title,
+                                        summary: summary,
+                                        cover: _DownloadThumbnail(
+                                          key: ValueKey(
+                                            '${cover.id}:${pending[cover.id]?.completed != 0}',
+                                          ),
+                                          downloads: downloads,
+                                          content: cover,
+                                        ),
+                                        badge:
+                                            metadata.sources?.installed
+                                                .where(
+                                                  (s) =>
+                                                      s.manifest.id ==
+                                                      summary.sourceId,
+                                                )
+                                                .firstOrNull
+                                                ?.manifest
+                                                .name ??
+                                            summary.sourceId,
+                                        footer: summary.readingMode == 'gallery'
+                                            ? '整本画廊${failed == 0 ? '' : ' · 下载失败'}'
+                                            : '${group.length} 章待完成${failed == 0 ? '' : ' · $failed 失败'}',
+                                        onOpen: () => Navigator.of(context)
+                                            .push<void>(
+                                              MaterialPageRoute(
+                                                builder: (_) => DownloadsPage(
+                                                  comic: summary,
+                                                ),
+                                              ),
+                                            ),
+                                      ),
+                                    ]).single,
+                                    trailing: const SizedBox(
+                                      height: 128,
+                                      child: Icon(Icons.chevron_right),
+                                    ),
+                                  );
+                                },
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: chapterRows.length,
+                              itemBuilder: (context, index) {
+                                final row = chapterRows[index];
+                                if (row is String) {
+                                  return ListTile(
+                                    title: Text(
+                                      row,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleSmall,
+                                    ),
+                                    dense: true,
+                                  );
+                                }
+                                final content = row as DownloadContent;
+                                final task = pending[content.id]!;
+                                final resumable =
+                                    task.state == DownloadState.paused ||
+                                    task.state == DownloadState.failed;
+                                return ListTile(
+                                  title: Text(content.chapter.title),
+                                  subtitle: Text(
+                                    '${switch (task.state) {
+                                      DownloadState.queued => downloads.networkAllowed ? '等待下载' : '等待网络',
+                                      DownloadState.downloading => downloads.networkAllowed ? '下载中' : '等待网络',
+                                      DownloadState.paused => '已暂停',
+                                      DownloadState.failed => '失败',
+                                    }} · ${task.completed} / ${content.pageCount == 0 ? '?' : content.pageCount}'
+                                    '${task.error == null ? '' : '\n${task.error}'}',
+                                  ),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        tooltip: resumable ? '继续或重试' : '暂停',
+                                        onPressed: () => _run(
+                                          context,
+                                          () => resumable
+                                              ? downloads.resume(task.id)
+                                              : downloads.pause(task.id),
+                                        ),
+                                        icon: Icon(
+                                          resumable
+                                              ? Icons.play_arrow
+                                              : Icons.pause,
                                         ),
                                       ),
-                                ),
-                              ]).single,
-                              trailing: const SizedBox(
-                                height: 128,
-                                child: Icon(Icons.chevron_right),
-                              ),
-                            );
-                          },
-                        ),
-                      )
-                    : ListView.builder(
-                        itemCount: chapterRows.length,
-                        itemBuilder: (context, index) {
-                          final row = chapterRows[index];
-                          if (row is String) {
-                            return ListTile(
-                              title: Text(
-                                row,
-                                style: Theme.of(context).textTheme.titleSmall,
-                              ),
-                              dense: true,
-                            );
-                          }
-                          final content = row as DownloadContent;
-                          final task = pending[content.id]!;
-                          final resumable =
-                              task.state == DownloadState.paused ||
-                              task.state == DownloadState.failed;
-                          return ListTile(
-                            title: Text(content.chapter.title),
-                            subtitle: Text(
-                              '${switch (task.state) {
-                                DownloadState.queued => downloads.networkAllowed ? '等待下载' : '等待网络',
-                                DownloadState.downloading => downloads.networkAllowed ? '下载中' : '等待网络',
-                                DownloadState.paused => '已暂停',
-                                DownloadState.failed => '失败',
-                              }} · ${task.completed} / ${content.pageCount == 0 ? '?' : content.pageCount}'
-                              '${task.error == null ? '' : '\n${task.error}'}',
+                                      IconButton(
+                                        tooltip: '取消任务',
+                                        onPressed: () => _run(
+                                          context,
+                                          () => downloads.cancel(task.id),
+                                        ),
+                                        icon: const Icon(Icons.close),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
                             ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  tooltip: resumable ? '继续或重试' : '暂停',
-                                  onPressed: () => _run(
-                                    context,
-                                    () => resumable
-                                        ? downloads.resume(task.id)
-                                        : downloads.pause(task.id),
-                                  ),
-                                  icon: Icon(
-                                    resumable ? Icons.play_arrow : Icons.pause,
-                                  ),
-                                ),
-                                IconButton(
-                                  tooltip: '取消任务',
-                                  onPressed: () => _run(
-                                    context,
-                                    () => downloads.cancel(task.id),
-                                  ),
-                                  icon: const Icon(Icons.close),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-              ),
-            ],
-          ),
+                    ),
+                  ],
+                ),
         );
       },
     );

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../models/search/search_settings.dart';
+import '../shared/page_error.dart';
 
 class SearchFilterSettingsPage extends ConsumerWidget {
   const SearchFilterSettingsPage({super.key});
@@ -32,41 +33,39 @@ class SearchFilterSettingsPage extends ConsumerWidget {
       appBar: AppBar(title: const Text('过滤规则')),
       body: settings.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: TextButton(
-            onPressed: () => ref.invalidate(searchSettingsModelProvider),
-            child: const Text('读取搜索设置失败，点击重试'),
-          ),
+        error: (error, _) => PageError(
+          message: '读取搜索设置失败：$error',
+          onRetry: () => ref.invalidate(searchSettingsModelProvider),
         ),
         data: (settings) => ListenableBuilder(
           listenable: settings,
-          builder: (context, _) => ListView(
-            children: [
-              if (settings.errorMessage case final message?)
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(message),
+          builder: (context, _) => settings.errorMessage != null
+              ? PageError(
+                  message: settings.errorMessage!,
+                  onRetry: () => ref.invalidate(searchSettingsModelProvider),
+                )
+              : ListView(
+                  children: [
+                    for (var i = 0; i < settings.rules.length; i++)
+                      ListTile(
+                        title: Text(settings.rules[i].keyword),
+                        subtitle: Text(
+                          '${settings.rules[i].scope.label} · ${settings.rules[i].match.label}',
+                        ),
+                        onTap: () => _edit(context, settings, i),
+                        trailing: IconButton(
+                          tooltip: '删除规则',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => settings.remove(i),
+                        ),
+                      ),
+                    ListTile(
+                      leading: const Icon(Icons.add),
+                      title: const Text('添加规则'),
+                      onTap: () => _edit(context, settings),
+                    ),
+                  ],
                 ),
-              for (var i = 0; i < settings.rules.length; i++)
-                ListTile(
-                  title: Text(settings.rules[i].keyword),
-                  subtitle: Text(
-                    '${settings.rules[i].scope.label} · ${settings.rules[i].match.label}',
-                  ),
-                  onTap: () => _edit(context, settings, i),
-                  trailing: IconButton(
-                    tooltip: '删除规则',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => settings.remove(i),
-                  ),
-                ),
-              ListTile(
-                leading: const Icon(Icons.add),
-                title: const Text('添加规则'),
-                onTap: () => _edit(context, settings),
-              ),
-            ],
-          ),
         ),
       ),
     );

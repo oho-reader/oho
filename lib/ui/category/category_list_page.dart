@@ -17,6 +17,7 @@ import '../shared/library_metadata.dart';
 import '../shared/comic_pagination_bar.dart';
 import '../shared/source_filter_sheet.dart';
 import '../shared/loading_overlay.dart';
+import '../shared/page_error.dart';
 import 'category_list_controller.dart';
 
 class CategoryListPage extends ConsumerStatefulWidget {
@@ -88,29 +89,16 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
       ),
       body: catalog.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(child: Text('$error')),
+        error: (error, _) => PageError(
+          message: '$error',
+          onRetry: () => ref.invalidate(categoryCatalogProvider),
+        ),
         data: (catalog) => LoadingOverlay(
           loading: state.loading,
+          error: state.error,
+          onRetry: controller.retry,
           child: Column(
             children: [
-              if (state.error != null)
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        state.error!,
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      TextButton(
-                        onPressed: state.loading ? null : controller.retry,
-                        child: const Text('重试'),
-                      ),
-                    ],
-                  ),
-                ),
               Expanded(
                 child: RefreshIndicator(
                   onRefresh: controller.refresh,

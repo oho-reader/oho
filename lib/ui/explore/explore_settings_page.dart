@@ -2,6 +2,8 @@ import 'package:oho/app/providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/page_error.dart';
+
 class ExploreSettingsPage extends ConsumerWidget {
   const ExploreSettingsPage({super.key});
 
@@ -12,17 +14,9 @@ class ExploreSettingsPage extends ConsumerWidget {
       appBar: AppBar(title: const Text('探索')),
       body: catalog.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('$error'),
-              TextButton(
-                onPressed: () => ref.invalidate(exploreCatalogProvider),
-                child: const Text('重试'),
-              ),
-            ],
-          ),
+        error: (error, _) => PageError(
+          message: '$error',
+          onRetry: () => ref.invalidate(exploreCatalogProvider),
         ),
         data: (catalog) {
           if (catalog == null) return const SizedBox.expand();
@@ -30,13 +24,14 @@ class ExploreSettingsPage extends ConsumerWidget {
             listenable: catalog.model,
             builder: (context, _) {
               final entries = catalog.model.allEntries;
+              if (catalog.error != null) {
+                return PageError(
+                  message: catalog.error!,
+                  onRetry: () => ref.invalidate(exploreCatalogProvider),
+                );
+              }
               return Column(
                 children: [
-                  if (catalog.error != null)
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text(catalog.error!),
-                    ),
                   Expanded(
                     child: ReorderableListView.builder(
                       padding: EdgeInsets.zero,

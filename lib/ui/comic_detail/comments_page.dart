@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/comics/comics.dart';
-import '../shared/retry_message.dart';
+import '../shared/loading_overlay.dart';
 import '../shared/source_cover.dart';
 import 'comments_controller.dart';
 
@@ -68,81 +68,82 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
               ),
             ],
           ),
-          body: RefreshIndicator(
-            onRefresh: _refresh,
-            child: ListView.separated(
-              controller: _scroll,
-              physics: const AlwaysScrollableScrollPhysics(),
-              itemCount: items.length + 1,
-              separatorBuilder: (_, index) => index < items.length - 1
-                  ? const Divider(indent: 16, endIndent: 16)
-                  : const SizedBox.shrink(),
-              itemBuilder: (context, index) {
-                if (index == items.length) {
-                  if (controller.error != null) {
-                    return RetryMessage(
-                      message: '评论加载失败：${controller.error}',
-                      onRetry: controller.loadNext,
+          body: LoadingOverlay(
+            loading: controller.loading && items.isEmpty,
+            error: controller.error == null
+                ? null
+                : '评论加载失败：${controller.error}',
+            onRetry: controller.loadNext,
+            child: RefreshIndicator(
+              onRefresh: _refresh,
+              child: ListView.separated(
+                controller: _scroll,
+                physics: const AlwaysScrollableScrollPhysics(),
+                itemCount: items.length + 1,
+                separatorBuilder: (_, index) => index < items.length - 1
+                    ? const Divider(indent: 16, endIndent: 16)
+                    : const SizedBox.shrink(),
+                itemBuilder: (context, index) {
+                  if (index == items.length) {
+                    return Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Center(
+                        child: controller.loading
+                            ? const CircularProgressIndicator()
+                            : Text(items.isEmpty ? '暂无评论' : '没有更多评论了'),
+                      ),
                     );
                   }
+                  final comment = items[index];
                   return Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Center(
-                      child: controller.loading
-                          ? const CircularProgressIndicator()
-                          : Text(items.isEmpty ? '暂无评论' : '没有更多评论了'),
-                    ),
-                  );
-                }
-                final comment = items[index];
-                return Padding(
-                  key: ValueKey(comment.id),
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (comment.avatarUrl != null) ...[
-                        SizedBox(
-                          width: 40,
-                          height: 40,
-                          child: ClipOval(
-                            child: SourceCover(
-                              sourceId: widget.comic.source,
-                              url: comment.avatarUrl,
+                    key: ValueKey(comment.id),
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (comment.avatarUrl != null) ...[
+                          SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: ClipOval(
+                              child: SourceCover(
+                                sourceId: widget.comic.source,
+                                url: comment.avatarUrl,
+                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              comment.author,
-                              style: Theme.of(context).textTheme.titleSmall,
-                            ),
-                            if (comment.createdAt != null ||
-                                comment.timeText != null)
+                          const SizedBox(width: 12),
+                        ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
                               Text(
-                                comment.createdAt == null
-                                    ? comment.timeText!
-                                    : comment.createdAt!
-                                          .toLocal()
-                                          .toIso8601String()
-                                          .substring(0, 16)
-                                          .replaceAll('T', ' '),
-                                style: Theme.of(context).textTheme.bodySmall,
+                                comment.author,
+                                style: Theme.of(context).textTheme.titleSmall,
                               ),
-                            const SizedBox(height: 8),
-                            Text(comment.content),
-                          ],
+                              if (comment.createdAt != null ||
+                                  comment.timeText != null)
+                                Text(
+                                  comment.createdAt == null
+                                      ? comment.timeText!
+                                      : comment.createdAt!
+                                            .toLocal()
+                                            .toIso8601String()
+                                            .substring(0, 16)
+                                            .replaceAll('T', ' '),
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              const SizedBox(height: 8),
+                              Text(comment.content),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         );

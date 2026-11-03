@@ -22,7 +22,6 @@ class TagTranslationSettingsPage extends ConsumerWidget {
         ),
         const Text('首次启用下载后可离线使用。应用运行或恢复前台时，每周仅在 Wi-Fi 下自动检查；应用被关闭后不会下载。'),
         if (model?.busy == true) ...[const Text('正在检查或下载标签翻译…')],
-        if (model?.error case final error?) SelectableText(error),
         FilledButton.tonal(
           onPressed: model == null || !model.enabled || model.busy
               ? null
@@ -53,8 +52,12 @@ class TagTranslationSettingsPage extends ConsumerWidget {
           ? content()
           : ListenableBuilder(
               listenable: model,
-              builder: (_, _) =>
-                  LoadingOverlay(loading: model.busy, child: content()),
+              builder: (_, _) => LoadingOverlay(
+                loading: model.busy,
+                error: model.error,
+                onRetry: model.enabled ? () => model.update() : null,
+                child: content(),
+              ),
             ),
     );
   }

@@ -6,7 +6,6 @@ import '../../models/sources/sources.dart';
 import '../../services/categories/categories.dart';
 import '../category/category_list_page.dart';
 import '../shared/source_comic_sliver.dart';
-import '../shared/retry_message.dart';
 import '../shared/loading_overlay.dart';
 
 class ExploreHome extends StatefulWidget {
@@ -86,16 +85,14 @@ class _ExploreHomeState extends State<ExploreHome> {
   @override
   Widget build(BuildContext context) => LoadingOverlay(
     loading: _loading,
+    error: _error == null ? null : '推荐加载失败：$_error',
+    onRetry: _load,
     child: CustomScrollView(
       key: PageStorageKey(
         'explore-home/${widget.entry.key}/${widget.entry.revision}',
       ),
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
-        if (_error != null)
-          SliverToBoxAdapter(
-            child: RetryMessage(message: '推荐加载失败：$_error', onRetry: _load),
-          ),
         if (!_loading && _error == null && _sections?.isEmpty == true)
           const SliverToBoxAdapter(
             child: Padding(

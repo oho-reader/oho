@@ -1,20 +1,30 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Hides content while loading, preserving its state and layout.
+import 'page_error.dart';
+
+/// Replaces content with loading or error feedback, preserving its state.
 class LoadingOverlay extends StatelessWidget {
-  const LoadingOverlay({super.key, required this.loading, required this.child});
+  const LoadingOverlay({
+    super.key,
+    required this.loading,
+    required this.child,
+    this.error,
+    this.onRetry,
+  });
 
   final bool loading;
   final Widget child;
+  final Object? error;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.passthrough,
     children: [
       ExcludeFocus(
-        excluding: loading,
+        excluding: loading || error != null,
         child: Visibility(
-          visible: !loading,
+          visible: !loading && error == null,
           maintainState: true,
           maintainAnimation: true,
           maintainSize: true,
@@ -26,6 +36,10 @@ class LoadingOverlay extends StatelessWidget {
           child: IgnorePointer(
             child: Center(child: CircularProgressIndicator()),
           ),
+        )
+      else if (error != null)
+        Positioned.fill(
+          child: PageError(message: '$error', onRetry: onRetry),
         ),
     ],
   );

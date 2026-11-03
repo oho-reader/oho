@@ -331,11 +331,15 @@ void main() {
         expect(fields, findsNWidgets(2));
         expect(loggedIn, isFalse);
 
-        // Failed attempts never persist the submitted form.
+        // Retry restores the form; failed attempts never persist its values.
+        await tester.tap(find.text('重试'));
+        await tester.pumpAndSettle();
         await tester.enterText(fields.at(0), 'saved-user');
         await tester.tap(find.widgetWithText(FilledButton, '登录'));
         await tester.pumpAndSettle();
         expect(await plugin.settingValue('username'), 'saved-user');
+        await tester.tap(find.text('重试'));
+        await tester.pumpAndSettle();
         await tester.enterText(fields.at(0), 'new-user');
         await tester.enterText(fields.at(1), 'new-secret');
         await tester.tap(find.widgetWithText(FilledButton, '登录'));

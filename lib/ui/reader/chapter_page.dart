@@ -118,6 +118,8 @@ class _ChapterPageState extends State<ChapterPage> {
       body: SafeArea(
         child: LoadingOverlay(
           loading: _loading,
+          error: _error == null ? null : '加载失败：$_error',
+          onRetry: _load,
           child: Column(
             children: [
               if (widget.directory.hasGroups)
@@ -140,7 +142,6 @@ class _ChapterPageState extends State<ChapterPage> {
                         current: widget.current,
                       ),
               ),
-              if (_error != null) Text('加载失败：$_error'),
               if (!widget.directory.complete)
                 TextButton(
                   onPressed: _loading ? null : _load,

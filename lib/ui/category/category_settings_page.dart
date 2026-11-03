@@ -2,6 +2,8 @@ import 'package:oho/app/providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../shared/page_error.dart';
+
 class CategorySettingsPage extends ConsumerWidget {
   const CategorySettingsPage({super.key});
 
@@ -12,17 +14,9 @@ class CategorySettingsPage extends ConsumerWidget {
       appBar: AppBar(title: const Text('分类')),
       body: catalog.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('$error'),
-              TextButton(
-                onPressed: () => ref.invalidate(categoryCatalogProvider),
-                child: const Text('重试'),
-              ),
-            ],
-          ),
+        error: (error, _) => PageError(
+          message: '$error',
+          onRetry: () => ref.invalidate(categoryCatalogProvider),
         ),
         data: (catalog) {
           if (catalog == null) {
@@ -32,13 +26,14 @@ class CategorySettingsPage extends ConsumerWidget {
             listenable: catalog.model,
             builder: (context, _) {
               final entries = catalog.model.allEntries;
+              if (catalog.error != null) {
+                return PageError(
+                  message: catalog.error!,
+                  onRetry: () => ref.invalidate(categoryCatalogProvider),
+                );
+              }
               return Column(
                 children: [
-                  if (catalog.error != null)
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text(catalog.error!),
-                    ),
                   Expanded(
                     child: entries.isEmpty
                         ? const Center(child: Text('暂无已启用的漫画源'))

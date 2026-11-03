@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
+import '../shared/page_error.dart';
 
 class SearchSourceOrderPage extends ConsumerWidget {
   const SearchSourceOrderPage({super.key});
@@ -13,11 +14,9 @@ class SearchSourceOrderPage extends ConsumerWidget {
       appBar: AppBar(title: const Text('漫画源管理')),
       body: catalog.when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: TextButton(
-            onPressed: () => ref.invalidate(searchCatalogProvider),
-            child: const Text('读取漫画源失败，点击重试'),
-          ),
+        error: (error, _) => PageError(
+          message: '读取漫画源失败：$error',
+          onRetry: () => ref.invalidate(searchCatalogProvider),
         ),
         data: (catalog) => catalog == null
             ? const Center(child: Text('暂无可搜索的漫画源'))
@@ -25,13 +24,14 @@ class SearchSourceOrderPage extends ConsumerWidget {
                 listenable: catalog,
                 builder: (context, _) {
                   final entries = catalog.model.allEntries;
+                  if (catalog.error != null) {
+                    return PageError(
+                      message: catalog.error!,
+                      onRetry: () => ref.invalidate(searchCatalogProvider),
+                    );
+                  }
                   return Column(
                     children: [
-                      if (catalog.error case final message?)
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(message),
-                        ),
                       Expanded(
                         child: entries.isEmpty
                             ? const Center(child: Text('暂无可搜索的漫画源'))

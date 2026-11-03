@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../services/gallery/gallery.dart';
 import '../../services/reader/images.dart';
+import '../shared/page_error.dart';
 
 class CoverImagePage extends StatefulWidget {
   const CoverImagePage({super.key, required this.load});
@@ -88,20 +89,14 @@ class _CoverImagePageState extends State<CoverImagePage> {
           child: snapshot.connectionState == ConnectionState.waiting
               ? const Center(child: CircularProgressIndicator())
               : bytes == null
-              ? Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('封面加载失败'),
-                      TextButton(
-                        onPressed: () => setState(() {
-                          _bytes = widget.load();
-                          _transform.value = Matrix4.identity();
-                        }),
-                        child: const Text('重试'),
-                      ),
-                    ],
-                  ),
+              ? PageError(
+                  message: snapshot.hasError
+                      ? '封面加载失败：${snapshot.error}'
+                      : '封面加载失败',
+                  onRetry: () => setState(() {
+                    _bytes = widget.load();
+                    _transform.value = Matrix4.identity();
+                  }),
                 )
               : GestureDetector(
                   onDoubleTapDown: (details) =>
@@ -115,8 +110,10 @@ class _CoverImagePageState extends State<CoverImagePage> {
                       child: Image(
                         image: comicImageProvider(bytes),
                         fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) =>
-                            const Center(child: Text('封面无法显示')),
+                        errorBuilder: (_, error, _) => PageError(
+                          message: '封面无法显示：$error',
+                          onRetry: () => setState(() => _bytes = widget.load()),
+                        ),
                       ),
                     ),
                   ),

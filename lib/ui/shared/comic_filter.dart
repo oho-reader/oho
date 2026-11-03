@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../../models/search/search_settings.dart';
-import 'retry_message.dart';
+import 'page_error.dart';
 
 /// Loads and observes the shared local filtering rules.
 class ComicFilterBuilder extends ConsumerWidget {
@@ -17,7 +17,7 @@ class ComicFilterBuilder extends ConsumerWidget {
       .watch(searchSettingsModelProvider)
       .when(
         loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => RetryMessage(
+        error: (error, _) => PageError(
           message: '读取过滤设置失败：$error',
           onRetry: () => ref.invalidate(searchSettingsModelProvider),
         ),

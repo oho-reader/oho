@@ -99,10 +99,10 @@ class _FavoriteOrderPageState extends State<FavoriteOrderPage> {
       ),
       body: LoadingOverlay(
         loading: busy,
+        error: error,
+        onRetry: save,
         child: Column(
           children: [
-            if (error != null)
-              Padding(padding: const EdgeInsets.all(16), child: Text(error!)),
             Expanded(
               child: AbsorbPointer(
                 absorbing: busy,

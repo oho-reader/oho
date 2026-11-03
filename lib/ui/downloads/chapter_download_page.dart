@@ -168,6 +168,8 @@ class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
       ),
       body: LoadingOverlay(
         loading: _loading || _saving,
+        error: _error == null ? null : '操作失败：$_error',
+        onRetry: () => widget.directory.complete ? _confirm() : _load(),
         child: Column(
           children: [
             if (widget.directory.hasGroups)
@@ -219,7 +221,6 @@ class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
                 },
               ),
             ),
-            if (_error != null) Text('操作失败：$_error'),
             if (!widget.directory.complete)
               IconButton(
                 tooltip: _error == null ? '加载更多章节' : '重试',
@@ -229,30 +230,34 @@ class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
           ],
         ),
       ),
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _saving ? null : () => Navigator.pop(context),
-                  child: const Text('取消'),
+      bottomNavigationBar: _error != null
+          ? null
+          : SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _saving
+                            ? null
+                            : () => Navigator.pop(context),
+                        child: const Text('取消'),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _saving || _selectedChapters.isEmpty
+                            ? null
+                            : _confirm,
+                        child: Text('下载（${_selectedChapters.length}）'),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: FilledButton(
-                  onPressed: _saving || _selectedChapters.isEmpty
-                      ? null
-                      : _confirm,
-                  child: Text('下载（${_selectedChapters.length}）'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
     ),
   );
 }

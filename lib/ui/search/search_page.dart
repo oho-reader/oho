@@ -18,7 +18,7 @@ import '../shared/comic_filter.dart';
 import '../shared/comic_list.dart';
 import '../shared/library_metadata.dart';
 import '../shared/comic_pagination_bar.dart';
-import '../shared/retry_message.dart';
+import '../shared/page_error.dart';
 import 'search_controller.dart';
 import 'search_settings_page.dart';
 import 'search_suggestions.dart';
@@ -92,7 +92,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       ),
       error: (error, _) => Scaffold(
         appBar: AppBar(title: const Text('搜索')),
-        body: RetryMessage(
+        body: PageError(
           message: '$error',
           onRetry: () => ref.invalidate(searchCatalogProvider),
         ),
@@ -116,94 +116,105 @@ class _SearchPageState extends ConsumerState<SearchPage> {
           body: SearchSuggestions(
             input: _input,
             focusNode: _focusNode,
-            child: ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                _SearchSources(
-                  entries: catalog?.entries ?? const [],
-                  selectedId: catalog?.selected?.id,
-                  onSelected: (id) => catalog?.select(id),
-                ),
-                _SearchFilterGroups(
-                  source: catalog?.selected,
-                  values: catalog?.selected == null
-                      ? const {}
-                      : catalog!.filtersFor(catalog.selected!.id),
-                  onChanged: (key, value) => catalog?.setFilter(key, value),
-                ),
-                if (catalog?.error != null)
-                  Padding(
-                    padding: const EdgeInsets.all(8),
-                    child: Text(catalog!.error!),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 24),
-                  child: Row(
+            child: catalog?.error != null
+                ? PageError(
+                    message: catalog!.error!,
+                    onRetry: () => ref.invalidate(searchCatalogProvider),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.all(16),
                     children: [
-                      const Icon(Icons.history),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          '搜索历史',
-                          style: Theme.of(context).textTheme.titleMedium,
+                      _SearchSources(
+                        entries: catalog?.entries ?? const [],
+                        selectedId: catalog?.selected?.id,
+                        onSelected: (id) => catalog?.select(id),
+                      ),
+                      _SearchFilterGroups(
+                        source: catalog?.selected,
+                        values: catalog?.selected == null
+                            ? const {}
+                            : catalog!.filtersFor(catalog.selected!.id),
+                        onChanged: (key, value) =>
+                            catalog?.setFilter(key, value),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 24),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.history),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                '搜索历史',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                            IconButton(
+                              tooltip: '清空全部',
+                              onPressed:
+                                  catalog == null || catalog.history.isEmpty
+                                  ? null
+                                  : () async {
+                                      final clear = await showDialog<bool>(
+                                        context: context,
+                                        builder: (context) => AlertDialog(
+                                          title: const Text('清空搜索历史？'),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(context, false),
+                                              child: const Text('取消'),
+                                            ),
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(context, true),
+                                              child: const Text('清空'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (clear == true && mounted) {
+                                        catalog.clearHistory();
+                                      }
+                                    },
+                              icon: const Icon(Icons.delete_sweep_outlined),
+                            ),
+                          ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: '清空全部',
-                        onPressed: catalog == null || catalog.history.isEmpty
-                            ? null
-                            : () async {
-                                final clear = await showDialog<bool>(
-                                  context: context,
-                                  builder: (context) => AlertDialog(
-                                    title: const Text('清空搜索历史？'),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(context, false),
-                                        child: const Text('取消'),
-                                      ),
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(context, true),
-                                        child: const Text('清空'),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                                if (clear == true && mounted) {
-                                  catalog.clearHistory();
-                                }
-                              },
-                        icon: const Icon(Icons.delete_sweep_outlined),
-                      ),
+                      if (catalog != null)
+                        for (final query in catalog.history)
+                          GestureDetector(
+                            onLongPressStart: (details) => _historyMenu(
+                              catalog,
+                              query,
+                              details.globalPosition,
+                            ),
+                            onSecondaryTapDown: (details) => _historyMenu(
+                              catalog,
+                              query,
+                              details.globalPosition,
+                            ),
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              leading: const VerticalDivider(
+                                width: 1,
+                                thickness: 2,
+                              ),
+                              title: Text(
+                                query,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onTap: catalog.selected == null
+                                  ? null
+                                  : () => _submit(catalog, query),
+                            ),
+                          ),
                     ],
                   ),
-                ),
-                if (catalog != null)
-                  for (final query in catalog.history)
-                    GestureDetector(
-                      onLongPressStart: (details) =>
-                          _historyMenu(catalog, query, details.globalPosition),
-                      onSecondaryTapDown: (details) =>
-                          _historyMenu(catalog, query, details.globalPosition),
-                      child: ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                        ),
-                        leading: const VerticalDivider(width: 1, thickness: 2),
-                        title: Text(
-                          query,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: catalog.selected == null
-                            ? null
-                            : () => _submit(catalog, query),
-                      ),
-                    ),
-              ],
-            ),
           ),
         ),
       ),
@@ -241,7 +252,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
       ),
       error: (error, _) => Scaffold(
         appBar: AppBar(),
-        body: RetryMessage(
+        body: PageError(
           message: '读取搜索设置失败：$error',
           onRetry: () => ref.invalidate(searchSettingsModelProvider),
         ),
@@ -329,15 +340,12 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
         ),
         child: LoadingOverlay(
           loading: pagination.loading,
+          error: pagination.error,
+          onRetry: controller.retry,
           child: pagination.loading
               ? const SizedBox.expand()
               : Column(
                   children: [
-                    if (pagination.error != null)
-                      RetryMessage(
-                        message: pagination.error!,
-                        onRetry: controller.retry,
-                      ),
                     Expanded(
                       child: state.sourceId == null
                           ? const SizedBox.expand()
