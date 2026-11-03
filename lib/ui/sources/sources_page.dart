@@ -169,7 +169,9 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                       children: [
                         Expanded(
                           child: sources.isEmpty
-                              ? const Center(child: Text('暂无漫画源'))
+                              ? Center(
+                                  child: _busy ? null : const Text('暂无漫画源'),
+                                )
                               : ReorderableListView(
                                   padding: EdgeInsets.fromLTRB(
                                     8,
