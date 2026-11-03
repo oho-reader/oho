@@ -329,46 +329,49 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
         ),
         child: LoadingOverlay(
           loading: pagination.loading,
-          child: Column(
-            children: [
-              if (pagination.error != null)
-                RetryMessage(
-                  message: pagination.error!,
-                  onRetry: controller.retry,
-                ),
-              Expanded(
-                child: state.sourceId == null
-                    ? const SizedBox.expand()
-                    : page == null
-                    ? const SizedBox.expand()
-                    : page.items.isEmpty
-                    ? const Center(child: Text('暂无搜索结果'))
-                    : LibraryComicList(
-                        key: ValueKey(
-                          '${state.sourceId}/${state.query}/${pagination.index}/${pagination.generation}',
-                        ),
-                        entries: [
-                          for (final comic in items)
-                            ComicListEntry(
-                              id: comic.id,
-                              identity: comic.identity,
-                              title: comic.title,
-                              summary: comic,
-                              cover: _SearchCover(
-                                key: ValueKey(
-                                  '${state.revision}/${comic.sourceId}/${comic.id}/${comic.coverUrl}',
-                                ),
-                                catalog: catalog!,
-                                comic: comic,
-                              ),
-                              onOpen: () => openComicDetail(context, comic),
-                              useSourceMetadata: true,
-                            ),
-                        ],
+          child: pagination.loading
+              ? const SizedBox.expand()
+              : Column(
+                  children: [
+                    if (pagination.error != null)
+                      RetryMessage(
+                        message: pagination.error!,
+                        onRetry: controller.retry,
                       ),
-              ),
-            ],
-          ),
+                    Expanded(
+                      child: state.sourceId == null
+                          ? const SizedBox.expand()
+                          : page == null
+                          ? const SizedBox.expand()
+                          : page.items.isEmpty
+                          ? const Center(child: Text('暂无搜索结果'))
+                          : LibraryComicList(
+                              key: ValueKey(
+                                '${state.sourceId}/${state.query}/${pagination.index}/${pagination.generation}',
+                              ),
+                              entries: [
+                                for (final comic in items)
+                                  ComicListEntry(
+                                    id: comic.id,
+                                    identity: comic.identity,
+                                    title: comic.title,
+                                    summary: comic,
+                                    cover: _SearchCover(
+                                      key: ValueKey(
+                                        '${state.revision}/${comic.sourceId}/${comic.id}/${comic.coverUrl}',
+                                      ),
+                                      catalog: catalog!,
+                                      comic: comic,
+                                    ),
+                                    onOpen: () =>
+                                        openComicDetail(context, comic),
+                                    useSourceMetadata: true,
+                                  ),
+                              ],
+                            ),
+                    ),
+                  ],
+                ),
         ),
       ),
     );

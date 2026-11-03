@@ -225,18 +225,32 @@ class ExploreController extends Notifier<ExploreViewState> {
 
   Future<void> _refresh(SourceExplore entry) async {
     final key = entry.key;
-    if (!_refreshing.add(key)) return;
     final pagination = _pagination[key];
+    if (pagination == null ||
+        pagination.state.loading ||
+        !_refreshing.add(key)) {
+      return;
+    }
+    final old = pagination.state;
+    _tabs[key] = ComicPaginationState(
+      pages: old.pages,
+      index: old.index,
+      totalPages: old.totalPages,
+      pagination: old.pagination,
+      generation: old.generation,
+      loading: true,
+    );
+    _publish();
     final catalog = _catalog!;
     try {
       final groups = await catalog.getFilters(entry, forceRefresh: true);
       if (!ref.mounted || !identical(_pagination[key], pagination)) return;
       _groups[key] = groups;
       _filters[key] = catalog.model.filtersFor(entry, groups: groups);
-      await pagination?.refresh();
+      await pagination.refresh();
     } catch (error) {
       if (!ref.mounted || !identical(_pagination[key], pagination)) return;
-      final old = pagination!.state;
+      final old = pagination.state;
       _tabs[key] = ComicPaginationState(
         pages: old.pages,
         index: old.index,

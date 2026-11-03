@@ -276,7 +276,7 @@ class _ComicListPageState extends State<ComicListPage> {
             child: Scaffold(
               drawer: _selecting ? null : widget.drawer,
               drawerEnableOpenDragGesture: false,
-              bottomNavigationBar: _selecting
+              bottomNavigationBar: _selecting || widget.loading
                   ? null
                   : widget.bottomNavigationBar,
               appBar: AppBar(

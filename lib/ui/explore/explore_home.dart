@@ -85,7 +85,7 @@ class _ExploreHomeState extends State<ExploreHome> {
 
   @override
   Widget build(BuildContext context) => LoadingOverlay(
-    loading: _loading && _sections == null,
+    loading: _loading,
     child: CustomScrollView(
       key: PageStorageKey(
         'explore-home/${widget.entry.key}/${widget.entry.revision}',

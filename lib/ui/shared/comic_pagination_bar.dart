@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../models/comics/pagination.dart';
 
-/// Shared list navigation and page-number validation for every comic list.
+/// Shared list navigation, hidden while loading, with page-number validation.
 class ComicPaginationBar extends StatefulWidget {
   const ComicPaginationBar({
     super.key,
@@ -39,6 +39,7 @@ class _ComicPaginationBarState extends State<ComicPaginationBar> {
   @override
   Widget build(BuildContext context) {
     final state = widget.state;
+    if (state.loading) return const SizedBox.shrink();
     final colors = Theme.of(context).colorScheme;
     final navigationStyle = FilledButton.styleFrom(
       minimumSize: const Size(0, 48),

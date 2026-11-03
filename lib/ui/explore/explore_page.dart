@@ -189,7 +189,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                 return const Center(child: CircularProgressIndicator());
               }
               return LoadingOverlay(
-                loading: tab.loading && tab.current == null,
+                loading: tab.loading,
                 child: Column(
                   children: [
                     if (tab.error != null)
