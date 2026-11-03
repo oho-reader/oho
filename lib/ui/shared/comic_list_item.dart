@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
 import 'comic_cover_badge.dart';
 import 'comic_list_style.dart';
@@ -133,7 +135,7 @@ class ComicListItem extends StatelessWidget {
 }
 
 /// Title, subtitle, adaptive tags, stars and a fixed optional corner-label slot.
-class ComicListItemContent extends StatelessWidget {
+class ComicListItemContent extends ConsumerWidget {
   const ComicListItemContent({super.key, required this.entry});
 
   final ComicListEntry entry;
@@ -162,10 +164,32 @@ class ComicListItemContent extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context, WidgetRef ref) {
+    final sources = ref.watch(sourceCatalogProvider)?.model;
+    final translation = ref.watch(tagTranslationProvider);
+    return ListenableBuilder(
+      listenable: Listenable.merge([sources, translation]),
+      builder: (context, _) => _build(context, ref),
+    );
+  }
+
+  Widget _build(BuildContext context, WidgetRef ref) => LayoutBuilder(
     builder: (context, constraints) {
       final summary = entry.summary;
-      final subtitle = entry.showSubtitle ? _nonempty(summary?.subtitle) : null;
+      final sources = ref.watch(sourceCatalogProvider)?.model;
+      final translation = ref.watch(tagTranslationProvider);
+      final subtitle = entry.showSubtitle
+          ? _nonempty(
+              summary?.listSubtitle(
+                label: (tag) =>
+                    translation?.label(
+                      tag,
+                      tagSystem: sources?.tagSystem(summary.sourceId),
+                    ) ??
+                    tag.name,
+              ),
+            )
+          : null;
       final footer = _nonempty(
         entry.useSourceMetadata ? summary?.footer : entry.footer,
       );
@@ -176,12 +200,11 @@ class ComicListItemContent extends StatelessWidget {
       final excludedGroup = entry.useSourceMetadata
           ? summary?.badge?.tagGroup
           : null;
+      final excludedGroups = {...?summary?.listHiddenTagGroups, ?excludedGroup};
       final hasTags =
           entry.showTags &&
           summary != null &&
-          summary.tags.any(
-            (tag) => excludedGroup == null || tag.group != excludedGroup,
-          );
+          summary.tags.any((tag) => !excludedGroups.contains(tag.group));
       const gap = ComicListStyle.gap;
       final width = constraints.maxWidth;
       final badgeSize = badge == null
@@ -276,7 +299,7 @@ class ComicListItemContent extends StatelessWidget {
                   comic: summary,
                   dense: true,
                   maxLines: tagLines,
-                  excludedGroup: excludedGroup,
+                  excludedGroups: excludedGroups,
                 ),
               ],
               if (rating != null) ...[

@@ -732,6 +732,7 @@ class SourceService implements Listenable {
     _cancelled.complete();
     try {
       await _mutations;
+      await model.filtersSaved.catchError((Object _) {});
       await Future.wait(_plugins.values.map((plugin) => plugin.close()));
     } finally {
       _plugins.clear();

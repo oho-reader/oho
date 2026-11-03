@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -91,9 +92,17 @@ class ExploreController extends Notifier<ExploreViewState> {
   void _reconcile() {
     final entries = _catalog!.entries;
     for (final previous in state.entries) {
-      if (!entries.any(
-        (e) => e.key == previous.key && e.revision == previous.revision,
-      )) {
+      final current = entries.where((e) => e.key == previous.key).firstOrNull;
+      if (current == null ||
+          current.revision != previous.revision ||
+          (_filters.containsKey(previous.key) &&
+              jsonEncode(
+                    _catalog!.model.filtersFor(
+                      current,
+                      groups: _groups[previous.key],
+                    ),
+                  ) !=
+                  jsonEncode(_filters[previous.key]))) {
         _discard(previous.key);
       }
     }
@@ -202,6 +211,7 @@ class ExploreController extends Notifier<ExploreViewState> {
     if (entry == null || state.selected?.loading == true) return;
     final groups = _groups[entry.key] ?? const <SearchFilter>[];
     _catalog!.model.setFilters(entry, values, groups: groups);
+    _groups[entry.key] = groups;
     _filters[entry.key] = _catalog!.model.filtersFor(entry, groups: groups);
     _start(entry);
   }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -32,6 +33,7 @@ class SearchController extends Notifier<SearchState> {
   ComicPaginationService? _pagination;
   bool _applyingSelection = false;
   int _request = 0;
+  Map<String, Object?> _filterSnapshot = const {};
 
   @override
   SearchState build() {
@@ -47,7 +49,10 @@ class SearchController extends Notifier<SearchState> {
         if (_applyingSelection) return;
         final selected = catalog.selected;
         if (selected?.id != state.sourceId ||
-            selected?.revision != state.revision) {
+            selected?.revision != state.revision ||
+            (selected != null &&
+                jsonEncode(catalog.filtersFor(selected.id)) !=
+                    jsonEncode(_filterSnapshot))) {
           _reset(state.query);
         }
       }
@@ -67,6 +72,9 @@ class SearchController extends Notifier<SearchState> {
     _pagination = null;
     final catalog = _catalog;
     final selected = catalog?.selected;
+    _filterSnapshot = selected == null
+        ? const {}
+        : catalog!.filtersFor(selected.id);
     final generation = state.pagination.generation + 1;
     state = SearchState(
       query: query,
@@ -78,7 +86,7 @@ class SearchController extends Notifier<SearchState> {
       ),
     );
     if (catalog == null || selected == null || query.isEmpty) return;
-    final filters = catalog.filtersFor(selected.id);
+    final filters = _filterSnapshot;
     bool current() =>
         ref.mounted &&
         request == _request &&

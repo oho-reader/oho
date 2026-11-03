@@ -549,6 +549,10 @@ void validateSourceDescription(Map<String, Object?> description) {
   if (description['tagSystem'] != null && description['tagSystem'] != 'ehtag') {
     throw const SourceException('invalidPlugin', 'Invalid tagSystem');
   }
+  if (description['filterScope'] != null &&
+      !{'page', 'source'}.contains(description['filterScope'])) {
+    throw const SourceException('invalidPlugin', 'Invalid filterScope');
+  }
   if (description['pagination'] != null) {
     final modes = sourceObject(description['pagination'], 'pagination');
     for (final entry in modes.entries) {
@@ -728,6 +732,17 @@ void validateComicMetadata(Map data) {
   for (final field in ['subtitle', 'footer']) {
     if (data[field] != null && data[field] is! String) {
       throw SourceException('invalidData', '$field must be a string or null');
+    }
+  }
+  if (data['listSubtitleTagGroup'] != null) {
+    sourceString(data['listSubtitleTagGroup'], 'listSubtitleTagGroup');
+  }
+  if (data['listHiddenTagGroups'] != null) {
+    for (final group in _list(
+      data['listHiddenTagGroups'],
+      'listHiddenTagGroups',
+    )) {
+      sourceString(group, 'listHiddenTagGroups entry');
     }
   }
   if (data['badge'] != null) {

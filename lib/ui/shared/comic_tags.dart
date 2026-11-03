@@ -103,7 +103,7 @@ class ComicTags extends ConsumerWidget {
     this.groupLabel,
     this.dense = false,
     this.maxLines = 2,
-    this.excludedGroup,
+    this.excludedGroups = const {},
   }) : assert(groupLabel == null || !compact),
        assert(maxLines > 0);
   final ComicSummary comic;
@@ -112,7 +112,7 @@ class ComicTags extends ConsumerWidget {
   final String? groupLabel;
   final bool dense;
   final int maxLines;
-  final String? excludedGroup;
+  final Set<String> excludedGroups;
 
   Future<void> _open(BuildContext context, WidgetRef ref, ComicTag tag) async {
     try {
@@ -154,7 +154,7 @@ class ComicTags extends ConsumerWidget {
     final tagSystem = sources?.tagSystem(comic.sourceId);
     final tags = [
       for (final tag in comic.tags)
-        if (excludedGroup == null || tag.group != excludedGroup) tag,
+        if (!excludedGroups.contains(tag.group)) tag,
     ];
     final labels = [
       for (final tag in tags)

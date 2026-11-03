@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -42,12 +43,24 @@ class CategoryListController extends Notifier<CategoryListState> {
     });
     if (catalog != null) {
       void changed() {
-        final revision = catalog.entries
+        final source = catalog.entries
             .where((s) => s.id == entry.source.id)
-            .firstOrNull
-            ?.revision;
-        if (revision != _revision) {
+            .firstOrNull;
+        if (source?.revision != _revision) {
           unawaited(refresh());
+        } else if (source != null && _pagination != null) {
+          final filters = catalog.model.filtersFor(
+            source,
+            target: entry.target,
+            groups: state.groups,
+          );
+          if (jsonEncode(filters) != jsonEncode(state.filters)) {
+            _start(
+              CategoryEntry(source, entry.title, entry.target),
+              state.groups,
+              filters,
+            );
+          }
         }
       }
 
@@ -149,11 +162,14 @@ class CategoryListController extends Notifier<CategoryListState> {
       target: entry.target,
       groups: groups,
     );
-    _start(
-      CategoryEntry(source, entry.title, entry.target),
-      groups,
-      _catalog!.model.filtersFor(source, target: entry.target, groups: groups),
+    final filters = _catalog!.model.filtersFor(
+      source,
+      target: entry.target,
+      groups: groups,
     );
+    if (jsonEncode(filters) != jsonEncode(state.filters)) {
+      _start(CategoryEntry(source, entry.title, entry.target), groups, filters);
+    }
   }
 
   Future<void> next() async => await _pagination?.next();

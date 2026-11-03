@@ -37,10 +37,12 @@ class CategoryCatalogModel extends ChangeNotifier {
     CategorySource source, {
     List<SearchFilter>? groups,
     Map<String, Object?>? target,
-  }) => _filters.forKey(
-    target == null ? source.id : jsonEncode([source.id, target]),
-    groups ?? source.filters,
-  );
+  }) =>
+      _sources.sharedFiltersFor(source.id, groups ?? source.filters) ??
+      _filters.forKey(
+        target == null ? source.id : jsonEncode([source.id, target]),
+        groups ?? source.filters,
+      );
 
   void setFilters(
     CategorySource source,
@@ -48,11 +50,17 @@ class CategoryCatalogModel extends ChangeNotifier {
     List<SearchFilter>? groups,
     Map<String, Object?>? target,
   }) {
-    _filters.apply(
-      target == null ? source.id : jsonEncode([source.id, target]),
+    if (!_sources.setSharedFilters(
+      source.id,
       groups ?? source.filters,
       values,
-    );
+    )) {
+      _filters.apply(
+        target == null ? source.id : jsonEncode([source.id, target]),
+        groups ?? source.filters,
+        values,
+      );
+    }
     notifyListeners();
     unawaited(_saveOrder());
   }
@@ -68,6 +76,7 @@ class CategoryCatalogModel extends ChangeNotifier {
   List<CategorySource> _entries = const [];
   Future<void> _saved = Future.value();
   bool _disposed = false;
+  int _filterVersion = 0;
   String? error;
 
   List<CategorySource> get allEntries => List.unmodifiable(_entries);
@@ -99,6 +108,7 @@ class CategoryCatalogModel extends ChangeNotifier {
     PreferencesRepository? store,
   ]) async {
     store ??= PreferencesRepository();
+    await sources.restoreFilters();
     final catalog = CategoryCatalogModel._(
       sources,
       store,
@@ -125,12 +135,14 @@ class CategoryCatalogModel extends ChangeNotifier {
       (a, b) => _order.indexOf(a.id).compareTo(_order.indexOf(b.id)),
     );
     final changed =
+        _filterVersion != _sources.filterVersion ||
         entries.length != _entries.length ||
         List.generate(entries.length, (i) => i).any(
           (i) =>
               entries[i].id != _entries[i].id ||
               entries[i].revision != _entries[i].revision,
         );
+    _filterVersion = _sources.filterVersion;
     _entries = entries;
     if (selected == null) _selectedId = this.entries.firstOrNull?.id;
     if (added) unawaited(_saveOrder());
@@ -177,6 +189,7 @@ class CategoryCatalogModel extends ChangeNotifier {
     final disabled = _disabled.toList();
     return _saved = _saved.then((_) async {
       try {
+        await _sources.filtersSaved;
         await _store.setStringList(orderStorageKey, snapshot);
         await _store.setStringList(disabledStorageKey, disabled);
         await _store.setString(filtersStorageKey, filters);

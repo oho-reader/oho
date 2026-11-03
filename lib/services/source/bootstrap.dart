@@ -71,6 +71,7 @@ const sourceBootstrap = r'''
       readingMode,
       ...(plugin.pagination !== undefined ? {pagination: plugin.pagination} : {}),
       ...(plugin.tagSystem !== undefined ? {tagSystem: plugin.tagSystem} : {}),
+      ...(plugin.filterScope !== undefined ? {filterScope: plugin.filterScope} : {}),
       settings: plugin.settings || [],
       explore: plugin.explore || [],
       searchFilters: plugin.searchFilters || [],

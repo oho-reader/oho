@@ -29,9 +29,10 @@ class SearchCatalogModel extends ChangeNotifier {
 
   Map<String, Object?> filtersFor(String sourceId) {
     final source = _entries.where((entry) => entry.id == sourceId).firstOrNull;
-    return Map.unmodifiable(
-      sourceFilterValues(source?.filters ?? [], _filters[sourceId] ?? {}),
-    );
+    return _sources.sharedFiltersFor(sourceId, source?.filters ?? []) ??
+        Map.unmodifiable(
+          sourceFilterValues(source?.filters ?? [], _filters[sourceId] ?? {}),
+        );
   }
 
   void setFilter(String key, Object? value) {
@@ -46,7 +47,12 @@ class SearchCatalogModel extends ChangeNotifier {
       return;
     }
     if (filtersFor(source.id)[key] == value) return;
-    (_filters[source.id] ??= {})[key] = value;
+    if (!_sources.setSharedFilters(source.id, source.filters, {
+      ...filtersFor(source.id),
+      key: value,
+    })) {
+      (_filters[source.id] ??= {})[key] = value;
+    }
     notifyListeners();
     unawaited(_save());
   }
@@ -57,7 +63,7 @@ class SearchCatalogModel extends ChangeNotifier {
     final source = entries.where((entry) => entry.id == sourceId).firstOrNull;
     if (source == null) return false;
     final current = filtersFor(sourceId);
-    _filters[sourceId] = {
+    final choices = <String, Object?>{
       for (final filter in source.filters)
         if (filter.enabled && filter.choice(values[filter.key]) != null)
           filter.key: filter.choice(values[filter.key])
@@ -65,6 +71,9 @@ class SearchCatalogModel extends ChangeNotifier {
           filter.key: current[filter.key],
     };
     _selectedId = sourceId;
+    if (!_sources.setSharedFilters(sourceId, source.filters, choices)) {
+      _filters[sourceId] = choices;
+    }
     notifyListeners();
     unawaited(_save());
     return true;
@@ -73,6 +82,7 @@ class SearchCatalogModel extends ChangeNotifier {
   List<SearchSource> _entries = const [];
   Future<void> _pendingWrite = Future.value();
   bool _disposed = false;
+  int _filterVersion = 0;
   String? _error;
 
   List<String> get history => List.unmodifiable(_history);
@@ -106,6 +116,7 @@ class SearchCatalogModel extends ChangeNotifier {
     PreferencesRepository? store,
   ]) async {
     store ??= PreferencesRepository();
+    await sources.restoreFilters();
     final raw = await store.getString(storageKey);
     Map data = const {};
     if (raw != null) {
@@ -168,12 +179,14 @@ class SearchCatalogModel extends ChangeNotifier {
       (a, b) => _order.indexOf(a.id).compareTo(_order.indexOf(b.id)),
     );
     final changed =
+        _filterVersion != _sources.filterVersion ||
         entries.length != _entries.length ||
         List.generate(entries.length, (i) => i).any(
           (i) =>
               entries[i].id != _entries[i].id ||
               entries[i].revision != _entries[i].revision,
         );
+    _filterVersion = _sources.filterVersion;
     _entries = entries;
     if (selected == null) _selectedId = this.entries.firstOrNull?.id;
     if (added) unawaited(_save());
@@ -232,6 +245,7 @@ class SearchCatalogModel extends ChangeNotifier {
     });
     return _pendingWrite = _pendingWrite.then((_) async {
       try {
+        await _sources.filtersSaved;
         await _store.setString(storageKey, snapshot);
         if (!_disposed && _error != null) {
           _error = null;

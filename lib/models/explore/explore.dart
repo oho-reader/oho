@@ -21,14 +21,22 @@ class ExploreCatalogModel extends ChangeNotifier {
   Map<String, Object?> filtersFor(
     SourceExplore entry, {
     List<SearchFilter>? groups,
-  }) => _filters.forKey(entry.key, groups ?? entry.filterGroups);
+  }) =>
+      _sources.sharedFiltersFor(entry.sourceId, groups ?? entry.filterGroups) ??
+      _filters.forKey(entry.key, groups ?? entry.filterGroups);
 
   void setFilters(
     SourceExplore entry,
     Map<String, Object?> values, {
     List<SearchFilter>? groups,
   }) {
-    _filters.apply(entry.key, groups ?? entry.filterGroups, values);
+    if (!_sources.setSharedFilters(
+      entry.sourceId,
+      groups ?? entry.filterGroups,
+      values,
+    )) {
+      _filters.apply(entry.key, groups ?? entry.filterGroups, values);
+    }
     notifyListeners();
     unawaited(_save());
   }
@@ -42,6 +50,7 @@ class ExploreCatalogModel extends ChangeNotifier {
   List<SourceExplore> _entries = const [];
   Future<void> _pendingWrite = Future.value();
   bool _disposed = false;
+  int _filterVersion = 0;
   String? _error;
 
   List<SourceExplore> get allEntries => List.unmodifiable(_entries);
@@ -72,6 +81,7 @@ class ExploreCatalogModel extends ChangeNotifier {
     PreferencesRepository? store,
   ]) async {
     store ??= PreferencesRepository();
+    await sources.restoreFilters();
     final raw = await store.getStringList(storageKey) ?? [];
     final catalog = ExploreCatalogModel._(
       sources,
@@ -98,12 +108,14 @@ class ExploreCatalogModel extends ChangeNotifier {
       (a, b) => _order.indexOf(a.key).compareTo(_order.indexOf(b.key)),
     );
     final changed =
+        _filterVersion != _sources.filterVersion ||
         available.length != _entries.length ||
         List.generate(available.length, (i) => i).any(
           (i) =>
               available[i].key != _entries[i].key ||
               available[i].revision != _entries[i].revision,
         );
+    _filterVersion = _sources.filterVersion;
     _entries = available;
     if (added) unawaited(_save());
     if (changed) notifyListeners();
@@ -128,6 +140,7 @@ class ExploreCatalogModel extends ChangeNotifier {
     final disabled = _disabled.toList();
     return _pendingWrite = _pendingWrite.then((_) async {
       try {
+        await _sources.filtersSaved;
         await _store.setStringList(storageKey, snapshot);
         await _store.setStringList(disabledStorageKey, disabled);
         await _store.setString(filtersStorageKey, filters);

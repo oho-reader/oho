@@ -152,6 +152,64 @@ class SourcesModel extends ChangeNotifier {
   final Map<String, String> _errors = {};
   final Map<String, Map<String, Object?>> _descriptions = {};
   final Map<String, int> _settingsVersions = {};
+  final _sharedFilters = <String, Map<String, Object?>>{};
+  final _filterLoads = <String, Future<void>>{};
+  Future<void> _filtersSaved = Future.value();
+  int _filterVersion = 0;
+  int get filterVersion => _filterVersion;
+  Future<void> get filtersSaved => _filtersSaved;
+
+  /// Host-owned preferences; source opt-in keeps other sources page-scoped.
+  bool sharesFilters(String id) =>
+      _descriptions[id]?['filterScope'] == 'source';
+
+  Future<void> restoreFilters() async {
+    await Future.wait([
+      for (final id in _records.keys)
+        _filterLoads.putIfAbsent(id, () async {
+          final value = await _repository.state(id, '__oho.sharedFilters');
+          if (value is Map && !_sharedFilters.containsKey(id)) {
+            _sharedFilters[id] = Map<String, Object?>.from(value);
+          }
+        }),
+    ]);
+  }
+
+  Map<String, Object?>? sharedFiltersFor(
+    String id,
+    List<SearchFilter> groups,
+  ) => sharesFilters(id)
+      ? Map.unmodifiable(sourceFilterValues(groups, _sharedFilters[id] ?? {}))
+      : null;
+
+  bool setSharedFilters(
+    String id,
+    List<SearchFilter> groups,
+    Map<String, Object?> values,
+  ) {
+    if (!sharesFilters(id)) return false;
+    final current = sharedFiltersFor(id, groups)!;
+    final next = <String, Object?>{
+      ...?_sharedFilters[id],
+      for (final group in groups)
+        group.key: group.enabled
+            ? group.choice(values[group.key])
+            : current[group.key],
+    };
+    if (jsonEncode(next) == jsonEncode(_sharedFilters[id])) return true;
+    _sharedFilters[id] = next;
+    // Serialize writes across all page models, not separately per caller.
+    final write = _filtersSaved.then(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    _filtersSaved = write.then(
+      (_) => _repository.saveState(id, '__oho.sharedFilters', next),
+    );
+    _filterVersion++;
+    notifyListeners();
+    return true;
+  }
 
   String _revision(SourceData row) => _settingsVersions.containsKey(row.id)
       ? '${row.scriptName}:${_settingsVersions[row.id]}'
@@ -169,6 +227,8 @@ class SourcesModel extends ChangeNotifier {
     _errors.remove(id);
     _descriptions.remove(id);
     _settingsVersions.remove(id);
+    _sharedFilters.remove(id);
+    _filterLoads.remove(id);
   }
 
   void setError(String id, String? error) {
@@ -309,7 +369,11 @@ class SourcesModel extends ChangeNotifier {
   );
   Future<void> setEnabled(String id, bool enabled) =>
       _repository.setEnabled(id, enabled);
-  Future<void> remove(String id) => _repository.remove(id);
+  Future<void> remove(String id) async {
+    await _filtersSaved.catchError((Object _) {});
+    await _repository.remove(id);
+  }
+
   Future<Object?> state(String id, String key) => _repository.state(id, key);
   Future<void> saveState(String id, String key, Object? value) =>
       _repository.saveState(id, key, value);
