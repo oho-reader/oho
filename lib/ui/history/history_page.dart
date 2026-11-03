@@ -78,7 +78,6 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
             ref.invalidate(historyEntriesProvider);
             ref.invalidate(favoritesSnapshotProvider);
           },
-          emptyText: '暂无阅读历史',
           onDelete: (ids) async {
             await ref
                 .read(historyProvider)

@@ -11,7 +11,8 @@ class SettingsPage extends StatelessWidget {
     required this.onOpenThemeSettings,
     required this.onOpenHomeSettings,
     required this.onOpenSearchSettings,
-    this.onOpenTagTranslationSettings,
+    required this.onOpenAppSettings,
+    required this.onOpenAbout,
   });
 
   final VoidCallback onOpenSources;
@@ -22,7 +23,8 @@ class SettingsPage extends StatelessWidget {
   final VoidCallback onOpenThemeSettings;
   final VoidCallback onOpenHomeSettings;
   final VoidCallback onOpenSearchSettings;
-  final VoidCallback? onOpenTagTranslationSettings;
+  final VoidCallback onOpenAppSettings;
+  final VoidCallback onOpenAbout;
 
   @override
   Widget build(BuildContext context) {
@@ -31,10 +33,10 @@ class SettingsPage extends StatelessWidget {
       body: ListView(
         children: [
           ListTile(
-            leading: const Icon(Icons.translate),
-            title: const Text('标签翻译'),
+            leading: const Icon(Icons.settings_outlined),
+            title: const Text('应用'),
             trailing: const Icon(Icons.chevron_right),
-            onTap: onOpenTagTranslationSettings,
+            onTap: onOpenAppSettings,
           ),
           ListTile(
             leading: const Icon(Icons.home_outlined),
@@ -83,6 +85,12 @@ class SettingsPage extends StatelessWidget {
             title: const Text('漫画源'),
             trailing: const Icon(Icons.chevron_right),
             onTap: onOpenSources,
+          ),
+          ListTile(
+            leading: const Icon(Icons.info_outline),
+            title: const Text('关于'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: onOpenAbout,
           ),
         ],
       ),

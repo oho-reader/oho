@@ -15,7 +15,6 @@ class ComicListPage extends StatefulWidget {
     super.key,
     required this.title,
     required this.entries,
-    required this.emptyText,
     required this.onDelete,
     required this.deleteTitle,
     required this.deleteMessage,
@@ -38,7 +37,6 @@ class ComicListPage extends StatefulWidget {
 
   final String title;
   final List<ComicListEntry> entries;
-  final String emptyText;
   final Future<void> Function(Set<String>) onDelete;
   final String Function(int count) deleteTitle;
   final String deleteMessage;
@@ -285,7 +283,7 @@ class _ComicListPageState extends State<ComicListPage> {
     if (widget.error != null) {
       return PageError(message: widget.error!, onRetry: widget.onRetry);
     }
-    if (widget.entries.isEmpty) return Center(child: Text(widget.emptyText));
+    if (widget.entries.isEmpty) return const SizedBox.expand();
     if (widget.grid) {
       return ComicGrid(
         entries: widget.entries,

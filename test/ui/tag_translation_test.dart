@@ -11,7 +11,7 @@ import 'package:oho/models/reader/reader.dart';
 import 'package:oho/models/tag_translation/tag_translation.dart';
 import 'package:oho/services/tag_translation/tag_translation.dart';
 import 'package:oho/ui/search/search_page.dart';
-import 'package:oho/ui/settings/tag_translation_settings_page.dart';
+import 'package:oho/ui/settings/app_settings_page.dart';
 import 'package:oho/ui/shared/comic_tags.dart';
 
 import '../support/tag_translation.dart';
@@ -166,29 +166,26 @@ void main() {
     expect(find.text('英语'), findsNothing);
   });
 
-  widgetTest(
-    'settings toggle, metadata, copyable attribution and manual update',
-    (tester) async {
-      await tester.pumpWidget(app(const TagTranslationSettingsPage()));
-      expect(find.text('手动更新'), findsOneWidget);
-      expect(find.byType(SelectableText), findsWidgets);
-      await tester.tap(find.byType(SwitchListTile));
-      await tester.pumpAndSettle();
-      expect(model.enabled, isFalse);
-      final button = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, '手动更新'),
-      );
-      expect(button.onPressed, isNull);
-      await tester.tap(find.byType(SwitchListTile));
-      await tester.pumpAndSettle();
-      expect(model.enabled, isTrue);
-      final calls = transport.calls;
-      await tester.tap(find.text('手动更新'));
-      await model.update();
-      await tester.pumpAndSettle();
-      expect(transport.calls, calls + 1);
-    },
-  );
+  widgetTest('app settings toggle and manual database update', (tester) async {
+    await tester.pumpWidget(app(const AppSettingsPage()));
+    expect(find.text('更新数据库'), findsOneWidget);
+    expect(find.text('启用 EhTagTranslation'), findsOneWidget);
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+    expect(model.enabled, isFalse);
+    final update = tester.widget<ListTile>(
+      find.widgetWithText(ListTile, '更新数据库'),
+    );
+    expect(update.onTap, isNull);
+    await tester.tap(find.byType(SwitchListTile));
+    await tester.pumpAndSettle();
+    expect(model.enabled, isTrue);
+    final calls = transport.calls;
+    await tester.tap(find.text('更新数据库'));
+    await model.update();
+    await tester.pumpAndSettle();
+    expect(transport.calls, calls + 1);
+  });
 
   widgetTest(
     'foreground resume checks weekly once and removal unregisters observer',
@@ -219,17 +216,17 @@ void main() {
   );
 
   widgetTest(
-    'App shell settings route reaches translation page and null service is safe',
+    'App shell settings route reaches app page and null service is safe',
     (tester) async {
       final settings = await ReaderSettingsModel.load(harness.preferences);
       await tester.pumpWidget(OhoApp(readerSettings: settings));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('设置'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('标签翻译'));
+      await tester.tap(find.text('应用'));
       await tester.pumpAndSettle();
-      expect(find.byType(TagTranslationSettingsPage), findsOneWidget);
-      expect(find.text('翻译服务未初始化，标签显示原文。'), findsOneWidget);
+      expect(find.byType(AppSettingsPage), findsOneWidget);
+      expect(find.text('标签翻译服务未初始化'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       settings.dispose();
     },

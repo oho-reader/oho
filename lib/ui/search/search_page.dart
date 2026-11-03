@@ -352,7 +352,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                           : page == null
                           ? const SizedBox.expand()
                           : page.items.isEmpty
-                          ? const Center(child: Text('暂无搜索结果'))
+                          ? const SizedBox.expand()
                           : LibraryComicList(
                               key: ValueKey(
                                 '${state.sourceId}/${state.query}/${pagination.index}/${pagination.generation}',
@@ -438,7 +438,6 @@ class _SearchSources extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (entries.isEmpty) return const Text('暂无可搜索的漫画源');
     return Wrap(
       spacing: 8,
       runSpacing: 8,

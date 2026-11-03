@@ -19,7 +19,7 @@ class SearchSourceOrderPage extends ConsumerWidget {
           onRetry: () => ref.invalidate(searchCatalogProvider),
         ),
         data: (catalog) => catalog == null
-            ? const Center(child: Text('暂无可搜索的漫画源'))
+            ? const SizedBox.expand()
             : ListenableBuilder(
                 listenable: catalog,
                 builder: (context, _) {
@@ -34,7 +34,7 @@ class SearchSourceOrderPage extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: entries.isEmpty
-                            ? const Center(child: Text('暂无可搜索的漫画源'))
+                            ? const SizedBox.expand()
                             : ReorderableListView.builder(
                                 padding: EdgeInsets.zero,
                                 buildDefaultDragHandles: false,

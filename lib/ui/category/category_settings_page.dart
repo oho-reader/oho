@@ -20,7 +20,7 @@ class CategorySettingsPage extends ConsumerWidget {
         ),
         data: (catalog) {
           if (catalog == null) {
-            return const Center(child: Text('暂无已启用的漫画源'));
+            return const SizedBox.expand();
           }
           return ListenableBuilder(
             listenable: catalog.model,
@@ -36,7 +36,7 @@ class CategorySettingsPage extends ConsumerWidget {
                 children: [
                   Expanded(
                     child: entries.isEmpty
-                        ? const Center(child: Text('暂无已启用的漫画源'))
+                        ? const SizedBox.expand()
                         : ReorderableListView.builder(
                             padding: EdgeInsets.zero,
                             buildDefaultDragHandles: false,

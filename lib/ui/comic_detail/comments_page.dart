@@ -85,12 +85,15 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
                     : const SizedBox.shrink(),
                 itemBuilder: (context, index) {
                   if (index == items.length) {
+                    if (items.isEmpty && !controller.loading) {
+                      return const SizedBox.shrink();
+                    }
                     return Padding(
                       padding: const EdgeInsets.all(24),
                       child: Center(
                         child: controller.loading
                             ? const CircularProgressIndicator()
-                            : Text(items.isEmpty ? '暂无评论' : '没有更多评论了'),
+                            : const Text('没有更多评论了'),
                       ),
                     );
                   }

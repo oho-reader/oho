@@ -93,13 +93,6 @@ class _ExploreHomeState extends State<ExploreHome> {
       ),
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
-        if (!_loading && _error == null && _sections?.isEmpty == true)
-          const SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.all(48),
-              child: Center(child: Text('暂无推荐')),
-            ),
-          ),
         for (final section in _sections ?? <ExploreSection>[]) ...[
           SliverToBoxAdapter(
             child: ListTile(
@@ -115,16 +108,11 @@ class _ExploreHomeState extends State<ExploreHome> {
                     ),
             ),
           ),
-          if (section.comics.isEmpty)
-            const SliverToBoxAdapter(
-              child: Padding(padding: EdgeInsets.all(16), child: Text('暂无漫画')),
-            )
-          else
-            SourceComicSliver(
-              comics: section.comics
-                  .where((comic) => !widget.hides(comic))
-                  .toList(),
-            ),
+          SourceComicSliver(
+            comics: section.comics
+                .where((comic) => !widget.hides(comic))
+                .toList(),
+          ),
         ],
       ],
     ),

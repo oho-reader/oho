@@ -173,7 +173,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
             ),
             data: (catalog) {
               if (view.entries.isEmpty) {
-                return const Center(child: Text('暂无已启用的漫画源'));
+                return const SizedBox.expand();
               }
               if (hasHome && catalog != null) {
                 return ExploreHome(
@@ -198,7 +198,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                       child: page == null
                           ? const SizedBox.expand()
                           : page.items.isEmpty
-                          ? const Center(child: Text('暂无漫画'))
+                          ? const SizedBox.expand()
                           : LibraryComicList(
                               key: PageStorageKey(
                                 '${view.selectedKey}/${tab.index}/${tab.generation}',

@@ -134,11 +134,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                   ? () => _perform(() => _deleteNetworkFolder(service, folder))
                   : null,
             ),
-          if (folders.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(child: Text('暂无网络收藏文件夹')),
-            ),
           if (service.canCreate)
             ListTile(
               leading: const Icon(Icons.create_new_folder_outlined),
@@ -558,11 +553,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             onBack: networkData?.service.hasFolders == true && folder != null
                 ? _showNetworkFolders
                 : null,
-            emptyText:
-                _sourceId == null &&
-                    (query.isNotEmpty || settings.states.length != 3)
-                ? '没有符合条件的漫画'
-                : '暂无收藏',
             actions: actions,
             bottomNavigationBar: _sourceId == null || folder == null
                 ? null

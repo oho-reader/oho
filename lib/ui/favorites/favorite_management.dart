@@ -454,9 +454,6 @@ class _CopyNetworkFavoritesDialogState
                         errorText: fieldError,
                         errorMaxLines: 3,
                       ),
-                      hint: folders.isEmpty && snapshot.hasData
-                          ? const Text('暂无本地文件夹')
-                          : null,
                       items: [
                         for (final list in folders)
                           DropdownMenuItem(

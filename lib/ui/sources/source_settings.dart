@@ -366,10 +366,7 @@ class _SettingTextDialogState extends State<_SettingTextDialog> {
       obscureText: widget.secret,
       autocorrect: false,
       enableSuggestions: !widget.secret,
-      decoration: InputDecoration(
-        hintText: widget.secret ? '输入新值，留空以清除' : null,
-        border: const OutlineInputBorder(),
-      ),
+      decoration: const InputDecoration(border: OutlineInputBorder()),
       onSubmitted: (value) => Navigator.pop(context, value),
     ),
     actions: [

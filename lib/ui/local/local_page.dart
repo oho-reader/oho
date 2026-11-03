@@ -255,7 +255,6 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
             ref.invalidate(favoritesSnapshotProvider);
             ref.invalidate(historyEntriesProvider);
           },
-          emptyText: query.isEmpty ? '暂无本地漫画' : '未找到匹配的漫画',
           busyMessage: _selectingFile ? '正在选择导入内容…' : busyMessage,
           onDelete: (ids) async {
             await downloads?.deleteChapters(ids);

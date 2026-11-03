@@ -233,8 +233,6 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
       ListTile(
         title: Text('网络收藏', style: Theme.of(context).textTheme.titleMedium),
       ),
-    if (_networkReady && _folders.isEmpty)
-      const Padding(padding: EdgeInsets.all(16), child: Text('暂无网络收藏文件夹')),
     if (_network?.singleMembership == true)
       SingleNetworkFavorites(
         service: _network!,
@@ -339,14 +337,7 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
                   child: ListView(
                     children: [
                       _sectionHeader('本地收藏', '新建列表', _saving ? null : _create),
-                      if (!snapshot.hasData)
-                        const SizedBox.shrink()
-                      else if (lists.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.all(16),
-                          child: Text('暂无收藏列表'),
-                        )
-                      else
+                      if (snapshot.hasData)
                         for (final list in lists)
                           CheckboxListTile(
                             controlAffinity: ListTileControlAffinity.trailing,

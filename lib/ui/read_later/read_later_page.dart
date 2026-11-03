@@ -51,7 +51,6 @@ class ReadLaterPage extends ConsumerWidget {
         loading: queue.isLoading,
         error: queue.hasError ? '无法加载稍后再看：${queue.error}' : null,
         onRetry: () => ref.invalidate(readLaterEntriesProvider),
-        emptyText: '暂无稍后再看的作品',
         onDelete: (ids) async {
           await ref
               .read(readLaterProvider)

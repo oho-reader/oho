@@ -387,13 +387,6 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                               padding: EdgeInsets.all(16),
                               child: CircularProgressIndicator(),
                             ),
-                          if (!controller.loadingChapters &&
-                              controller.chapterError == null &&
-                              chapters.isEmpty)
-                            const Padding(
-                              padding: EdgeInsets.all(16),
-                              child: Text('暂无章节'),
-                            ),
                           if (controller.canExpand || controller.expanded)
                             _expansionButton(
                               expanded: controller.expanded,

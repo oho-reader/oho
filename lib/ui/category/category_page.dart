@@ -57,7 +57,7 @@ class CategoryPage extends ConsumerWidget {
         ),
         data: (_) {
           if (view.sources.isEmpty) {
-            return const Center(child: Text('暂无已启用的漫画源'));
+            return const SizedBox.expand();
           }
           return LoadingOverlay(
             loading: view.loading,
@@ -71,13 +71,6 @@ class CategoryPage extends ConsumerWidget {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(16),
                     children: [
-                      if (!view.loading &&
-                          view.error == null &&
-                          view.groups.every((group) => group.items.isEmpty))
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 48),
-                          child: Center(child: Text('此漫画源暂无分类')),
-                        ),
                       for (final group in view.groups) ...[
                         Text(
                           group.title,

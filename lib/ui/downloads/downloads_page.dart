@@ -114,7 +114,7 @@ class DownloadsPage extends ConsumerWidget {
                       ),
                     Expanded(
                       child: contents.isEmpty
-                          ? const Center(child: Text('暂无下载任务'))
+                          ? const SizedBox.expand()
                           : comic == null
                           ? LibraryView(
                               builder: (context, metadata) => ListView.builder(

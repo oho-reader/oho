@@ -105,13 +105,7 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
                   child: page == null || page.items.isEmpty
                       ? ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          children: [
-                            if (!state.loading && state.error == null)
-                              const Padding(
-                                padding: EdgeInsets.all(48),
-                                child: Center(child: Text('暂无漫画')),
-                              ),
-                          ],
+                          children: const [],
                         )
                       : LibraryComicList(
                           physics: const AlwaysScrollableScrollPhysics(),
