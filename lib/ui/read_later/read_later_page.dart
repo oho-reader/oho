@@ -45,6 +45,9 @@ class ReadLaterPage extends ConsumerWidget {
               onOpen: () => openComicDetail(context, comic),
             ),
         ]),
+        onRefreshInformation: (comic) async {
+          await ref.read(comicsProvider).refreshInformation(comic);
+        },
         loading: queue.isLoading,
         error: queue.hasError ? '无法加载稍后再看：${queue.error}' : null,
         onRetry: () => ref.invalidate(readLaterEntriesProvider),

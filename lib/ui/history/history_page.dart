@@ -65,6 +65,9 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           title: '历史',
           entries: metadata.decorate(listEntries),
           onAddToFavorites: metadata.addAction(context, listEntries),
+          onRefreshInformation: (comic) async {
+            await ref.read(comicsProvider).refreshInformation(comic);
+          },
           loading:
               error == null &&
               (content.isLoading || history.isLoading || metadata.loading),

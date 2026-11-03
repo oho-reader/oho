@@ -91,6 +91,27 @@ class DownloadService implements Listenable {
   Future<Uint8List?> cover(DownloadContent content) =>
       _covers.read(content.comic.identity);
 
+  /// Serialize artwork replacement with queue mutations. If committing library
+  /// metadata fails, restore the previous offline artwork as well.
+  Future<void> replaceCover(
+    ComicIdentity comic,
+    Uint8List? bytes,
+    Future<void> Function() commit,
+  ) => _command(() async {
+    final owned =
+        forComic(comic).isNotEmpty ||
+        _tasks.any((task) => task.content.comic.identity.key == comic.key);
+    final previous = owned ? await _covers.read(comic) : null;
+    if (owned) await _covers.save(comic, bytes);
+    try {
+      await commit();
+    } catch (_) {
+      if (owned) await _covers.save(comic, previous);
+      rethrow;
+    }
+    if (owned) _changed();
+  });
+
   Future<void> _retainCovers() => _covers.retain({
     for (final task in _tasks) task.content.comic.identity.key,
     for (final chapter in _chapters) chapter.comic.identity.key,
@@ -388,7 +409,8 @@ class DownloadService implements Listenable {
         if (!_valid(task, revision)) return;
         if (cover != null) await _validateImage(cover);
         await _serialize(() async {
-          if (_valid(task, revision)) {
+          if (_valid(task, revision) &&
+              !await _covers.contains(task.content.comic.identity)) {
             await _covers.save(task.content.comic.identity, cover);
           }
         });

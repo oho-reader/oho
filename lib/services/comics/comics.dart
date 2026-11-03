@@ -25,6 +25,7 @@ class ComicsService {
     this._sources,
     this.downloads,
     this.cache,
+    this.saveRefreshedSummary,
     Iterable<LocalComic> localRecords = const [],
   }) : _localRecords = {for (final comic in localRecords) comic.id: comic};
 
@@ -32,6 +33,72 @@ class ComicsService {
   final SourceService? _sources;
   final DownloadService? downloads;
   final ComicCache? cache;
+  final Future<void> Function(ComicSummary)? saveRefreshedSummary;
+  final _refreshes =
+      <
+        String,
+        Future<({ComicDetails details, ComicDirectoryService directory})>
+      >{};
+  final _refreshEpochs = <String, int>{};
+
+  /// Fetch everything before touching published metadata or artwork. This never
+  /// uses offline fallback, cached details, cached covers or chapter bodies.
+  Future<({ComicDetails details, ComicDirectoryService directory})>
+  refreshInformation(ComicSummary summary) {
+    final key = summary.identity.key;
+    return _refreshes.putIfAbsent(key, () async {
+      try {
+        return await _refreshInformation(summary);
+      } finally {
+        _refreshes.remove(key);
+      }
+    });
+  }
+
+  Future<({ComicDetails details, ComicDirectoryService directory})>
+  _refreshInformation(ComicSummary summary) async {
+    if (summary.sourceId == 'local') {
+      throw const SourceException('unsupported', '本地导入漫画不支持刷新信息');
+    }
+    final plugin = await _plugin(summary.identity);
+    final revision = _revision(summary.sourceId);
+    final sourceEpoch = cache?.sourceEpoch(summary.sourceId);
+    final data = await plugin.call('getComic', {'comicId': summary.id}) as Map;
+    // Start from the response, not any prior list/detail fields. The source's
+    // default reading mode still applies when getComic omits its override.
+    final fresh = ComicSummary.fromJson(summary.sourceId, {
+      'readingMode': plugin.readingMode,
+      ...data,
+    });
+    final details = ComicDetails.merge(fresh, data);
+    if (fresh.id != summary.id) {
+      throw const SourceException('invalidData', '漫画详情 ID 不匹配');
+    }
+    final directory = this.directory(
+      fresh.identity,
+      gallery: fresh.readingMode == 'gallery',
+    );
+    await directory.loadAll();
+    final url = fresh.coverUrl;
+    final bytes = url == null || url.isEmpty
+        ? null
+        : await plugin.readCover(url);
+    if (_revision(summary.sourceId) != revision ||
+        cache?.sourceEpoch(summary.sourceId) != sourceEpoch) {
+      throw const SourceException('invalidData', '漫画源已变化，请重新刷新');
+    }
+    Future<void> commit() async => saveRefreshedSummary?.call(fresh);
+    final downloadService = downloads;
+    if (downloadService == null) {
+      await commit();
+    } else {
+      await downloadService.replaceCover(fresh.identity, bytes, commit);
+    }
+    await cache?.replaceDetails(details, revision, bytes);
+    _refreshEpochs[fresh.identity.key] =
+        (_refreshEpochs[fresh.identity.key] ?? 0) + 1;
+    return (details: details, directory: directory);
+  }
 
   ComicSummary latest(ComicSummary summary) =>
       cache?.resolve(summary) ?? summary;
@@ -68,10 +135,14 @@ class ComicsService {
     }
     summary = latest(summary);
     previousDetails = cache?.details(summary.identity) ?? previousDetails;
+    final epoch = cache?.comicEpoch(summary.identity);
     try {
       final plugin = await _plugin(summary.identity);
       final data =
           await plugin.call('getComic', {'comicId': summary.id}) as Map;
+      if (cache?.comicEpoch(summary.identity) != epoch) {
+        return cache!.details(summary.identity)!;
+      }
       final result = ComicDetails.merge(
         summary,
         data,
@@ -228,8 +299,12 @@ class ComicsService {
     if (comic.source == 'local') {
       return ComicDetails((await _findLocal(comic.id)).summary);
     }
+    final epoch = cache?.comicEpoch(comic);
     final plugin = await _plugin(comic);
     final data = await plugin.call('getComic', {'comicId': comic.id}) as Map;
+    if (cache?.comicEpoch(comic) != epoch) {
+      return cache!.details(comic)!;
+    }
     final result = ComicDetails.merge(
       cache?.summary(comic) ??
           ComicSummary(
@@ -273,13 +348,20 @@ class ComicsService {
   /// Identifies the current thumbnail request, including source invalidations.
   Object thumbnailKey(ComicSummary summary) {
     if (downloads?.forComic(summary.identity).isNotEmpty == true) {
-      return ('download', summary.identity.key);
+      return (
+        'download',
+        summary.identity.key,
+        cache?.comicEpoch(summary.identity),
+        _refreshEpochs[summary.identity.key],
+      );
     }
     return (
       summary.identity.key,
       latest(summary).coverUrl,
       _revision(summary.sourceId),
       cache?.sourceEpoch(summary.sourceId),
+      cache?.comicEpoch(summary.identity),
+      _refreshEpochs[summary.identity.key],
     );
   }
 

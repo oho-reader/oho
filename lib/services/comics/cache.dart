@@ -27,6 +27,7 @@ class ComicCache extends ChangeNotifier {
   final _covers = <String, Map<String, Object?>>{};
   final _revisions = <String, String>{};
   final _sourceEpochs = <String, int>{};
+  final _comicEpochs = <String, int>{};
   final _memory = <String, Uint8List>{};
   final _pending = <String, Future<Uint8List>>{};
   final _retained = <String>{};
@@ -218,6 +219,43 @@ class ComicCache extends ChangeNotifier {
     _changed();
   }
 
+  int comicEpoch(ComicIdentity comic) => _comicEpochs[comic.key] ?? 0;
+
+  /// Publish a fully fetched manual refresh. Older cover requests cannot replace
+  /// the new bytes, even when the source reused the same URL.
+  Future<void> replaceDetails(
+    ComicDetails details,
+    String revision,
+    Uint8List? bytes,
+  ) => _exclusive(() async {
+    final comic = details.summary;
+    final key = comic.identity.key;
+    _comicEpochs[key] = comicEpoch(comic.identity) + 1;
+    _comics[key] = {
+      ...comic.toJson(),
+      'description': details.description,
+      'status': details.status,
+      'related': [for (final item in details.related) item.toJson()],
+      '_detailsAt': _time,
+    };
+    await _removeCover(key);
+    if (bytes != null && bytes.length <= maxCoverBytes) {
+      final info = <String, Object?>{
+        'url': comic.coverUrl,
+        'revision': revision,
+        'used': _time,
+        'size': bytes.length,
+        'persistent': false,
+      };
+      if (_retained.contains(key)) await _persistCover(key, info, bytes);
+      if (_keepBytes(key, bytes) || info['persistent'] == true) {
+        _covers[key] = info;
+      }
+    }
+    await _prune();
+    _changed();
+  });
+
   /// Changes even when a source is removed and re-enabled at the same revision.
   int sourceEpoch(String source) => _sourceEpochs[source] ?? 0;
 
@@ -308,10 +346,17 @@ class ComicCache extends ChangeNotifier {
   ) {
     final key = comic.identity.key;
     final epoch = _sourceEpochs[comic.sourceId] ?? 0;
-    final request = jsonEncode([key, revision, comic.coverUrl, epoch]);
+    final comicEpoch = this.comicEpoch(comic.identity);
+    final request = jsonEncode([
+      key,
+      revision,
+      comic.coverUrl,
+      epoch,
+      comicEpoch,
+    ]);
     return _pending.putIfAbsent(
       request,
-      () => _loadCover(comic, revision, fetch, request, epoch),
+      () => _loadCover(comic, revision, fetch, request, epoch, comicEpoch),
     );
   }
 
@@ -321,6 +366,7 @@ class ComicCache extends ChangeNotifier {
     Future<Uint8List> Function() fetch,
     String request,
     int epoch,
+    int comicEpoch,
   ) async {
     final key = comic.identity.key;
     try {
@@ -358,7 +404,8 @@ class ComicCache extends ChangeNotifier {
       await _exclusive(() async {
         // Do not publish a response invalidated while transport was in flight.
         final latest = _comics[key];
-        if ((_sourceEpochs[comic.sourceId] ?? 0) != epoch ||
+        if (this.comicEpoch(comic.identity) != comicEpoch ||
+            (_sourceEpochs[comic.sourceId] ?? 0) != epoch ||
             (_revisions.containsKey(comic.sourceId) &&
                 _revisions[comic.sourceId] != revision) ||
             (latest != null &&

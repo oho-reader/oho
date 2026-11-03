@@ -64,6 +64,9 @@ class DownloadCovers {
 
   /// An empty file records that the source does not provide a cover.
   Future<void> save(ComicIdentity comic, Uint8List? bytes) async {
+    // Settle an older disk read before publishing the replacement in memory.
+    await _pending[comic.key];
+    await directory.create(recursive: true);
     final target = _file(comic.key);
     final temporary = File('${target.path}.pending');
     await temporary.writeAsBytes(bytes ?? const [], flush: true);

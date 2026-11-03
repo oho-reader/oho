@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../database/database.dart';
+import '../database/repositories/comic_metadata.dart';
+import '../models/comics/metadata.dart';
 import '../models/tag_translation/tag_translation.dart';
 import '../database/repositories/preferences.dart';
 import '../services/categories/categories.dart';
@@ -176,6 +178,9 @@ final comicsProvider = Provider<ComicsService>(
     sources: ref.watch(sourceCatalogProvider),
     downloads: ref.watch(downloadsProvider),
     cache: ref.watch(sharedComicCacheProvider),
+    saveRefreshedSummary: (summary) =>
+        ComicMetadata(ComicMetadataRepository(ref.read(databaseProvider)))
+            .replace(summary),
   ),
   dependencies: [
     localCatalogProvider,

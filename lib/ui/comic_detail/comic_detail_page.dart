@@ -102,6 +102,23 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     }
   }
 
+  Future<void> _refreshInformation() async {
+    if (_controller.busy) return;
+    try {
+      await _controller.refreshInformation();
+      if (mounted) {
+        setState(() => _descriptionExpanded = false);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('信息已刷新')));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('刷新失败：$error')));
+      }
+    }
+  }
+
   Future<void> _copy(String text) async {
     try {
       await Clipboard.setData(ClipboardData(text: text));
@@ -222,18 +239,36 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         return Scaffold(
           appBar: AppBar(
             title: _scrolled ? Text(controller.details.summary.title) : null,
+            bottom: controller.refreshingInformation
+                ? const PreferredSize(
+                    preferredSize: Size.fromHeight(4),
+                    child: LinearProgressIndicator(),
+                  )
+                : null,
             actions: [
               PopupMenuButton<String>(
                 tooltip: '更多',
                 icon: const Icon(Icons.more_horiz),
-                onSelected: (action) => _copy(
-                  action == 'title'
-                      ? controller.details.summary.title
-                      : controller.details.summary.id,
-                ),
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'title', child: Text('复制标题')),
-                  PopupMenuItem(value: 'id', child: Text('复制ID')),
+                onSelected: (action) {
+                  if (action == 'refreshInformation') {
+                    _refreshInformation();
+                  } else {
+                    _copy(
+                      action == 'title'
+                          ? controller.details.summary.title
+                          : controller.details.summary.id,
+                    );
+                  }
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'title', child: Text('复制标题')),
+                  const PopupMenuItem(value: 'id', child: Text('复制ID')),
+                  if (controller.identity.source != 'local')
+                    PopupMenuItem(
+                      value: 'refreshInformation',
+                      enabled: !controller.busy,
+                      child: const Text('刷新信息'),
+                    ),
                 ],
               ),
             ],
@@ -437,9 +472,10 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                       ),
                     ),
                     child: _DetailCover(
-                      key: ValueKey(
-                        '${summary.coverUrl}/${controller.catalog}',
-                      ),
+                      key: ValueKey((
+                        controller.catalog,
+                        controller.catalog.thumbnailKey(summary),
+                      )),
                       load: () => controller.catalog.cover(summary),
                     ),
                   ),

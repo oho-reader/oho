@@ -59,6 +59,9 @@ class ComicDetailController extends ChangeNotifier {
   Object? chapterError;
   bool _disposed = false;
   bool _refreshing = false;
+  bool refreshingInformation = false;
+  bool get busy =>
+      _refreshing || loadingDetails || loadingChapters || refreshingInformation;
   bool ready = false;
   int _generation = 0;
 
@@ -76,7 +79,7 @@ class ComicDetailController extends ChangeNotifier {
 
   Future<void> refresh() async {
     // Refresh never races a pending directory page or reverses stale results.
-    if (_refreshing || loadingDetails || loadingChapters || _disposed) return;
+    if (busy || _disposed) return;
     _refreshing = true;
     ready = false;
     detailError = null;
@@ -99,6 +102,39 @@ class ComicDetailController extends ChangeNotifier {
       unawaited(_prepareThumbnails(generation));
     } finally {
       _refreshing = false;
+      _changed();
+    }
+  }
+
+  /// Manual refresh stages all mandatory data, preserving this page on failure.
+  Future<void> refreshInformation() async {
+    if (busy || _disposed) return;
+    refreshingInformation = true;
+    _changed();
+    try {
+      final result = await catalog.refreshInformation(details.summary);
+      if (_disposed) return;
+      details = result.details;
+      directory = result.directory;
+      detailError = null;
+      chapterError = null;
+      ready = true;
+      thumbnails?.removeListener(_changed);
+      thumbnails?.dispose();
+      thumbnails = null;
+      final generation = ++_generation;
+      _selectedGroup = null;
+      _hasSelectedGroup = false;
+      _expandedGroups.clear();
+      _descendingGroups.clear();
+      try {
+        canComment = await catalog.supportsComments(identity);
+      } catch (_) {
+        canComment = false;
+      }
+      if (!_disposed) unawaited(_prepareThumbnails(generation));
+    } finally {
+      refreshingInformation = false;
       _changed();
     }
   }

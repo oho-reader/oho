@@ -622,6 +622,9 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               _refreshNetwork();
             },
             onAddToFavorites: metadata.addAction(context, entries),
+            onRefreshInformation: (comic) async {
+              await ref.read(comicsProvider).refreshInformation(comic);
+            },
             confirmDelete: false,
             canDelete:
                 _sourceId == null ||
