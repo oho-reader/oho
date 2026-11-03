@@ -65,11 +65,16 @@ class DownloadsModel extends ChangeNotifier {
   DownloadsModel(this._repository, {PreferencesRepository? preferences})
     : _preferences = preferences ?? PreferencesRepository();
   static const wifiKey = 'downloads.wifiOnly';
+  static const concurrencyKey = 'downloads.concurrency';
+  static const defaultConcurrency = 4;
+  static const maxConcurrency = 6;
   final DownloadsRepository _repository;
   final PreferencesRepository _preferences;
   final List<DownloadTask> _queue = [];
   final List<DownloadContent> _published = [];
   bool wifiOnly = true;
+  int _concurrency = defaultConcurrency;
+  int get concurrency => _concurrency;
   bool connected = false;
   bool wifi = false;
   String? error;
@@ -124,6 +129,15 @@ class DownloadsModel extends ChangeNotifier {
 
   Future<void> restore() async {
     wifiOnly = await _preferences.getBool(wifiKey) ?? true;
+    final savedConcurrency = int.tryParse(
+      await _preferences.getString(concurrencyKey) ?? '',
+    );
+    _concurrency =
+        savedConcurrency != null &&
+            savedConcurrency >= 1 &&
+            savedConcurrency <= maxConcurrency
+        ? savedConcurrency
+        : defaultConcurrency;
     _published.clear();
     _queue.clear();
     for (final row in await _repository.chapters()) {
@@ -145,6 +159,12 @@ class DownloadsModel extends ChangeNotifier {
   Future<void> setWifiOnly(bool value) async {
     await _preferences.setBool(wifiKey, value);
     wifiOnly = value;
+  }
+
+  Future<void> setConcurrency(int value) async {
+    RangeError.checkValueInInterval(value, 1, maxConcurrency);
+    await _preferences.setString(concurrencyKey, '$value');
+    _concurrency = value;
   }
 
   Future<void> saveTask(DownloadTask task) async {

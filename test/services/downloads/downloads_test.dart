@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:image/image.dart' as img;
 import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/downloads.dart';
+import 'package:oho/models/sources/api.dart' show SourceException;
 import 'package:oho/services/comics/comics.dart';
 import 'package:oho/services/comics/cache.dart';
 import 'package:oho/services/downloads/downloads.dart';
@@ -16,11 +17,11 @@ import 'package:shared_preferences_platform_interface/in_memory_shared_preferenc
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
 class TestChapter implements ReadingChapter {
-  TestChapter(this.read);
+  TestChapter(this.read, {this.pageCount = 3});
   @override
   String get title => 'Chapter';
   @override
-  int get pageCount => 3;
+  final int pageCount;
   final Future<Uint8List> Function(int) read;
   @override
   Future<Uint8List> readPage(int index) => read(index);
@@ -49,6 +50,7 @@ void main() {
   late Future<Uint8List?> Function(ComicSummary) loadCover;
   int coverRequests = 0;
   int validations = 0;
+  late Future<void> Function(Duration) retryDelay;
 
   Future<DownloadService> create() async {
     final result = DownloadService(
@@ -59,6 +61,7 @@ void main() {
         coverRequests++;
         return loadCover(comic);
       },
+      retryDelay: (duration) => retryDelay(duration),
       validateImage: (bytes) async {
         validations++;
         if (bytes.isEmpty || bytes.first == 0) {
@@ -81,6 +84,7 @@ void main() {
     reads.clear();
     coverRequests = 0;
     validations = 0;
+    retryDelay = (_) async {};
     loadCover = (_) async => Uint8List.fromList([99]);
     load = (_, id) async => TestChapter((index) async {
       reads.add('$id:$index');
@@ -92,6 +96,261 @@ void main() {
     await downloads.close();
     await db.close();
     await directory.delete(recursive: true);
+  });
+
+  Future<void> until(bool Function() condition) async {
+    await (() async {
+      while (!condition()) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+      }
+    })().timeout(const Duration(seconds: 5));
+  }
+
+  // Scheduling changes risk excess requests and writes from invalid revisions.
+  // All pages and retry delays below are controlled fakes, with no JS engine.
+  test('concurrency defaults, bounds and preference survive restart', () async {
+    expect(downloads.concurrency, 4);
+    await expectLater(downloads.setConcurrency(0), throwsRangeError);
+    await expectLater(downloads.setConcurrency(7), throwsRangeError);
+    expect(downloads.concurrency, 4);
+    await downloads.setConcurrency(6);
+    await downloads.close();
+    downloads = await create();
+    expect(downloads.concurrency, 6);
+  });
+
+  test(
+    'completed pages refill slots without waiting for a slow page',
+    () async {
+      final gates = List.generate(7, (_) => Completer<Uint8List>());
+      final started = <int>[];
+      var active = 0;
+      var peak = 0;
+      load = (_, _) async => TestChapter((index) async {
+        started.add(index);
+        active++;
+        if (active > peak) peak = active;
+        try {
+          return await gates[index].future;
+        } finally {
+          active--;
+        }
+      }, pageCount: gates.length);
+      downloads.updateNetwork(connected: true, wifi: true);
+      await downloads.enqueue(comic, [first]);
+      try {
+        await until(() => started.length == 4);
+        expect(started, [0, 1, 2, 3]);
+        gates[1].complete(Uint8List.fromList([1]));
+        await until(() => started.contains(4));
+        expect(gates[0].isCompleted, false);
+        expect(peak, 4);
+      } finally {
+        for (final gate in gates) {
+          if (!gate.isCompleted) gate.complete(Uint8List.fromList([1]));
+        }
+      }
+      await downloads.idle;
+      expect(peak, 4);
+      expect(downloads.chapters.single.pageCount, 7);
+    },
+  );
+
+  test(
+    'changing concurrency refills immediately and drains excess work',
+    () async {
+      await downloads.setConcurrency(2);
+      final gates = List.generate(6, (_) => Completer<Uint8List>());
+      final started = <int>[];
+      load = (_, _) async => TestChapter((index) {
+        started.add(index);
+        return gates[index].future;
+      }, pageCount: gates.length);
+      downloads.updateNetwork(connected: true, wifi: true);
+      await downloads.enqueue(comic, [first]);
+      try {
+        await until(() => started.length == 2);
+        await downloads.setConcurrency(4);
+        await until(() => started.length == 4);
+        await downloads.setConcurrency(1);
+        for (var i = 1; i < 4; i++) {
+          gates[i].complete(Uint8List.fromList([1]));
+        }
+        await until(() => downloads.tasks.single.completed == 3);
+        expect(started, [0, 1, 2, 3]);
+        gates[0].complete(Uint8List.fromList([1]));
+        await until(() => started.contains(4));
+        expect(started, [0, 1, 2, 3, 4]);
+      } finally {
+        for (final gate in gates) {
+          if (!gate.isCompleted) gate.complete(Uint8List.fromList([1]));
+        }
+      }
+      await downloads.idle;
+      expect(downloads.chapters, hasLength(1));
+    },
+  );
+
+  test('retry backoff releases its slot for other pages', () async {
+    await downloads.setConcurrency(1);
+    final delay = Completer<void>();
+    final durations = <Duration>[];
+    retryDelay = (duration) {
+      durations.add(duration);
+      return delay.future;
+    };
+    var attempts = 0;
+    load = (_, _) async => TestChapter((index) async {
+      if (index == 0 && ++attempts == 1) {
+        throw TimeoutException('temporary');
+      }
+      return Uint8List.fromList([1]);
+    });
+    downloads.updateNetwork(connected: true, wifi: true);
+    await downloads.enqueue(comic, [first]);
+    try {
+      await until(() => downloads.tasks.single.completed == 2);
+      expect(attempts, 1);
+      expect(durations.single.inMilliseconds, inInclusiveRange(1000, 1250));
+    } finally {
+      delay.complete();
+    }
+    await downloads.idle;
+    expect(attempts, 2);
+    expect(downloads.chapters, hasLength(1));
+  });
+
+  test('three transient attempts fail the chapter but not the queue', () async {
+    final durations = <Duration>[];
+    retryDelay = (duration) async => durations.add(duration);
+    var attempts = 0;
+    load = (_, id) async => TestChapter((index) async {
+      if (id == first.id && index == 0) {
+        attempts++;
+        throw const SourceException('busy', 'temporary');
+      }
+      return Uint8List.fromList([1]);
+    });
+    const second = ComicChapter(id: 'second', title: 'Second', order: 2);
+    downloads.updateNetwork(connected: true, wifi: true);
+    await downloads.enqueue(comic, [first, second]);
+    await downloads.idle;
+    expect(attempts, 3);
+    expect(durations, hasLength(2));
+    expect(durations[0].inMilliseconds, inInclusiveRange(1000, 1250));
+    expect(durations[1].inMilliseconds, inInclusiveRange(2000, 2250));
+    expect(downloads.tasks.single.state, DownloadState.failed);
+    expect(downloads.tasks.single.completed, 2);
+    expect(downloads.chapters.single.chapter.id, second.id);
+  });
+
+  test(
+    'invalid images are permanent failures without automatic retry',
+    () async {
+      final durations = <Duration>[];
+      retryDelay = (duration) async => durations.add(duration);
+      var attempts = 0;
+      load = (_, _) async => TestChapter((index) async {
+        if (index == 0) attempts++;
+        return Uint8List.fromList([0]);
+      });
+      downloads.updateNetwork(connected: true, wifi: true);
+      await downloads.enqueue(comic, [first]);
+      await downloads.idle;
+      expect(attempts, 1);
+      expect(durations, isEmpty);
+      expect(downloads.tasks.single.state, DownloadState.failed);
+      expect(downloads.tasks.single.completed, 0);
+    },
+  );
+
+  test('cancel during backoff discards retries and late results', () async {
+    final delay = Completer<void>();
+    final waiting = Completer<void>();
+    retryDelay = (_) {
+      waiting.complete();
+      return delay.future;
+    };
+    var attempts = 0;
+    load = (_, _) async => TestChapter((index) async {
+      attempts++;
+      if (index == 0) throw const SourceException('networkError', 'offline');
+      return Uint8List.fromList([1]);
+    });
+    downloads.updateNetwork(connected: true, wifi: true);
+    await downloads.enqueue(comic, [first]);
+    try {
+      await waiting.future.timeout(const Duration(seconds: 5));
+      await downloads.cancel(downloads.tasks.single.id);
+      await downloads.idle.timeout(const Duration(seconds: 5));
+      expect(delay.isCompleted, false);
+    } finally {
+      delay.complete();
+    }
+    await downloads.idle;
+    expect(attempts, 3);
+    expect(downloads.tasks, isEmpty);
+    expect(downloads.chapters, isEmpty);
+    expect(await Directory('${directory.path}/pages').list().length, 1);
+  });
+
+  test(
+    'permanent failure abandons other backoffs before the next chapter',
+    () async {
+      final delay = Completer<void>();
+      final waiting = Completer<void>();
+      retryDelay = (_) {
+        waiting.complete();
+        return delay.future;
+      };
+      load = (_, id) async => TestChapter((index) async {
+        if (id == first.id && index == 0) {
+          throw TimeoutException('temporary');
+        }
+        if (id == first.id && index == 1) {
+          await waiting.future;
+          throw const FormatException('permanent');
+        }
+        return Uint8List.fromList([1]);
+      });
+      const second = ComicChapter(id: 'second', title: 'Second', order: 2);
+      downloads.updateNetwork(connected: true, wifi: true);
+      await downloads.enqueue(comic, [first, second]);
+      try {
+        await downloads.idle.timeout(const Duration(seconds: 5));
+        expect(delay.isCompleted, false);
+        expect(downloads.tasks.single.state, DownloadState.failed);
+        expect(downloads.chapters.single.chapter.id, second.id);
+      } finally {
+        delay.complete();
+      }
+    },
+  );
+
+  test('pause discards in-flight pages and resume reuses the queue', () async {
+    await downloads.setConcurrency(2);
+    final gate = Completer<Uint8List>();
+    final started = <int>[];
+    load = (_, _) async => TestChapter((index) {
+      started.add(index);
+      return gate.future;
+    });
+    downloads.updateNetwork(connected: true, wifi: true);
+    await downloads.enqueue(comic, [first]);
+    try {
+      await until(() => started.length == 2);
+      await downloads.pause();
+    } finally {
+      gate.complete(Uint8List.fromList([1]));
+    }
+    await downloads.idle;
+    expect(started, [0, 1]);
+    expect(downloads.tasks.single.state, DownloadState.paused);
+    expect(downloads.tasks.single.completed, 0);
+    await downloads.resume();
+    await downloads.idle;
+    expect(started, [0, 1, 0, 1, 2]);
+    expect(downloads.chapters, hasLength(1));
   });
 
   // 保留理由：重启不能遗失已下载页；源消失后，本地已完成内容仍须可用。

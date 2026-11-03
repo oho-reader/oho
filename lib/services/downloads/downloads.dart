@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 import 'dart:math';
 
@@ -9,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'images.dart';
 import 'covers.dart';
 import '../../models/comics/comics.dart';
+import '../../models/sources/api.dart' show SourceException;
 import '../comics/directory.dart';
 
 import '../../models/downloads/downloads.dart';
@@ -24,7 +26,9 @@ class DownloadService implements Listenable {
     required this._loadChapter,
     required this._loadCover,
     Future<void> Function(Uint8List)? validateImage,
-  }) : _validateImage = validateImage ?? validateDownloadedImage;
+    Future<void> Function(Duration)? retryDelay,
+  }) : _validateImage = validateImage ?? validateDownloadedImage,
+       _retryDelay = retryDelay ?? Future<void>.delayed;
 
   /// Owned by this service; disposed only after workers and mutations settle.
   final DownloadsModel model;
@@ -41,11 +45,17 @@ class DownloadService implements Listenable {
     Directory(p.join(_directory.path, 'covers')),
   );
   final Future<void> Function(Uint8List) _validateImage;
+  final Future<void> Function(Duration) _retryDelay;
+  VoidCallback? _wakePages;
   List<DownloadTask> get _tasks => model.tasks;
   List<DownloadContent> get _chapters => model.chapters;
   final _revisions = Expando<int>();
   int _revision(DownloadTask task) => _revisions[task] ?? 0;
-  void _invalidate(DownloadTask task) => _revisions[task] = _revision(task) + 1;
+  void _invalidate(DownloadTask task) {
+    _revisions[task] = _revision(task) + 1;
+    _wakePages?.call();
+  }
+
   Future<void>? _mutations;
   Future<void>? _closing;
   Future<void>? _worker;
@@ -61,6 +71,7 @@ class DownloadService implements Listenable {
   List<DownloadTask> get tasks => List.unmodifiable(_tasks);
   List<DownloadContent> get chapters => List.unmodifiable(_chapters);
   bool get wifiOnly => _wifiOnly;
+  int get concurrency => model.concurrency;
   bool get networkAllowed => _connected && (!_wifiOnly || _wifi);
   String? get error => _error;
 
@@ -201,6 +212,12 @@ class DownloadService implements Listenable {
     }
     _changed();
     _pump();
+  });
+
+  Future<void> setConcurrency(int value) => _command(() async {
+    await model.setConcurrency(value);
+    _changed();
+    _wakePages?.call();
   });
 
   Future<void> enqueue(ComicSummary comic, Iterable<ComicChapter> chapters) =>
@@ -393,26 +410,7 @@ class DownloadService implements Listenable {
         model.updateTask(task, completed: chapter.pageCount - missing.length);
         _changed();
       });
-      for (var offset = 0; offset < missing.length; offset += 2) {
-        if (!_valid(task, revision)) return;
-        await Future.wait(
-          missing.skip(offset).take(2).map((index) async {
-            if (!_valid(task, revision)) return;
-            final bytes = await chapter.readPage(index);
-            await _validateImage(bytes);
-            await _serialize(() async {
-              if (!_valid(task, revision)) return;
-              final target = _page(task.id, index);
-              final temporary = File('${target.path}.pending');
-              await temporary.writeAsBytes(bytes, flush: true);
-              if (await target.exists()) await target.delete();
-              await temporary.rename(target.path);
-              model.updateTask(task, completed: task.completed + 1);
-              _changed();
-            });
-          }),
-        );
-      }
+      await _downloadPages(task, revision, chapter, missing);
       await _serialize(() async {
         if (!_valid(task, revision)) return;
         if (await _count(task.content) != chapter.pageCount) {
@@ -448,6 +446,117 @@ class DownloadService implements Listenable {
           _changed();
         }
       });
+    }
+  }
+
+  bool _transient(Object error) =>
+      error is TimeoutException ||
+      error is SocketException ||
+      error is SourceException &&
+          {'timeout', 'networkError', 'busy'}.contains(error.code);
+
+  /// Refill on every committed page. Backoff never occupies an active slot.
+  /// Drain old work before returning so chapters and revisions cannot overlap.
+  Future<void> _downloadPages(
+    DownloadTask task,
+    int revision,
+    ReadingChapter chapter,
+    List<int> missing,
+  ) async {
+    final ready = Queue<(int, int)>.from(missing.map((i) => (i, 1)));
+    final running = <Future<void>>{};
+    final cooling = <Future<void>>{};
+    final random = Random();
+    final stopped = Completer<void>();
+    Object? failure;
+    StackTrace? failureStack;
+    Completer<void>? changed;
+    void wake() {
+      final signal = changed;
+      if (signal != null && !signal.isCompleted) signal.complete();
+    }
+
+    void start(int index, int attempt) {
+      late final Future<void> work;
+      work =
+          (() async {
+            try {
+              final bytes = await chapter.readPage(index);
+              if (!_valid(task, revision)) return;
+              await _validateImage(bytes);
+              await _serialize(() async {
+                if (!_valid(task, revision)) return;
+                final target = _page(task.id, index);
+                final temporary = File('${target.path}.pending');
+                await temporary.writeAsBytes(bytes, flush: true);
+                if (await target.exists()) await target.delete();
+                await temporary.rename(target.path);
+                model.updateTask(task, completed: task.completed + 1);
+                _changed();
+              });
+            } catch (error, stack) {
+              if (!_valid(task, revision) || failure != null) return;
+              if (attempt < 3 && _transient(error)) {
+                late final Future<void> delay;
+                delay =
+                    Future.any<void>([
+                          Future<void>.sync(
+                            () => _retryDelay(
+                              Duration(
+                                milliseconds:
+                                    1000 * (1 << (attempt - 1)) +
+                                    random.nextInt(251),
+                              ),
+                            ),
+                          ),
+                          stopped.future,
+                        ])
+                        .then((_) {
+                          if (_valid(task, revision) && failure == null) {
+                            ready.add((index, attempt + 1));
+                          }
+                        })
+                        .catchError((Object error, StackTrace stack) {
+                          failure ??= error;
+                          failureStack ??= stack;
+                        })
+                        .whenComplete(() {
+                          cooling.remove(delay);
+                          wake();
+                        });
+                cooling.add(delay);
+              } else {
+                failure = error;
+                failureStack = stack;
+              }
+            }
+          })().whenComplete(() {
+            running.remove(work);
+            wake();
+          });
+      running.add(work);
+    }
+
+    _wakePages = wake;
+    try {
+      while (_valid(task, revision) && failure == null) {
+        changed = Completer<void>();
+        while (ready.isNotEmpty && running.length < concurrency) {
+          final (index, attempt) = ready.removeFirst();
+          start(index, attempt);
+        }
+        if (running.isEmpty && cooling.isEmpty) break;
+        await changed.future;
+      }
+      // Invalidation or a permanent failure abandons backoff immediately, but
+      // in-flight reads and commits must settle before the next chapter starts.
+      stopped.complete();
+      await Future.wait([...running, ...cooling]);
+      if (failure != null && _valid(task, revision)) {
+        Error.throwWithStackTrace(failure!, failureStack!);
+      }
+    } finally {
+      _wakePages = null;
     }
   }
 
