@@ -6,6 +6,7 @@ import '../../services/source/catalog.dart';
 import '../../services/favorites/network_favorites.dart';
 import '../shared/favorite_dialogs.dart';
 import '../shared/loading_overlay.dart';
+import '../shared/page_error.dart';
 import 'favorite_management.dart';
 import 'single_network_favorites.dart';
 
@@ -77,11 +78,8 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
   NetworkFavorites? _network;
   List<NetworkFavoriteFolder> _folders = [];
   bool _networkLoading = false;
-  bool _networkStatesLoading = false;
   bool _networkReady = false;
   String? _networkError;
-  String? _networkStateError;
-  VoidCallback? _retryNetworkState;
   bool _initialized = false;
   bool _saving = false;
   bool _changed = false;
@@ -233,7 +231,14 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
       ListTile(
         title: Text('网络收藏', style: Theme.of(context).textTheme.titleMedium),
       ),
-    if (_network?.singleMembership == true)
+    if (_networkLoading)
+      const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(child: CircularProgressIndicator()),
+      ),
+    if (_networkError != null)
+      PageError(message: _networkError!, onRetry: _loadNetwork),
+    if (_networkReady && _network?.singleMembership == true)
       SingleNetworkFavorites(
         service: _network!,
         items: widget.items,
@@ -242,22 +247,11 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
         onBusy: (busy) {
           if (mounted) setState(() => _saving = busy);
         },
-        onLoadingChanged: (loading) {
-          if (mounted) setState(() => _networkStatesLoading = loading);
-        },
-        onErrorChanged: (error, retry) {
-          if (mounted) {
-            setState(() {
-              _networkStateError = error;
-              _retryNetworkState = retry;
-            });
-          }
-        },
         onChanged: () {
           if (mounted) setState(() => _changed = true);
         },
       ),
-    if (_network?.singleMembership != true)
+    if (_networkReady && _network?.singleMembership != true)
       for (final folder in _folders)
         CheckboxListTile(
           controlAffinity: ListTileControlAffinity.trailing,
@@ -311,26 +305,19 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
                   _network?.singleMembership != true &&
                   _selectedNetwork.isNotEmpty) ||
               _changed);
-      final pageError =
-          _error ?? snapshot.error ?? _networkError ?? _networkStateError;
+      final pageError = _error ?? snapshot.error;
       return PopScope(
         canPop: !_saving,
         child: Scaffold(
           appBar: AppBar(title: Text(widget.editing ? '编辑收藏列表' : '添加到收藏')),
           body: LoadingOverlay(
-            loading:
-                _saving ||
-                _networkLoading ||
-                _networkStatesLoading ||
-                (!snapshot.hasData && !snapshot.hasError),
+            loading: _saving || (!snapshot.hasData && !snapshot.hasError),
             error: pageError,
             onRetry: _error != null
                 ? () => setState(() => _error = null)
                 : snapshot.hasError
                 ? () => setState(() => _stream = widget.store.watch())
-                : _networkError != null
-                ? _loadNetwork
-                : _retryNetworkState,
+                : null,
             child: Column(
               children: [
                 Expanded(

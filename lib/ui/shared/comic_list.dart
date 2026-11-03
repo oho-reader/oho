@@ -360,11 +360,7 @@ class _ComicListPageState extends State<ComicListPage> {
               ),
               body: Column(
                 children: [
-                  if (!_selecting &&
-                      !widget.loading &&
-                      widget.error == null &&
-                      widget.header != null)
-                    widget.header!,
+                  if (!_selecting && widget.header != null) widget.header!,
                   Expanded(
                     child: widget.onRefresh == null
                         ? _body()
