@@ -3,13 +3,14 @@ import 'dart:typed_data';
 
 import '../sources/api.dart';
 
-/// Source-defined metadata. Group names are presentation labels, not enums.
+/// Source-defined tags. The metadata kind is detail-only; groups are labels.
 class ComicTag {
   const ComicTag({
     required this.kind,
     required this.name,
     this.group,
     this.searchQuery,
+    this.listTarget,
     this.translation,
   });
 
@@ -18,6 +19,9 @@ class ComicTag {
       name = data['name'] as String,
       group = data['group'] as String?,
       searchQuery = data['searchQuery'] as String?,
+      listTarget = data['listTarget'] == null
+          ? null
+          : Map<String, Object?>.unmodifiable(data['listTarget'] as Map),
       translation = data['translation'] == null
           ? null
           : TagTranslationIdentity.fromJson(data['translation'] as Map);
@@ -26,13 +30,18 @@ class ComicTag {
   final String name;
   final String? group;
   final String? searchQuery;
+  final Map<String, Object?>? listTarget;
   final TagTranslationIdentity? translation;
+
+  /// Detail-only display information, never a navigation or classification tag.
+  bool get isMetadata => kind == 'metadata';
 
   Map<String, Object?> toJson() => {
     'kind': kind,
     'name': name,
     if (group != null) 'group': group,
     if (searchQuery != null) 'searchQuery': searchQuery,
+    if (listTarget != null) 'listTarget': listTarget,
     if (translation != null) 'translation': translation!.toJson(),
   };
 }
@@ -141,7 +150,7 @@ class ComicSummary {
     final group = listSubtitleTagGroup;
     if (group == null) return subtitle;
     final labels = tags
-        .where((tag) => tag.group == group)
+        .where((tag) => !tag.isMetadata && tag.group == group)
         .map((tag) => label?.call(tag) ?? tag.name);
     return labels.isEmpty ? null : labels.join('、');
   }
@@ -170,7 +179,7 @@ class ComicSummary {
   ];
   List<String> get tagNames => [
     for (final tag in tags)
-      if (tag.kind != 'author') tag.name,
+      if (tag.kind != 'author' && !tag.isMetadata) tag.name,
   ];
   Map<String, List<ComicTag>> get tagGroups {
     final groups = <String, List<ComicTag>>{};
@@ -345,6 +354,7 @@ class ComicComment {
       content = data['content'] as String,
       avatarUrl = data['avatarUrl'] as String?,
       timeText = data['timeText'] as String?,
+      replyCount = data['replyCount'] as int? ?? 0,
       createdAt = data['createdAt'] == null
           ? null
           : DateTime.parse(data['createdAt'] as String);
@@ -353,15 +363,17 @@ class ComicComment {
   final String content;
   final String? avatarUrl;
   final String? timeText;
+  final int replyCount;
   final DateTime? createdAt;
 }
 
 class ComicCommentPage {
-  ComicCommentPage(Map data)
+  ComicCommentPage(Map data, {this.canReadReplies = false})
     : items = [
         for (final item in data['items'] as List) ComicComment(item as Map),
       ],
       totalPages = data['totalPages'] as int;
   final List<ComicComment> items;
   final int totalPages;
+  final bool canReadReplies;
 }

@@ -36,6 +36,7 @@ const sourceBootstrap = r'''
     webview: Object.freeze({open: options => host('webview.open', options)}),
     crypto: Object.freeze({
       md5: bytes => host('crypto.md5', {bytes}),
+      hmacSha256: options => host('crypto.hmacSha256', options),
       aesEcbDecrypt: options => host('crypto.aesEcbDecrypt', options),
       encode: (text, encoding = 'utf8') => host('crypto.encode', {text, encoding}),
       decode: (bytes, encoding = 'utf8') => host('crypto.decode', {bytes, encoding}),
@@ -56,7 +57,7 @@ const sourceBootstrap = r'''
     const readingMode = plugin.readingMode === undefined ? 'chapters' : plugin.readingMode;
     if (!['chapters', 'gallery'].includes(readingMode)) throw new SourceError('invalidPlugin', 'Invalid readingMode');
     const required = ['getComic', 'resolveImage', ...(readingMode === 'gallery' ? ['getGallery'] : ['getChapters', 'getChapter'])];
-    const optional = ['getChapters', 'getChapter', 'getGallery', 'getThumbnails', 'onImageError', 'getHome', 'getListFilters', 'getComments', 'resolveInput', 'getFavoriteStates', 'setFavorite', 'resolveCover', 'transformImage', 'search', 'getList', 'getCategories', 'getFavoriteFolders', 'getFavoriteComics', 'createFavoriteFolder', 'renameFavoriteFolder', 'deleteFavoriteFolder', 'addFavorite', 'removeFavorite', 'getSettings', 'onAction', 'onSettingChanged'];
+    const optional = ['getChapters', 'getChapter', 'getGallery', 'getThumbnails', 'onImageError', 'getHome', 'getListFilters', 'getComments', 'getCommentReplies', 'resolveInput', 'getFavoriteStates', 'setFavorite', 'resolveCover', 'transformImage', 'search', 'getList', 'getCategories', 'getFavoriteFolders', 'getFavoriteComics', 'createFavoriteFolder', 'renameFavoriteFolder', 'deleteFavoriteFolder', 'addFavorite', 'removeFavorite', 'getSettings', 'onAction', 'onSettingChanged'];
     for (const name of required) {
       if (typeof plugin[name] !== 'function') throw new SourceError('invalidPlugin', 'Missing ' + name);
     }

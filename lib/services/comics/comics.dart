@@ -239,14 +239,21 @@ class ComicsService {
     }
   }
 
-  Future<ComicCommentPage> comments(ComicIdentity comic, int page) async {
-    if (page < 1) {
+  Future<ComicCommentPage> comments(
+    ComicIdentity comic,
+    int page, {
+    String? commentId,
+  }) async {
+    if (page < 1 || (commentId != null && commentId.trim().isEmpty)) {
       throw const SourceException('invalidData', 'Invalid comment page');
     }
+    final plugin = await _plugin(comic);
     return ComicCommentPage(
-      await (await _plugin(comic))
-              .call('getComments', {'comicId': comic.id, 'page': page})
-          as Map,
+      await plugin.call(
+        commentId == null ? 'getComments' : 'getCommentReplies',
+        {'comicId': comic.id, 'page': page, 'commentId': ?commentId},
+      ) as Map,
+      canReadReplies: plugin.supports('getCommentReplies'),
     );
   }
 

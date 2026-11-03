@@ -680,6 +680,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                     tags: entry.value,
                   ),
                   compact: false,
+                  includeMetadata: true,
                   colorIndex: index,
                   groupLabel: entry.key,
                 ),

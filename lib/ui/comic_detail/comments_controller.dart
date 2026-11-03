@@ -14,10 +14,24 @@ final commentsControllerProvider = Provider.autoDispose
       return controller;
     }, dependencies: [comicsProvider]);
 
+final commentRepliesControllerProvider = Provider.autoDispose
+    .family<CommentsController, (ComicIdentity, String)>((ref, key) {
+      final controller = CommentsController(
+        ref.watch(comicsProvider),
+        key.$1,
+        commentId: key.$2,
+      );
+      ref.onDispose(controller.dispose);
+      unawaited(controller.loadNext());
+      return controller;
+    }, dependencies: [comicsProvider]);
+
 class CommentsController extends ChangeNotifier {
-  CommentsController(this.catalog, this.comic);
+  CommentsController(this.catalog, this.comic, {this.commentId});
   final ComicsService catalog;
   final ComicIdentity comic;
+  final String? commentId;
+  bool canReadReplies = false;
   List<ComicComment>? items;
   int page = 0;
   int? totalPages;
@@ -41,8 +55,11 @@ class CommentsController extends ChangeNotifier {
     }
     notifyListeners();
     try {
-      final result = await catalog.comments(comic, target);
+      final result = commentId == null
+          ? await catalog.comments(comic, target)
+          : await catalog.comments(comic, target, commentId: commentId);
       if (_disposed) return;
+      canReadReplies = result.canReadReplies;
       final ids = items?.map((item) => item.id).toSet() ?? <String>{};
       items = [
         ...?items,

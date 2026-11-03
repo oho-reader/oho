@@ -676,6 +676,38 @@ class SourceService implements Listenable {
         }
       });
 
+  /// Reuses the source's temporary WebView, discarding returned auth data.
+  Future<void> openRegistration(String id) async {
+    final registration = await _serialize(() async {
+      final record = _records[id];
+      if (record == null || !record.enabled) {
+        throw const SourceException('notFound', 'Source is not available');
+      }
+      final plugin = await _load(record);
+      final settings = await plugin.settings();
+      final login = settings
+          .where(
+            (item) =>
+                item['role'] == 'login' &&
+                item['enabled'] != false &&
+                item['registerUrl'] != null,
+          )
+          .firstOrNull;
+      if (login == null) {
+        throw const SourceException(
+          'unsupported',
+          'Source has no registration page',
+        );
+      }
+      return (plugin: plugin, url: login['registerUrl']! as String);
+    });
+    // Release the mutation queue so disabling/removing the source can close it.
+    await registration.plugin._host.call('webview.open', {
+      'url': registration.url,
+      'title': '创建账号',
+    });
+  }
+
   /// Actions use the active session; credentials and state persist immediately.
   Future<Object?> runAction(
     String id,

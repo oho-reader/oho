@@ -43,7 +43,7 @@ class SearchFilterRule {
     };
     return (scope != SearchFilterScope.tags && matchesText(comic.title)) ||
         (scope != SearchFilterScope.title &&
-            comic.tags.any((tag) => matchesText(tag.name)));
+            comic.tags.any((tag) => !tag.isMetadata && matchesText(tag.name)));
   }
 
   Map<String, Object?> toJson() => {

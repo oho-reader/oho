@@ -204,7 +204,9 @@ class ComicListItemContent extends ConsumerWidget {
       final hasTags =
           entry.showTags &&
           summary != null &&
-          summary.tags.any((tag) => !excludedGroups.contains(tag.group));
+          summary.tags.any(
+            (tag) => !tag.isMetadata && !excludedGroups.contains(tag.group),
+          );
       const gap = ComicListStyle.gap;
       final width = constraints.maxWidth;
       final badgeSize = badge == null

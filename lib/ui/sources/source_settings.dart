@@ -113,7 +113,8 @@ class _SourceSettingsState extends State<SourceSettings> {
 
   Future<void> _login(Map<String, Object?> item) async {
     if (_busy || !widget.enabled) return;
-    if ((item['form'] as List? ?? const []).isEmpty) {
+    if ((item['form'] as List? ?? const []).isEmpty &&
+        item['registerUrl'] == null) {
       await _perform(
         () => widget.catalog.runAction(widget.sourceId, item['key']! as String),
       );

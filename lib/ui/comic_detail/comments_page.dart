@@ -7,8 +7,9 @@ import '../shared/source_cover.dart';
 import 'comments_controller.dart';
 
 class CommentsPage extends ConsumerStatefulWidget {
-  const CommentsPage({super.key, required this.comic});
+  const CommentsPage({super.key, required this.comic, this.parent});
   final ComicIdentity comic;
+  final ComicComment? parent;
 
   @override
   ConsumerState<CommentsPage> createState() => _CommentsPageState();
@@ -16,6 +17,10 @@ class CommentsPage extends ConsumerStatefulWidget {
 
 class _CommentsPageState extends ConsumerState<CommentsPage> {
   final _scroll = ScrollController();
+  // Record keys use value equality, so navigating to a reply keeps its own page.
+  Provider<CommentsController> get _provider => widget.parent == null
+      ? commentsControllerProvider(widget.comic)
+      : commentRepliesControllerProvider((widget.comic, widget.parent!.id));
 
   @override
   void initState() {
@@ -25,7 +30,7 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
 
   void _loadNearEnd() {
     if (!mounted || !_scroll.hasClients) return;
-    final controller = ref.read(commentsControllerProvider(widget.comic));
+    final controller = ref.read(_provider);
     if (_scroll.position.extentAfter < 400 &&
         controller.hasMore &&
         !controller.loading &&
@@ -35,9 +40,7 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
   }
 
   Future<void> _refresh() async {
-    final pending = ref
-        .read(commentsControllerProvider(widget.comic))
-        .refresh();
+    final pending = ref.read(_provider).refresh();
     if (_scroll.hasClients) _scroll.jumpTo(0);
     await pending;
   }
@@ -50,16 +53,17 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final controller = ref.watch(commentsControllerProvider(widget.comic));
+    final controller = ref.watch(_provider);
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
         final items = controller.items ?? const <ComicComment>[];
-        // Also fill a viewport that is taller than a single comment page.
+        final parent = widget.parent;
+        final offset = parent == null ? 0 : 1;
         WidgetsBinding.instance.addPostFrameCallback((_) => _loadNearEnd());
         return Scaffold(
           appBar: AppBar(
-            title: const Text('评论'),
+            title: Text(parent == null ? '评论' : '回复'),
             actions: [
               IconButton(
                 tooltip: '刷新',
@@ -79,12 +83,16 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
               child: ListView.separated(
                 controller: _scroll,
                 physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: items.length + 1,
-                separatorBuilder: (_, index) => index < items.length - 1
+                itemCount: items.length + offset + 1,
+                separatorBuilder: (_, index) =>
+                    index < items.length + offset - 1
                     ? const Divider(indent: 16, endIndent: 16)
                     : const SizedBox.shrink(),
                 itemBuilder: (context, index) {
-                  if (index == items.length) {
+                  if (parent != null && index == 0) {
+                    return _CommentTile(comic: widget.comic, comment: parent);
+                  }
+                  if (index == items.length + offset) {
                     if (items.isEmpty && !controller.loading) {
                       return const SizedBox.shrink();
                     }
@@ -93,57 +101,26 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
                       child: Center(
                         child: controller.loading
                             ? const CircularProgressIndicator()
-                            : const Text('没有更多评论了'),
+                            : Text(parent == null ? '没有更多评论了' : '没有更多回复了'),
                       ),
                     );
                   }
-                  final comment = items[index];
-                  return Padding(
+                  final comment = items[index - offset];
+                  return _CommentTile(
                     key: ValueKey(comment.id),
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (comment.avatarUrl != null) ...[
-                          SizedBox(
-                            width: 40,
-                            height: 40,
-                            child: ClipOval(
-                              child: SourceCover(
-                                sourceId: widget.comic.source,
-                                url: comment.avatarUrl,
+                    comic: widget.comic,
+                    comment: comment,
+                    onReplies:
+                        controller.canReadReplies && comment.replyCount > 0
+                        ? () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => CommentsPage(
+                                comic: widget.comic,
+                                parent: comment,
                               ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                        ],
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                comment.author,
-                                style: Theme.of(context).textTheme.titleSmall,
-                              ),
-                              if (comment.createdAt != null ||
-                                  comment.timeText != null)
-                                Text(
-                                  comment.createdAt == null
-                                      ? comment.timeText!
-                                      : comment.createdAt!
-                                            .toLocal()
-                                            .toIso8601String()
-                                            .substring(0, 16)
-                                            .replaceAll('T', ' '),
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              const SizedBox(height: 8),
-                              Text(comment.content),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+                          )
+                        : null,
                   );
                 },
               ),
@@ -153,4 +130,68 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
       },
     );
   }
+}
+
+class _CommentTile extends StatelessWidget {
+  const _CommentTile({
+    super.key,
+    required this.comic,
+    required this.comment,
+    this.onReplies,
+  });
+  final ComicIdentity comic;
+  final ComicComment comment;
+  final VoidCallback? onReplies;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(16),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (comment.avatarUrl != null) ...[
+          SizedBox(
+            width: 40,
+            height: 40,
+            child: ClipOval(
+              child: SourceCover(
+                sourceId: comic.source,
+                url: comment.avatarUrl,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+        ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                comment.author,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              if (comment.createdAt != null || comment.timeText != null)
+                Text(
+                  comment.createdAt == null
+                      ? comment.timeText!
+                      : comment.createdAt!
+                            .toLocal()
+                            .toIso8601String()
+                            .substring(0, 16)
+                            .replaceAll('T', ' '),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              const SizedBox(height: 8),
+              Text(comment.content),
+              if (onReplies != null)
+                TextButton(
+                  onPressed: onReplies,
+                  child: Text('${comment.replyCount} 条回复'),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }

@@ -44,6 +44,25 @@ class _SourceLoginPageState extends State<SourceLoginPage> {
     super.dispose();
   }
 
+  Future<void> _openRegistration() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.catalog.openRegistration(widget.sourceId);
+    } on SourceException catch (error) {
+      if (mounted && error.code != 'cancelled') {
+        setState(() => _error = '$error');
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = '$error');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _submit(String action) async {
     if (_busy) return;
     setState(() {
@@ -127,6 +146,16 @@ class _SourceLoginPageState extends State<SourceLoginPage> {
                         title: Text(item['label']! as String),
                         subtitle: Text('${item['value'] ?? ''}'),
                       ),
+                  if (widget.login['registerUrl'] != null)
+                    Center(
+                      child: TextButton.icon(
+                        onPressed: _busy || widget.login['enabled'] == false
+                            ? null
+                            : _openRegistration,
+                        icon: const Icon(Icons.link),
+                        label: const Text('创建账号'),
+                      ),
+                    ),
                 ],
               ),
             ),

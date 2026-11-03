@@ -7,6 +7,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../app/providers.dart';
 import '../../models/comics/comics.dart';
 import '../search/search_page.dart';
+import '../category/category_list_page.dart';
+import '../../models/categories/categories.dart';
 import 'comic_list_style.dart';
 
 class TagPill extends StatelessWidget {
@@ -104,6 +106,7 @@ class ComicTags extends ConsumerWidget {
     this.dense = false,
     this.maxLines = 2,
     this.excludedGroups = const {},
+    this.includeMetadata = false,
   }) : assert(groupLabel == null || !compact),
        assert(maxLines > 0);
   final ComicSummary comic;
@@ -113,9 +116,27 @@ class ComicTags extends ConsumerWidget {
   final bool dense;
   final int maxLines;
   final Set<String> excludedGroups;
+  final bool includeMetadata;
 
   Future<void> _open(BuildContext context, WidgetRef ref, ComicTag tag) async {
+    if (tag.isMetadata) return;
     try {
+      final target = tag.listTarget;
+      if (target != null) {
+        final catalog = await ref.read(categoryCatalogProvider.future);
+        final source = catalog?.entries
+            .where((entry) => entry.id == comic.sourceId)
+            .firstOrNull;
+        if (source == null || !context.mounted) return;
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => CategoryListPage(
+              entry: CategoryEntry(source, tag.name, target),
+            ),
+          ),
+        );
+        return;
+      }
       final query = tag.searchQuery;
       if (query == null || query.trim().isEmpty) return;
       final search = await ref.read(searchCatalogProvider.future);
@@ -154,7 +175,9 @@ class ComicTags extends ConsumerWidget {
     final tagSystem = sources?.tagSystem(comic.sourceId);
     final tags = [
       for (final tag in comic.tags)
-        if (!excludedGroups.contains(tag.group)) tag,
+        if ((includeMetadata || !tag.isMetadata) &&
+            !excludedGroups.contains(tag.group))
+          tag,
     ];
     final labels = [
       for (final tag in tags)
@@ -166,6 +189,9 @@ class ComicTags extends ConsumerWidget {
               groupLabel;
     final canSearch =
         sources?.searchable.any((s) => s.id == comic.sourceId) == true;
+    final canList =
+        sources?.categorySources.any((source) => source.id == comic.sourceId) ==
+        true;
     final groups = comic.tagGroups.keys.toList();
     final pills = <Widget>[
       for (final (tagIndex, tag) in tags.indexed)
@@ -178,7 +204,11 @@ class ComicTags extends ConsumerWidget {
             compact: groupLabel == null,
             dense: dense,
             neutral: groupLabel != null,
-            onPressed: canSearch && tag.searchQuery?.trim().isNotEmpty == true
+            onPressed:
+                !tag.isMetadata &&
+                    ((canList && tag.listTarget != null) ||
+                        (canSearch &&
+                            tag.searchQuery?.trim().isNotEmpty == true))
                 ? () => _open(context, ref, tag)
                 : null,
           ),

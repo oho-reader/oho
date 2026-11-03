@@ -42,6 +42,7 @@ class SourceCryptoHost {
     } else {
       sourceBytes(args['bytes']);
       if (method == 'crypto.aesEcbDecrypt') sourceBytes(args['key'], limit: 32);
+      if (method == 'crypto.hmacSha256') sourceBytes(args['key']);
     }
     if (_pending >= 4) {
       throw const SourceException('busy', 'Crypto processing queue full');
@@ -196,6 +197,11 @@ Object sourceCrypto(String method, Map<String, Object?> args) {
       }
     case 'crypto.md5':
       return Uint8List.fromList(hashes.md5.convert(bytes).bytes);
+    case 'crypto.hmacSha256':
+      final key = sourceBytes(args['key']);
+      return Uint8List.fromList(
+        hashes.Hmac(hashes.sha256, key).convert(bytes).bytes,
+      );
     case 'crypto.aesEcbDecrypt':
       final key = sourceBytes(args['key'], limit: 32);
       final padding = args['padding'] ?? 'pkcs7';

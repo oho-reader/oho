@@ -111,6 +111,7 @@ const sourceMethods = {
   'getHome',
   'getListFilters',
   'getComments',
+  'getCommentReplies',
   'resolveInput',
   'getFavoriteStates',
   'setFavorite',
@@ -175,6 +176,14 @@ void validateSourceResult(
         if (data['searchQuery'] != null) {
           sourceString(data['searchQuery'], 'tag.searchQuery');
         }
+        if (data['listTarget'] != null) {
+          _jsonValue(sourceObject(data['listTarget'], 'tag.listTarget'));
+        }
+        if ((data['searchQuery'] != null && data['listTarget'] != null) ||
+            (data['kind'] == 'metadata' &&
+                (data['searchQuery'] != null || data['listTarget'] != null))) {
+          throw const SourceException('invalidData', 'Invalid tag navigation');
+        }
       }
     }
   }
@@ -235,7 +244,7 @@ void validateSourceResult(
           'setFavorite must return null',
         );
       }
-    case 'getComments':
+    case 'getComments' || 'getCommentReplies':
       final page = sourceObject(result, 'comments');
       _positive(page['totalPages'], 'totalPages');
       final ids = <String>{};
@@ -253,6 +262,11 @@ void validateSourceResult(
           validateSourceDate(comment['createdAt']);
         }
         if (comment['avatarUrl'] != null) _url(comment['avatarUrl']);
+        if (comment['replyCount'] != null &&
+            (comment['replyCount'] is! int ||
+                (comment['replyCount'] as int) < 0)) {
+          throw const SourceException('invalidData', 'Invalid reply count');
+        }
       }
 
     case 'getFavoriteFolders':
@@ -456,6 +470,15 @@ void validateSourceSettings(Object? value, {bool allowMultiselect = false}) {
     if (role == 'login' && setting['loggedIn'] is! bool) {
       throw const SourceException('invalidData', 'Login must declare loggedIn');
     }
+    if (setting.containsKey('registerUrl')) {
+      if (role != 'login') {
+        throw const SourceException(
+          'invalidData',
+          'Only login can declare registerUrl',
+        );
+      }
+      _url(setting['registerUrl']);
+    }
     if (setting.containsKey('form') && role != 'login') {
       throw const SourceException(
         'invalidData',
@@ -569,6 +592,10 @@ void validateSourceDescription(Map<String, Object?> description) {
   if (!methods.toSet().containsAll({'getComic', 'resolveImage'}) ||
       methods.any((method) => !sourceMethods.contains(method))) {
     throw const SourceException('invalidPlugin', 'Invalid source methods');
+  }
+  if (methods.contains('getCommentReplies') &&
+      !methods.contains('getComments')) {
+    throw const SourceException('invalidPlugin', 'Replies require getComments');
   }
   if (methods.contains('getCategories') && !methods.contains('getList')) {
     throw const SourceException('invalidPlugin', 'Categories require getList');
@@ -807,10 +834,7 @@ void _jsonValue(Object? value) {
     }
     return;
   }
-  throw const SourceException(
-    'invalidData',
-    'Expected finite JSON retryContext',
-  );
+  throw const SourceException('invalidData', 'Expected finite JSON value');
 }
 
 List<Object?> _list(Object? value, String label) {
