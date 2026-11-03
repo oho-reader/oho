@@ -2,9 +2,12 @@ import 'package:oho/app/providers.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../models/search/search_settings.dart';
 import '../comic_detail/comic_detail_page.dart';
+import '../shared/comic_filter.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
 import '../shared/library_metadata.dart';
@@ -27,6 +30,7 @@ class ExplorePage extends ConsumerStatefulWidget {
 
 class _ExplorePageState extends ConsumerState<ExplorePage> {
   bool _showRefresh = false;
+  bool _filterEnabled = true;
   int _homeRefreshRevision = 0;
 
   bool _onScroll(UserScrollNotification notification) {
@@ -45,7 +49,9 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ComicFilterBuilder(builder: _buildPage);
+
+  Widget _buildPage(BuildContext context, SearchSettingsModel settings) {
     final catalog = ref.watch(exploreCatalogProvider);
     final view = ref.watch(exploreControllerProvider);
     final controller = ref.read(exploreControllerProvider.notifier);
@@ -62,7 +68,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
       appBar: AppBar(
         title: const Text('探索'),
         actions: [
-          if (!hasHome && view.groups.isNotEmpty)
+          if (entry != null)
             IconButton(
               tooltip: '筛选与排序',
               icon: const Icon(Icons.tune),
@@ -72,14 +78,28 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                       final key = view.selectedKey;
                       final values = await showSourceFilters(
                         context,
-                        groups: view.groups,
-                        values: view.filters,
+                        groups: hasHome ? const [] : view.groups,
+                        values: hasHome ? const {} : view.filters,
+                        filterEnabled: _filterEnabled,
+                        matchCount: hasHome
+                            ? (catalog.value?.cachedHome(entry) ?? [])
+                                  .expand((section) => section.comics)
+                                  .where(settings.hides)
+                                  .length
+                            : tab?.current?.items
+                                      .where(settings.hides)
+                                      .length ??
+                                  0,
                       );
                       if (mounted &&
                           values != null &&
                           ref.read(exploreControllerProvider).selectedKey ==
                               key) {
-                        controller.setFilters(values);
+                        setState(() => _filterEnabled = values.filterEnabled);
+                        if (!hasHome &&
+                            !mapEquals(values.values, view.filters)) {
+                          controller.setFilters(values.values);
+                        }
                       }
                     },
             ),
@@ -161,6 +181,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                   catalog: catalog,
                   entry: entry,
                   refreshRevision: _homeRefreshRevision,
+                  hides: (comic) => _filterEnabled && settings.hides(comic),
                 );
               }
               final page = tab?.current;
@@ -187,19 +208,20 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                               ),
                               entries: [
                                 for (final comic in page.items)
-                                  ComicListEntry(
-                                    id: comic.id,
-                                    identity: comic.identity,
-                                    title: comic.title,
-                                    summary: comic,
-                                    cover: ComicThumbnail(
-                                      content: ref.watch(comicsProvider),
+                                  if (!_filterEnabled || !settings.hides(comic))
+                                    ComicListEntry(
+                                      id: comic.id,
+                                      identity: comic.identity,
+                                      title: comic.title,
                                       summary: comic,
+                                      cover: ComicThumbnail(
+                                        content: ref.watch(comicsProvider),
+                                        summary: comic,
+                                      ),
+                                      onOpen: () =>
+                                          openComicDetail(context, comic),
+                                      useSourceMetadata: true,
                                     ),
-                                    onOpen: () =>
-                                        openComicDetail(context, comic),
-                                    useSourceMetadata: true,
-                                  ),
                               ],
                             ),
                     ),

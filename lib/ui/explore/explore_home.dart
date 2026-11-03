@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../services/explore/explore.dart';
+import '../../models/comics/comics.dart';
 import '../../models/sources/sources.dart';
 import '../../services/categories/categories.dart';
 import '../category/category_list_page.dart';
@@ -13,11 +14,13 @@ class ExploreHome extends StatefulWidget {
     super.key,
     required this.catalog,
     required this.entry,
+    required this.hides,
     this.refreshRevision = 0,
   });
   final ExploreService catalog;
   final SourceExplore entry;
   final int refreshRevision;
+  final bool Function(ComicSummary comic) hides;
   @override
   State<ExploreHome> createState() => _ExploreHomeState();
 }
@@ -120,7 +123,11 @@ class _ExploreHomeState extends State<ExploreHome> {
               child: Padding(padding: EdgeInsets.all(16), child: Text('暂无漫画')),
             )
           else
-            SourceComicSliver(comics: section.comics),
+            SourceComicSliver(
+              comics: section.comics
+                  .where((comic) => !widget.hides(comic))
+                  .toList(),
+            ),
         ],
       ],
     ),

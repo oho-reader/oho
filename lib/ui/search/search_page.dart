@@ -14,6 +14,7 @@ import '../../models/sources/sources.dart' show SearchSource;
 import '../../services/search/search.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
+import '../shared/comic_filter.dart';
 import '../shared/comic_list.dart';
 import '../shared/library_metadata.dart';
 import '../shared/comic_pagination_bar.dart';
@@ -264,7 +265,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
             .where((comic) => !_filterEnabled || !settings.hides(comic))
             .toList() ??
         <ComicSummary>[];
-    final hiddenCount = (page?.items.length ?? 0) - items.length;
+    final matchCount = page?.items.where(settings.hides).length ?? 0;
     return Scaffold(
       appBar: AppBar(
         title: _SearchInput(
@@ -293,6 +294,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                       builder: (_) => _SearchConditionsDialog(
                         catalog: catalog,
                         filterEnabled: _filterEnabled,
+                        matchCount: matchCount,
                         canSubmit: () => _input.text.trim().isNotEmpty,
                       ),
                     );
@@ -329,14 +331,6 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
           loading: pagination.loading,
           child: Column(
             children: [
-              if (hiddenCount > 0)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text('隐藏了 $hiddenCount 项'),
-                  ),
-                ),
               if (pagination.error != null)
                 RetryMessage(
                   message: pagination.error!,
@@ -552,10 +546,12 @@ class _SearchConditionsDialog extends StatefulWidget {
     required this.catalog,
     required this.canSubmit,
     required this.filterEnabled,
+    required this.matchCount,
   });
   final SearchService catalog;
   final bool Function() canSubmit;
   final bool filterEnabled;
+  final int matchCount;
 
   @override
   State<_SearchConditionsDialog> createState() =>
@@ -661,10 +657,9 @@ class _SearchConditionsDialogState extends State<_SearchConditionsDialog> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('过滤'),
-                  value: _filterEnabled,
+                ComicFilterOptions(
+                  enabled: _filterEnabled,
+                  matchCount: widget.matchCount,
                   onChanged: (value) => setState(() => _filterEnabled = value),
                 ),
                 const SizedBox(height: 8),

@@ -4,9 +4,12 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 
 import '../../services/categories/categories.dart';
 import '../../models/comics/comics.dart';
+import '../../models/search/search_settings.dart';
+import '../shared/comic_filter.dart';
 import '../comic_detail/comic_detail_page.dart';
 import '../shared/comic_cover.dart';
 import '../shared/comic_list.dart';
@@ -16,18 +19,33 @@ import '../shared/source_filter_sheet.dart';
 import '../shared/loading_overlay.dart';
 import 'category_list_controller.dart';
 
-class CategoryListPage extends ConsumerWidget {
+class CategoryListPage extends ConsumerStatefulWidget {
   const CategoryListPage({super.key, required this.entry});
   final CategoryEntry entry;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CategoryListPage> createState() => _CategoryListPageState();
+}
+
+class _CategoryListPageState extends ConsumerState<CategoryListPage> {
+  bool _filterEnabled = true;
+  CategoryEntry get entry => widget.entry;
+
+  @override
+  Widget build(BuildContext context) => ComicFilterBuilder(builder: _buildPage);
+
+  Widget _buildPage(BuildContext context, SearchSettingsModel settings) {
     final provider = categoryListControllerProvider(entry);
     final view = ref.watch(provider);
     final state = view.pagination;
     final controller = ref.read(provider.notifier);
     final catalog = ref.watch(categoryCatalogProvider);
     final page = state.current;
+    final items =
+        page?.items
+            .where((comic) => !_filterEnabled || !settings.hides(comic))
+            .toList() ??
+        <ComicSummary>[];
     final source = catalog.value?.entries
         .where((source) => source.id == entry.source.id)
         .firstOrNull;
@@ -38,7 +56,7 @@ class CategoryListPage extends ConsumerWidget {
       appBar: AppBar(
         title: Text(entry.title),
         actions: [
-          if (source != null && view.groups.isNotEmpty)
+          if (source != null)
             IconButton(
               tooltip: '筛选与排序',
               icon: const Icon(Icons.tune),
@@ -49,9 +67,15 @@ class CategoryListPage extends ConsumerWidget {
                         context,
                         groups: view.groups,
                         values: view.filters,
+                        filterEnabled: _filterEnabled,
+                        matchCount:
+                            page?.items.where(settings.hides).length ?? 0,
                       );
-                      if (context.mounted && values != null) {
-                        controller.setFilters(values);
+                      if (mounted && values != null) {
+                        setState(() => _filterEnabled = values.filterEnabled);
+                        if (!mapEquals(values.values, view.filters)) {
+                          controller.setFilters(values.values);
+                        }
                       }
                     },
             ),
@@ -107,7 +131,7 @@ class CategoryListPage extends ConsumerWidget {
                             'category-list/${entry.source.id}/${entry.title}/${state.index}/${state.generation}',
                           ),
                           entries: [
-                            for (final comic in page.items)
+                            for (final comic in items)
                               ComicListEntry(
                                 id: comic.id,
                                 identity: comic.identity,

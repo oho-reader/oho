@@ -1,23 +1,45 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/sources/sources.dart';
+import 'comic_filter.dart';
 
-Future<Map<String, Object?>?> showSourceFilters(
+class SourceFilterSelection {
+  const SourceFilterSelection(this.values, this.filterEnabled);
+
+  final Map<String, Object?> values;
+  final bool filterEnabled;
+}
+
+Future<SourceFilterSelection?> showSourceFilters(
   BuildContext context, {
   required List<SearchFilter> groups,
   required Map<String, Object?> values,
-}) => showModalBottomSheet<Map<String, Object?>>(
+  required bool filterEnabled,
+  required int matchCount,
+}) => showModalBottomSheet<SourceFilterSelection>(
   context: context,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
-  builder: (_) => _SourceFilterSheet(groups: groups, values: values),
+  builder: (_) => _SourceFilterSheet(
+    groups: groups,
+    values: values,
+    filterEnabled: filterEnabled,
+    matchCount: matchCount,
+  ),
 );
 
 class _SourceFilterSheet extends StatefulWidget {
-  const _SourceFilterSheet({required this.groups, required this.values});
+  const _SourceFilterSheet({
+    required this.groups,
+    required this.values,
+    required this.filterEnabled,
+    required this.matchCount,
+  });
   final List<SearchFilter> groups;
   final Map<String, Object?> values;
+  final bool filterEnabled;
+  final int matchCount;
 
   @override
   State<_SourceFilterSheet> createState() => _SourceFilterSheetState();
@@ -25,6 +47,7 @@ class _SourceFilterSheet extends StatefulWidget {
 
 class _SourceFilterSheetState extends State<_SourceFilterSheet> {
   late final _values = Map<String, Object?>.of(widget.values);
+  late bool _filterEnabled = widget.filterEnabled;
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
@@ -84,6 +107,12 @@ class _SourceFilterSheetState extends State<_SourceFilterSheet> {
                       ),
                       const SizedBox(height: 20),
                     ],
+                    ComicFilterOptions(
+                      enabled: _filterEnabled,
+                      matchCount: widget.matchCount,
+                      onChanged: (value) =>
+                          setState(() => _filterEnabled = value),
+                    ),
                   ],
                 ),
               ),
@@ -106,8 +135,10 @@ class _SourceFilterSheetState extends State<_SourceFilterSheet> {
                 ),
                 const Spacer(),
                 FilledButton(
-                  onPressed: () =>
-                      Navigator.pop(context, Map<String, Object?>.of(_values)),
+                  onPressed: () => Navigator.pop(
+                    context,
+                    SourceFilterSelection(Map.of(_values), _filterEnabled),
+                  ),
                   child: const Text('应用'),
                 ),
               ],
