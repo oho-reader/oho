@@ -1,12 +1,17 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:image/image.dart' as img;
 import 'package:oho/database/database.dart' show AppDatabase;
 import 'package:oho/database/repositories/downloads.dart';
 import 'package:oho/services/comics/comics.dart';
+import 'package:oho/services/comics/cache.dart';
 import 'package:oho/services/downloads/downloads.dart';
+import 'package:oho/ui/shared/comic_cover.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
@@ -41,13 +46,21 @@ void main() {
   late DownloadService downloads;
   late Future<ReadingChapter> Function(ComicIdentity, String) load;
   final reads = <String>[];
+  late Future<Uint8List?> Function(ComicSummary) loadCover;
+  int coverRequests = 0;
+  int validations = 0;
 
   Future<DownloadService> create() async {
     final result = DownloadService(
       DownloadsModel(DownloadsRepository(db)),
       Directory('${directory.path}/pages'),
       loadChapter: (identity, chapter) => load(identity, chapter),
+      loadCover: (comic) {
+        coverRequests++;
+        return loadCover(comic);
+      },
       validateImage: (bytes) async {
+        validations++;
         if (bytes.isEmpty || bytes.first == 0) {
           throw const FormatException('bad image');
         }
@@ -66,6 +79,9 @@ void main() {
     );
     await db.open();
     reads.clear();
+    coverRequests = 0;
+    validations = 0;
+    loadCover = (_) async => Uint8List.fromList([99]);
     load = (_, id) async => TestChapter((index) async {
       reads.add('$id:$index');
       return Uint8List.fromList([index + 1]);
@@ -129,6 +145,183 @@ void main() {
       [1],
     );
   });
+
+  // Offline data lifecycle and lazy page failures must not depend on sources.
+  test(
+    'opening is metadata-only and missing or damaged pages fail on demand',
+    () async {
+      downloads.updateNetwork(connected: true, wifi: true);
+      await downloads.enqueue(comic, [first]);
+      await downloads.idle;
+      final saved = downloads.chapters.single;
+      await File('${directory.path}/pages/${saved.id}/0.page').delete();
+      await File('${directory.path}/pages/${saved.id}/1.page')
+          .writeAsBytes([0]);
+      validations = 0;
+      reads.clear();
+      load = (_, _) async => throw StateError('Must remain offline');
+      final chapter = await downloads.chapter(comic.identity, first.id);
+      expect(validations, 0);
+      expect(reads, isEmpty);
+      await expectLater(
+        chapter.readPage(0),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await chapter.readPage(1), [0]);
+      expect(await chapter.readPage(2), [3]);
+      expect(validations, 0);
+    },
+  );
+
+  test('website cover is shared, durable, offline and removed only with its last owner', () async {
+    const second = ComicChapter(id: 'second', title: 'Second', order: 2);
+    downloads.updateNetwork(connected: true, wifi: true);
+    await downloads.enqueue(comic, [first, second]);
+    await downloads.idle;
+    expect(coverRequests, 1);
+    final original = downloads.chapters.first;
+    final bytes = await downloads.cover(original);
+    expect(bytes, [99]); // Not page zero, whose bytes are [1].
+    expect(
+      identical(await downloads.cover(downloads.chapters.last), bytes),
+      true,
+    );
+    final coverFolder = Directory('${directory.path}/pages/covers');
+    expect(await coverFolder.list().length, 1);
+    await File('${coverFolder.path}/orphan').writeAsBytes([88]);
+    await File('${coverFolder.path}/interrupted.pending').writeAsBytes([88]);
+    await downloads.close();
+    loadCover = (_) async => throw StateError('Source removed');
+    load = (_, _) async => throw StateError('Source removed');
+    downloads = await create();
+    final catalog = ComicsService(downloads: downloads);
+    final restored = await catalog.thumbnail(comic);
+    expect(await coverFolder.list().length, 1);
+    expect(restored, [99]);
+    expect(identical(catalog.cachedThumbnail(comic), restored), true);
+    expect(identical(await catalog.thumbnail(comic), restored), true);
+    expect(coverRequests, 1);
+    await downloads.deleteChapters({original.id});
+    expect(await downloads.cover(downloads.chapters.single), [99]);
+    expect(await coverFolder.list().length, 1);
+    await downloads.deleteChapters({downloads.chapters.single.id});
+    expect(await coverFolder.list().length, 0);
+    expect(downloads.cachedCover(comic.identity), isNull);
+  });
+
+  test('expiring or clearing online cache never expires or refetches offline covers', () async {
+    var now = DateTime(2026);
+    final cacheDirectory = Directory('${directory.path}/online-cache');
+    final cache = ComicCache(directory: cacheDirectory, now: () => now);
+    await cache.initialize();
+    cache.retain({comic.identity.key});
+    await cache.cover(comic, '', () async => Uint8List.fromList([7]));
+    downloads.updateNetwork(connected: true, wifi: true);
+    await downloads.enqueue(comic, [first]);
+    await downloads.idle;
+    final catalog = ComicsService(downloads: downloads, cache: cache);
+    now = now.add(const Duration(days: 30));
+    expect(cache.peekCover(comic, ''), isNull);
+    loadCover = (_) async => throw StateError('Must not fetch expired artwork');
+    expect(await catalog.thumbnail(comic), [99]);
+    await cache.close();
+    await cacheDirectory.delete(recursive: true);
+    await downloads.close();
+    downloads = await create();
+    expect(await ComicsService(downloads: downloads).thumbnail(comic), [99]);
+    expect(coverRequests, 1);
+  });
+
+  test('cover failure retries; missing artwork stays unavailable without reading body pages', () async {
+    loadCover = (_) async => throw StateError('cover unavailable');
+    downloads.updateNetwork(connected: true, wifi: true);
+    await downloads.enqueue(comic, [first]);
+    await downloads.idle;
+    expect(downloads.chapters, isEmpty);
+    expect(downloads.tasks.single.state, DownloadState.failed);
+    expect(reads, isEmpty);
+    loadCover = (_) async => null;
+    await downloads.resume();
+    await downloads.idle;
+    expect(downloads.tasks, isEmpty);
+    final content = downloads.chapters.single;
+    await File('${directory.path}/pages/${content.id}/0.page').delete();
+    expect(await downloads.cover(content), isNull);
+    await downloads.close();
+    loadCover = (_) async => throw StateError('Must remain offline');
+    downloads = await create();
+    expect(await ComicsService(downloads: downloads).thumbnail(comic), isNull);
+    expect(coverRequests, 2);
+  });
+
+  test(
+    'cancel during cover fetch cannot publish or leave an orphan cover',
+    () async {
+      final started = Completer<void>();
+      final pending = Completer<Uint8List?>();
+      loadCover = (_) {
+        started.complete();
+        return pending.future;
+      };
+      downloads.updateNetwork(connected: true, wifi: true);
+      await downloads.enqueue(comic, [first]);
+      await started.future;
+      await downloads.cancel(downloads.tasks.single.id);
+      pending.complete(Uint8List.fromList([99]));
+      await downloads.idle;
+      expect(downloads.tasks, isEmpty);
+      expect(downloads.chapters, isEmpty);
+      expect(
+        await Directory('${directory.path}/pages/covers').list().length,
+        0,
+      );
+    },
+  );
+
+  testWidgets(
+    'downloaded cover keeps its image key and rendered frame on tab reentry',
+    (tester) async {
+      await tester.runAsync(() async {
+        final png = img.encodePng(img.Image(width: 1200, height: 1800));
+        loadCover = (_) async => png;
+        downloads.updateNetwork(connected: true, wifi: true);
+        await downloads.enqueue(comic, [first]);
+        await downloads.idle;
+        final catalog = ComicsService(downloads: downloads);
+        Widget view(bool active) => MaterialApp(
+          home: TickerMode(
+            enabled: active,
+            child: Scaffold(
+              body: ComicThumbnail(content: catalog, summary: comic),
+            ),
+          ),
+        );
+        await tester.pumpWidget(view(true));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await tester.pumpAndSettle();
+        final image = tester.widget<ComicCover>(find.byType(ComicCover)).image;
+        expect(image, isNotNull);
+        await tester.pumpWidget(view(false));
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(view(true));
+        for (var frame = 0; frame < 10; frame++) {
+          await Future<void>.delayed(const Duration(milliseconds: 2));
+          await tester.pump();
+          expect(
+            tester.widget<ComicCover>(find.byType(ComicCover)).image,
+            image,
+          );
+          expect(find.byType(RawImage), findsOneWidget);
+          expect(
+            tester.widget<RawImage>(find.byType(RawImage)).image,
+            isNotNull,
+          );
+        }
+        expect(coverRequests, 1);
+        await tester.pumpWidget(const SizedBox());
+      });
+    },
+  );
 
   // 保留理由：发布记录与删除任务必须原子提交，否则会丢失任务或留下虚假完成记录。
   // 成本：SQLite 触发器注入真实事务失败，三页 fake 数据；验证重试不重下。

@@ -168,7 +168,10 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
     final downloaded = ref.watch(downloadedChaptersProvider);
     final downloads = ref.watch(downloadsProvider);
     final groups = <String, List<DownloadContent>>{};
-    for (final content in downloaded.asData?.value ?? <DownloadContent>[]) {
+    for (final content
+        in downloaded.asData?.value ??
+            downloads?.chapters ??
+            <DownloadContent>[]) {
       groups.putIfAbsent(content.comic.identity.key, () => []).add(content);
     }
     for (final group in groups.values) {
@@ -244,9 +247,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
                   ),
                 )
               : null,
-          loading:
-              error == null &&
-              (comics.isLoading || downloaded.isLoading || metadata.loading),
+          loading: error == null && (comics.isLoading || metadata.loading),
           error: error == null ? null : '无法加载本地漫画或收藏进度：$error',
           onRetry: () {
             ref.read(localControllerProvider.notifier).retry();
@@ -304,10 +305,11 @@ class _DownloadedCover extends StatefulWidget {
 }
 
 class _DownloadedCoverState extends State<_DownloadedCover> {
-  late final Future<Uint8List> _bytes = widget.downloads.cover(widget.content);
+  late final Future<Uint8List?> _bytes = widget.downloads.cover(widget.content);
   @override
-  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
+  Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
     future: _bytes,
+    initialData: widget.downloads.cachedCover(widget.content.comic.identity),
     builder: (_, snapshot) => ComicCover.snapshot(snapshot),
   );
 }

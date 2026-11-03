@@ -62,6 +62,7 @@ class ComicThumbnail extends StatefulWidget {
 class _ComicThumbnailState extends State<ComicThumbnail> {
   Future<Uint8List?>? _bytes;
   ComicCache? _cache;
+  Listenable? _downloads;
   ScrollPosition? _position;
   Object? _coverKey;
   bool _scheduled = false;
@@ -76,6 +77,9 @@ class _ComicThumbnailState extends State<ComicThumbnail> {
 
   void _listen() {
     _cache?.removeListener(_cacheChanged);
+    _downloads?.removeListener(_cacheChanged);
+    _downloads = widget.content?.downloads;
+    _downloads?.addListener(_cacheChanged);
     _cache = widget.content?.cache;
     _cache?.addListener(_cacheChanged);
     _coverKey = widget.content?.thumbnailKey(widget.summary);
@@ -156,6 +160,7 @@ class _ComicThumbnailState extends State<ComicThumbnail> {
   void dispose() {
     _position?.removeListener(_schedule);
     _cache?.removeListener(_cacheChanged);
+    _downloads?.removeListener(_cacheChanged);
     super.dispose();
   }
 

@@ -144,6 +144,7 @@ void main() {
               DownloadsModel(DownloadsRepository(h.database)),
               Directory('${h.directory.path}/offline'),
               loadChapter: (_, _) async => _Pages('Downloaded', 6, png),
+              loadCover: (_) async => png,
             );
             await downloads.initialize(monitorNetwork: false);
             addTearDown(downloads.close);
@@ -295,6 +296,7 @@ void main() {
             DownloadsModel(DownloadsRepository(h.database)),
             Directory('${h.directory.path}/downloads'),
             loadChapter: catalog.chapter,
+            loadCover: (_) async => png,
           );
           await downloads.initialize(monitorNetwork: false);
           addTearDown(downloads.close);
@@ -671,6 +673,7 @@ void main() {
           DownloadsModel(DownloadsRepository(h.database)),
           Directory('${h.directory.path}/offline'),
           loadChapter: (_, _) async => _Pages('Book', 6, png),
+          loadCover: (_) async => png,
         );
         await downloads.initialize(monitorNetwork: false);
         addTearDown(downloads.close);

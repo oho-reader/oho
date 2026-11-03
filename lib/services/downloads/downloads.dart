@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import 'images.dart';
+import 'covers.dart';
 import '../../models/comics/comics.dart';
 import '../comics/directory.dart';
 
@@ -21,6 +22,7 @@ class DownloadService implements Listenable {
     this.model,
     this._directory, {
     required this._loadChapter,
+    required this._loadCover,
     Future<void> Function(Uint8List)? validateImage,
   }) : _validateImage = validateImage ?? validateDownloadedImage;
 
@@ -34,6 +36,10 @@ class DownloadService implements Listenable {
   static const wifiKey = DownloadsModel.wifiKey;
   final Directory _directory;
   final Future<ReadingChapter> Function(ComicIdentity, String) _loadChapter;
+  final Future<Uint8List?> Function(ComicSummary) _loadCover;
+  late final _covers = DownloadCovers(
+    Directory(p.join(_directory.path, 'covers')),
+  );
   final Future<void> Function(Uint8List) _validateImage;
   List<DownloadTask> get _tasks => model.tasks;
   List<DownloadContent> get _chapters => model.chapters;
@@ -69,8 +75,15 @@ class DownloadService implements Listenable {
     },
   );
 
-  Future<Uint8List> cover(DownloadContent content) =>
-      _page(content.id, 0).readAsBytes();
+  Uint8List? cachedCover(ComicIdentity comic) => _covers.cached(comic);
+
+  Future<Uint8List?> cover(DownloadContent content) =>
+      _covers.read(content.comic.identity);
+
+  Future<void> _retainCovers() => _covers.retain({
+    for (final task in _tasks) task.content.comic.identity.key,
+    for (final chapter in _chapters) chapter.comic.identity.key,
+  });
 
   /// Offline previews validate only the requested local page, not the whole book.
   Future<Uint8List> thumbnail(DownloadContent content, int pageIndex) async {
@@ -136,7 +149,11 @@ class DownloadService implements Listenable {
       model.updateTask(task, completed: await _count(task.content));
       await _save(task);
     }
-    final ids = {..._tasks.map((t) => t.id), ..._chapters.map((c) => c.id)};
+    final ids = {
+      'covers',
+      ..._tasks.map((t) => t.id),
+      ..._chapters.map((c) => c.id),
+    };
     await for (final entry in _directory.list(followLinks: false)) {
       if (!ids.contains(p.basename(entry.path))) {
         await entry.delete(recursive: true);
@@ -146,6 +163,7 @@ class DownloadService implements Listenable {
         }
       }
     }
+    await _retainCovers();
     if (monitorNetwork) {
       final connectivity = Connectivity();
       _networkSubscription = connectivity.onConnectivityChanged.listen(
@@ -237,6 +255,7 @@ class DownloadService implements Listenable {
     await model.removeTask(id);
     _invalidate(task);
     await _removeFiles(id);
+    await _retainCovers();
     _changed();
   });
   Future<void> cancelSource(String source) async {
@@ -256,21 +275,15 @@ class DownloadService implements Listenable {
     for (final content in selected) {
       await _removeFiles(content.id);
     }
+    await _retainCovers();
   });
 
-  /// Validates the entire chapter before exposing even its first page.
+  /// Opening is metadata-only; missing or corrupt pages fail when read/decoded.
   Future<ReadingChapter> chapter(ComicIdentity comic, String chapterId) async {
     final content = forComic(comic)
         .where((c) => c.chapter.id == chapterId)
         .firstOrNull;
     if (content == null) throw StateError('本地没有完整下载此章节');
-    try {
-      for (var i = 0; i < content.pageCount; i++) {
-        await _validateImage(await _page(content.id, i).readAsBytes());
-      }
-    } catch (_) {
-      throw StateError('章节文件缺失或损坏，请在本地删除后重新下载');
-    }
     return _DownloadedReadingChapter(
       content,
       (i) => _page(content.id, i).readAsBytes(),
@@ -352,6 +365,17 @@ class DownloadService implements Listenable {
         await _save(task);
         _changed();
       });
+      if (!_valid(task, revision)) return;
+      if (!await _covers.contains(task.content.comic.identity)) {
+        final cover = await _loadCover(task.content.comic);
+        if (!_valid(task, revision)) return;
+        if (cover != null) await _validateImage(cover);
+        await _serialize(() async {
+          if (_valid(task, revision)) {
+            await _covers.save(task.content.comic.identity, cover);
+          }
+        });
+      }
       if (!_valid(task, revision)) return;
       final missing = <int>[];
       for (var i = 0; i < chapter.pageCount; i++) {

@@ -94,6 +94,7 @@ void main() {
     final downloads = DownloadService(
       DownloadsModel(DownloadsRepository(h.database)),
       Directory("${h.directory.path}/downloads"),
+      loadCover: (_) async => null,
       loadChapter: (_, _) async => _Chapter(),
       validateImage: (_) async {},
     );
@@ -161,6 +162,7 @@ void main() {
         final downloads = DownloadService(
           DownloadsModel(DownloadsRepository(h.database)),
           Directory('${h.directory.path}/published'),
+          loadCover: (_) async => null,
           loadChapter: (_, _) async => _Chapter(),
           validateImage: (_) async {},
         );
@@ -272,6 +274,7 @@ void main() {
     final downloads = DownloadService(
       DownloadsModel(DownloadsRepository(h.database)),
       Directory('${h.directory.path}/partial'),
+      loadCover: (_) async => null,
       loadChapter: (_, _) async => _Chapter(),
       validateImage: (_) async {},
     );

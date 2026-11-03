@@ -271,22 +271,28 @@ class ComicsService {
   }
 
   /// Identifies the current thumbnail request, including source invalidations.
-  Object thumbnailKey(ComicSummary summary) => (
-    summary.identity.key,
-    latest(summary).coverUrl,
-    _revision(summary.sourceId),
-    cache?.sourceEpoch(summary.sourceId),
-  );
+  Object thumbnailKey(ComicSummary summary) {
+    if (downloads?.forComic(summary.identity).isNotEmpty == true) {
+      return ('download', summary.identity.key);
+    }
+    return (
+      summary.identity.key,
+      latest(summary).coverUrl,
+      _revision(summary.sourceId),
+      cache?.sourceEpoch(summary.sourceId),
+    );
+  }
 
   void touchThumbnail(ComicSummary summary) {
+    if (downloads?.forComic(summary.identity).isNotEmpty == true) return;
     cache?.touch(latest(summary), _revision(summary.sourceId));
   }
 
   Uint8List? cachedThumbnail(ComicSummary summary) {
-    if (summary.sourceId == 'local' ||
-        downloads?.forComic(summary.identity).isNotEmpty == true) {
-      return null;
+    if (downloads?.forComic(summary.identity).isNotEmpty == true) {
+      return downloads!.cachedCover(summary.identity);
     }
+    if (summary.sourceId == 'local') return null;
     return cache?.peekCover(latest(summary), _revision(summary.sourceId));
   }
 

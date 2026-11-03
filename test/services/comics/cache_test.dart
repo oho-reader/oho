@@ -150,6 +150,7 @@ void main() {
         ),
         Directory('${h.directory.path}/downloads'),
         loadChapter: (_, _) async => throw StateError('Must not download'),
+        loadCover: (_) async => throw StateError('Must not download'),
       );
       await downloads.initialize(monitorNetwork: false);
       addTearDown(downloads.close);

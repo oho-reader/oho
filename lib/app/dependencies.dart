@@ -90,10 +90,12 @@ class AppDependencies {
         directory: Directory(p.join(support.path, 'comic_cache')),
       );
       await comicCache.initialize();
+      final downloadContent = ComicsService(sources: sources);
       downloads = DownloadService(
         DownloadsModel(DownloadsRepository(database), preferences: preferences),
         Directory(p.join(support.path, 'downloads')),
-        loadChapter: ComicsService(sources: sources).chapter,
+        loadChapter: downloadContent.chapter,
+        loadCover: downloadContent.thumbnail,
       );
       await downloads.initialize();
       final readerSettings = await ReaderSettingsModel.load(preferences);
