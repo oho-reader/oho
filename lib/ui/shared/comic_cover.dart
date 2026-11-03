@@ -11,14 +11,17 @@ import '../../services/reader/images.dart';
 class ComicCover extends StatelessWidget {
   const ComicCover({super.key, this.image, this.loading = false});
 
-  ComicCover.snapshot(AsyncSnapshot<Uint8List?> snapshot, {super.key})
-    : image = snapshot.hasData && !snapshot.hasError
-          ? comicImageProvider(snapshot.data!, cacheWidth: 288)
-          : null,
-      loading =
-          !snapshot.hasData &&
-          !snapshot.hasError &&
-          snapshot.connectionState == ConnectionState.waiting;
+  ComicCover.snapshot(
+    AsyncSnapshot<Uint8List?> snapshot, {
+    super.key,
+    bool pending = false,
+  }) : image = snapshot.hasData && !snapshot.hasError
+           ? comicImageProvider(snapshot.data!, cacheWidth: 288)
+           : null,
+       loading =
+           !snapshot.hasData &&
+           !snapshot.hasError &&
+           (pending || snapshot.connectionState == ConnectionState.waiting);
 
   final ImageProvider? image;
   final bool loading;
@@ -30,8 +33,14 @@ class ComicCover extends StatelessWidget {
       height: 128,
       child: Icon(Icons.broken_image_outlined),
     );
-    const blank = SizedBox(width: 96, height: 128);
-    if (loading) return blank;
+    final skeleton = SizedBox(
+      width: 96,
+      height: 128,
+      child: ColoredBox(
+        color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      ),
+    );
+    if (loading) return skeleton;
     if (image == null) return unavailable;
     return Image(
       image: ResizeImage(image!, width: 288),
@@ -39,7 +48,7 @@ class ComicCover extends StatelessWidget {
       height: 128,
       fit: BoxFit.cover,
       frameBuilder: (_, child, frame, synchronous) =>
-          synchronous || frame != null ? child : blank,
+          synchronous || frame != null ? child : skeleton,
       errorBuilder: (_, _, _) => unavailable,
     );
   }
@@ -168,7 +177,10 @@ class _ComicThumbnailState extends State<ComicThumbnail> {
   Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
     future: _bytes,
     initialData: widget.content?.cachedThumbnail(widget.summary),
-    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
+    builder: (_, snapshot) => ComicCover.snapshot(
+      snapshot,
+      pending: _bytes == null && widget.content != null,
+    ),
   );
 }
 

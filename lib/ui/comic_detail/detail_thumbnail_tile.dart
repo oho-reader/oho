@@ -55,7 +55,7 @@ class _DetailThumbnailTileState extends State<DetailThumbnailTile> {
                   return TextButton(onPressed: _retry, child: const Text('重试'));
                 }
                 if (!snapshot.hasData) {
-                  return const Center(child: CircularProgressIndicator());
+                  return const SizedBox.expand();
                 }
                 if (!identical(_encoded, snapshot.data)) {
                   _encoded = snapshot.data;
