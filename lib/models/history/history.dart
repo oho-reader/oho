@@ -9,6 +9,8 @@ class HistoryEntry {
   const HistoryEntry({
     required this.identity,
     required this.chapterId,
+    required this.chapterNumber,
+    required this.hasMultipleChapters,
     required this.title,
     this.comicTitle,
     this.coverUrl,
@@ -20,6 +22,8 @@ class HistoryEntry {
 
   final ComicIdentity identity;
   final String chapterId;
+  final int chapterNumber;
+  final bool hasMultipleChapters;
 
   /// Chapter title, used by the reading-position description.
   final String title;
@@ -42,6 +46,9 @@ class HistoryEntry {
   int get pageIndex => position.pageIndex;
   double get pageOffset => position.pageOffset;
   bool get completed => position.completed;
+
+  String get progressLabel =>
+      '${hasMultipleChapters ? '$chapterNumber · ' : ''}${pageIndex + 1}/$pageCount';
 }
 
 /// History and progress share one business record.
@@ -52,6 +59,8 @@ class History {
   HistoryEntry _entry(db.HistoryEntry row) => HistoryEntry(
     identity: ComicIdentity(row.source, row.comicId),
     chapterId: row.chapterId,
+    chapterNumber: row.chapterNumber,
+    hasMultipleChapters: row.hasMultipleChapters,
     title: row.title,
     comicTitle: row.comicTitle,
     coverUrl: row.coverUrl,
@@ -81,12 +90,16 @@ class History {
   Future<void> save({
     required ComicIdentity comic,
     required String chapterId,
+    required int chapterNumber,
+    required bool hasMultipleChapters,
     required String title,
     ComicSummary? summary,
     required int pageCount,
     required ReadingPosition position,
   }) async {
-    if (pageCount <= 0 ||
+    if (chapterNumber <= 0 ||
+        (!hasMultipleChapters && chapterNumber != 1) ||
+        pageCount <= 0 ||
         position.pageIndex < 0 ||
         position.pageIndex >= pageCount ||
         !position.pageOffset.isFinite ||
@@ -101,6 +114,8 @@ class History {
       source: comic.source,
       comicId: comic.id,
       chapterId: chapterId,
+      chapterNumber: chapterNumber,
+      hasMultipleChapters: hasMultipleChapters,
       title: title,
       comicTitle: summary?.title,
       coverUrl: summary?.coverUrl,

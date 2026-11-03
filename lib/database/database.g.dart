@@ -403,6 +403,30 @@ class $ReadingHistoryTable extends ReadingHistory
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _chapterNumberMeta = const VerificationMeta(
+    'chapterNumber',
+  );
+  @override
+  late final GeneratedColumn<int> chapterNumber = GeneratedColumn<int>(
+    'chapter_number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hasMultipleChaptersMeta =
+      const VerificationMeta('hasMultipleChapters');
+  @override
+  late final GeneratedColumn<bool> hasMultipleChapters = GeneratedColumn<bool>(
+    'has_multiple_chapters',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("has_multiple_chapters" IN (0, 1))',
+    ),
+  );
   static const VerificationMeta _titleMeta = const VerificationMeta('title');
   @override
   late final GeneratedColumn<String> title = GeneratedColumn<String>(
@@ -508,6 +532,8 @@ class $ReadingHistoryTable extends ReadingHistory
     source,
     comicId,
     chapterId,
+    chapterNumber,
+    hasMultipleChapters,
     title,
     comicTitle,
     summaryJson,
@@ -553,6 +579,28 @@ class $ReadingHistoryTable extends ReadingHistory
       );
     } else if (isInserting) {
       context.missing(_chapterIdMeta);
+    }
+    if (data.containsKey('chapter_number')) {
+      context.handle(
+        _chapterNumberMeta,
+        chapterNumber.isAcceptableOrUnknown(
+          data['chapter_number']!,
+          _chapterNumberMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_chapterNumberMeta);
+    }
+    if (data.containsKey('has_multiple_chapters')) {
+      context.handle(
+        _hasMultipleChaptersMeta,
+        hasMultipleChapters.isAcceptableOrUnknown(
+          data['has_multiple_chapters']!,
+          _hasMultipleChaptersMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_hasMultipleChaptersMeta);
     }
     if (data.containsKey('title')) {
       context.handle(
@@ -647,6 +695,14 @@ class $ReadingHistoryTable extends ReadingHistory
         DriftSqlType.string,
         data['${effectivePrefix}chapter_id'],
       )!,
+      chapterNumber: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}chapter_number'],
+      )!,
+      hasMultipleChapters: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}has_multiple_chapters'],
+      )!,
       title: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}title'],
@@ -696,6 +752,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
   final String source;
   final String comicId;
   final String chapterId;
+  final int chapterNumber;
+  final bool hasMultipleChapters;
   final String title;
   final String? comicTitle;
   final String? summaryJson;
@@ -709,6 +767,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     required this.source,
     required this.comicId,
     required this.chapterId,
+    required this.chapterNumber,
+    required this.hasMultipleChapters,
     required this.title,
     this.comicTitle,
     this.summaryJson,
@@ -725,6 +785,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     map['source'] = Variable<String>(source);
     map['comic_id'] = Variable<String>(comicId);
     map['chapter_id'] = Variable<String>(chapterId);
+    map['chapter_number'] = Variable<int>(chapterNumber);
+    map['has_multiple_chapters'] = Variable<bool>(hasMultipleChapters);
     map['title'] = Variable<String>(title);
     if (!nullToAbsent || comicTitle != null) {
       map['comic_title'] = Variable<String>(comicTitle);
@@ -748,6 +810,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
       source: Value(source),
       comicId: Value(comicId),
       chapterId: Value(chapterId),
+      chapterNumber: Value(chapterNumber),
+      hasMultipleChapters: Value(hasMultipleChapters),
       title: Value(title),
       comicTitle: comicTitle == null && nullToAbsent
           ? const Value.absent()
@@ -775,6 +839,10 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
       source: serializer.fromJson<String>(json['source']),
       comicId: serializer.fromJson<String>(json['comicId']),
       chapterId: serializer.fromJson<String>(json['chapterId']),
+      chapterNumber: serializer.fromJson<int>(json['chapterNumber']),
+      hasMultipleChapters: serializer.fromJson<bool>(
+        json['hasMultipleChapters'],
+      ),
       title: serializer.fromJson<String>(json['title']),
       comicTitle: serializer.fromJson<String?>(json['comicTitle']),
       summaryJson: serializer.fromJson<String?>(json['summaryJson']),
@@ -793,6 +861,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
       'source': serializer.toJson<String>(source),
       'comicId': serializer.toJson<String>(comicId),
       'chapterId': serializer.toJson<String>(chapterId),
+      'chapterNumber': serializer.toJson<int>(chapterNumber),
+      'hasMultipleChapters': serializer.toJson<bool>(hasMultipleChapters),
       'title': serializer.toJson<String>(title),
       'comicTitle': serializer.toJson<String?>(comicTitle),
       'summaryJson': serializer.toJson<String?>(summaryJson),
@@ -809,6 +879,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     String? source,
     String? comicId,
     String? chapterId,
+    int? chapterNumber,
+    bool? hasMultipleChapters,
     String? title,
     Value<String?> comicTitle = const Value.absent(),
     Value<String?> summaryJson = const Value.absent(),
@@ -822,6 +894,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     source: source ?? this.source,
     comicId: comicId ?? this.comicId,
     chapterId: chapterId ?? this.chapterId,
+    chapterNumber: chapterNumber ?? this.chapterNumber,
+    hasMultipleChapters: hasMultipleChapters ?? this.hasMultipleChapters,
     title: title ?? this.title,
     comicTitle: comicTitle.present ? comicTitle.value : this.comicTitle,
     summaryJson: summaryJson.present ? summaryJson.value : this.summaryJson,
@@ -837,6 +911,12 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
       source: data.source.present ? data.source.value : this.source,
       comicId: data.comicId.present ? data.comicId.value : this.comicId,
       chapterId: data.chapterId.present ? data.chapterId.value : this.chapterId,
+      chapterNumber: data.chapterNumber.present
+          ? data.chapterNumber.value
+          : this.chapterNumber,
+      hasMultipleChapters: data.hasMultipleChapters.present
+          ? data.hasMultipleChapters.value
+          : this.hasMultipleChapters,
       title: data.title.present ? data.title.value : this.title,
       comicTitle: data.comicTitle.present
           ? data.comicTitle.value
@@ -863,6 +943,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
           ..write('source: $source, ')
           ..write('comicId: $comicId, ')
           ..write('chapterId: $chapterId, ')
+          ..write('chapterNumber: $chapterNumber, ')
+          ..write('hasMultipleChapters: $hasMultipleChapters, ')
           ..write('title: $title, ')
           ..write('comicTitle: $comicTitle, ')
           ..write('summaryJson: $summaryJson, ')
@@ -881,6 +963,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
     source,
     comicId,
     chapterId,
+    chapterNumber,
+    hasMultipleChapters,
     title,
     comicTitle,
     summaryJson,
@@ -898,6 +982,8 @@ class HistoryEntry extends DataClass implements Insertable<HistoryEntry> {
           other.source == this.source &&
           other.comicId == this.comicId &&
           other.chapterId == this.chapterId &&
+          other.chapterNumber == this.chapterNumber &&
+          other.hasMultipleChapters == this.hasMultipleChapters &&
           other.title == this.title &&
           other.comicTitle == this.comicTitle &&
           other.summaryJson == this.summaryJson &&
@@ -913,6 +999,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
   final Value<String> source;
   final Value<String> comicId;
   final Value<String> chapterId;
+  final Value<int> chapterNumber;
+  final Value<bool> hasMultipleChapters;
   final Value<String> title;
   final Value<String?> comicTitle;
   final Value<String?> summaryJson;
@@ -927,6 +1015,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     this.source = const Value.absent(),
     this.comicId = const Value.absent(),
     this.chapterId = const Value.absent(),
+    this.chapterNumber = const Value.absent(),
+    this.hasMultipleChapters = const Value.absent(),
     this.title = const Value.absent(),
     this.comicTitle = const Value.absent(),
     this.summaryJson = const Value.absent(),
@@ -942,6 +1032,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     required String source,
     required String comicId,
     required String chapterId,
+    required int chapterNumber,
+    required bool hasMultipleChapters,
     required String title,
     this.comicTitle = const Value.absent(),
     this.summaryJson = const Value.absent(),
@@ -955,6 +1047,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
   }) : source = Value(source),
        comicId = Value(comicId),
        chapterId = Value(chapterId),
+       chapterNumber = Value(chapterNumber),
+       hasMultipleChapters = Value(hasMultipleChapters),
        title = Value(title),
        pageCount = Value(pageCount),
        pageIndex = Value(pageIndex),
@@ -965,6 +1059,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     Expression<String>? source,
     Expression<String>? comicId,
     Expression<String>? chapterId,
+    Expression<int>? chapterNumber,
+    Expression<bool>? hasMultipleChapters,
     Expression<String>? title,
     Expression<String>? comicTitle,
     Expression<String>? summaryJson,
@@ -980,6 +1076,9 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
       if (source != null) 'source': source,
       if (comicId != null) 'comic_id': comicId,
       if (chapterId != null) 'chapter_id': chapterId,
+      if (chapterNumber != null) 'chapter_number': chapterNumber,
+      if (hasMultipleChapters != null)
+        'has_multiple_chapters': hasMultipleChapters,
       if (title != null) 'title': title,
       if (comicTitle != null) 'comic_title': comicTitle,
       if (summaryJson != null) 'summary_json': summaryJson,
@@ -997,6 +1096,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     Value<String>? source,
     Value<String>? comicId,
     Value<String>? chapterId,
+    Value<int>? chapterNumber,
+    Value<bool>? hasMultipleChapters,
     Value<String>? title,
     Value<String?>? comicTitle,
     Value<String?>? summaryJson,
@@ -1012,6 +1113,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
       source: source ?? this.source,
       comicId: comicId ?? this.comicId,
       chapterId: chapterId ?? this.chapterId,
+      chapterNumber: chapterNumber ?? this.chapterNumber,
+      hasMultipleChapters: hasMultipleChapters ?? this.hasMultipleChapters,
       title: title ?? this.title,
       comicTitle: comicTitle ?? this.comicTitle,
       summaryJson: summaryJson ?? this.summaryJson,
@@ -1036,6 +1139,12 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
     }
     if (chapterId.present) {
       map['chapter_id'] = Variable<String>(chapterId.value);
+    }
+    if (chapterNumber.present) {
+      map['chapter_number'] = Variable<int>(chapterNumber.value);
+    }
+    if (hasMultipleChapters.present) {
+      map['has_multiple_chapters'] = Variable<bool>(hasMultipleChapters.value);
     }
     if (title.present) {
       map['title'] = Variable<String>(title.value);
@@ -1076,6 +1185,8 @@ class ReadingHistoryCompanion extends UpdateCompanion<HistoryEntry> {
           ..write('source: $source, ')
           ..write('comicId: $comicId, ')
           ..write('chapterId: $chapterId, ')
+          ..write('chapterNumber: $chapterNumber, ')
+          ..write('hasMultipleChapters: $hasMultipleChapters, ')
           ..write('title: $title, ')
           ..write('comicTitle: $comicTitle, ')
           ..write('summaryJson: $summaryJson, ')

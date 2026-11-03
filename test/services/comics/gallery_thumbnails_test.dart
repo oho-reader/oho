@@ -77,6 +77,7 @@ void main() {
     expect(first.position.pageIndex, 0);
     first.progress.report(const ReadingPosition(pageIndex: 2));
     await first.progress.flush();
+    expect((await history.find(summary.identity))!.progressLabel, '3/3');
     expect((await prepare()).position.pageIndex, 2);
     expect((await prepare(page: 1)).position.pageIndex, 1);
     await expectLater(prepare(page: 3), throwsA(isA<SourceException>()));
@@ -189,6 +190,8 @@ void main() {
           comic: comic.identity,
           summary: comic,
           chapterId: chapterId,
+          chapterNumber: gallery ? 1 : 2,
+          hasMultipleChapters: !gallery,
           title: 'Saved',
           pageCount: 3,
           position: const ReadingPosition(pageIndex: 2),
@@ -228,6 +231,12 @@ void main() {
           expect(resumed.chapterId, chapterId);
           expect(resumed.position.pageIndex, 2);
           expect(await resumed.chapter.readPage(2), [3]);
+          resumed.progress.report(const ReadingPosition(pageIndex: 2));
+          await resumed.progress.flush();
+          final saved = (await history.find(comic.identity))!;
+          expect(saved.chapterNumber, gallery ? 1 : 2);
+          expect(saved.hasMultipleChapters, !gallery);
+          expect(saved.progressLabel, gallery ? '3/3' : '2 · 3/3');
           final thumbs = (await catalog.thumbnails(details.summary))!;
           await thumbs.loadNext();
           expect(thumbs.items.length, gallery ? 3 : 6);
@@ -325,6 +334,8 @@ void main() {
       comic: comic.identity,
       summary: comic,
       chapterId: 'remote',
+      chapterNumber: 2,
+      hasMultipleChapters: true,
       title: 'Remote',
       pageCount: 3,
       position: const ReadingPosition(pageIndex: 2),

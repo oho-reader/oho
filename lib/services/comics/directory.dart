@@ -56,6 +56,18 @@ class ComicDirectoryService {
     await _find(id);
   }
 
+  /// Loads only enough of the ascending directory to locate the chapter and
+  /// distinguish a single chapter from a multi-chapter comic.
+  Future<({int number, bool hasMultipleChapters})> chapterPosition(
+    String id,
+  ) async {
+    final index = await _find(id);
+    while (_items.length < 2 && !complete) {
+      await loadNext();
+    }
+    return (number: index + 1, hasMultipleChapters: _items.length > 1);
+  }
+
   Future<String?> adjacent(String id, int direction) async {
     final index = await _find(id);
     final target = index + direction;

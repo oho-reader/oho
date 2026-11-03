@@ -117,6 +117,9 @@ class ReadingSession {
         (explicitPageIndex < 0 || explicitPageIndex >= chapter.pageCount)) {
       throw const SourceException('invalidData', '缩略图阅读页超出范围');
     }
+    final chapterPosition = chapterId == ComicsService.galleryUnitId
+        ? (number: 1, hasMultipleChapters: false)
+        : await directory.chapterPosition(chapterId);
     final position = explicitPageIndex != null
         ? ReadingPosition(pageIndex: explicitPageIndex)
         : restoring
@@ -131,6 +134,8 @@ class ReadingSession {
           await history?.save(
             comic: comic,
             chapterId: chapterId,
+            chapterNumber: chapterPosition.number,
+            hasMultipleChapters: chapterPosition.hasMultipleChapters,
             title: chapter.title,
             summary: summary,
             pageCount: chapter.pageCount,

@@ -156,6 +156,8 @@ void main() {
       await history.save(
         comic: identity,
         chapterId: 'main',
+        chapterNumber: 1,
+        hasMultipleChapters: false,
         title: comic.title,
         pageCount: 1,
         position: const ReadingPosition(),

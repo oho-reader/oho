@@ -5,6 +5,8 @@ class ReadingHistory extends Table {
   TextColumn get source => text()();
   TextColumn get comicId => text()();
   TextColumn get chapterId => text()();
+  IntColumn get chapterNumber => integer()();
+  BoolColumn get hasMultipleChapters => boolean()();
   TextColumn get title => text()();
   TextColumn get comicTitle => text().nullable()();
   TextColumn get summaryJson => text().nullable()();

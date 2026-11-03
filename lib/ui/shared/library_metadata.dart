@@ -106,9 +106,8 @@ class LibraryMetadata {
           chapters: entry.chapters,
           isFavorite:
               entry.identity != null && favorites.contains(entry.identity!),
-          coverLabel: _progress[entry.identity?.key] == null
-              ? entry.coverLabel
-              : '${_progress[entry.identity?.key]!.pageIndex + 1}/${_progress[entry.identity?.key]!.pageCount}',
+          coverLabel:
+              _progress[entry.identity?.key]?.progressLabel ?? entry.coverLabel,
         ),
     ];
   }

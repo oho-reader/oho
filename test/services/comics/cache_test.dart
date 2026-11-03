@@ -189,6 +189,8 @@ void main() {
       await history.save(
         comic: summary.identity,
         chapterId: 'chapter',
+        chapterNumber: 1,
+        hasMultipleChapters: false,
         title: 'chapter',
         summary: summary,
         pageCount: 1,
