@@ -293,7 +293,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             ],
           ),
           floatingActionButton: _scrolled && pageError == null
-              ? FloatingActionButton.small(
+              ? FloatingActionButton(
                   tooltip: '回到顶部',
                   onPressed: () => _scroll.animateTo(
                     0,

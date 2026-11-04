@@ -4,6 +4,7 @@ import 'package:oho/domain/reader.dart';
 import 'package:oho/ui/reader/page_image.dart';
 import 'package:oho/ui/reader/image_cache.dart';
 import 'package:oho/ui/reader/zoom.dart';
+import 'package:oho/ui/reader/chapter_edges.dart';
 
 /// Owns page positioning and gestures for all reading modes.
 ///
@@ -20,6 +21,12 @@ class ReaderViewport extends StatefulWidget {
     required this.onToggleControls,
     this.pageOffset = 0,
     this.onPositionChanged,
+    this.controlsVisible = false,
+    this.switchingChapter = false,
+    this.hasPreviousChapter,
+    this.hasNextChapter,
+    this.onPreviousChapter,
+    this.onNextChapter,
   });
 
   final ChapterImageCache cache;
@@ -29,6 +36,12 @@ class ReaderViewport extends StatefulWidget {
   final VoidCallback onToggleControls;
   final double pageOffset;
   final ValueChanged<ReadingPosition>? onPositionChanged;
+  final bool controlsVisible;
+  final bool switchingChapter;
+  final bool? hasPreviousChapter;
+  final bool? hasNextChapter;
+  final VoidCallback? onPreviousChapter;
+  final VoidCallback? onNextChapter;
 
   @override
   State<ReaderViewport> createState() => _ReaderViewportState();
@@ -44,6 +57,9 @@ class _ReaderViewportState extends State<ReaderViewport> {
   bool _restoring = false;
   int _revision = 0;
   bool _locked = false;
+  bool _atStart = false;
+  bool _atEnd = false;
+  int _pageDirection = 0;
 
   @override
   void initState() {
@@ -83,6 +99,8 @@ class _ReaderViewportState extends State<ReaderViewport> {
     final oldPages = _pages;
     _pages = PageController(initialPage: _index);
     _locked = false;
+    _atStart = _atEnd = false;
+    _pageDirection = 0;
     _restoring = false;
     _revision++;
     // The previous PageView detaches at the end of the current frame.
@@ -100,6 +118,7 @@ class _ReaderViewportState extends State<ReaderViewport> {
 
   void _reportPage(int index) {
     if (index == _index) return;
+    _pageDirection = index > _index ? 1 : -1;
     _index = index;
     widget.onPageChanged(index);
     if (widget.mode != ReadingMode.continuous) {
@@ -187,6 +206,20 @@ class _ReaderViewportState extends State<ReaderViewport> {
     final top = visible.reduce(
       (a, b) => a.itemLeadingEdge < b.itemLeadingEdge ? a : b,
     );
+    final atStart = visible.any(
+      (item) => item.index == 0 && item.itemLeadingEdge >= -0.001,
+    );
+    final atEnd = visible.any(
+      (item) =>
+          item.index == widget.cache.pageCount - 1 &&
+          item.itemTrailingEdge <= 1.001,
+    );
+    if (_atStart != atStart || _atEnd != atEnd) {
+      setState(() {
+        _atStart = atStart;
+        _atEnd = atEnd;
+      });
+    }
     _reportPage(top.index);
     _reportPosition();
   }
@@ -230,39 +263,52 @@ class _ReaderViewportState extends State<ReaderViewport> {
           placeholderHeight: constraints.maxHeight * 0.7,
           onDisplayed: () => _onDisplayed(index, constraints.maxWidth),
         );
-        return ZoomView(
+        return ReaderChapterEdges(
           key: ValueKey(_revision),
-          onScrollLockChanged: (locked) {
-            if (_locked != locked) setState(() => _locked = locked);
-          },
-          onTap: _onTap,
-          child: continuous
-              ? ScrollablePositionedList.builder(
-                  itemCount: widget.cache.pageCount,
-                  itemBuilder: image,
-                  initialScrollIndex: _index,
-                  itemScrollController: _items,
-                  scrollOffsetController: _scrollOffset,
-                  itemPositionsListener: _positions,
-                  padding: EdgeInsets.zero,
-                  addAutomaticKeepAlives: false,
-                  physics: _locked
-                      ? const NeverScrollableScrollPhysics()
-                      : const ClampingScrollPhysics(),
-                )
-              : Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: PageView.builder(
-                    controller: _pages,
-                    reverse: widget.mode == ReadingMode.rightToLeft,
-                    physics: _locked
-                        ? const NeverScrollableScrollPhysics()
-                        : const PageScrollPhysics(),
+          mode: widget.mode,
+          atStart: continuous ? _atStart : _index == 0,
+          atEnd: continuous ? _atEnd : _index == widget.cache.pageCount - 1,
+          pageDirection: continuous ? 0 : _pageDirection,
+          locked: _locked || _restoring || _pendingOffset > 0,
+          controlsVisible: widget.controlsVisible,
+          switching: widget.switchingChapter,
+          hasPrevious: widget.hasPreviousChapter,
+          hasNext: widget.hasNextChapter,
+          onPrevious: widget.onPreviousChapter,
+          onNext: widget.onNextChapter,
+          child: ZoomView(
+            onScrollLockChanged: (locked) {
+              if (_locked != locked) setState(() => _locked = locked);
+            },
+            onTap: _onTap,
+            child: continuous
+                ? ScrollablePositionedList.builder(
                     itemCount: widget.cache.pageCount,
                     itemBuilder: image,
-                    onPageChanged: _reportPage,
+                    initialScrollIndex: _index,
+                    itemScrollController: _items,
+                    scrollOffsetController: _scrollOffset,
+                    itemPositionsListener: _positions,
+                    padding: EdgeInsets.zero,
+                    addAutomaticKeepAlives: false,
+                    physics: _locked
+                        ? const NeverScrollableScrollPhysics()
+                        : const ClampingScrollPhysics(),
+                  )
+                : Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: PageView.builder(
+                      controller: _pages,
+                      reverse: widget.mode == ReadingMode.rightToLeft,
+                      physics: _locked
+                          ? const NeverScrollableScrollPhysics()
+                          : const PageScrollPhysics(),
+                      itemCount: widget.cache.pageCount,
+                      itemBuilder: image,
+                      onPageChanged: _reportPage,
+                    ),
                   ),
-                ),
+          ),
         );
       },
     );

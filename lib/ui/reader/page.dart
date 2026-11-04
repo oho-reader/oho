@@ -21,6 +21,8 @@ class ReaderPage extends ConsumerStatefulWidget {
     this.onNextChapter,
     this.onChooseChapter,
     this.switchingChapter = false,
+    this.hasPreviousChapter,
+    this.hasNextChapter,
   });
 
   final ChapterContent chapter;
@@ -33,6 +35,8 @@ class ReaderPage extends ConsumerStatefulWidget {
   final VoidCallback? onNextChapter;
   final VoidCallback? onChooseChapter;
   final bool switchingChapter;
+  final bool? hasPreviousChapter;
+  final bool? hasNextChapter;
 
   @override
   ConsumerState<ReaderPage> createState() => _ReaderPageState();
@@ -99,6 +103,12 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
               onPositionChanged: _viewModel.reportPosition,
               onPageChanged: _viewModel.seek,
               onToggleControls: _viewModel.toggleControls,
+              controlsVisible: _viewModel.controlsVisible,
+              switchingChapter: widget.switchingChapter,
+              hasPreviousChapter: widget.hasPreviousChapter,
+              hasNextChapter: widget.hasNextChapter,
+              onPreviousChapter: widget.onPreviousChapter,
+              onNextChapter: widget.onNextChapter,
             ),
           ),
         ),

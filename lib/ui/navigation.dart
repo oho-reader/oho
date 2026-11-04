@@ -124,6 +124,41 @@ class _ReadingRoute extends StatefulWidget {
 class _ReadingRouteState extends State<_ReadingRoute> {
   late ReadingSession _session = widget.initial;
   bool _switching = false;
+  bool? _hasPrevious;
+  bool? _hasNext;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAdjacent();
+  }
+
+  Future<void> _loadAdjacent() async {
+    final adjacent = widget.adjacent;
+    if (adjacent == null) return;
+    final session = _session;
+    try {
+      final ids = await Future.wait([
+        adjacent(session.chapterId, -1),
+        adjacent(session.chapterId, 1),
+      ]);
+      if (!mounted || _session != session) return;
+      setState(() {
+        _hasPrevious = ids[0] != null;
+        _hasNext = ids[1] != null;
+      });
+    } catch (_) {
+      // The toolbar remains available to retry and report lookup errors.
+    }
+  }
+
+  void _replaceSession(ReadingSession next) {
+    setState(() {
+      _session = next;
+      _hasPrevious = _hasNext = null;
+    });
+    _loadAdjacent();
+  }
 
   Future<void> _choose() async {
     if (_switching) return;
@@ -141,7 +176,7 @@ class _ReadingRouteState extends State<_ReadingRoute> {
     try {
       await _session.progress.flush();
       final next = await widget.prepare(id);
-      if (mounted) setState(() => _session = next);
+      if (mounted) _replaceSession(next);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -167,7 +202,7 @@ class _ReadingRouteState extends State<_ReadingRoute> {
       await _session.progress.flush();
       final next = await widget.prepare(id);
       if (!mounted) return;
-      if (mounted) setState(() => _session = next);
+      _replaceSession(next);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -191,6 +226,8 @@ class _ReadingRouteState extends State<_ReadingRoute> {
     initialPosition: _session.position,
     progress: _session.progress,
     switchingChapter: _switching,
+    hasPreviousChapter: _hasPrevious,
+    hasNextChapter: _hasNext,
     onChooseChapter: widget.directory == null ? null : _choose,
     onPreviousChapter: widget.adjacent == null ? null : () => _switch(-1),
     onNextChapter: widget.adjacent == null ? null : () => _switch(1),
