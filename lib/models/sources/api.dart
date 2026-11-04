@@ -115,6 +115,7 @@ const sourceMethods = {
   'getComments',
   'getCommentReplies',
   'resolveInput',
+  'formatTagQuery',
   'getFavoriteStates',
   'setFavorite',
   'getComic',
@@ -351,6 +352,8 @@ void validateSourceResult(
           'Favorite mutations must return null after success',
         );
       }
+    case 'formatTagQuery':
+      sourceString(result, 'tag query');
     case 'getComic':
       comic(result);
       final related = (result as Map)['related'];
@@ -711,6 +714,13 @@ void validateSourceDescription(Map<String, Object?> description) {
   }
   if (description['tagSystem'] != null && description['tagSystem'] != 'ehtag') {
     throw const SourceException('invalidPlugin', 'Invalid tagSystem');
+  }
+  if (methods.contains('formatTagQuery') &&
+      (description['tagSystem'] != 'ehtag' || !methods.contains('search'))) {
+    throw const SourceException(
+      'invalidPlugin',
+      'Tag query formatting requires ehtag search',
+    );
   }
   if (description['filterScope'] != null &&
       !{'page', 'source'}.contains(description['filterScope'])) {

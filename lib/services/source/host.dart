@@ -203,6 +203,7 @@ class SourceHost {
         }
         return interact!(method, args, _cancelled.future);
       case 'crypto.md5' ||
+          'crypto.sha256' ||
           'crypto.hmacSha256' ||
           'crypto.aesEcbDecrypt' ||
           'crypto.encode' ||

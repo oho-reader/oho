@@ -197,6 +197,8 @@ Object sourceCrypto(String method, Map<String, Object?> args) {
       }
     case 'crypto.md5':
       return Uint8List.fromList(hashes.md5.convert(bytes).bytes);
+    case 'crypto.sha256':
+      return Uint8List.fromList(hashes.sha256.convert(bytes).bytes);
     case 'crypto.hmacSha256':
       final key = sourceBytes(args['key']);
       return Uint8List.fromList(

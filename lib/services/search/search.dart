@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../../models/search/search.dart';
@@ -54,6 +56,28 @@ class SearchService implements Listenable {
     )) {
       throw const SourceException('notFound', '搜索漫画源已更改或不可用，请重新搜索');
     }
+  }
+
+  /// EhTag suggestions are local; only the selected source owns query syntax.
+  Future<String> tagQuery(
+    String sourceId,
+    String namespace,
+    String name,
+  ) async {
+    final source = entries.where((entry) => entry.id == sourceId).firstOrNull;
+    if (source == null || _sources.model.tagSystem(sourceId) != 'ehtag') {
+      throw const SourceException('notFound', '漫画源已更改或不可用');
+    }
+    _check(source);
+    final plugin = await _sources.load(sourceId);
+    final query = plugin.supports('formatTagQuery')
+        ? await plugin.call('formatTagQuery', {
+            'namespace': namespace,
+            'name': name,
+          }) as String
+        : '$namespace:${RegExp(r'[\s"\\]').hasMatch(name) ? jsonEncode(name) : name}';
+    _check(source);
+    return query;
   }
 
   Future<ComicPage> getPage(

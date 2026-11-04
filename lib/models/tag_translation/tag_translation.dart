@@ -6,9 +6,10 @@ import 'package:flutter/foundation.dart';
 
 import '../../database/repositories/preferences.dart';
 import '../../services/tag_translation/tag_translation.dart';
+import '../../services/tag_translation/suggestions.dart';
 import '../comics/comics.dart';
 
-/// Application-owned display-only translation state. Never mutates snapshots.
+/// Application-owned EhTag dictionary state. Never mutates source snapshots.
 class TagTranslationModel extends ChangeNotifier {
   TagTranslationModel({
     required this.preferences,
@@ -68,6 +69,9 @@ class TagTranslationModel extends ChangeNotifier {
       _error = '无法读取翻译缓存，将显示原文';
     }
   }
+
+  List<TagSuggestion> suggestions(String input, int caret) =>
+      _index == null ? const [] : suggestTags(_index!.names, input, caret);
 
   String label(ComicTag tag, {required String? tagSystem}) {
     if (!_enabled || tagSystem != 'ehtag' || tag.translation == null) {

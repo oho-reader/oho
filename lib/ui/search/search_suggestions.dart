@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/providers.dart';
 import '../../services/comics/comics.dart';
+import '../../models/tag_translation/tag_translation.dart';
+import '../../services/tag_translation/suggestions.dart';
 import '../comic_detail/comic_detail_page.dart';
 
 final _suggestionsProvider = FutureProvider.autoDispose
@@ -26,12 +28,14 @@ class SearchSuggestions extends ConsumerStatefulWidget {
     required this.input,
     required this.focusNode,
     required this.child,
+    this.sourceId,
     this.bottomNavigationBar,
   });
 
   final TextEditingController input;
   final FocusNode focusNode;
   final Widget child;
+  final String? sourceId;
   final Widget? bottomNavigationBar;
 
   @override
@@ -41,6 +45,7 @@ class SearchSuggestions extends ConsumerStatefulWidget {
 class _SearchSuggestionsState extends ConsumerState<SearchSuggestions> {
   String? _dismissedInput;
   List<ComicInputSuggestion> _lastSuggestions = const [];
+  bool _inserting = false;
 
   @override
   void initState() {
@@ -73,9 +78,71 @@ class _SearchSuggestionsState extends ConsumerState<SearchSuggestions> {
     super.dispose();
   }
 
+  Future<void> _insert(TagSuggestion suggestion) async {
+    final sourceId = widget.sourceId;
+    final catalog = ref.read(searchCatalogProvider).value;
+    if (sourceId == null || catalog == null || _inserting) return;
+    final before = widget.input.value;
+    setState(() => _inserting = true);
+    try {
+      var query = await catalog.tagQuery(
+        sourceId,
+        suggestion.namespace,
+        suggestion.name,
+      );
+      if (!mounted ||
+          widget.sourceId != sourceId ||
+          widget.input.value != before) {
+        return;
+      }
+      if (suggestion.excluded) query = '-$query';
+      final suffix = before.text.substring(suggestion.end);
+      final replacement = '$query${RegExp(r'^\s').hasMatch(suffix) ? '' : ' '}';
+      widget.input.value = TextEditingValue(
+        text: before.text.replaceRange(
+          suggestion.start,
+          suggestion.end,
+          replacement,
+        ),
+        selection: TextSelection.collapsed(
+          offset: suggestion.start + replacement.length,
+        ),
+      );
+      widget.focusNode.requestFocus();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _inserting = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final translations = ref.watch(tagTranslationProvider);
+    return ListenableBuilder(
+      listenable: translations ?? const AlwaysStoppedAnimation(0),
+      builder: (context, _) => _buildSuggestions(context, translations),
+    );
+  }
+
+  Widget _buildSuggestions(
+    BuildContext context,
+    TagTranslationModel? translations,
+  ) {
     final input = widget.input.text.trim();
+    final selection = widget.input.selection;
+    final tags =
+        widget.focusNode.hasFocus &&
+            input != _dismissedInput &&
+            selection.isCollapsed &&
+            ref.watch(sourcesModelProvider)?.tagSystem(widget.sourceId ?? '') ==
+                'ehtag'
+        ? translations?.suggestions(widget.input.text, selection.baseOffset) ??
+              const <TagSuggestion>[]
+        : const <TagSuggestion>[];
     var resolving = false;
     if (widget.focusNode.hasFocus &&
         input != _dismissedInput &&
@@ -86,7 +153,7 @@ class _SearchSuggestionsState extends ConsumerState<SearchSuggestions> {
     } else {
       _lastSuggestions = const [];
     }
-    final visible = _lastSuggestions.isNotEmpty;
+    final visible = _lastSuggestions.isNotEmpty || tags.isNotEmpty;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -135,6 +202,17 @@ class _SearchSuggestionsState extends ConsumerState<SearchSuggestions> {
                   Expanded(
                     child: ListView(
                       children: [
+                        for (final tag in tags)
+                          ListTile(
+                            leading: const Icon(Icons.tag),
+                            title: Text('${tag.namespace}:${tag.name}'),
+                            subtitle:
+                                translations?.enabled == true &&
+                                    tag.translation != tag.name
+                                ? Text(tag.translation)
+                                : null,
+                            onTap: _inserting ? null : () => _insert(tag),
+                          ),
                         for (final suggestion in _lastSuggestions)
                           ListTile(
                             contentPadding: const EdgeInsets.symmetric(

@@ -114,6 +114,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             ),
           ),
           body: SearchSuggestions(
+            sourceId: catalog?.selected?.id,
             input: _input,
             focusNode: _focusNode,
             child: catalog?.error != null
@@ -330,6 +331,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
         ],
       ),
       body: SearchSuggestions(
+        sourceId: catalog?.selected?.id,
         input: _input,
         focusNode: _focusNode,
         bottomNavigationBar: ComicPaginationBar(
