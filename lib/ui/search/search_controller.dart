@@ -98,6 +98,22 @@ class SearchController extends Notifier<SearchState> {
         final pagination = ComicPaginationService(
           (page) => catalog.getPage(selected.id, query, page, filters: filters),
           generation: generation,
+          cursorCache: catalog.cache?.cursorList([
+            selected.id,
+            selected.revision,
+            'search',
+            query,
+            filters,
+          ]),
+          fetchSeek: selected.pagination == 'cursor'
+              ? (seek) => catalog.getPage(
+                  selected.id,
+                  query,
+                  1,
+                  filters: filters,
+                  seek: seek,
+                )
+              : null,
           fetchCursor: selected.pagination == 'cursor'
               ? (cursor) => catalog.getPage(
                   selected.id,
@@ -158,7 +174,16 @@ class SearchController extends Notifier<SearchState> {
   Future<void> next() async => await _pagination?.next();
   Future<void> previous() async => await _pagination?.previous();
   Future<void> jumpTo(int page) async => await _pagination?.jumpTo(page);
-  Future<void> refresh() async => _reset(state.query);
+  Future<void> seek(ComicSeekRequest request) async =>
+      await _pagination?.seek(request);
+  Future<void> refresh() async {
+    if (_pagination == null) {
+      _reset(state.query);
+    } else {
+      await _pagination!.refresh();
+    }
+  }
+
   Future<void> retry() async {
     if (_pagination == null) {
       _reset(state.query);

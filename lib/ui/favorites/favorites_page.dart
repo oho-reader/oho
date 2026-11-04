@@ -75,6 +75,11 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   }
 
   void _refreshNetwork() {
+    if (_sourceId != null) {
+      ref
+          .read(sharedComicCacheProvider)
+          .refreshCursorHeads(_sourceId!, kind: 'favorites');
+    }
     ref.invalidate(networkFavoriteFoldersProvider);
     ref.invalidate(networkFavoriteComicsProvider);
     ref.invalidate(networkFavoriteBrowserProvider);
@@ -575,6 +580,11 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                           networkFavoriteBrowserProvider(browserKey!).notifier,
                         )
                         .jumpTo(page),
+                    onSeek: (request) => ref
+                        .read(
+                          networkFavoriteBrowserProvider(browserKey!).notifier,
+                        )
+                        .seek(request),
                   ),
             loading:
                 error == null &&

@@ -1,4 +1,5 @@
 import '../../models/comics/comics.dart';
+import '../../models/comics/pagination.dart';
 import '../../models/favorites/favorites.dart';
 import '../source/catalog.dart';
 
@@ -39,12 +40,36 @@ class NetworkFavoritePage {
     required Iterable<NetworkFavoriteComic> items,
     this.totalPages,
     this.nextCursor,
+    this.prevCursor,
+    this.position,
+    this.seek,
     this.pagination = 'page',
   }) : items = List.unmodifiable(items);
   final List<NetworkFavoriteComic> items;
   final int? totalPages;
   final String? nextCursor;
+  final String? prevCursor;
+  final String? position;
+  final ComicSeekCapabilities? seek;
   final String pagination;
+
+  ComicPage get comicPage => _FavoriteComicPage(this);
+  static List<NetworkFavoriteComic> itemsFor(ComicPage? page) =>
+      page is _FavoriteComicPage ? page.favorites.items : const [];
+}
+
+class _FavoriteComicPage extends ComicPage {
+  _FavoriteComicPage(this.favorites)
+    : super(
+        items: favorites.items.map((item) => item.summary),
+        totalPages: favorites.totalPages,
+        pagination: favorites.pagination,
+        nextCursor: favorites.nextCursor,
+        prevCursor: favorites.prevCursor,
+        position: favorites.position,
+        seek: favorites.seek,
+      );
+  final NetworkFavoritePage favorites;
 }
 
 /// Browsing preserves source-provided server order, without local sorting/filters.
@@ -179,11 +204,17 @@ class NetworkFavorites {
     String folderId,
     int page, {
     String? cursor,
+    ComicSeekRequest? seek,
   }) async {
     if (page < 1) throw const SourceException('invalidData', '页码必须为正整数');
     final data = await plugin.call('getFavoriteComics', {
       'folderId': folderId,
-      ...plugin.pageArguments('getFavoriteComics', page, cursor: cursor),
+      ...plugin.pageArguments(
+        'getFavoriteComics',
+        page,
+        cursor: cursor,
+        seek: seek?.toJson(),
+      ),
     }) as Map;
     final seen = <String>{};
     final items = <NetworkFavoriteComic>[];
@@ -198,6 +229,11 @@ class NetworkFavorites {
       items: items,
       totalPages: pagination == 'page' ? data['totalPages'] as int : null,
       nextCursor: pagination == 'cursor' ? data['nextCursor'] as String? : null,
+      prevCursor: pagination == 'cursor' ? data['prevCursor'] as String? : null,
+      position: pagination == 'cursor' ? data['position'] as String? : null,
+      seek: pagination == 'cursor' && data['seek'] != null
+          ? ComicSeekCapabilities.fromJson(data['seek'] as Map)
+          : null,
       pagination: pagination,
     );
   }

@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
 import 'comics.dart';
+import 'seek.dart';
+export 'seek.dart';
 
 /// A source-provided comic list page with an explicit addressing mode.
 class ComicPage {
@@ -8,6 +10,9 @@ class ComicPage {
     required Iterable<ComicSummary> items,
     this.totalPages,
     this.nextCursor,
+    this.prevCursor,
+    this.position,
+    this.seek,
     this.pagination = 'page',
     this.singlePage = false,
   }) : items = List.unmodifiable(items);
@@ -24,6 +29,11 @@ class ComicPage {
     ],
     totalPages: pagination == 'page' ? data['totalPages'] as int? : null,
     nextCursor: pagination == 'cursor' ? data['nextCursor'] as String? : null,
+    prevCursor: pagination == 'cursor' ? data['prevCursor'] as String? : null,
+    position: pagination == 'cursor' ? data['position'] as String? : null,
+    seek: pagination == 'cursor' && data['seek'] != null
+        ? ComicSeekCapabilities.fromJson(data['seek'] as Map)
+        : null,
     pagination: pagination,
     singlePage: allowSinglePage && data['singlePage'] == true,
   );
@@ -31,8 +41,18 @@ class ComicPage {
   final List<ComicSummary> items;
   final int? totalPages;
   final String? nextCursor;
+  final String? prevCursor;
+  final String? position;
+  final ComicSeekCapabilities? seek;
   final String pagination;
   final bool singlePage;
+}
+
+/// Session storage is independent of the currently visible navigation sequence.
+class ComicCursorCache {
+  bool refreshHead = false;
+  final requests = <String, ComicPage>{};
+  final positions = <String, ComicPage>{};
 }
 
 /// Sparse cached pages keyed by zero-based index, including the requested index
@@ -59,7 +79,10 @@ class ComicPaginationState {
   final bool singlePage;
   bool get isCursor => pagination == 'cursor';
   ComicPage? get current => pages[index];
-  bool get canPrevious => !singlePage && !loading && index > 0;
+  bool get canPrevious =>
+      !singlePage &&
+      !loading &&
+      (index > 0 || (isCursor && current?.prevCursor != null));
   bool get canNext =>
       !singlePage &&
       !loading &&

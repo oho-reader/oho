@@ -155,6 +155,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
               onPrevious: controller.previous,
               onNext: controller.next,
               onJump: controller.jumpTo,
+              onSeek: controller.seek,
             )
           : null,
       body: GestureDetector(

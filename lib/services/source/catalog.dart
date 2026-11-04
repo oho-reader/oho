@@ -65,8 +65,15 @@ class SourcePlugin {
     String method,
     int page, {
     String? cursor,
+    Map<String, Object?>? seek,
   }) {
     final mode = pagination(method);
+    if (seek != null) {
+      final args = <String, Object?>{'seek': seek};
+      if (cursor != null) args['cursor'] = cursor;
+      validateSourceListRequest(method, args, pagination: mode);
+      return args;
+    }
     if (page < 1 ||
         (mode == 'cursor' && page > 1 && cursor == null) ||
         (mode == 'page' && cursor != null) ||
@@ -90,6 +97,7 @@ class SourcePlugin {
       throw SourceException('unsupported', 'Source does not implement $method');
     }
     try {
+      validateSourceListRequest(method, args, pagination: pagination(method));
       final value = await _runtime.invoke(method, args);
       validateSourceResult(method, value, pagination: pagination(method));
       if ({

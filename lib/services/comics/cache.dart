@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../../models/comics/comics.dart';
+import '../../models/comics/pagination.dart';
 
 /// Shared session snapshots and bounded, demand-loaded covers. Only comics
 /// retained by library records have durable metadata and sliding-expiry covers.
@@ -24,6 +25,26 @@ class ComicCache extends ChangeNotifier {
   final DateTime Function() _now;
   final _comics = <String, Map<String, Object?>>{};
   final _lists = <String, Map<String, Object?>>{};
+  final _cursorLists = <String, ComicCursorCache>{};
+
+  /// Cursor snapshots have session lifetime, no TTL or list-count eviction.
+  /// Include source revision and complete list context in the key.
+  ComicCursorCache cursorList(List<Object?> context) =>
+      _cursorLists.putIfAbsent(
+        jsonEncode([...context, sourceEpoch(context.first as String)]),
+        () => ComicCursorCache(),
+      );
+
+  /// Mutations/manual refresh invalidate head freshness, not session contents.
+  void refreshCursorHeads(String source, {required String kind}) {
+    for (final entry in _cursorLists.entries) {
+      final context = jsonDecode(entry.key) as List;
+      if (context[0] == source && context[2] == kind) {
+        entry.value.refreshHead = true;
+      }
+    }
+  }
+
   final _covers = <String, Map<String, Object?>>{};
   final _revisions = <String, String>{};
   final _sourceEpochs = <String, int>{};

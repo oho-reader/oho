@@ -139,6 +139,7 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
                 onPrevious: controller.previous,
                 onNext: controller.next,
                 onJump: controller.jumpTo,
+                onSeek: controller.seek,
               ),
             ],
           ),

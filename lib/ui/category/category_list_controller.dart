@@ -67,13 +67,15 @@ class CategoryListController extends Notifier<CategoryListState> {
       catalog.model.addListener(changed);
       ref.onDispose(() => catalog.model.removeListener(changed));
       scheduleMicrotask(() {
-        if (ref.mounted) unawaited(refresh());
+        if (ref.mounted) unawaited(_prepare());
       });
     }
     return const CategoryListState();
   }
 
-  Future<void> refresh() async {
+  Future<void> refresh() => _prepare(forceRefresh: true);
+
+  Future<void> _prepare({bool forceRefresh = false}) async {
     final catalog = _catalog;
     if (catalog == null) return;
     final request = ++_request;
@@ -99,7 +101,7 @@ class CategoryListController extends Notifier<CategoryListState> {
         target: entry.target,
         groups: groups,
       );
-      _start(current, groups, filters);
+      _start(current, groups, filters, forceRefresh: forceRefresh);
     } catch (error) {
       if (ref.mounted && request == _request) {
         state = CategoryListState(
@@ -112,8 +114,9 @@ class CategoryListController extends Notifier<CategoryListState> {
   void _start(
     CategoryEntry current,
     List<SearchFilter> groups,
-    Map<String, Object?> filters,
-  ) {
+    Map<String, Object?> filters, {
+    bool forceRefresh = false,
+  }) {
     _pagination?.dispose();
     final pagination = ComicPaginationService(
       (page) => _catalog!.getPage(
@@ -122,6 +125,22 @@ class CategoryListController extends Notifier<CategoryListState> {
         filters: filters,
         filterGroups: groups,
       ),
+      cursorCache: _catalog!.cache?.cursorList([
+        current.source.id,
+        current.source.revision,
+        'list',
+        current.target,
+        filters,
+      ]),
+      fetchSeek: current.source.pagination == 'cursor'
+          ? (seek) => _catalog!.getPage(
+              current,
+              1,
+              seek: seek,
+              filters: filters,
+              filterGroups: groups,
+            )
+          : null,
       fetchCursor: current.source.pagination == 'cursor'
           ? (cursor) => _catalog!.getPage(
               current,
@@ -146,7 +165,7 @@ class CategoryListController extends Notifier<CategoryListState> {
 
     pagination.addListener(publish);
     publish();
-    unawaited(pagination.load());
+    unawaited(forceRefresh ? pagination.refresh() : pagination.load());
   }
 
   void setFilters(Map<String, Object?> values) {
@@ -175,6 +194,8 @@ class CategoryListController extends Notifier<CategoryListState> {
   Future<void> next() async => await _pagination?.next();
   Future<void> previous() async => await _pagination?.previous();
   Future<void> jumpTo(int page) async => await _pagination?.jumpTo(page);
+  Future<void> seek(ComicSeekRequest request) async =>
+      await _pagination?.seek(request);
   Future<void> retry() async {
     if (_pagination == null) {
       await refresh();

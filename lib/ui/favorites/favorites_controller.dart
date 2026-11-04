@@ -119,21 +119,28 @@ class NetworkFavoriteBrowser extends Notifier<NetworkBrowserState> {
         ),
       );
     }
-    final pages = <ComicPage, NetworkFavoritePage>{};
-    Future<ComicPage> fetch(int page, {String? cursor}) async {
-      final value = await service.page(key.folder, page, cursor: cursor);
-      final result = ComicPage(
-        items: value.items.map((v) => v.summary),
-        totalPages: value.totalPages,
-        nextCursor: value.nextCursor,
-        pagination: value.pagination,
-      );
-      pages[result] = value;
-      return result;
-    }
+    Future<ComicPage> fetch(
+      int page, {
+      String? cursor,
+      ComicSeekRequest? seek,
+    }) async => (await service.page(
+      key.folder,
+      page,
+      cursor: cursor,
+      seek: seek,
+    )).comicPage;
 
     final pagination = ComicPaginationService(
       (page) => fetch(page),
+      cursorCache: ref.watch(sharedComicCacheProvider).cursorList([
+        key.source,
+        key.revision,
+        'favorites',
+        key.folder,
+      ]),
+      fetchSeek: service.pagination == 'cursor'
+          ? (seek) => fetch(1, seek: seek)
+          : null,
       fetchCursor: service.pagination == 'cursor'
           ? (cursor) => fetch(1, cursor: cursor)
           : null,
@@ -142,13 +149,9 @@ class NetworkFavoriteBrowser extends Notifier<NetworkBrowserState> {
     void publish() {
       if (!ref.mounted || !identical(_pagination, pagination)) return;
       final current = pagination.state.current;
-      pages.removeWhere(
-        (page, _) => !pagination.state.pages.containsValue(page),
-      );
-      final page = pages[current];
       state = NetworkBrowserState(
         pagination: pagination.state,
-        items: current == null ? [] : page?.items ?? [],
+        items: NetworkFavoritePage.itemsFor(current),
       );
     }
 
@@ -168,6 +171,8 @@ class NetworkFavoriteBrowser extends Notifier<NetworkBrowserState> {
   Future<void> next() async => await _pagination?.next();
   Future<void> previous() async => await _pagination?.previous();
   Future<void> jumpTo(int page) async => await _pagination?.jumpTo(page);
+  Future<void> seek(ComicSeekRequest request) async =>
+      await _pagination?.seek(request);
   Future<void> retry() async => await _pagination?.retry();
   Future<void> refresh() async => await _pagination?.refresh();
 }

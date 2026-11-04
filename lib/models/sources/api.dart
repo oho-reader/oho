@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../comics/seek.dart';
+
 /// The only values crossing the plugin boundary are JSON and Uint8List.
 typedef SourceHostCall = Future<Object?> Function(
   String method,
@@ -147,6 +149,34 @@ void validateSourceResult(
 }) {
   if (!{'page', 'cursor'}.contains(pagination)) {
     throw const SourceException('invalidData', 'Invalid pagination mode');
+  }
+  if ({'search', 'getList', 'getFavoriteComics'}.contains(method)) {
+    final page = sourceObject(result, 'comic page');
+    final navigation = ['position', 'prevCursor', 'seek'];
+    if (pagination != 'cursor' && navigation.any((key) => page[key] != null)) {
+      throw const SourceException(
+        'invalidData',
+        'Positioning requires cursor pagination',
+      );
+    }
+    for (final key in ['position', 'prevCursor']) {
+      if (page[key] != null) sourceString(page[key], key);
+    }
+    if (page['seek'] != null) {
+      sourceString(page['position'], 'position');
+      try {
+        ComicSeekCapabilities.fromJson(sourceObject(page['seek'], 'seek'));
+      } on FormatException catch (error) {
+        throw SourceException('invalidData', error.message);
+      }
+    }
+    if (page['singlePage'] == true &&
+        navigation.any((key) => page[key] != null)) {
+      throw const SourceException(
+        'invalidData',
+        'Single-page list has navigation',
+      );
+    }
   }
   void comic(Object? value) {
     final item = sourceObject(value, 'comic');
@@ -838,6 +868,32 @@ void validateSourceDescription(Map<String, Object?> description) {
         throw const SourceException('invalidData', 'Invalid filter type');
       }
     }
+  }
+}
+
+void validateSourceListRequest(
+  String method,
+  Map<String, Object?> args, {
+  required String pagination,
+}) {
+  if (!{'search', 'getList', 'getFavoriteComics'}.contains(method) ||
+      !args.containsKey('seek')) {
+    return;
+  }
+  if (pagination != 'cursor' ||
+      args.containsKey('cursor') ||
+      args.containsKey('page')) {
+    throw const SourceException(
+      'invalidData',
+      'Seek is exclusive with page/cursor',
+    );
+  }
+  try {
+    ComicSeekRequest.fromJson(sourceObject(args['seek'], 'seek'));
+  } on SourceException {
+    rethrow;
+  } catch (_) {
+    throw const SourceException('invalidData', 'Invalid list seek request');
   }
 }
 

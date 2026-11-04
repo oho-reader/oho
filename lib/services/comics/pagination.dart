@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../../models/comics/pagination.dart';
@@ -12,8 +14,11 @@ class ComicPaginationService implements Listenable {
     int generation = 0,
     ComicPaginationModel? model,
     this.fetchCursor,
+    this.fetchSeek,
+    ComicCursorCache? cursorCache,
     this.retainOnRefresh = false,
-  }) : model = model ?? ComicPaginationModel(generation: generation) {
+  }) : _cursorCache = cursorCache ?? ComicCursorCache(),
+       model = model ?? ComicPaginationModel(generation: generation) {
     if (fetchCursor != null) {
       this.model.publish(
         ComicPaginationState(generation: generation, pagination: 'cursor'),
@@ -25,6 +30,9 @@ class ComicPaginationService implements Listenable {
   final bool retainOnRefresh;
   final Future<ComicPage> Function(int page) _fetchPage;
   final Future<ComicPage> Function(String? cursor)? fetchCursor;
+  final Future<ComicPage> Function(ComicSeekRequest request)? fetchSeek;
+  final ComicCursorCache _cursorCache;
+  Future<void> Function()? _retryPosition;
   final _cursors = <int, String?>{0: null};
   bool _closed = false;
   bool _refreshFailed = false;
@@ -36,7 +44,11 @@ class ComicPaginationService implements Listenable {
   void removeListener(VoidCallback listener) => model.removeListener(listener);
 
   Future<void> load() async {
-    if (state.pages.isEmpty && state.error == null) await _fetch(0);
+    if (state.pages.isEmpty && state.error == null) {
+      final refresh = _cursorCache.refreshHead;
+      _cursorCache.refreshHead = false;
+      await _fetch(0, refresh: refresh);
+    }
   }
 
   Future<void> next() async {
@@ -44,7 +56,13 @@ class ComicPaginationService implements Listenable {
   }
 
   Future<void> previous() async {
-    if (state.canPrevious) await jumpTo(state.index);
+    if (!state.canPrevious) return;
+    if (state.isCursor && state.index == 0) {
+      final cursor = state.current!.prevCursor!;
+      await _position(['cursor', cursor], () => fetchCursor!(cursor));
+    } else {
+      await jumpTo(state.index);
+    }
   }
 
   /// Reject invalid page numbers without changing state or requesting data.
@@ -64,6 +82,7 @@ class ComicPaginationService implements Listenable {
     }
     if (state.pages.containsKey(index)) {
       _refreshFailed = false;
+      _retryPosition = null;
       model.publish(
         ComicPaginationState(
           pages: state.pages,
@@ -79,9 +98,82 @@ class ComicPaginationService implements Listenable {
     }
   }
 
-  Future<void> refresh() => _fetch(0, refresh: true);
+  Future<void> seek(ComicSeekRequest request) async {
+    if (_closed ||
+        state.loading ||
+        fetchSeek == null ||
+        state.current?.position != request.anchor ||
+        state.current?.seek?.allows(request) != true) {
+      return;
+    }
+    await _position(['seek', request.toJson()], () => fetchSeek!(request));
+  }
+
+  /// Positioning replaces navigation, never session storage. Failure keeps the
+  /// old page visible and retry replays the exact failed positioning request.
+  Future<void> _position(Object key, Future<ComicPage> Function() fetch) async {
+    if (_closed || state.loading) return;
+    final old = state;
+    final loading = ComicPaginationState(
+      pages: old.pages,
+      index: old.index,
+      pagination: old.pagination,
+      totalPages: old.totalPages,
+      generation: old.generation,
+      loading: true,
+    );
+    model.publish(loading);
+    try {
+      final requestKey = jsonEncode(key);
+      final page = _cursorCache.requests[requestKey] ?? await fetch();
+      if (_closed || !identical(state, loading)) return;
+      if (page.pagination != 'cursor' || page.singlePage) {
+        throw StateError('Positioning requires a cursor list');
+      }
+      _remember(requestKey, page);
+      _cursors
+        ..clear()
+        ..[0] = null;
+      _retryPosition = null;
+      _refreshFailed = false;
+      model.publish(
+        ComicPaginationState(
+          pages: {0: page},
+          pagination: 'cursor',
+          generation: old.generation + 1,
+        ),
+      );
+    } catch (error) {
+      if (_closed || !identical(state, loading)) return;
+      _retryPosition = () => _position(key, fetch);
+      model.publish(
+        ComicPaginationState(
+          pages: old.pages,
+          index: old.index,
+          pagination: old.pagination,
+          totalPages: old.totalPages,
+          generation: old.generation,
+          error: '$error',
+        ),
+      );
+    }
+  }
+
+  void _remember(String requestKey, ComicPage page) {
+    _cursorCache.requests[requestKey] = page;
+    if (page.position != null) _cursorCache.positions[page.position!] = page;
+  }
+
+  Future<void> refresh() {
+    _retryPosition = null;
+    return _fetch(0, refresh: true);
+  }
 
   Future<void> retry() async {
+    if (_retryPosition != null && state.error != null) {
+      await _retryPosition!();
+      return;
+    }
     if (state.error != null) {
       await _fetch(_refreshFailed ? 0 : state.index, refresh: _refreshFailed);
     }
@@ -109,9 +201,14 @@ class ComicPaginationService implements Listenable {
     model.publish(loading);
     bool current() => !_closed && identical(state, loading);
     try {
+      final requestKey = jsonEncode(['cursor', cursor]);
       final page = fetchCursor == null
           ? await _fetchPage(index + 1)
-          : await fetchCursor!(cursor);
+          : (!refresh ? _cursorCache.requests[requestKey] : null) ??
+                (!refresh && cursor != null
+                    ? _cursorCache.positions[cursor]
+                    : null) ??
+                await fetchCursor!(cursor);
       if (!current()) return;
       if (page.pagination != old.pagination) {
         throw StateError('Pagination mode mismatch');
@@ -131,6 +228,8 @@ class ComicPaginationService implements Listenable {
                   )))) {
         throw StateError('Repeated cursor');
       }
+      if (old.isCursor) _remember(requestKey, page);
+      _retryPosition = null;
       if (refresh) _cursors.clear();
       _cursors[index] = cursor;
       if (page.nextCursor != null) _cursors[index + 1] = page.nextCursor;

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../models/comics/pagination.dart';
+import 'comic_seek_dialog.dart';
 
 /// Shared list navigation, hidden while loading, with page-number validation.
 class ComicPaginationBar extends StatefulWidget {
@@ -10,12 +11,14 @@ class ComicPaginationBar extends StatefulWidget {
     required this.onPrevious,
     required this.onNext,
     required this.onJump,
+    this.onSeek,
   });
 
   final ComicPaginationState state;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
   final ValueChanged<int> onJump;
+  final ValueChanged<ComicSeekRequest>? onSeek;
 
   @override
   State<ComicPaginationBar> createState() => _ComicPaginationBarState();
@@ -24,6 +27,26 @@ class ComicPaginationBar extends StatefulWidget {
 class _ComicPaginationBarState extends State<ComicPaginationBar> {
   Future<void> _jump() async {
     final snapshot = widget.state;
+    if (snapshot.isCursor) {
+      final current = snapshot.current;
+      if (current?.seek == null ||
+          current?.position == null ||
+          widget.onSeek == null) {
+        return;
+      }
+      final request = await showDialog<ComicSeekRequest>(
+        context: context,
+        builder: (_) => ComicSeekDialog(
+          anchor: current!.position!,
+          capabilities: current.seek!,
+        ),
+      );
+      if (!mounted || request == null || !identical(widget.state, snapshot)) {
+        return;
+      }
+      widget.onSeek!(request);
+      return;
+    }
     final page = await showDialog<int>(
       context: context,
       builder: (_) => _PageDialog(
@@ -38,6 +61,7 @@ class _ComicPaginationBarState extends State<ComicPaginationBar> {
 
   @override
   Widget build(BuildContext context) {
+    final onSeekUnavailable = widget.onSeek == null;
     final state = widget.state;
     if (state.loading || state.singlePage) return const SizedBox.shrink();
     final colors = Theme.of(context).colorScheme;
@@ -77,7 +101,9 @@ class _ComicPaginationBarState extends State<ComicPaginationBar> {
                   ),
                 ),
                 onPressed:
-                    state.isCursor ||
+                    (state.isCursor &&
+                            (state.current?.seek == null ||
+                                onSeekUnavailable)) ||
                         state.loading ||
                         (state.current == null && state.error == null)
                     ? null
@@ -85,7 +111,9 @@ class _ComicPaginationBarState extends State<ComicPaginationBar> {
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    '第${state.index + 1}${state.totalPages == null ? '' : '/${state.totalPages}'}页',
+                    state.isCursor && state.current?.seek != null
+                        ? '跳转'
+                        : '第${state.index + 1}${state.totalPages == null ? '' : '/${state.totalPages}'}页',
                   ),
                 ),
               ),

@@ -134,7 +134,8 @@ class ExploreController extends Notifier<ExploreViewState> {
     if (_active && !entry.hasHome) {
       if (!_tabs.containsKey(key)) {
         unawaited(_prepare(entry));
-      } else if (_catalog!.pageStale(entry, filters: _filters[key]) &&
+      } else if (entry.pagination != 'cursor' &&
+          _catalog!.pageStale(entry, filters: _filters[key]) &&
           _tabs[key]?.loading != true) {
         unawaited(refresh());
       }
@@ -176,6 +177,23 @@ class ExploreController extends Notifier<ExploreViewState> {
         forceRefresh: _refreshing.contains(key),
       ),
       retainOnRefresh: true,
+      cursorCache: _catalog!.cache.cursorList([
+        entry.sourceId,
+        entry.revision,
+        'list',
+        entry.target,
+        entry.filters,
+        filters,
+      ]),
+      fetchSeek: entry.pagination == 'cursor'
+          ? (seek) => _catalog!.getPage(
+              entry,
+              1,
+              seek: seek,
+              filters: filters,
+              filterGroups: groups,
+            )
+          : null,
       fetchCursor: entry.pagination == 'cursor'
           ? (cursor) => _catalog!.getPage(
               entry,
@@ -197,6 +215,7 @@ class ExploreController extends Notifier<ExploreViewState> {
       await pagination.load();
       if (ref.mounted &&
           identical(_pagination[key], pagination) &&
+          entry.pagination != 'cursor' &&
           _catalog!.pageStale(entry, filters: filters) &&
           pagination.state.current != null) {
         await _refresh(entry);
@@ -220,6 +239,8 @@ class ExploreController extends Notifier<ExploreViewState> {
   Future<void> next() async => await _selected?.next();
   Future<void> previous() async => await _selected?.previous();
   Future<void> jumpTo(int page) async => await _selected?.jumpTo(page);
+  Future<void> seek(ComicSeekRequest request) async =>
+      await _selected?.seek(request);
   Future<void> refresh() async {
     final entry = state.entries
         .where((e) => e.key == state.selectedKey)
@@ -276,7 +297,7 @@ class ExploreController extends Notifier<ExploreViewState> {
   }
 
   Future<void> retry() async {
-    if (_selected == null || state.selected?.current != null) {
+    if (_selected == null || _selected!.state.error == null) {
       await refresh();
     } else {
       await _selected!.retry();

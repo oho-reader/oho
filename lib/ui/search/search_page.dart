@@ -337,6 +337,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
           onPrevious: controller.previous,
           onNext: controller.next,
           onJump: controller.jumpTo,
+          onSeek: controller.seek,
         ),
         child: LoadingOverlay(
           loading: pagination.loading,

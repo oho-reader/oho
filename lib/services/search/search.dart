@@ -62,6 +62,7 @@ class SearchService implements Listenable {
     int page, {
     Map<String, Object?>? filters,
     String? cursor,
+    ComicSeekRequest? seek,
   }) async {
     final source = _entries.where((entry) => entry.id == sourceId).firstOrNull;
     if (source == null) {
@@ -71,7 +72,12 @@ class SearchService implements Listenable {
     final plugin = await _sources.load(sourceId);
     final data = await plugin.call('search', {
       'query': query,
-      ...plugin.pageArguments('search', page, cursor: cursor),
+      ...plugin.pageArguments(
+        'search',
+        page,
+        cursor: cursor,
+        seek: seek?.toJson(),
+      ),
       'filters': sourceFilterValues(
         source.filters,
         filters ?? filtersFor(sourceId),
