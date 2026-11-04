@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/comic.dart';
 
-/// Detail and horizontal-card metadata. Vertical rows have their own fixed style.
+/// Detail metadata. List rows have their own fixed style.
 class ComicCaption extends StatelessWidget {
   const ComicCaption({super.key, required this.comic, this.showRating = true});
   final ComicSummary comic;
@@ -12,10 +12,8 @@ class ComicCaption extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     children: [
       if (comic.subtitle?.isNotEmpty == true)
-        Text(
+        SelectableText(
           comic.subtitle!,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
           style: Theme.of(context).textTheme.bodySmall,
         ),
       if (comic.rating case final rating? when showRating)

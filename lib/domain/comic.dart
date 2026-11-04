@@ -101,7 +101,7 @@ class ComicSummary {
     required this.title,
     this.coverUrl,
     this.subtitle,
-    this.listSubtitleTagGroup,
+    this.listSubtitleTagGroups,
     this.footer,
     this.badge,
     this.rating,
@@ -117,7 +117,8 @@ class ComicSummary {
       title: data['title'] as String,
       coverUrl: data['coverUrl'] as String?,
       subtitle: data['subtitle'] as String?,
-      listSubtitleTagGroup: data['listSubtitleTagGroup'] as String?,
+      listSubtitleTagGroups: (data['listSubtitleTagGroups'] as List?)
+          ?.cast<String>(),
       footer: data['footer'] as String?,
       badge: data['badge'] == null
           ? null
@@ -139,15 +140,19 @@ class ComicSummary {
   final String? coverUrl;
   final String? subtitle;
 
-  /// When set, lists use this group's translated labels instead of [subtitle].
-  final String? listSubtitleTagGroup;
+  /// Lists use these groups' translated labels in order instead of [subtitle].
+  final List<String>? listSubtitleTagGroups;
   String? listSubtitle({String Function(ComicTag)? label}) {
-    final group = listSubtitleTagGroup;
-    if (group == null) return subtitle;
-    final labels = tags
-        .where((tag) => !tag.isMetadata && tag.group == group)
-        .map((tag) => label?.call(tag) ?? tag.name);
-    return labels.isEmpty ? null : labels.join('、');
+    final groups = listSubtitleTagGroups;
+    if (groups == null) return subtitle;
+    final parts = <String>[];
+    for (final group in groups) {
+      final labels = tags
+          .where((tag) => !tag.isMetadata && tag.group == group)
+          .map((tag) => label?.call(tag) ?? tag.name);
+      if (labels.isNotEmpty) parts.add(labels.join('、'));
+    }
+    return parts.isEmpty ? null : parts.join(' / ');
   }
 
   final String? footer;
@@ -160,7 +165,7 @@ class ComicSummary {
     'title': title,
     'coverUrl': coverUrl,
     'subtitle': subtitle,
-    'listSubtitleTagGroup': listSubtitleTagGroup,
+    'listSubtitleTagGroups': listSubtitleTagGroups,
     'footer': footer,
     'badge': badge?.toJson(),
     'rating': rating?.toJson(),

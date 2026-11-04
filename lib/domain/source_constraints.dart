@@ -255,8 +255,20 @@ void validateComicMetadata(Map data) {
       throw SourceException('invalidData', '$field must be a string or null');
     }
   }
-  if (data['listSubtitleTagGroup'] != null) {
-    sourceString(data['listSubtitleTagGroup'], 'listSubtitleTagGroup');
+  if (data['listSubtitleTagGroups'] != null) {
+    final groups = sourceList(
+      data['listSubtitleTagGroups'],
+      'listSubtitleTagGroups',
+    );
+    final seen = <String>{};
+    for (final group in groups) {
+      if (!seen.add(sourceString(group, 'listSubtitleTagGroups item'))) {
+        throw const SourceException(
+          'invalidData',
+          'Duplicate list subtitle tag group',
+        );
+      }
+    }
   }
   if (data['badge'] != null) {
     final badge = sourceObject(data['badge'], 'badge');

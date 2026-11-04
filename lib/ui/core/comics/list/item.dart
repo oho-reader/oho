@@ -198,7 +198,10 @@ class ComicListItemContent extends ConsumerWidget {
       final excludedGroup = entry.useSourceMetadata
           ? summary?.badge?.tagGroup
           : null;
-      final excludedGroups = {?excludedGroup};
+      final excludedGroups = {
+        ?excludedGroup,
+        ...?summary?.listSubtitleTagGroups,
+      };
       final hasTags =
           entry.showTags &&
           summary != null &&
