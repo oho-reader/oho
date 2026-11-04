@@ -406,24 +406,33 @@ class _SearchInput extends StatelessWidget {
   final ValueChanged<String> onSubmit;
 
   @override
-  Widget build(BuildContext context) => TextField(
-    controller: controller,
-    focusNode: focusNode,
-    autofocus: autofocus,
-    enabled: enabled,
-    textInputAction: TextInputAction.search,
-    onSubmitted: onSubmit,
-    decoration: InputDecoration(
-      hintText: '搜索漫画',
-      border: InputBorder.none,
-      suffixIcon: IconButton(
-        tooltip: clearable ? '清空输入' : '搜索',
-        onPressed: !enabled
-            ? null
-            : clearable
-            ? controller.clear
-            : () => onSubmit(controller.text),
-        icon: Icon(clearable ? Icons.close : Icons.search),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: focusNode,
+    builder: (context, _) => TextField(
+      controller: controller,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      enabled: enabled,
+      textInputAction: TextInputAction.search,
+      onSubmitted: onSubmit,
+      decoration: InputDecoration(
+        hintText: '搜索漫画',
+        border: InputBorder.none,
+        suffixIcon: Visibility(
+          visible: !clearable || focusNode.hasFocus,
+          maintainSize: true,
+          maintainAnimation: true,
+          maintainState: true,
+          child: IconButton(
+            tooltip: clearable ? '清空输入' : '搜索',
+            onPressed: !enabled
+                ? null
+                : clearable
+                ? controller.clear
+                : () => onSubmit(controller.text),
+            icon: Icon(clearable ? Icons.close : Icons.search),
+          ),
+        ),
       ),
     ),
   );
