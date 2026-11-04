@@ -11,6 +11,7 @@ import 'package:oho/data/repositories/downloads/queue.dart';
 import 'package:oho/data/repositories/sources/repository.dart';
 import 'package:oho/data/services/downloads/covers.dart';
 import 'package:oho/data/services/downloads/files.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
@@ -24,6 +25,7 @@ class DownloadRepository implements Listenable {
     this.queue,
     Directory directory, {
     required this.sources,
+    this.log,
     Future<void> Function(Uint8List)? validateImage,
     Future<void> Function(Duration)? retryDelay,
   }) : _files = DownloadFiles(directory),
@@ -38,6 +40,8 @@ class DownloadRepository implements Listenable {
   void removeListener(VoidCallback listener) => queue.removeListener(listener);
 
   static const wifiKey = DownloadQueue.wifiKey;
+  final AppLog? log;
+  final _loggedStates = Expando<DownloadState>();
   final DownloadFiles _files;
   final SourceRepository sources;
   late final _covers = DownloadCovers(
@@ -163,7 +167,19 @@ class DownloadRepository implements Listenable {
   Future<int> _count(ChapterDownloadInfo content) =>
       _files.count(content.id, content.pageCount);
 
-  Future<void> _save(DownloadTask task) => queue.saveTask(task);
+  Future<void> _save(DownloadTask task) async {
+    await queue.saveTask(task);
+    if (_loggedStates[task] != task.state) {
+      _loggedStates[task] = task.state;
+      log?.record(
+        LogLevel.info,
+        'download',
+        'state_changed',
+        reference: log?.reference(task.id),
+        fields: {'state': task.state.name},
+      );
+    }
+  }
 
   Future<void> initialize({bool monitorNetwork = true}) async {
     if (_closed) throw StateError('DownloadRepository is closed');
@@ -275,6 +291,12 @@ class DownloadRepository implements Listenable {
     final task = _tasks.where((t) => t.id == id).firstOrNull;
     if (task == null) return;
     await queue.removeTask(id);
+    log?.record(
+      LogLevel.info,
+      'download',
+      'cancelled',
+      reference: log?.reference(task.id),
+    );
     _invalidate(task);
     await _removeFiles(id);
     await _retainCovers();
@@ -328,7 +350,14 @@ class DownloadRepository implements Listenable {
                 await _download(task);
               }
             })
-            .catchError((Object error) {
+            .catchError((Object error, StackTrace stack) {
+              log?.record(
+                LogLevel.error,
+                'download',
+                'worker_failed',
+                error: error,
+                stack: stack,
+              );
               _error = '下载队列异常：$error';
               _changed();
             })
@@ -343,7 +372,15 @@ class DownloadRepository implements Listenable {
             });
   }
 
-  Future<void> _download(DownloadTask task) async {
+  Future<void> _download(DownloadTask task) {
+    final logger = log;
+    return logger == null
+        ? _runDownload(task)
+        : logger.inOperation(logger.newOperation(), () => _runDownload(task));
+  }
+
+  Future<void> _runDownload(DownloadTask task) async {
+    final watch = Stopwatch()..start();
     final revision = _revision(task);
     try {
       final started = await _serialize(() async {
@@ -419,13 +456,32 @@ class DownloadRepository implements Listenable {
           throw StateError('章节图片不完整');
         }
         await queue.publish(task.content);
+        log?.record(
+          LogLevel.info,
+          'download',
+          'completed',
+          reference: log?.reference(task.id),
+          fields: {
+            'pages': chapter.pageCount,
+            'durationMs': watch.elapsedMilliseconds,
+          },
+        );
         _changed();
       });
-    } catch (error) {
+    } catch (error, stack) {
       await _serialize(() async {
         if (!_tasks.contains(task) || _revision(task) != revision || _closed) {
           return;
         }
+        log?.record(
+          LogLevel.error,
+          'download',
+          'failed',
+          reference: log?.reference(task.id),
+          fields: {'durationMs': watch.elapsedMilliseconds},
+          error: error,
+          stack: stack,
+        );
         if (error is FileSystemException &&
             {28, 112, 39}.contains(error.osError?.errorCode)) {
           _error = '存储空间不足，请释放空间后手动继续';
@@ -472,6 +528,7 @@ class DownloadRepository implements Listenable {
     final stopped = Completer<void>();
     Object? failure;
     StackTrace? failureStack;
+    var retries = 0;
     Completer<void>? changed;
     void wake() {
       final signal = changed;
@@ -495,6 +552,7 @@ class DownloadRepository implements Listenable {
             } catch (error, stack) {
               if (!_valid(task, revision) || failure != null) return;
               if (attempt < 3 && _transient(error)) {
+                retries++;
                 late final Future<void> delay;
                 delay =
                     Future.any<void>([
@@ -554,6 +612,15 @@ class DownloadRepository implements Listenable {
         Error.throwWithStackTrace(failure!, failureStack!);
       }
     } finally {
+      if (retries > 0) {
+        log?.record(
+          LogLevel.debug,
+          'download',
+          'retries',
+          reference: log?.reference(task.id),
+          fields: {'count': retries},
+        );
+      }
       _wakePages = null;
     }
   }

@@ -5,19 +5,27 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:oho/data/services/images/decoder.dart';
+import 'package:oho/data/services/logging/log.dart';
+import 'package:oho/domain/source.dart';
 import 'package:oho/domain/chapter.dart';
 
 /// Decoded pages belong to the reading session, never to viewport widgets.
 /// Successful pages survive navigation, mode changes and Flutter cache eviction.
 /// Only [dispose] releases them. Failed pages require an explicit [retry].
 class ChapterImageCache extends ChangeNotifier {
-  ChapterImageCache(this.chapter, {int ahead = 3, PageDecoder? decode})
-    : _ahead = _checkAhead(ahead),
-      _decode = decode ?? _decodeImage,
-      _pages = List.generate(chapter.pageCount, (_) => PageSlot());
+  ChapterImageCache(
+    this.chapter, {
+    int ahead = 3,
+    PageDecoder? decode,
+    this.log,
+  }) : _ahead = _checkAhead(ahead),
+       _decode = decode ?? _decodeImage,
+       _pages = List.generate(chapter.pageCount, (_) => PageSlot());
 
   static const _parallelLoads = 2;
   final ChapterContent chapter;
+  final AppLog? log;
+  bool _failureLogged = false;
   final PageDecoder _decode;
   final List<PageSlot> _pages;
   final _queue = ListQueue<int>();
@@ -113,8 +121,22 @@ class ChapterImageCache extends ChangeNotifier {
         return;
       }
       slot._image = image;
-    } catch (error) {
-      if (!_disposed) slot._error = error;
+    } catch (error, stack) {
+      if (!_disposed) {
+        slot._error = error;
+        if (!_failureLogged &&
+            !(error is SourceException &&
+                {'cancelled', 'runtimeClosed'}.contains(error.code))) {
+          _failureLogged = true;
+          log?.record(
+            LogLevel.warning,
+            'reading',
+            'page_load_failed',
+            error: error,
+            stack: stack,
+          );
+        }
+      }
     } finally {
       _active--;
       if (!_disposed) {

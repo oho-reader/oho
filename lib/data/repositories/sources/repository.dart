@@ -8,6 +8,7 @@ import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:oho/data/models/source.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/sources/registry.dart';
 import 'package:oho/data/services/sources/contract/manifest.dart';
 import 'package:oho/data/services/sources/contract/results.dart';
@@ -50,6 +51,7 @@ class SourceRepository implements Listenable {
     required this.runtimeFactory,
     this.interact,
     this.composeImage,
+    this.log,
     Future<void> Function(Directory)? removeDirectory,
   }) : _removeDirectory = removeDirectory ?? _deleteDirectory;
 
@@ -67,6 +69,7 @@ class SourceRepository implements Listenable {
     await directory.delete(recursive: true);
   }
 
+  final AppLog? log;
   final SourceRuntimeFactory runtimeFactory;
   final SourceInteraction? interact;
   final SourceHostCall? composeImage;
@@ -158,17 +161,30 @@ class SourceRepository implements Listenable {
   Future<SourceInstance> _load(SourceData record) async {
     final existing = _plugins[record.id];
     if (existing != null && !existing.isClosed) return existing;
-    final script = await _script(record.scriptName).readAsString();
-    final manifest = parseSourceManifest(script);
-    if (jsonEncode(manifest.json) != record.manifestJson) {
-      throw const SourceException(
-        'invalidManifest',
-        'Installed manifest does not match script',
+    try {
+      final script = await _script(record.scriptName).readAsString();
+      final manifest = parseSourceManifest(script);
+      if (jsonEncode(manifest.json) != record.manifestJson) {
+        throw const SourceException(
+          'invalidManifest',
+          'Installed manifest does not match script',
+        );
+      }
+      final plugin = await _create(manifest, script);
+      registry.describe(record.id, plugin.description);
+      return _plugins[record.id] = plugin;
+    } catch (error, stack) {
+      // One observation point for restore, explicit loading, install and enable.
+      log?.record(
+        LogLevel.warning,
+        'source',
+        'load_failed',
+        reference: log?.reference(record.id),
+        error: error,
+        stack: stack,
       );
+      rethrow;
     }
-    final plugin = await _create(manifest, script);
-    registry.describe(record.id, plugin.description);
-    return _plugins[record.id] = plugin;
   }
 
   Future<SourceInstance> _create(
@@ -186,6 +202,7 @@ class SourceRepository implements Listenable {
         : (id, args, cancelled) =>
               interact!(id, args, Future.any([cancelled, _cancelled.future])),
     composeImage: composeImage,
+    log: log,
   );
 
   Future<List<Map<String, Object?>>> settings(String id) =>

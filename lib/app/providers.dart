@@ -24,10 +24,19 @@ import 'package:oho/data/repositories/sources/registry.dart';
 import 'package:oho/data/repositories/sources/repository.dart';
 import 'package:oho/data/repositories/tag_translation.dart';
 import 'package:oho/data/services/comic_cache.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/database/comic_snapshots.dart';
 import 'package:oho/data/services/database/database.dart';
 import 'package:oho/data/services/preferences.dart';
 import 'package:oho/domain/source.dart';
+
+// A standalone scope owns its memory logger. Application overrides borrow the
+// process logger, whose lifetime is managed by AppBootstrap.
+final appLogProvider = Provider<AppLog>((ref) {
+  final log = AppLog();
+  ref.onDispose(() => unawaited(log.close()));
+  return log;
+});
 
 // The application owns these resources; providers expose, but do not close them.
 final databaseProvider = Provider<AppDatabase>(
@@ -39,13 +48,19 @@ final readerPreferencesProvider = Provider<ReaderPreferences>(
 );
 
 final themePreferencesProvider = Provider<ThemePreferences>((ref) {
-  final model = ThemePreferences(store: ref.watch(preferencesStoreProvider));
+  final model = ThemePreferences(
+    store: ref.watch(preferencesStoreProvider),
+    log: ref.watch(appLogProvider),
+  );
   ref.onDispose(model.dispose);
   return model;
 });
 
 final homePreferencesProvider = Provider<HomePreferences>((ref) {
-  final model = HomePreferences(store: ref.watch(preferencesStoreProvider));
+  final model = HomePreferences(
+    store: ref.watch(preferencesStoreProvider),
+    log: ref.watch(appLogProvider),
+  );
   ref.onDispose(model.dispose);
   return model;
 });
@@ -81,7 +96,7 @@ final downloadQueueProvider = Provider<DownloadQueue?>(
 );
 
 final comicCacheProvider = Provider<ComicCache>((ref) {
-  final cache = ComicCache();
+  final cache = ComicCache(log: ref.watch(appLogProvider));
   ref.onDispose(() {
     cache.close();
   });

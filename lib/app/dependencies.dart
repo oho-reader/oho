@@ -15,6 +15,7 @@ import 'package:oho/data/repositories/sources/registry.dart';
 import 'package:oho/data/repositories/sources/repository.dart';
 import 'package:oho/data/repositories/tag_translation.dart';
 import 'package:oho/data/services/comic_cache.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/database/database.dart';
 import 'package:oho/data/services/database/downloads.dart';
 import 'package:oho/data/services/database/favorites.dart';
@@ -59,7 +60,7 @@ class AppDependencies {
   final SourceWebViewNavigation sourceWebView;
   Future<void>? _closing;
 
-  static Future<AppDependencies> load() async {
+  static Future<AppDependencies> load({required AppLog log}) async {
     final database = AppDatabase();
     SourceRepository? sources;
     DownloadRepository? downloads;
@@ -68,12 +69,13 @@ class AppDependencies {
     try {
       await database.open();
       final preferences = PreferencesStore();
-      final history = HistoryRepository(HistoryStore(database));
+      final history = HistoryRepository(HistoryStore(database), log: log);
       final support = await getApplicationSupportDirectory();
       final local = ImportedComicsRepository(
         LocalComicsStore(database),
         Directory(p.join(support.path, 'local_comics')),
         history: history,
+        log: log,
       );
       await local.initialize();
       final sourceWebView = SourceWebViewNavigation();
@@ -83,21 +85,33 @@ class AppDependencies {
         runtimeFactory: JsfSourceRuntime.start,
         interact: sourceWebView.open,
         composeImage: SourceImageHost().call,
+        log: log,
       );
       await sources.initialize();
       comicCache = ComicCache(
         directory: Directory(p.join(support.path, 'comic_cache')),
+        log: log,
       );
       await comicCache.initialize();
       downloads = DownloadRepository(
         DownloadQueue(DownloadsStore(database), preferences: preferences),
         Directory(p.join(support.path, 'downloads')),
         sources: sources,
+        log: log,
       );
       await downloads.initialize();
-      final readerSettings = await ReaderPreferences.load(preferences);
-      final themeSettings = await ThemePreferences.load(preferences);
-      final homeSettings = await HomePreferences.load(preferences);
+      final readerSettings = await ReaderPreferences.load(
+        store: preferences,
+        log: log,
+      );
+      final themeSettings = await ThemePreferences.load(
+        store: preferences,
+        log: log,
+      );
+      final homeSettings = await HomePreferences.load(
+        store: preferences,
+        log: log,
+      );
       tagTranslation = TagTranslationRepository(
         preferences: preferences,
         cache: TranslationCache(

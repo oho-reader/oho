@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:oho/data/repositories/reading.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/reader.dart';
 import 'package:oho/ui/reader/image_cache.dart';
@@ -14,14 +15,22 @@ class ReaderViewModel extends ChangeNotifier {
     ReadingProgress? progress,
     required bool preloadAll,
     required int ahead,
-  }) =>
-      ReaderViewModel._(chapter, initialPosition, progress, preloadAll, ahead);
+    AppLog? log,
+  }) => ReaderViewModel._(
+    chapter,
+    initialPosition,
+    progress,
+    preloadAll,
+    ahead,
+    log,
+  );
   ReaderViewModel._(
     this._chapter,
     ReadingPosition initialPosition,
     this.progress,
     this._preloadAll,
     int ahead,
+    this.log,
   ) {
     _restore(initialPosition);
     progress?.report(
@@ -33,6 +42,7 @@ class ReaderViewModel extends ChangeNotifier {
     );
     _startCache(ahead);
   }
+  final AppLog? log;
   ChapterContent _chapter;
   ReadingProgress? progress;
   bool _preloadAll;
@@ -55,7 +65,7 @@ class ReaderViewModel extends ChangeNotifier {
   }
 
   void _startCache(int ahead) {
-    cache = ChapterImageCache(_chapter, ahead: ahead);
+    cache = ChapterImageCache(_chapter, ahead: ahead, log: log);
     if (_preloadAll) {
       _prepare();
     } else {

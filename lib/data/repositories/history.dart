@@ -2,14 +2,17 @@ import 'dart:convert';
 
 import 'package:oho/data/services/database/database.dart' as db;
 import 'package:oho/data/services/database/history.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/history.dart';
 import 'package:oho/domain/reader.dart';
 
 /// HistoryRepository and progress share one business record.
 class HistoryRepository {
-  HistoryRepository(this._repository);
+  HistoryRepository(this._repository, {this.log});
   final HistoryStore _repository;
+  final AppLog? log;
+  bool _saveFailed = false;
 
   HistoryEntry _entry(db.HistoryEntry row) => HistoryEntry(
     identity: ComicIdentity(row.source, row.comicId),
@@ -62,24 +65,42 @@ class HistoryRepository {
         position.pageOffset > 1) {
       throw ArgumentError('无效的阅读位置');
     }
-    final snapshotJson = summary == null
-        ? (await _repository.find(comic.source, comic.id))?.summaryJson
-        : jsonEncode(summary.toJson());
-    await _repository.save(
-      source: comic.source,
-      comicId: comic.id,
-      chapterId: chapterId,
-      chapterNumber: chapterNumber,
-      hasMultipleChapters: hasMultipleChapters,
-      title: title,
-      comicTitle: summary?.title,
-      coverUrl: summary?.coverUrl,
-      summaryJson: snapshotJson,
-      pageCount: pageCount,
-      pageIndex: position.pageIndex,
-      pageOffset: position.pageOffset,
-      completed: position.completed,
-    );
+    try {
+      final snapshotJson = summary == null
+          ? (await _repository.find(comic.source, comic.id))?.summaryJson
+          : jsonEncode(summary.toJson());
+      await _repository.save(
+        source: comic.source,
+        comicId: comic.id,
+        chapterId: chapterId,
+        chapterNumber: chapterNumber,
+        hasMultipleChapters: hasMultipleChapters,
+        title: title,
+        comicTitle: summary?.title,
+        coverUrl: summary?.coverUrl,
+        summaryJson: snapshotJson,
+        pageCount: pageCount,
+        pageIndex: position.pageIndex,
+        pageOffset: position.pageOffset,
+        completed: position.completed,
+      );
+      if (_saveFailed) {
+        log?.record(LogLevel.info, 'reading', 'progress_save_recovered');
+      }
+      _saveFailed = false;
+    } catch (error, stack) {
+      if (!_saveFailed) {
+        log?.record(
+          LogLevel.error,
+          'reading',
+          'progress_save_failed',
+          error: error,
+          stack: stack,
+        );
+      }
+      _saveFailed = true;
+      rethrow;
+    }
   }
 
   Future<void> delete(Iterable<ComicIdentity> comics) => _repository.delete(

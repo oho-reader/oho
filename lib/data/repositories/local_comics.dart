@@ -7,6 +7,7 @@ import 'package:oho/data/services/database/database.dart' as db;
 import 'package:oho/data/services/database/local_comics.dart';
 import 'package:oho/data/services/local/directory.dart';
 import 'package:oho/data/services/local/files.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/imported_comic.dart';
 
@@ -16,12 +17,14 @@ class ImportedComicsRepository {
     this._repository,
     Directory directory, {
     this.history,
+    this.log,
     Future<void> Function(Directory)? removeDirectory,
   }) : _files = LocalComicFiles(directory, removeDirectory: removeDirectory);
 
   static const supportedExtensions = LocalComicFiles.supportedExtensions;
   static const maxArchiveBytes = LocalComicFiles.maxArchiveBytes;
 
+  final AppLog? log;
   final LocalComicsStore _repository;
   final HistoryRepository? history;
   final LocalComicFiles _files;
@@ -107,6 +110,9 @@ class ImportedComicsRepository {
     String title,
     Future<List<ImportedChapterInfo>> Function(Directory) prepare,
   ) async {
+    final operation = log?.newOperation();
+    final watch = Stopwatch()..start();
+    log?.record(LogLevel.info, 'import', 'started', operation: operation);
     final random = Random.secure();
     final id = List.generate(
       16,
@@ -124,11 +130,38 @@ class ImportedComicsRepository {
         chapters: List.unmodifiable(chapters),
       );
       await _insert(comic);
+      log?.record(
+        LogLevel.info,
+        'import',
+        'completed',
+        operation: operation,
+        fields: {
+          'durationMs': watch.elapsedMilliseconds,
+          'pages': comic.pageCount,
+        },
+      );
       return comic;
     } catch (error, stack) {
+      log?.record(
+        LogLevel.error,
+        'import',
+        'failed',
+        operation: operation,
+        fields: {'durationMs': watch.elapsedMilliseconds},
+        error: error,
+        stack: stack,
+      );
       try {
         await _files.discard(id);
-      } catch (cleanupError) {
+      } catch (cleanupError, cleanupStack) {
+        log?.record(
+          LogLevel.warning,
+          'import',
+          'cleanup_failed',
+          operation: operation,
+          error: cleanupError,
+          stack: cleanupStack,
+        );
         Error.throwWithStackTrace(
           FileSystemException('导入失败：$error；清理残留失败：$cleanupError'),
           stack,

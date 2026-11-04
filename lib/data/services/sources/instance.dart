@@ -1,6 +1,7 @@
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:oho/data/services/database/sources.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/sources/contract/results.dart';
 import 'package:oho/data/services/sources/contract/runtime.dart';
 import 'package:oho/data/services/sources/contract/settings.dart';
@@ -12,7 +13,15 @@ import 'package:oho/domain/source_constraints.dart';
 
 /// A loaded source; all consumers call through this interface, never the engine.
 class SourceInstance {
-  SourceInstance._(this.manifest, this._runtime, this._host, this._storage);
+  SourceInstance._(
+    this.manifest,
+    this._runtime,
+    this._host,
+    this._storage,
+    this.log,
+    this._sourceReference,
+    this._activeOperations,
+  );
   static Future<SourceInstance> create(
     SourceManifest manifest,
     String script, {
@@ -22,17 +31,43 @@ class SourceInstance {
     required SourceRuntimeFactory runtimeFactory,
     SourceInteraction? interact,
     SourceHostCall? composeImage,
+    AppLog? log,
   }) async {
     final id = manifest.id;
     final storage = SourceHostStorage(id, store, secrets);
     var ready = false;
+    final sourceReference = log?.reference(id);
+    final activeOperations = <String>{};
+    var logWindow = DateTime.now();
+    var sourceLogs = 0;
     final host = SourceHost(
+      log: log,
+      sourceReference: sourceReference,
       cookies: cookies,
       interact: interact == null
           ? null
           : (_, args, cancelled) => interact(id, args, cancelled),
       composeImage: composeImage,
-      onLog: (message) => debugPrint('[source:$id] $message'),
+      onLog: (message) {
+        if (DateTime.now().difference(logWindow) >=
+            const Duration(minutes: 1)) {
+          logWindow = DateTime.now();
+          sourceLogs = 0;
+        }
+        sourceLogs++;
+        if (sourceLogs > 11) return;
+        // Scripts can emit arbitrary credentials/content. Do not attempt to
+        // redact unknown free text using a blacklist; omit the raw message.
+        log?.record(
+          LogLevel.debug,
+          'source',
+          sourceLogs == 11
+              ? 'script_log_rate_limited'
+              : 'script_message_omitted',
+          reference: sourceReference,
+          fields: {'messageLength': message.length},
+        );
+      },
       read: storage.read,
       write: storage.write,
     );
@@ -41,6 +76,14 @@ class SourceInstance {
       runtime = await runtimeFactory(script, (method, args) {
         if (!ready) {
           throw const SourceException('notReady', 'Source is not active');
+        }
+        // ReceivePort callbacks do not inherit the invoking call's Zone.
+        // Attribute only when unambiguous; never guess under concurrency.
+        if (log != null && activeOperations.length == 1) {
+          return log.inOperation(
+            activeOperations.single,
+            () => host.call(method, args),
+          );
         }
         return host.call(method, args);
       });
@@ -51,7 +94,15 @@ class SourceInstance {
           (value as Map)['key'] as String: Map<String, Object?>.from(value),
       };
       ready = true;
-      return SourceInstance._(manifest, runtime, host, storage);
+      return SourceInstance._(
+        manifest,
+        runtime,
+        host,
+        storage,
+        log,
+        sourceReference,
+        activeOperations,
+      );
     } catch (_) {
       try {
         await runtime?.close();
@@ -62,6 +113,9 @@ class SourceInstance {
     }
   }
 
+  final AppLog? log;
+  final String? _sourceReference;
+  final Set<String> _activeOperations;
   final SourceManifest manifest;
   final SourceRuntime _runtime;
   final SourceHost _host;
@@ -112,6 +166,52 @@ class SourceInstance {
     String method, [
     Map<String, Object?> args = const {},
   ]) async {
+    final logger = log;
+    if (logger == null) return _invoke(method, args);
+    final operation = logger.newOperation();
+    final parent = logger.currentOperation;
+    final watch = Stopwatch()..start();
+    _activeOperations.add(operation);
+    return logger.inOperation(operation, () async {
+      logger.record(
+        LogLevel.debug,
+        'source',
+        'call_started',
+        reference: _sourceReference,
+        parent: parent,
+        fields: {'method': method},
+      );
+      try {
+        final result = await _invoke(method, args);
+        logger.record(
+          LogLevel.debug,
+          'source',
+          'call_completed',
+          reference: _sourceReference,
+          fields: {'method': method, 'durationMs': watch.elapsedMilliseconds},
+        );
+        return result;
+      } catch (error, stack) {
+        final cancelled =
+            error is SourceException &&
+            {'cancelled', 'runtimeClosed'}.contains(error.code);
+        logger.record(
+          cancelled ? LogLevel.debug : LogLevel.warning,
+          'source',
+          cancelled ? 'call_cancelled' : 'call_failed',
+          reference: _sourceReference,
+          fields: {'method': method, 'durationMs': watch.elapsedMilliseconds},
+          error: cancelled ? null : error,
+          stack: cancelled ? null : stack,
+        );
+        rethrow;
+      } finally {
+        _activeOperations.remove(operation);
+      }
+    });
+  }
+
+  Future<Object?> _invoke(String method, Map<String, Object?> args) async {
     if (_closed) {
       throw const SourceException('runtimeClosed', 'Source is closed');
     }

@@ -2,14 +2,16 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:oho/data/services/preferences.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/settings.dart';
 
 class HomePreferences extends ChangeNotifier {
-  HomePreferences({PreferencesStore? store})
+  HomePreferences({PreferencesStore? store, this.log})
     : _store = store ?? PreferencesStore();
 
   static const storageKey = 'home.settings';
   final PreferencesStore _store;
+  final AppLog? log;
   List<HomeCard> _order = HomeCard.values.toList();
   final Set<HomeCard> _hidden = {};
   final Set<HomeCard> _withoutThumbnails = {};
@@ -23,8 +25,11 @@ class HomePreferences extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   Future<void> get saved => _pendingWrite;
 
-  static Future<HomePreferences> load([PreferencesStore? store]) async {
-    final model = HomePreferences(store: store);
+  static Future<HomePreferences> load({
+    PreferencesStore? store,
+    AppLog? log,
+  }) async {
+    final model = HomePreferences(store: store, log: log);
     try {
       final raw = await model._store.getString(storageKey);
       if (raw != null) {
@@ -50,7 +55,14 @@ class HomePreferences extends ChangeNotifier {
     } on FormatException {
       // Invalid saved data uses defaults.
     } catch (error, stack) {
-      debugPrint('读取首页设置失败：$error\n$stack');
+      log?.record(
+        LogLevel.warning,
+        'preferences',
+        'load_failed',
+        fields: {'kind': 'home'},
+        error: error,
+        stack: stack,
+      );
       model._errorMessage = '读取首页设置失败，已使用默认设置';
     }
     return model;
@@ -85,7 +97,14 @@ class HomePreferences extends ChangeNotifier {
       try {
         await _store.setString(storageKey, raw);
       } catch (error, stack) {
-        debugPrint('保存首页设置失败：$error\n$stack');
+        log?.record(
+          LogLevel.error,
+          'preferences',
+          'save_failed',
+          fields: {'kind': 'home'},
+          error: error,
+          stack: stack,
+        );
         if (!_disposed) {
           _errorMessage = '未能保存首页设置，重启后可能丢失';
           notifyListeners();

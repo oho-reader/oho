@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:oho/domain/comic.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/pagination.dart';
 
 /// Independent list and detail snapshots, plus demand-loaded covers.
@@ -14,12 +15,26 @@ import 'package:oho/domain/pagination.dart';
 class ComicCache extends ChangeNotifier {
   ComicCache({
     this.directory,
+    this.log,
     this.maxCoverBytes = 200 * 1024 * 1024,
     this.coverLifetime = const Duration(days: 7),
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
   final Directory? directory;
+  final AppLog? log;
+  DateTime? _lastIoWarning;
+
+  void _ioWarning(String event, Object error, StackTrace stack) {
+    final now = DateTime.now();
+    if (_lastIoWarning != null &&
+        now.difference(_lastIoWarning!) < const Duration(minutes: 1)) {
+      return;
+    }
+    _lastIoWarning = now;
+    log?.record(LogLevel.warning, 'cache', event, error: error, stack: stack);
+  }
+
   final int maxCoverBytes;
   final Duration coverLifetime;
   final DateTime Function() _now;
@@ -64,7 +79,12 @@ class ComicCache extends ChangeNotifier {
 
   Future<T> _exclusive<T>(Future<T> Function() action) {
     final result = _io.then((_) => action());
-    _io = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    _io = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {
+        _ioWarning('background_io_failed', error, stack);
+      },
+    );
     return result;
   }
 
@@ -160,7 +180,8 @@ class ComicCache extends ChangeNotifier {
       await temporary.writeAsBytes(bytes, flush: true);
       await temporary.rename(_file(_name(key)).path);
       info['persistent'] = true;
-    } on FileSystemException catch (_) {
+    } on FileSystemException catch (error, stack) {
+      _ioWarning('cover_save_failed', error, stack);
       // A failed promotion leaves the session copy usable.
     }
   }
@@ -510,7 +531,9 @@ class ComicCache extends ChangeNotifier {
         flush: true,
       );
       await file.rename(_file('index.json').path);
-    } on FileSystemException catch (_) {}
+    } on FileSystemException catch (error, stack) {
+      _ioWarning('index_save_failed', error, stack);
+    }
   }
 
   Future<void> flush() => _exclusive(_save);

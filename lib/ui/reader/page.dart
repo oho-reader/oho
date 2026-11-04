@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/navigation.dart';
+import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/reading.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/reader.dart';
@@ -46,6 +47,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _viewModel = ReaderViewModel(
+      log: ref.read(appLogProvider),
       chapter: widget.chapter,
       initialPosition: widget.initialPosition,
       progress: widget.progress,

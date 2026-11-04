@@ -2,14 +2,21 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:oho/data/services/preferences.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/reader.dart';
 
 /// Owns the loaded settings and serializes writes to its own storage key.
 class ReaderPreferences extends ChangeNotifier {
-  ReaderPreferences._(this._store, this._settings, this._errorMessage);
+  ReaderPreferences._(
+    this._store,
+    this._settings,
+    this._errorMessage,
+    this.log,
+  );
 
   static const storageKey = 'reader.settings';
   final PreferencesStore _store;
+  final AppLog? log;
   ReaderSettings _settings;
   String? _errorMessage;
   Future<void> _pendingWrite = Future.value();
@@ -18,7 +25,10 @@ class ReaderPreferences extends ChangeNotifier {
   ReaderSettings get settings => _settings;
   String? get errorMessage => _errorMessage;
 
-  static Future<ReaderPreferences> load([PreferencesStore? store]) async {
+  static Future<ReaderPreferences> load({
+    PreferencesStore? store,
+    AppLog? log,
+  }) async {
     store ??= PreferencesStore();
     try {
       final values = await store.getAll(allowList: {storageKey});
@@ -34,13 +44,21 @@ class ReaderPreferences extends ChangeNotifier {
           // Invalid saved data falls back without changing unrelated settings.
         }
       }
-      return ReaderPreferences._(store, settings, null);
+      return ReaderPreferences._(store, settings, null, log);
     } catch (error, stack) {
-      debugPrint('读取阅读器设置失败：$error\n$stack');
+      log?.record(
+        LogLevel.warning,
+        'preferences',
+        'load_failed',
+        fields: {'kind': 'reader'},
+        error: error,
+        stack: stack,
+      );
       return ReaderPreferences._(
         store,
         const ReaderSettings(),
         '读取阅读器设置失败，已使用默认设置',
+        log,
       );
     }
   }
@@ -69,7 +87,14 @@ class ReaderPreferences extends ChangeNotifier {
           notifyListeners();
         }
       } catch (error, stack) {
-        debugPrint('保存阅读器设置失败：$error\n$stack');
+        log?.record(
+          LogLevel.error,
+          'preferences',
+          'save_failed',
+          fields: {'kind': 'reader'},
+          error: error,
+          stack: stack,
+        );
         if (!_disposed) {
           _errorMessage = '未能保存阅读器设置，重启后可能丢失';
           notifyListeners();

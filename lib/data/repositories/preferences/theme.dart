@@ -2,14 +2,16 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:oho/data/services/preferences.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/settings.dart';
 
 class ThemePreferences extends ChangeNotifier {
-  ThemePreferences({PreferencesStore? store})
+  ThemePreferences({PreferencesStore? store, this.log})
     : _store = store ?? PreferencesStore();
 
   static const storageKey = 'theme.settings';
   final PreferencesStore _store;
+  final AppLog? log;
   ThemeAppearance _mode = ThemeAppearance.system;
   ThemePalette _palette = ThemePalette.pink;
   String? _errorMessage;
@@ -21,8 +23,11 @@ class ThemePreferences extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   Future<void> get saved => _pendingWrite;
 
-  static Future<ThemePreferences> load([PreferencesStore? store]) async {
-    final model = ThemePreferences(store: store);
+  static Future<ThemePreferences> load({
+    PreferencesStore? store,
+    AppLog? log,
+  }) async {
+    final model = ThemePreferences(store: store, log: log);
     try {
       final values = await model._store.getAll(allowList: {storageKey});
       final raw = values[storageKey];
@@ -46,7 +51,14 @@ class ThemePreferences extends ChangeNotifier {
         }
       }
     } catch (error, stack) {
-      debugPrint('读取主题设置失败：$error\n$stack');
+      log?.record(
+        LogLevel.warning,
+        'preferences',
+        'load_failed',
+        fields: {'kind': 'theme'},
+        error: error,
+        stack: stack,
+      );
       model._errorMessage = '读取主题设置失败，已使用默认设置';
     }
     return model;
@@ -76,7 +88,14 @@ class ThemePreferences extends ChangeNotifier {
           notifyListeners();
         }
       } catch (error, stack) {
-        debugPrint('保存主题设置失败：$error\n$stack');
+        log?.record(
+          LogLevel.error,
+          'preferences',
+          'save_failed',
+          fields: {'kind': 'theme'},
+          error: error,
+          stack: stack,
+        );
         if (!_disposed) {
           _errorMessage = '未能保存主题设置，重启后可能丢失';
           notifyListeners();

@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:html/parser.dart' as html;
 import 'package:oho/data/services/sources/contract/runtime.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/sources/runtime/crypto.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_constraints.dart';
@@ -36,11 +37,15 @@ class SourceHost {
     this.interact,
     this.composeImage,
     this.onLog,
+    this.log,
+    this.sourceReference,
   }) {
     _crypto = _sharedCrypto ??= SourceCryptoHost();
     _cryptoUsers++;
     _http.interceptors.add(CookieManager(cookies));
   }
+  final AppLog? log;
+  final String? sourceReference;
   final SourceReadValue read;
   final SourceWriteValue write;
   final CookieJar cookies;
@@ -295,6 +300,11 @@ class SourceHost {
       throw const SourceException('invalidData', 'Invalid HTTP timeoutMs');
     }
     final cancel = CancelToken();
+    final operation = log?.newOperation();
+    final parent = log?.currentOperation;
+    final watch = Stopwatch()..start();
+    int? httpStatus;
+    var outcome = 'failed';
     _requests++;
     try {
       return await (() async {
@@ -346,6 +356,7 @@ class SourceHost {
           }
           current = next;
         }
+        httpStatus = response.statusCode;
         final limit = type == 'bytes' ? maxBinaryBodyBytes : maxBodyBytes;
         final bytes = BytesBuilder(copy: false);
         await for (final chunk in response.data!.stream) {
@@ -361,25 +372,46 @@ class SourceHost {
         final text = type == 'bytes'
             ? null
             : utf8.decode(data, allowMalformed: true);
+        final responseBody = type == 'bytes'
+            ? data
+            : type == 'json'
+            ? jsonDecode(text!)
+            : text;
+        outcome = 'completed';
         return {
           'status': response.statusCode,
           'url': response.realUri.toString(),
           'headers': response.headers.map,
-          'body': type == 'bytes'
-              ? data
-              : type == 'json'
-              ? jsonDecode(text!)
-              : text,
+          'body': responseBody,
         };
       })().timeout(Duration(milliseconds: timeoutMs));
     } on TimeoutException {
+      outcome = 'timeout';
       throw const SourceException('timeout', 'HTTP request timed out');
     } on DioException catch (error) {
+      if (error.type == DioExceptionType.cancel) outcome = 'cancelled';
       throw SourceException(
         error.type == DioExceptionType.cancel ? 'cancelled' : 'networkError',
         '${error.message}',
       );
     } finally {
+      log?.record(
+        outcome == 'cancelled' ||
+                (outcome == 'completed' && (httpStatus ?? 0) < 400)
+            ? LogLevel.debug
+            : LogLevel.warning,
+        'http',
+        'request_finished',
+        operation: operation,
+        parent: parent,
+        reference: sourceReference,
+        fields: {
+          'method': method,
+          'state': outcome,
+          'status': httpStatus,
+          'durationMs': watch.elapsedMilliseconds,
+        },
+      );
       cancel.cancel('Request finished');
       _requests--;
     }

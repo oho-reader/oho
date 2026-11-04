@@ -3,10 +3,15 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/dependencies.dart';
 import 'package:oho/app/app.dart';
+import 'package:oho/data/services/logging/log.dart';
+import 'package:oho/ui/settings/diagnostics.dart';
 
 /// Gates the UI until application dependencies have finished loading.
 class AppBootstrap extends StatefulWidget {
-  const AppBootstrap({super.key});
+  const AppBootstrap({super.key, required this.log});
+
+  /// Ownership is transferred by main; kept alive across bootstrap retries.
+  final AppLog log;
 
   @override
   State<AppBootstrap> createState() => _AppBootstrapState();
@@ -24,14 +29,22 @@ class _AppBootstrapState extends State<AppBootstrap> {
 
   Future<AppDependencies> _initialize() async {
     try {
-      final dependencies = await AppDependencies.load();
+      widget.log.record(LogLevel.info, 'app', 'initializing');
+      final dependencies = await AppDependencies.load(log: widget.log);
       if (!mounted) {
         await dependencies.close();
         throw StateError('应用已关闭');
       }
+      widget.log.record(LogLevel.info, 'app', 'initialized');
       return _dependencies = dependencies;
     } catch (error, stack) {
-      debugPrint('存储初始化失败：$error\n$stack');
+      widget.log.record(
+        LogLevel.error,
+        'app',
+        'initialization_failed',
+        error: error,
+        stack: stack,
+      );
       rethrow;
     }
   }
@@ -39,8 +52,24 @@ class _AppBootstrapState extends State<AppBootstrap> {
   @override
   void dispose() {
     final dependencies = _dependencies;
-    if (dependencies != null) unawaited(dependencies.close());
+    unawaited(_close(dependencies));
     super.dispose();
+  }
+
+  Future<void> _close(AppDependencies? dependencies) async {
+    try {
+      await dependencies?.close();
+    } catch (error, stack) {
+      widget.log.record(
+        LogLevel.error,
+        'app',
+        'shutdown_failed',
+        error: error,
+        stack: stack,
+      );
+    } finally {
+      await widget.log.close();
+    }
   }
 
   @override
@@ -50,6 +79,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
       if (snapshot.hasData) {
         final dependencies = snapshot.requireData;
         return OhoApp(
+          log: widget.log,
           database: dependencies.database,
           comicCache: dependencies.comicCache,
           tagTranslation: dependencies.tagTranslation,
@@ -72,7 +102,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text('无法初始化本地存储，请检查设备的存储权限'),
+                      const Text('无法初始化应用，请检查设备的存储空间或重试'),
                       const SizedBox(height: 16),
                       FilledButton(
                         onPressed: () => setState(() {
@@ -80,6 +110,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
                         }),
                         child: const Text('重试'),
                       ),
+                      ExportLogsButton(log: widget.log),
                     ],
                   )
                 : const CircularProgressIndicator(),
