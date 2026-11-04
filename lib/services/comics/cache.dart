@@ -9,7 +9,8 @@ import 'package:path/path.dart' as p;
 import '../../models/comics/comics.dart';
 import '../../models/comics/pagination.dart';
 
-/// Shared session snapshots and bounded, demand-loaded covers. Only comics
+/// Independent list and detail snapshots, plus demand-loaded covers.
+/// Cached metadata never replaces a caller's list snapshot. Only comics
 /// retained by library records have durable metadata and sliding-expiry covers.
 class ComicCache extends ChangeNotifier {
   ComicCache({
@@ -23,7 +24,7 @@ class ComicCache extends ChangeNotifier {
   final int maxCoverBytes;
   final Duration coverLifetime;
   final DateTime Function() _now;
-  final _comics = <String, Map<String, Object?>>{};
+  final _details = <String, Map<String, Object?>>{};
   final _lists = <String, Map<String, Object?>>{};
   final _cursorLists = <String, ComicCursorCache>{};
 
@@ -82,14 +83,14 @@ class ComicCache extends ChangeNotifier {
         }
       }
 
-      restore('comics', _comics);
+      restore('details', _details);
       restore('covers', _covers);
-      _retained.addAll(_comics.keys);
+      _retained.addAll(_details.keys);
       _retained.addAll(_covers.keys);
       _revisions.addAll(Map<String, String>.from(index['revisions'] as Map));
     } catch (_) {
       // Missing/corrupt cache never prevents the application from starting.
-      _comics.clear();
+      _details.clear();
       _lists.clear();
       _covers.clear();
       _revisions.clear();
@@ -186,57 +187,27 @@ class ComicCache extends ChangeNotifier {
       info['persistent'] == true &&
       _time - (info['used'] as int) >= coverLifetime.inMilliseconds;
 
-  ComicSummary resolve(ComicSummary fallback) {
-    final data = _comics[fallback.identity.key];
-    return data == null
-        ? fallback
-        : ComicSummary.fromJson(fallback.sourceId, {
-            ...fallback.toJson(),
-            ...data,
-          });
-  }
-
-  ComicSummary? summary(ComicIdentity identity) {
-    final data = _comics[identity.key];
-    return data == null ? null : ComicSummary.fromJson(identity.source, data);
-  }
-
   ComicDetails? details(ComicIdentity identity) {
-    final data = _comics[identity.key];
-    final comic = summary(identity);
-    return data == null || comic == null
+    final data = _details[identity.key];
+    return data == null
         ? null
-        : ComicDetails.merge(comic, data);
-  }
-
-  bool hasRecentDetails(ComicIdentity identity) {
-    final time = _comics[identity.key]?['_detailsAt'] as int?;
-    return time != null && _time - time < coverLifetime.inMilliseconds;
+        : ComicDetails.merge(
+            ComicSummary.fromJson(identity.source, data),
+            data,
+          );
   }
 
   /// Call only for fresh source responses. Omitted fields retain their values;
   /// explicit nulls retain the source contract's clearing semantics.
-  void remember(String source, Map data, {bool details = false}) {
+  void rememberDetails(String source, Map data) {
     final identity = ComicIdentity(source, data['id'] as String);
     final merged = <String, Object?>{
-      ...?_comics[identity.key],
+      ...?_details[identity.key],
       ...Map<String, Object?>.from(data),
-      if (details) '_detailsAt': _time,
     };
     ComicSummary.fromJson(source, merged);
-    if (jsonEncode(_comics[identity.key]) == jsonEncode(merged)) return;
-    final oldUrl = _comics[identity.key]?['coverUrl'];
-    _comics[identity.key] = merged;
-    if (data.containsKey('coverUrl') && oldUrl != data['coverUrl']) {
-      unawaited(
-        _exclusive(() async {
-          final cover = _covers[identity.key];
-          if (cover != null && cover['url'] != merged['coverUrl']) {
-            await _removeCover(identity.key);
-          }
-        }),
-      );
-    }
+    if (jsonEncode(_details[identity.key]) == jsonEncode(merged)) return;
+    _details[identity.key] = merged;
     _changed();
   }
 
@@ -252,12 +223,11 @@ class ComicCache extends ChangeNotifier {
     final comic = details.summary;
     final key = comic.identity.key;
     _comicEpochs[key] = comicEpoch(comic.identity) + 1;
-    _comics[key] = {
+    _details[key] = {
       ...comic.toJson(),
       'description': details.description,
       'status': details.status,
       'related': [for (final item in details.related) item.toJson()],
-      '_detailsAt': _time,
     };
     await _removeCover(key);
     if (bytes != null && bytes.length <= maxCoverBytes) {
@@ -290,11 +260,6 @@ class ComicCache extends ChangeNotifier {
     if (changed.isEmpty) return;
     for (final source in changed) {
       _sourceEpochs[source] = (_sourceEpochs[source] ?? 0) + 1;
-    }
-    for (final entry in _comics.entries) {
-      if (changed.contains((jsonDecode(entry.key) as List).first)) {
-        entry.value.remove('_detailsAt');
-      }
     }
     _lists.removeWhere((_, value) => changed.contains(value['source']));
     unawaited(
@@ -424,14 +389,10 @@ class ComicCache extends ChangeNotifier {
       final bytes = await fetch();
       await _exclusive(() async {
         // Do not publish a response invalidated while transport was in flight.
-        final latest = _comics[key];
         if (this.comicEpoch(comic.identity) != comicEpoch ||
             (_sourceEpochs[comic.sourceId] ?? 0) != epoch ||
             (_revisions.containsKey(comic.sourceId) &&
                 _revisions[comic.sourceId] != revision) ||
-            (latest != null &&
-                latest.containsKey('coverUrl') &&
-                latest['coverUrl'] != comic.coverUrl) ||
             _closed) {
           return;
         }
@@ -535,8 +496,8 @@ class ComicCache extends ChangeNotifier {
       await file.writeAsString(
         jsonEncode({
           'version': 2,
-          'comics': {
-            for (final entry in _comics.entries)
+          'details': {
+            for (final entry in _details.entries)
               if (_retained.contains(entry.key)) entry.key: entry.value,
           },
           'covers': {

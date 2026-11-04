@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/explore/explore.dart';
 import '../source/catalog.dart';
-import '../../models/comics/comics.dart';
 import '../comics/pagination.dart';
 import '../comics/cache.dart';
 export '../../models/explore/explore.dart';
@@ -46,22 +45,8 @@ class ExploreService implements Listenable {
     if (snapshot == null) return null;
     return [
       for (final section in snapshot['sections'] as List)
-        ExploreSection(entry.sourceId, {
-          ...section as Map,
-          'comics': [
-            for (final id in section['comics'] as List)
-              if (cache.summary(ComicIdentity(entry.sourceId, id as String))
-                  case final comic?)
-                comic.toJson(),
-          ],
-        }),
+        ExploreSection(entry.sourceId, section as Map),
     ];
-  }
-
-  void _remember(String source, Iterable values) {
-    for (final value in values) {
-      cache.remember(source, value as Map);
-    }
   }
 
   String _pageKey(
@@ -116,20 +101,8 @@ class ExploreService implements Listenable {
       };
     }
     _check(entry);
-    for (final section in data['sections'] as List) {
-      _remember(entry.sourceId, (section as Map)['comics'] as List);
-    }
     cache.putList(_homeKey(entry), entry.sourceId, {
-      'sections': [
-        for (final section in data['sections'] as List)
-          {
-            ...section as Map,
-            'comics': [
-              for (final comic in section['comics'] as List)
-                (comic as Map)['id'],
-            ],
-          },
-      ],
+      'sections': data['sections'],
     });
     return cachedHome(entry)!;
   }
@@ -222,15 +195,11 @@ class ExploreService implements Listenable {
         : _key(entry, ['seek', entry.target, selections, seek.toJson()]);
     final cached = cache.list(key);
     if (!forceRefresh && cached != null) {
-      return ComicPage.fromJson(entry.sourceId, {
-        ...cached,
-        'items': [
-          for (final id in cached['items'] as List)
-            if (cache.summary(ComicIdentity(entry.sourceId, id as String))
-                case final comic?)
-              comic.toJson(),
-        ],
-      }, pagination: cached['pagination'] as String);
+      return ComicPage.fromJson(
+        entry.sourceId,
+        cached,
+        pagination: cached['pagination'] as String,
+      );
     }
     final plugin = await _sources.load(entry.sourceId);
     final dynamicFilters = plugin.supports('getListFilters');
@@ -256,7 +225,6 @@ class ExploreService implements Listenable {
       data,
       pagination: plugin.pagination('getList'),
     );
-    _remember(entry.sourceId, data['items'] as List);
     if (forceRefresh &&
         entry.pagination != 'cursor' &&
         page == 1 &&
@@ -266,7 +234,7 @@ class ExploreService implements Listenable {
       cache.invalidateLists((candidate) => candidate.startsWith('$prefix,'));
     }
     cache.putList(key, entry.sourceId, {
-      'items': [for (final comic in result.items) comic.id],
+      'items': [for (final comic in result.items) comic.toJson()],
       'pagination': result.pagination,
       'totalPages': result.totalPages,
       'nextCursor': result.nextCursor,

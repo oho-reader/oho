@@ -100,9 +100,6 @@ class ComicsService {
     return (details: details, directory: directory);
   }
 
-  ComicSummary latest(ComicSummary summary) =>
-      cache?.resolve(summary) ?? summary;
-
   String _revision(String source) =>
       _sources?.model.categorySources
           .where((entry) => entry.id == source)
@@ -133,8 +130,7 @@ class ComicsService {
     if (summary.sourceId == 'local') {
       return ComicDetails((await _findLocal(summary.id)).summary);
     }
-    summary = latest(summary);
-    previousDetails = cache?.details(summary.identity) ?? previousDetails;
+    previousDetails = previousDetails ?? cache?.details(summary.identity);
     final epoch = cache?.comicEpoch(summary.identity);
     try {
       final plugin = await _plugin(summary.identity);
@@ -148,10 +144,10 @@ class ComicsService {
         data,
         previousDetails: previousDetails,
       );
-      cache?.remember(summary.sourceId, {
+      cache?.rememberDetails(summary.sourceId, {
         ...result.summary.toJson(),
         ...data,
-      }, details: true);
+      });
       return result;
     } on SourceException catch (error) {
       if (downloads?.forComic(summary.identity).isNotEmpty == true) {
@@ -313,20 +309,16 @@ class ComicsService {
       return cache!.details(comic)!;
     }
     final result = ComicDetails.merge(
-      cache?.summary(comic) ??
-          ComicSummary(
-            sourceId: comic.source,
-            id: comic.id,
-            title: comic.id,
-            readingMode: plugin.readingMode,
-          ),
+      ComicSummary(
+        sourceId: comic.source,
+        id: comic.id,
+        title: comic.id,
+        readingMode: plugin.readingMode,
+      ),
       data,
       previousDetails: cache?.details(comic),
     );
-    cache?.remember(comic.source, {
-      ...result.summary.toJson(),
-      ...data,
-    }, details: true);
+    cache?.rememberDetails(comic.source, {...result.summary.toJson(), ...data});
     return result;
   }
 
@@ -335,7 +327,6 @@ class ComicsService {
 
   /// Missing optional cover metadata is normal, not a source failure.
   Future<Uint8List?> cover(ComicSummary summary) async {
-    summary = latest(summary);
     if (summary.sourceId == 'local') {
       return (await chapter(
         summary.identity,
@@ -364,7 +355,7 @@ class ComicsService {
     }
     return (
       summary.identity.key,
-      latest(summary).coverUrl,
+      summary.coverUrl,
       _revision(summary.sourceId),
       cache?.sourceEpoch(summary.sourceId),
       cache?.comicEpoch(summary.identity),
@@ -374,7 +365,7 @@ class ComicsService {
 
   void touchThumbnail(ComicSummary summary) {
     if (downloads?.forComic(summary.identity).isNotEmpty == true) return;
-    cache?.touch(latest(summary), _revision(summary.sourceId));
+    cache?.touch(summary, _revision(summary.sourceId));
   }
 
   Uint8List? cachedThumbnail(ComicSummary summary) {
@@ -382,23 +373,12 @@ class ComicsService {
       return downloads!.cachedCover(summary.identity);
     }
     if (summary.sourceId == 'local') return null;
-    return cache?.peekCover(latest(summary), _revision(summary.sourceId));
+    return cache?.peekCover(summary, _revision(summary.sourceId));
   }
 
   /// Library thumbnails use published downloads when available, otherwise the
   /// source's cover resolver. Chapter caches alone only cover imported comics.
-  Future<Uint8List?> thumbnail(ComicSummary summary) async {
-    summary = latest(summary);
-    if (summary.sourceId == 'local') return cover(summary);
-    final offline = downloads?.forComic(summary.identity).firstOrNull;
-    if (offline != null) return downloads!.cover(offline);
-    final missing = summary.coverUrl == null || summary.coverUrl!.isEmpty;
-    final resolved =
-        missing && cache?.hasRecentDetails(summary.identity) != true
-        ? (await details(summary)).summary
-        : summary;
-    return cover(resolved);
-  }
+  Future<Uint8List?> thumbnail(ComicSummary summary) => cover(summary);
 
   static const galleryUnitId = '__gallery__';
 

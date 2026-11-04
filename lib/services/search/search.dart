@@ -108,9 +108,6 @@ class SearchService implements Listenable {
       ),
     }) as Map;
     _check(source);
-    for (final comic in data['items'] as List) {
-      cache?.remember(sourceId, comic as Map);
-    }
     return ComicPage.fromJson(
       sourceId,
       data,
@@ -123,7 +120,6 @@ class SearchService implements Listenable {
     final entry = _entries.where((entry) => entry.id == comic.sourceId).first;
     final shared = cache;
     if (shared != null) {
-      comic = shared.resolve(comic);
       return shared.cover(
         comic,
         entry.revision,

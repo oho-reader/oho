@@ -940,14 +940,6 @@ void validateComicMetadata(Map data) {
   if (data['listSubtitleTagGroup'] != null) {
     sourceString(data['listSubtitleTagGroup'], 'listSubtitleTagGroup');
   }
-  if (data['listHiddenTagGroups'] != null) {
-    for (final group in _list(
-      data['listHiddenTagGroups'],
-      'listHiddenTagGroups',
-    )) {
-      sourceString(group, 'listHiddenTagGroups entry');
-    }
-  }
   if (data['badge'] != null) {
     final badge = sourceObject(data['badge'], 'badge');
     sourceString(badge['text'], 'badge.text');

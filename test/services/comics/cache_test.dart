@@ -36,7 +36,7 @@ void main() {
       await cache.initialize();
       cache.syncSources({'source': 'v1'});
       cache.retain({comic('a').identity.key});
-      cache.remember('source', comic('a').toJson());
+      cache.rememberDetails('source', comic('a').toJson());
       cache.putList('explore', 'source', {
         'items': ['a'],
       });
@@ -60,7 +60,7 @@ void main() {
       addTearDown(restored.close);
       restored.syncSources({'source': 'v1'});
       expect(
-        restored.summary(comic('a').identity)?.coverUrl,
+        restored.details(comic('a').identity)?.summary.coverUrl,
         comic('a').coverUrl,
       );
       expect(restored.list('explore'), isNull);
@@ -123,7 +123,7 @@ void main() {
     await cache.flush();
     final covers = await directory
         .list()
-        .where((file) => !file.path.endsWith('.json'))
+        .where((file) => RegExp(r'[/\\][0-9a-f]{64}$').hasMatch(file.path))
         .toList();
     expect(covers, isEmpty);
     expect(calls, 1);
@@ -215,7 +215,7 @@ void main() {
     addTearDown(() => directory.delete(recursive: true));
     final cache = ComicCache(directory: directory);
     await cache.initialize();
-    cache.remember('source', comic('a').toJson());
+    cache.rememberDetails('source', comic('a').toJson());
     cache.putList('explore', 'source', {
       'items': ['a'],
     });
@@ -225,7 +225,7 @@ void main() {
     final restored = ComicCache(directory: directory);
     await restored.initialize();
     addTearDown(restored.close);
-    expect(restored.summary(comic('a').identity), isNull);
+    expect(restored.details(comic('a').identity), isNull);
     expect(restored.list('explore'), isNull);
     expect(
       await directory.list().where((f) => !f.path.endsWith('.json')).toList(),
@@ -248,7 +248,7 @@ void main() {
       addTearDown(() => directory.delete(recursive: true));
       final cache = ComicCache(directory: directory);
       await cache.initialize();
-      cache.remember('source', comic('a').toJson());
+      cache.rememberDetails('source', comic('a').toJson());
       var calls = 0;
       Future<Uint8List> fetch() async => Uint8List.fromList([++calls]);
       await cache.cover(comic('a'), 'v1', fetch);
@@ -271,7 +271,7 @@ void main() {
       final restored = ComicCache(directory: directory);
       await restored.initialize();
       addTearDown(restored.close);
-      expect(restored.summary(comic('a').identity), isNull);
+      expect(restored.details(comic('a').identity), isNull);
     },
   );
 
@@ -314,23 +314,28 @@ void main() {
     },
   );
 
-  test('Partial fresh metadata is shared without clearing omitted fields or other sources', () async {
-    final cache = ComicCache();
-    addTearDown(cache.close);
-    cache.remember('source', {
-      ...comic('a').toJson(),
-      'description': 'description',
-      'status': 'ongoing',
-    });
-    cache.remember('source', {'id': 'a', 'title': 'new title'});
-    expect(cache.resolve(comic('a')).title, 'new title');
-    expect(cache.resolve(comic('a')).coverUrl, comic('a').coverUrl);
-    expect(cache.details(comic('a').identity)?.description, 'description');
-    expect(cache.resolve(comic('a', source: 'other')).title, 'a');
-    cache.remember('source', {'id': 'a', 'coverUrl': null}, details: true);
-    expect(cache.resolve(comic('a')).coverUrl, isNull);
-    expect(cache.hasRecentDetails(comic('a').identity), isTrue);
-  });
+  test(
+    'Detail cache preserves omitted fields and isolates source identities',
+    () async {
+      final cache = ComicCache();
+      addTearDown(cache.close);
+      final identity = comic('a').identity;
+      cache.rememberDetails('source', {
+        ...comic('a').toJson(),
+        'description': 'description',
+        'status': 'ongoing',
+      });
+      cache.rememberDetails('source', {'id': 'a', 'title': 'new detail title'});
+      expect(cache.details(identity)!.summary.title, 'new detail title');
+      expect(cache.details(identity)!.summary.coverUrl, comic('a').coverUrl);
+      expect(cache.details(identity)!.description, 'description');
+      expect(cache.details(comic('a', source: 'other').identity), isNull);
+      cache.rememberDetails('source', {'id': 'a', 'coverUrl': null});
+      expect(cache.details(identity)!.summary.coverUrl, isNull);
+      expect(cache.details(identity)!.description, 'description');
+      expect(cache.details(identity)!.status, 'ongoing');
+    },
+  );
 
   test('LRU bounds cover bytes and failures remain retryable', () async {
     var now = DateTime(2026);
@@ -387,7 +392,7 @@ void main() {
     final cache = ComicCache();
     addTearDown(cache.close);
     cache.syncSources({'source': 'v1'});
-    cache.remember('source', comic('a').toJson());
+    cache.rememberDetails('source', comic('a').toJson());
     cache.putList('explore', 'source', {
       'items': ['a'],
     });
@@ -403,7 +408,7 @@ void main() {
       [2],
     );
     final changed = comic('a', url: 'https://covers/new');
-    cache.remember('source', changed.toJson());
+    cache.rememberDetails('source', changed.toJson());
     expect(
       await cache.cover(changed, 'v2', () async => Uint8List.fromList([3])),
       [3],

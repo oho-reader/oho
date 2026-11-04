@@ -130,27 +130,27 @@ void main() {
     expect(h.runtime.calls.where((call) => call.$1 == 'resolveImage'), isEmpty);
   });
 
-  test('Absent optional covers do not repeatedly resolve details across library services', () async {
-    final h = await UiSourceHarness.create();
-    addTearDown(h.close);
-    final cache = ComicCache();
-    addTearDown(cache.close);
-    final summary = ComicSummary(
-      sourceId: 'example.demo',
-      id: 'missing',
-      title: 'missing',
-    );
-    final first = ComicsService(sources: h.sources, cache: cache);
-    final second = ComicsService(sources: h.sources, cache: cache);
-    expect(await first.thumbnail(summary), isNull);
-    expect(await second.thumbnail(summary), isNull);
-    expect(
-      h.runtime.calls.where((call) => call.$1 == 'getComic'),
-      hasLength(1),
-    );
-  });
+  test(
+    'Absent optional covers never fetch details to fill a list snapshot',
+    () async {
+      final h = await UiSourceHarness.create();
+      addTearDown(h.close);
+      final cache = ComicCache();
+      addTearDown(cache.close);
+      final summary = ComicSummary(
+        sourceId: 'example.demo',
+        id: 'missing',
+        title: 'missing',
+      );
+      final first = ComicsService(sources: h.sources, cache: cache);
+      final second = ComicsService(sources: h.sources, cache: cache);
+      expect(await first.thumbnail(summary), isNull);
+      expect(await second.thumbnail(summary), isNull);
+      expect(h.runtime.calls.where((call) => call.$1 == 'getComic'), isEmpty);
+    },
+  );
 
-  test('Explore shares identity-only session snapshots but queries again after restart', () async {
+  test('Explore retains independent full session snapshots but queries again after restart', () async {
     final h = await UiSourceHarness.create();
     addTearDown(h.close);
     final directory = Directory('${h.directory.path}/comic-cache');
@@ -173,8 +173,8 @@ void main() {
     expect((await service.getPage(entry, 1)).items.single.title, '漫画列表1');
     expect((await service.getPage(entry, 2)).items.single.title, '漫画列表2');
     expect(h.runtime.calls.length, calls);
-    first.remember(entry.sourceId, {'id': '推荐', 'title': 'new title'});
-    expect(service.cachedHome(entry)!.first.comics.single.title, 'new title');
+    first.rememberDetails(entry.sourceId, {'id': '推荐', 'title': 'new title'});
+    expect(service.cachedHome(entry)!.first.comics.single.title, '漫画推荐');
     now = now.add(const Duration(minutes: 16));
     expect(service.homeStale(entry), isTrue);
     expect(service.pageStale(entry), isTrue);
@@ -193,7 +193,7 @@ void main() {
     addTearDown(next.dispose);
     expect(next.homeStale(entry), isTrue);
     expect(next.cachedHome(entry), isNull);
-    expect(restored.summary(ComicIdentity(entry.sourceId, '推荐')), isNull);
+    expect(restored.details(ComicIdentity(entry.sourceId, '推荐')), isNull);
     expect((await next.getPage(entry, 1)).items.single.title, '漫画列表1');
     expect(h.runtime.calls.length, greaterThan(calls));
   });
@@ -278,6 +278,6 @@ void main() {
       )).items.single.title,
       'new page 2',
     );
-    expect(cache.summary(ComicIdentity(entry.sourceId, '列表1'))!.title, '漫画列表1');
+    expect(cache.details(ComicIdentity(entry.sourceId, '列表1')), isNull);
   });
 }

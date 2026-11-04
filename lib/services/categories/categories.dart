@@ -100,9 +100,6 @@ class CategoryService implements Listenable {
       ),
     }) as Map;
     _check(entry.source);
-    for (final comic in data['items'] as List) {
-      cache?.remember(entry.source.id, comic as Map);
-    }
     return ComicPage.fromJson(
       entry.source.id,
       data,
@@ -114,7 +111,6 @@ class CategoryService implements Listenable {
     _check(entry.source);
     final shared = cache;
     if (shared != null) {
-      comic = shared.resolve(comic);
       return shared.cover(
         comic,
         entry.source.revision,

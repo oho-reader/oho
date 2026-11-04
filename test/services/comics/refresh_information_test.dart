@@ -56,10 +56,10 @@ void main() {
     await cache.initialize();
     addTearDown(cache.close);
     cache.retain({old.identity.key});
-    cache.remember(old.sourceId, {
+    cache.rememberDetails(old.sourceId, {
       ...old.toJson(),
       'description': 'Old description',
-    }, details: true);
+    });
     await cache.cover(old, '', () async => Uint8List.fromList([1]));
     final history = History(HistoryRepository(h.database));
     final later = ReadLater(ReadLaterRepository(h.database));
@@ -257,7 +257,7 @@ void main() {
         title: 'A',
         coverUrl: 'https://example.org/cover',
       );
-      cache.remember(comic.sourceId, comic.toJson());
+      cache.rememberDetails(comic.sourceId, comic.toJson());
       final started = Completer<void>();
       final stale = Completer<Uint8List>();
       final pending = cache.cover(comic, 'v1', () {

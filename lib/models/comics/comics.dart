@@ -102,7 +102,6 @@ class ComicSummary {
     this.coverUrl,
     this.subtitle,
     this.listSubtitleTagGroup,
-    this.listHiddenTagGroups = const [],
     this.footer,
     this.badge,
     this.rating,
@@ -119,9 +118,6 @@ class ComicSummary {
       coverUrl: data['coverUrl'] as String?,
       subtitle: data['subtitle'] as String?,
       listSubtitleTagGroup: data['listSubtitleTagGroup'] as String?,
-      listHiddenTagGroups: List<String>.from(
-        data['listHiddenTagGroups'] as List? ?? const [],
-      ),
       footer: data['footer'] as String?,
       badge: data['badge'] == null
           ? null
@@ -145,7 +141,6 @@ class ComicSummary {
 
   /// When set, lists use this group's translated labels instead of [subtitle].
   final String? listSubtitleTagGroup;
-  final List<String> listHiddenTagGroups;
   String? listSubtitle({String Function(ComicTag)? label}) {
     final group = listSubtitleTagGroup;
     if (group == null) return subtitle;
@@ -166,7 +161,6 @@ class ComicSummary {
     'coverUrl': coverUrl,
     'subtitle': subtitle,
     'listSubtitleTagGroup': listSubtitleTagGroup,
-    'listHiddenTagGroups': listHiddenTagGroups,
     'footer': footer,
     'badge': badge?.toJson(),
     'rating': rating?.toJson(),
