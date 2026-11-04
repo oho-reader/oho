@@ -87,7 +87,17 @@ class TranslationIndex {
       });
   final Map<String, String> metadata;
   final Map<String, Map<String, String>> names;
-  String? lookup(String namespace, String name) => names[namespace]?[name];
+  String? lookup(String namespace, String name) {
+    if (namespace != 'tag') return names[namespace]?[name];
+    // Some sites expose unqualified content tags. Do not invent a gender or
+    // match unrelated author/character names; only identical translations agree.
+    final matches = <String>{
+      for (final namespace in const ['female', 'male', 'mixed', 'other'])
+        if (names[namespace]?[name] case final String label) label,
+    };
+    return matches.length == 1 ? matches.single : null;
+  }
+
   Map<String, Object> toJson() => {'metadata': metadata, 'names': names};
 }
 
