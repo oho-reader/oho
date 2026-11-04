@@ -1,0 +1,175 @@
+import 'package:oho/ui/core/comics/list/list.dart';
+
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:oho/app/providers.dart';
+import 'package:oho/data/repositories/categories.dart';
+import 'package:oho/data/repositories/preferences/search_filters.dart';
+import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/source.dart';
+import 'package:oho/ui/categories/list_view_model.dart';
+import 'package:oho/ui/comic_detail/page.dart';
+import 'package:oho/ui/core/comics/cover.dart';
+import 'package:oho/ui/core/comics/filters.dart';
+import 'package:oho/ui/core/comics/list/item.dart';
+import 'package:oho/ui/core/comics/pagination.dart';
+import 'package:oho/ui/core/feedback/loading_overlay.dart';
+import 'package:oho/ui/core/feedback/page_error.dart';
+import 'package:oho/ui/core/comics/filter_sheet.dart';
+
+class CategoryListPage extends ConsumerStatefulWidget {
+  const CategoryListPage({super.key, required this.entry});
+  final CategoryEntry entry;
+
+  @override
+  ConsumerState<CategoryListPage> createState() => _CategoryListPageState();
+}
+
+class _CategoryListPageState extends ConsumerState<CategoryListPage> {
+  bool _filterEnabled = true;
+  CategoryEntry get entry => widget.entry;
+
+  @override
+  Widget build(BuildContext context) => ComicFilterBuilder(builder: _buildPage);
+
+  Widget _buildPage(BuildContext context, SearchFilterPreferences settings) {
+    final provider = categoryListViewModelProvider(entry);
+    final view = ref.watch(provider);
+    final state = view.pagination;
+    final controller = ref.read(provider.notifier);
+    final catalog = ref.watch(categoryCatalogProvider);
+    final page = state.current;
+    final items =
+        page?.items
+            .where((comic) => !_filterEnabled || !settings.hides(comic))
+            .toList() ??
+        <ComicSummary>[];
+    final source = catalog.value?.entries
+        .where((source) => source.id == entry.source.id)
+        .firstOrNull;
+    final currentEntry = source == null
+        ? entry
+        : CategoryEntry(source, entry.title, entry.target);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(entry.title),
+        actions: [
+          if (source != null)
+            IconButton(
+              tooltip: '筛选与排序',
+              icon: const Icon(Icons.tune),
+              onPressed: state.loading
+                  ? null
+                  : () async {
+                      final values = await showSourceFilters(
+                        context,
+                        groups: view.groups,
+                        values: view.filters,
+                        filterEnabled: _filterEnabled,
+                        matchCount:
+                            page?.items.where(settings.hides).length ?? 0,
+                      );
+                      if (mounted && values != null) {
+                        setState(() => _filterEnabled = values.filterEnabled);
+                        if (!mapEquals(values.values, view.filters)) {
+                          controller.setFilters(values.values);
+                        }
+                      }
+                    },
+            ),
+          IconButton(
+            tooltip: '刷新',
+            onPressed: state.loading ? null : controller.refresh,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: catalog.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => PageError(
+          message: '$error',
+          onRetry: () => ref.invalidate(categoryCatalogProvider),
+        ),
+        data: (catalog) => LoadingOverlay(
+          loading: state.loading,
+          error: state.error,
+          onRetry: controller.retry,
+          child: Column(
+            children: [
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: controller.refresh,
+                  child: page == null || page.items.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: const [],
+                        )
+                      : ComicList(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          key: PageStorageKey(
+                            'category-list/${entry.source.id}/${entry.title}/${state.index}/${state.generation}',
+                          ),
+                          entries: [
+                            for (final comic in items)
+                              ComicListEntry(
+                                id: comic.id,
+                                identity: comic.identity,
+                                title: comic.title,
+                                summary: comic,
+                                cover: _CategoryCover(
+                                  key: ValueKey(
+                                    '${comic.id}/${comic.coverUrl}',
+                                  ),
+                                  catalog: catalog!,
+                                  entry: currentEntry,
+                                  comic: comic,
+                                ),
+                                onOpen: () => openComicDetail(context, comic),
+                                useSourceMetadata: true,
+                              ),
+                          ],
+                        ),
+                ),
+              ),
+              ComicPaginationBar(
+                state: state,
+                onPrevious: controller.previous,
+                onNext: controller.next,
+                onJump: controller.jumpTo,
+                onSeek: controller.seek,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CategoryCover extends StatefulWidget {
+  const _CategoryCover({
+    super.key,
+    required this.catalog,
+    required this.entry,
+    required this.comic,
+  });
+  final CategoryRepository catalog;
+  final CategoryEntry entry;
+  final ComicSummary comic;
+  @override
+  State<_CategoryCover> createState() => _CategoryCoverState();
+}
+
+class _CategoryCoverState extends State<_CategoryCover> {
+  late final Future<Uint8List>? _bytes = widget.comic.coverUrl == null
+      ? null
+      : Future.sync(() => widget.catalog.readCover(widget.entry, widget.comic));
+  @override
+  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
+    future: _bytes,
+    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
+  );
+}

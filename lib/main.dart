@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-
-import 'app/bootstrap.dart';
+import 'package:oho/app/bootstrap.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();

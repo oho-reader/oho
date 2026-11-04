@@ -1,0 +1,182 @@
+import 'package:oho/data/repositories/comics/repository.dart';
+
+import 'dart:async';
+
+import 'package:oho/data/repositories/comics/chapter_directory.dart';
+import 'package:oho/domain/chapter.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:oho/app/providers.dart';
+import 'package:oho/data/repositories/downloads/repository.dart';
+import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/download.dart';
+
+final downloadsViewModelProvider = Provider.autoDispose
+    .family<DownloadsViewModel?, ComicSummary?>((ref, comic) {
+      final repository = ref.watch(downloadsProvider);
+      if (repository == null) return null;
+      final model = DownloadsViewModel(repository, comic);
+      ref.onDispose(model.dispose);
+      return model;
+    }, dependencies: [downloadsProvider]);
+
+class DownloadsViewModel extends ChangeNotifier {
+  DownloadsViewModel(this.repository, this.comic) {
+    _rebuild();
+    repository.queue.addListener(_changed);
+  }
+  final DownloadRepository repository;
+  final ComicSummary? comic;
+  late List<DownloadTask> tasks;
+  late List<ChapterDownloadInfo> contents;
+  late Map<String, List<ChapterDownloadInfo>> groups;
+  late List<List<ChapterDownloadInfo>> comicGroups;
+  late Map<String?, List<ChapterDownloadInfo>> chapterGroups;
+  late bool hasGroups;
+  late List<Object> chapterRows;
+  late Map<String, DownloadTask> pending;
+  String? get error => repository.error;
+  bool get networkAllowed => repository.networkAllowed;
+  bool get wifiOnly => repository.wifiOnly;
+  void _changed() {
+    _rebuild();
+    notifyListeners();
+  }
+
+  void _rebuild() {
+    tasks = repository.tasks
+        .where(
+          (task) =>
+              comic == null ||
+              task.content.comic.identity.key == comic!.identity.key,
+        )
+        .toList();
+    contents = tasks.map((task) => task.content).toList()
+      ..sort((a, b) => a.chapter.order.compareTo(b.chapter.order));
+    groups = <String, List<ChapterDownloadInfo>>{};
+    for (final content in contents) {
+      groups.putIfAbsent(content.comic.identity.key, () => []).add(content);
+    }
+    comicGroups = groups.values.toList();
+    chapterGroups = <String?, List<ChapterDownloadInfo>>{};
+    for (final content in contents) {
+      (chapterGroups[content.chapter.groupId] ??= []).add(content);
+    }
+    hasGroups = chapterGroups.keys.any((id) => id != null);
+    chapterRows = <Object>[
+      for (final group in chapterGroups.values) ...[
+        if (hasGroups) group.first.chapter.group ?? '默认',
+        ...group,
+      ],
+    ];
+    pending = {for (final task in tasks) task.id: task};
+  }
+
+  Future<void> controlAll(bool pause) async {
+    for (final task in List<DownloadTask>.of(tasks)) {
+      if (pause) {
+        await repository.pause(task.id);
+      } else {
+        await repository.resume(task.id);
+      }
+    }
+  }
+
+  Future<void> pause(String id) => repository.pause(id);
+  Future<void> resume(String id) => repository.resume(id);
+  Future<void> cancel(String id) => repository.cancel(id);
+  @override
+  void dispose() {
+    repository.queue.removeListener(_changed);
+    super.dispose();
+  }
+}
+
+class ChapterDownloadsViewModel extends ChangeNotifier {
+  ChapterDownloadsViewModel(this.comic, this.directory, this.downloads) {
+    downloads.queue.addListener(_changed);
+    unawaited(load());
+  }
+  static Future<void> enqueueGallery(
+    DownloadRepository downloads,
+    ComicSummary comic,
+  ) => downloads.enqueue(comic, [
+    ChapterInfo(
+      id: ComicRepository.galleryUnitId,
+      title: comic.title,
+      order: 0,
+    ),
+  ]);
+  final ComicSummary comic;
+  final ChapterDirectory directory;
+  final DownloadRepository downloads;
+  bool _disposed = false;
+  void _changed() {
+    if (!_disposed) notifyListeners();
+  }
+
+  void _change(VoidCallback action) {
+    action();
+    _changed();
+  }
+
+  final selected = <String>{};
+  String? selectedGroup;
+  bool hasSelectedGroup = false;
+  String? get group =>
+      hasSelectedGroup ? selectedGroup : directory.groups.keys.firstOrNull;
+  List<ChapterInfo> get visible => directory.groupItems(group);
+  bool loading = false;
+  bool saving = false;
+  Object? error;
+
+  bool available(ChapterInfo chapter) =>
+      !downloads.contains(comic.identity, chapter.id) &&
+      !downloads.pending(comic.identity, chapter.id);
+
+  Iterable<ChapterInfo> get selectedChapters => directory.items.where(
+    (chapter) => selected.contains(chapter.id) && available(chapter),
+  );
+
+  Future<void> load() async {
+    if (loading) return;
+    _change(() {
+      loading = true;
+      error = null;
+    });
+    try {
+      await directory.loadNext();
+      if (!_disposed && directory.hasGroups) {
+        await directory.loadAll();
+      }
+    } catch (failure) {
+      if (!_disposed) error = failure;
+    } finally {
+      if (!_disposed) _change(() => loading = false);
+    }
+  }
+
+  Future<bool> save() async {
+    if (saving) return false;
+    saving = true;
+    _changed();
+    try {
+      await downloads.enqueue(comic, selectedChapters);
+      return true;
+    } catch (failure) {
+      if (!_disposed) {
+        error = failure;
+        saving = false;
+        _changed();
+      }
+      return false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    downloads.queue.removeListener(_changed);
+    super.dispose();
+  }
+}

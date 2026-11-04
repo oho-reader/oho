@@ -1,24 +1,23 @@
 import 'package:material_ui/material_ui.dart';
-
-import '../ui/category/category_page.dart';
-import '../ui/category/category_settings_page.dart';
-import '../ui/explore/explore_page.dart';
-import '../ui/explore/explore_settings_page.dart';
-import '../ui/home/home_page.dart';
-import '../ui/home/home_settings_page.dart';
-import '../ui/shared/main_page_actions.dart';
-import '../ui/search/search_settings_page.dart';
-import '../ui/downloads/download_settings_page.dart';
-import '../ui/favorites/favorites_page.dart';
-import '../ui/history/history_page.dart';
-import '../ui/read_later/read_later_page.dart';
-import '../ui/local/local_page.dart';
-import '../ui/settings/settings_page.dart';
-import '../ui/settings/about_page.dart';
-import '../ui/settings/app_settings_page.dart';
-import '../ui/reader/reader_settings_page.dart';
-import '../ui/sources/sources_page.dart';
-import '../ui/theme/theme_settings_page.dart';
+import 'package:oho/ui/categories/page.dart';
+import 'package:oho/ui/settings/categories.dart';
+import 'package:oho/ui/settings/downloads.dart';
+import 'package:oho/ui/explore/page.dart';
+import 'package:oho/ui/settings/explore.dart';
+import 'package:oho/ui/favorites/page.dart';
+import 'package:oho/ui/history_page.dart';
+import 'package:oho/ui/home_page.dart';
+import 'package:oho/ui/settings/home.dart';
+import 'package:oho/ui/local/page.dart';
+import 'package:oho/ui/read_later_page.dart';
+import 'package:oho/ui/settings/reader.dart';
+import 'package:oho/ui/settings/search.dart';
+import 'package:oho/ui/settings/about.dart';
+import 'package:oho/ui/settings/app.dart';
+import 'package:oho/ui/settings/page.dart';
+import 'package:oho/ui/navigation.dart';
+import 'package:oho/ui/sources/page.dart';
+import 'package:oho/ui/settings/theme.dart';
 
 // Stable identities; display order is determined by the shell's tab list.
 enum AppTab {

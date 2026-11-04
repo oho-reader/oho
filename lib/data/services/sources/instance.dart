@@ -1,0 +1,363 @@
+import 'package:cookie_jar/cookie_jar.dart';
+import 'package:flutter/foundation.dart';
+import 'package:oho/data/services/database/sources.dart';
+import 'package:oho/data/services/sources/contract/results.dart';
+import 'package:oho/data/services/sources/contract/runtime.dart';
+import 'package:oho/data/services/sources/contract/settings.dart';
+import 'package:oho/data/services/sources/host.dart';
+import 'package:oho/data/services/sources/host_storage.dart';
+import 'package:oho/data/services/sources/secrets.dart';
+import 'package:oho/domain/source.dart';
+import 'package:oho/domain/source_constraints.dart';
+
+/// A loaded source; all consumers call through this interface, never the engine.
+class SourceInstance {
+  SourceInstance._(this.manifest, this._runtime, this._host, this._storage);
+  static Future<SourceInstance> create(
+    SourceManifest manifest,
+    String script, {
+    required SourcesStore store,
+    required SourceSecrets secrets,
+    required CookieJar cookies,
+    required SourceRuntimeFactory runtimeFactory,
+    SourceInteraction? interact,
+    SourceHostCall? composeImage,
+  }) async {
+    final id = manifest.id;
+    final storage = SourceHostStorage(id, store, secrets);
+    var ready = false;
+    final host = SourceHost(
+      cookies: cookies,
+      interact: interact == null
+          ? null
+          : (_, args, cancelled) => interact(id, args, cancelled),
+      composeImage: composeImage,
+      onLog: (message) => debugPrint('[source:$id] $message'),
+      read: storage.read,
+      write: storage.write,
+    );
+    SourceRuntime? runtime;
+    try {
+      runtime = await runtimeFactory(script, (method, args) {
+        if (!ready) {
+          throw const SourceException('notReady', 'Source is not active');
+        }
+        return host.call(method, args);
+      });
+      final description = runtime.description;
+      validateSourceDescription(description);
+      storage.declarations = {
+        for (final value in description['settings'] as List)
+          (value as Map)['key'] as String: Map<String, Object?>.from(value),
+      };
+      ready = true;
+      return SourceInstance._(manifest, runtime, host, storage);
+    } catch (_) {
+      try {
+        await runtime?.close();
+      } finally {
+        await host.close();
+      }
+      rethrow;
+    }
+  }
+
+  final SourceManifest manifest;
+  final SourceRuntime _runtime;
+  final SourceHost _host;
+  final SourceHostStorage _storage;
+
+  void configureSettings(List<Map<String, Object?>> settings) =>
+      _storage.declarations = {
+        for (final setting in settings) setting['key'] as String: setting,
+      };
+
+  Future<Object?> openWebView(Map<String, Object?> args) =>
+      _host.call('webview.open', args);
+
+  Future<Object?> settingValue(String key) =>
+      _host.call('settings.get', {'key': key});
+  bool _closed = false;
+  bool get isClosed => _closed;
+  Map<String, Object?> get description =>
+      Map.unmodifiable(_runtime.description);
+  String pagination(String method) => sourcePagination(description, method);
+  String get readingMode => description['readingMode'] as String? ?? 'chapters';
+  Map<String, Object?> pageArguments(
+    String method,
+    int page, {
+    String? cursor,
+    Map<String, Object?>? seek,
+  }) {
+    final mode = pagination(method);
+    if (seek != null) {
+      final args = <String, Object?>{'seek': seek};
+      if (cursor != null) args['cursor'] = cursor;
+      validateSourceListRequest(method, args, pagination: mode);
+      return args;
+    }
+    if (page < 1 ||
+        (mode == 'cursor' && page > 1 && cursor == null) ||
+        (mode == 'page' && cursor != null) ||
+        (cursor != null && cursor.isEmpty)) {
+      throw const SourceException('invalidData', 'Invalid page/cursor request');
+    }
+    return mode == 'cursor' ? {'cursor': cursor} : {'page': page};
+  }
+
+  bool supports(String method) =>
+      (_runtime.description['methods'] as List).contains(method);
+
+  Future<Object?> call(
+    String method, [
+    Map<String, Object?> args = const {},
+  ]) async {
+    if (_closed) {
+      throw const SourceException('runtimeClosed', 'Source is closed');
+    }
+    if (!sourceMethods.contains(method) || !supports(method)) {
+      throw SourceException('unsupported', 'Source does not implement $method');
+    }
+    try {
+      validateSourceListRequest(method, args, pagination: pagination(method));
+      final value = await _runtime.invoke(method, args);
+      validateSourceResult(method, value, pagination: pagination(method));
+      if ({
+            'search',
+            'getList',
+            'getFavoriteComics',
+            'getChapters',
+            'getThumbnails',
+          }.contains(method) &&
+          value is Map &&
+          value['nextCursor'] != null &&
+          value['nextCursor'] == args['cursor']) {
+        throw const SourceException('invalidData', 'Repeated cursor');
+      }
+      if (method == 'transformImage' && value is! Uint8List) {
+        throw const SourceException(
+          'invalidData',
+          'transformImage must return Uint8Array',
+        );
+      }
+      // Apply the source default only to new summaries. Detail omission must
+      // preserve the list's per-comic override during ComicDetails.merge.
+      Map<String, Object?> summary(Object? raw) {
+        final data = sourceObject(raw, 'comic');
+        _checkReadingMode(data['readingMode'] as String? ?? readingMode);
+        return {
+          'readingMode': readingMode,
+          ...data,
+          if (data['readingMode'] == null) 'readingMode': readingMode,
+        };
+      }
+
+      if ({'search', 'getList', 'getFavoriteComics'}.contains(method)) {
+        final data = sourceObject(value, 'comic page');
+        return {
+          ...data,
+          'items': [for (final item in data['items'] as List) summary(item)],
+        };
+      }
+      if (method == 'getHome') {
+        final data = sourceObject(value, 'home');
+        return {
+          ...data,
+          'sections': [
+            for (final raw in data['sections'] as List)
+              {
+                ...sourceObject(raw, 'section'),
+                'comics': [
+                  for (final item in (raw as Map)['comics'] as List)
+                    summary(item),
+                ],
+              },
+          ],
+        };
+      }
+      if (method == 'getComic') {
+        final data = sourceObject(value, 'comic');
+        if (data.containsKey('readingMode')) {
+          _checkReadingMode(data['readingMode'] as String? ?? readingMode);
+        }
+        return {
+          ...data,
+          if (data.containsKey('readingMode') && data['readingMode'] == null)
+            'readingMode': readingMode,
+          if (data['related'] != null)
+            'related': [
+              for (final item in data['related'] as List) summary(item),
+            ],
+        };
+      }
+      return value;
+    } on SourceException catch (error) {
+      if ({'runtimeClosed', 'timeout'}.contains(error.code)) await close();
+      rethrow;
+    }
+  }
+
+  void _checkReadingMode(String mode) {
+    if (mode == 'gallery'
+        ? !supports('getGallery')
+        : !(supports('getChapters') && supports('getChapter'))) {
+      throw const SourceException(
+        'invalidData',
+        'Comic readingMode needs matching hooks',
+      );
+    }
+  }
+
+  // Bound thumbnail downloads so a long list cannot exhaust the host's slots.
+  final _coverSlots = List.generate(4, (_) => Future<void>.value());
+  int _nextCoverSlot = 0;
+
+  Future<Uint8List> readCover(String url) {
+    final slot = _nextCoverSlot++ % _coverSlots.length;
+    final result = _coverSlots[slot].then((_) async {
+      if (_closed) {
+        throw const SourceException('runtimeClosed', 'Source is closed');
+      }
+      final request = supports('resolveCover')
+          ? Map<String, Object?>.from(
+              await call('resolveCover', {'url': url}) as Map,
+            )
+          : <String, Object?>{'url': url};
+      return _readImageRequest(request);
+    });
+    _coverSlots[slot] = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return result;
+  }
+
+  /// Thumbnail requests use source cookies/headers but never body recovery hooks.
+  Future<Uint8List> readThumbnail(Map<String, Object?> request) {
+    validateImageRequest(request);
+    if (request['transform'] != null) {
+      throw const SourceException('invalidData', '缩略图只允许声明图像和裁切');
+    }
+    return _transportImage(request);
+  }
+
+  /// Resolve once; only recoverable transport failures reach onImageError.
+  Future<Uint8List> readImage(Map<String, Object?> args) async {
+    var request = Map<String, Object?>.from(
+      await call('resolveImage', args) as Map,
+    );
+    Uint8List bytes;
+    Object? original;
+    for (var attempt = 0; ; attempt++) {
+      try {
+        bytes = await _transportImage(request);
+        break;
+      } on SourceException catch (error) {
+        original ??= error;
+        if (attempt >= 3 ||
+            !supports('onImageError') ||
+            !{
+              'networkError',
+              'timeout',
+              'imageServerError',
+            }.contains(error.code)) {
+          rethrow;
+        }
+        final replacement = await call('onImageError', {
+          ...args,
+          'request': request,
+          'error': {
+            ...error.toJson(),
+            if (error is _ImageHttpException) 'status': error.status,
+          },
+          'attempt': attempt + 1,
+        });
+        if (replacement == null) throw original;
+        final next = Map<String, Object?>.from(replacement as Map);
+        if (!next.containsKey('retryContext') &&
+            request.containsKey('retryContext')) {
+          next['retryContext'] = request['retryContext'];
+        }
+        request = next;
+      }
+    }
+    return _transformImage(bytes, request);
+  }
+
+  Future<Uint8List> _transportImage(Map<String, Object?> request) async {
+    final response = await _host.call('http.request', {
+      'url': request['url'],
+      'headers': request['headers'],
+      'responseType': 'bytes',
+    }) as Map;
+    final status = response['status'] as int;
+    if (status < 200 || status >= 300) {
+      throw _ImageHttpException(status);
+    }
+    return response['body'] as Uint8List;
+  }
+
+  Future<Uint8List> _transformImage(
+    Uint8List bytes,
+    Map<String, Object?> request,
+  ) async {
+    if (request['transform'] != null) {
+      return await call('transformImage', {
+        'bytes': bytes,
+        'context': request['transform'],
+      }) as Uint8List;
+    }
+    return bytes;
+  }
+
+  Future<Uint8List> _readImageRequest(Map<String, Object?> request) async =>
+      _transformImage(await _transportImage(request), request);
+
+  Future<List<Map<String, Object?>>> settings() async {
+    final value = supports('getSettings')
+        ? await call('getSettings')
+        : description['settings'];
+    return parseSourceSettings(value);
+  }
+
+  /// Fresh per call. The source may cache remotely loaded declarations itself.
+  Future<List<SearchFilter>> listFilters(
+    Map<String, Object?> target, {
+    List<SearchFilter>? fallback,
+  }) async {
+    final value = supports('getListFilters')
+        ? await call('getListFilters', {'target': target})
+        : null;
+    if (value == null) {
+      return fallback ??
+          [
+            for (final item in description['listFilters'] as List? ?? [])
+              SearchFilter(sourceObject(item, 'filter')),
+          ];
+    }
+    return [
+      for (final item in value as List)
+        SearchFilter(sourceObject(item, 'filter')),
+    ];
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    _host.cancelInteraction();
+    try {
+      await _runtime.close();
+    } finally {
+      await _host.close();
+    }
+  }
+}
+
+class _ImageHttpException extends SourceException {
+  _ImageHttpException(this.status)
+    : super(
+        status >= 500 && status <= 599 ? 'imageServerError' : 'requestFailed',
+        'Image HTTP $status',
+      );
+  final int status;
+}

@@ -1,0 +1,88 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
+import 'package:oho/data/services/preferences.dart';
+import 'package:oho/domain/reader.dart';
+
+/// Owns the loaded settings and serializes writes to its own storage key.
+class ReaderPreferences extends ChangeNotifier {
+  ReaderPreferences._(this._store, this._settings, this._errorMessage);
+
+  static const storageKey = 'reader.settings';
+  final PreferencesStore _store;
+  ReaderSettings _settings;
+  String? _errorMessage;
+  Future<void> _pendingWrite = Future.value();
+  bool _disposed = false;
+
+  ReaderSettings get settings => _settings;
+  String? get errorMessage => _errorMessage;
+
+  static Future<ReaderPreferences> load([PreferencesStore? store]) async {
+    store ??= PreferencesStore();
+    try {
+      final values = await store.getAll(allowList: {storageKey});
+      ReaderSettings settings = const ReaderSettings();
+      final raw = values[storageKey];
+      if (raw is String) {
+        try {
+          final json = jsonDecode(raw);
+          if (json is Map<String, dynamic>) {
+            settings = ReaderSettings.fromJson(json);
+          }
+        } on FormatException {
+          // Invalid saved data falls back without changing unrelated settings.
+        }
+      }
+      return ReaderPreferences._(store, settings, null);
+    } catch (error, stack) {
+      debugPrint('读取阅读器设置失败：$error\n$stack');
+      return ReaderPreferences._(
+        store,
+        const ReaderSettings(),
+        '读取阅读器设置失败，已使用默认设置',
+      );
+    }
+  }
+
+  Future<void> setMode(ReadingMode mode) =>
+      _update(ReaderSettings(mode: mode, preloadPages: _settings.preloadPages));
+
+  Future<void> setPreloadPages(int count) {
+    if (count < 0 || count > ReaderSettings.maxPreloadPages) {
+      throw ArgumentError.value(count, 'count', '不支持的预加载页数');
+    }
+    return _update(ReaderSettings(mode: _settings.mode, preloadPages: count));
+  }
+
+  Future<void> _update(ReaderSettings next) {
+    if (_disposed) throw StateError('ReaderPreferences is disposed');
+    _settings = next;
+    _errorMessage = null;
+    notifyListeners();
+    // A slower earlier write must never overwrite a newer choice.
+    return _pendingWrite = _pendingWrite.then((_) async {
+      try {
+        await _store.setString(storageKey, jsonEncode(next.toJson()));
+        if (!_disposed && identical(_settings, next)) {
+          _errorMessage = null;
+          notifyListeners();
+        }
+      } catch (error, stack) {
+        debugPrint('保存阅读器设置失败：$error\n$stack');
+        if (!_disposed) {
+          _errorMessage = '未能保存阅读器设置，重启后可能丢失';
+          notifyListeners();
+        }
+      }
+    });
+  }
+
+  Future<void> get saved => _pendingWrite;
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}

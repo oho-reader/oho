@@ -1,0 +1,46 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:oho/domain/settings.dart';
+
+/// Shares platform colors and palette resolution with the theme previews.
+class AppColorSchemes extends InheritedWidget {
+  const AppColorSchemes({
+    super.key,
+    this.lightDynamic,
+    this.darkDynamic,
+    required super.child,
+  });
+
+  final ColorScheme? lightDynamic;
+  final ColorScheme? darkDynamic;
+
+  static AppColorSchemes of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppColorSchemes>()!;
+
+  ColorScheme resolve(ThemePalette palette, Brightness brightness) {
+    if (palette == ThemePalette.dynamicColors) {
+      final dynamicScheme = brightness == Brightness.dark
+          ? darkDynamic
+          : lightDynamic;
+      if (dynamicScheme != null) return dynamicScheme;
+    }
+    return ColorScheme.fromSeed(
+      seedColor: Color(palette.seed ?? ThemePalette.pink.seed!),
+      brightness: brightness,
+    );
+  }
+
+  @override
+  bool updateShouldNotify(AppColorSchemes oldWidget) =>
+      lightDynamic != oldWidget.lightDynamic ||
+      darkDynamic != oldWidget.darkDynamic;
+}
+
+ThemeData buildAppTheme(ColorScheme colors) => ThemeData(
+  colorScheme: colors,
+  appBarTheme: AppBarThemeData(
+    backgroundColor: colors.surfaceContainer,
+    foregroundColor: colors.onSurface,
+    surfaceTintColor: Colors.transparent,
+    scrolledUnderElevation: 0,
+  ),
+);

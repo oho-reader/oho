@@ -1,10 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
-
-import '../../models/reader/reader.dart';
-import '../../services/reader/cache.dart';
-import 'image.dart';
-import 'zoom.dart';
+import 'package:oho/domain/reader.dart';
+import 'package:oho/ui/reader/page_image.dart';
+import 'package:oho/ui/reader/image_cache.dart';
+import 'package:oho/ui/reader/zoom.dart';
 
 /// Owns page positioning and gestures for all reading modes.
 ///
@@ -23,7 +22,7 @@ class ReaderViewport extends StatefulWidget {
     this.onPositionChanged,
   });
 
-  final ReaderCache cache;
+  final ChapterImageCache cache;
   final ReadingMode mode;
   final int pageIndex;
   final ValueChanged<int> onPageChanged;

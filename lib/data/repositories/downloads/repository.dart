@@ -1,0 +1,588 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:oho/data/repositories/comics/chapter_directory.dart';
+import 'package:oho/data/repositories/downloads/queue.dart';
+import 'package:oho/data/repositories/sources/repository.dart';
+import 'package:oho/data/services/downloads/covers.dart';
+import 'package:oho/data/services/downloads/files.dart';
+import 'package:oho/domain/chapter.dart';
+import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/download.dart';
+import 'package:oho/domain/source.dart';
+
+/// Owns durable queue, private checkpoints and published offline chapters.
+/// All mutations (including file commits) are serialized; network work never
+/// holds that lock. Revision checks discard late results after pause/cancel.
+class DownloadRepository implements Listenable {
+  DownloadRepository(
+    this.queue,
+    Directory directory, {
+    required this.sources,
+    Future<void> Function(Uint8List)? validateImage,
+    Future<void> Function(Duration)? retryDelay,
+  }) : _files = DownloadFiles(directory),
+       _validateImage = validateImage ?? validateDownloadedImage,
+       _retryDelay = retryDelay ?? Future<void>.delayed;
+
+  /// Owned by this service; disposed only after workers and mutations settle.
+  final DownloadQueue queue;
+  @override
+  void addListener(VoidCallback listener) => queue.addListener(listener);
+  @override
+  void removeListener(VoidCallback listener) => queue.removeListener(listener);
+
+  static const wifiKey = DownloadQueue.wifiKey;
+  final DownloadFiles _files;
+  final SourceRepository sources;
+  late final _covers = DownloadCovers(
+    Directory(p.join(_files.directory.path, 'covers')),
+  );
+  final Future<void> Function(Uint8List) _validateImage;
+  final Future<void> Function(Duration) _retryDelay;
+  VoidCallback? _wakePages;
+  List<DownloadTask> get _tasks => queue.tasks;
+  List<ChapterDownloadInfo> get _chapters => queue.chapters;
+  final _revisions = Expando<int>();
+  int _revision(DownloadTask task) => _revisions[task] ?? 0;
+  void _invalidate(DownloadTask task) {
+    _revisions[task] = _revision(task) + 1;
+    _wakePages?.call();
+  }
+
+  Future<void>? _mutations;
+  Future<void>? _closing;
+  Future<void>? _worker;
+  StreamSubscription<List<ConnectivityResult>>? _networkSubscription;
+  bool get _wifiOnly => queue.wifiOnly;
+  bool get _connected => queue.connected;
+  set _connected(bool value) => queue.connected = value;
+  bool get _wifi => queue.wifi;
+  set _wifi(bool value) => queue.wifi = value;
+  bool _closed = false;
+  String? get _error => queue.error;
+  set _error(String? value) => queue.error = value;
+  List<DownloadTask> get tasks => List.unmodifiable(_tasks);
+  List<ChapterDownloadInfo> get chapters => List.unmodifiable(_chapters);
+  bool get wifiOnly => _wifiOnly;
+  int get concurrency => queue.concurrency;
+  bool get networkAllowed => _connected && (!_wifiOnly || _wifi);
+  String? get error => _error;
+
+  List<ChapterDownloadInfo> forComic(ComicIdentity comic) =>
+      queue.forComic(comic);
+
+  ChapterDirectory directory(ComicIdentity comic) => ChapterDirectory(
+    (_) async => {
+      'items': [
+        for (final content in forComic(comic)) content.chapter.toJson(),
+      ],
+      'nextCursor': null,
+    },
+  );
+
+  Uint8List? cachedCover(ComicIdentity comic) => _covers.cached(comic);
+
+  Future<Uint8List?> cover(ChapterDownloadInfo content) =>
+      _covers.read(content.comic.identity);
+
+  /// Serialize artwork replacement with queue mutations. If committing library
+  /// metadata fails, restore the previous offline artwork as well.
+  Future<void> replaceCover(
+    ComicIdentity comic,
+    Uint8List? bytes,
+    Future<void> Function() commit,
+  ) => _command(() async {
+    final owned =
+        forComic(comic).isNotEmpty ||
+        _tasks.any((task) => task.content.comic.identity.key == comic.key);
+    final previous = owned ? await _covers.read(comic) : null;
+    if (owned) await _covers.save(comic, bytes);
+    try {
+      await commit();
+    } catch (_) {
+      if (owned) await _covers.save(comic, previous);
+      rethrow;
+    }
+    if (owned) _changed();
+  });
+
+  Future<void> _retainCovers() => _covers.retain({
+    for (final task in _tasks) task.content.comic.identity.key,
+    for (final chapter in _chapters) chapter.comic.identity.key,
+  });
+
+  /// Offline previews validate only the requested local page, not the whole book.
+  Future<Uint8List> thumbnail(
+    ChapterDownloadInfo content,
+    int pageIndex,
+  ) async {
+    RangeError.checkValueInInterval(pageIndex, 0, content.pageCount - 1);
+    final bytes = await _files.read(content.id, pageIndex);
+    await _validateImage(bytes);
+    return bytes;
+  }
+
+  bool contains(ComicIdentity comic, String chapterId) =>
+      queue.contains(comic, chapterId);
+  bool pending(ComicIdentity comic, String chapterId) =>
+      queue.pending(comic, chapterId);
+
+  Future<T> _command<T>(Future<T> Function() action) {
+    if (_closed) {
+      return Future.error(StateError('DownloadRepository is closed'));
+    }
+    return _serialize(() {
+      if (_closed) throw StateError('DownloadRepository is closed');
+      return action();
+    });
+  }
+
+  Future<T> _serialize<T>(Future<T> Function() action) {
+    final result = (_mutations ?? Future<void>.value()).then((_) => action());
+    late final Future<void> tail;
+    tail = result
+        .then<void>((_) {}, onError: (Object _, StackTrace _) {})
+        .whenComplete(() {
+          if (identical(_mutations, tail)) _mutations = null;
+        });
+    _mutations = tail;
+    return result;
+  }
+
+  void _changed() {
+    if (!_closed) queue.changed();
+  }
+
+  Future<void> _removeFiles(String id) => _files.remove(id);
+  Future<int> _count(ChapterDownloadInfo content) =>
+      _files.count(content.id, content.pageCount);
+
+  Future<void> _save(DownloadTask task) => queue.saveTask(task);
+
+  Future<void> initialize({bool monitorNetwork = true}) async {
+    if (_closed) throw StateError('DownloadRepository is closed');
+    await _files.create();
+    await queue.restore();
+    for (final task in _tasks) {
+      queue.updateTask(task, completed: await _count(task.content));
+      await _save(task);
+    }
+    final ids = {
+      'covers',
+      ..._tasks.map((t) => t.id),
+      ..._chapters.map((c) => c.id),
+    };
+    await _files.retain(ids);
+    await _retainCovers();
+    if (monitorNetwork) {
+      final connectivity = Connectivity();
+      _networkSubscription = connectivity.onConnectivityChanged.listen(
+        _networkChanged,
+        onError: (Object _) => updateNetwork(connected: false, wifi: false),
+      );
+      _networkChanged(await connectivity.checkConnectivity());
+    }
+    _changed();
+  }
+
+  void _networkChanged(List<ConnectivityResult> results) => updateNetwork(
+    connected: results.any((r) => r != ConnectivityResult.none),
+    wifi: results.contains(ConnectivityResult.wifi),
+  );
+
+  void updateNetwork({required bool connected, required bool wifi}) {
+    if (_closed) return;
+    final wasAllowed = networkAllowed;
+    _connected = connected;
+    _wifi = wifi;
+    if (wasAllowed && !networkAllowed) {
+      for (final task in _tasks) {
+        _invalidate(task);
+      }
+    }
+    _changed();
+    _pump();
+  }
+
+  Future<void> setWifiOnly(bool value) => _command(() async {
+    await queue.setWifiOnly(value);
+    for (final task in _tasks) {
+      _invalidate(task);
+    }
+    _changed();
+    _pump();
+  });
+
+  Future<void> setConcurrency(int value) => _command(() async {
+    await queue.setConcurrency(value);
+    _changed();
+    _wakePages?.call();
+  });
+
+  Future<void> enqueue(ComicSummary comic, Iterable<ChapterInfo> chapters) =>
+      _command(() async {
+        final ordered = chapters.toList()
+          ..sort((a, b) => a.order.compareTo(b.order));
+        for (final chapter in ordered) {
+          if (contains(comic.identity, chapter.id) ||
+              pending(comic.identity, chapter.id)) {
+            continue;
+          }
+          final random = Random.secure();
+          final id = List.generate(
+            16,
+            (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+          ).join();
+          final task = DownloadTask(
+            ChapterDownloadInfo(id, comic, chapter, 0),
+            DownloadState.queued,
+          );
+          await _save(task);
+        }
+        _changed();
+        _pump();
+      });
+
+  Future<void> pause([String? id]) => _command(() async {
+    for (final task in _tasks.where((t) => id == null || t.id == id)) {
+      _invalidate(task);
+      queue.updateTask(task, state: DownloadState.paused);
+      await _save(task);
+    }
+    _changed();
+  });
+  Future<void> resume([String? id]) => _command(() async {
+    _error = null;
+    for (final task in _tasks.where((t) => id == null || t.id == id)) {
+      if (task.state == DownloadState.downloading ||
+          task.state == DownloadState.queued) {
+        continue;
+      }
+      _invalidate(task);
+      queue.updateTask(task, state: DownloadState.queued, clearError: true);
+      await _save(task);
+    }
+    _changed();
+    _pump();
+  });
+  Future<void> cancel(String id) => _command(() async {
+    final task = _tasks.where((t) => t.id == id).firstOrNull;
+    if (task == null) return;
+    await queue.removeTask(id);
+    _invalidate(task);
+    await _removeFiles(id);
+    await _retainCovers();
+    _changed();
+  });
+  Future<void> cancelSource(String source) async {
+    for (final id
+        in _tasks
+            .where((t) => t.content.comic.sourceId == source)
+            .map((t) => t.id)
+            .toList()) {
+      await cancel(id);
+    }
+  }
+
+  Future<void> deleteChapters(Set<String> ids) => _command(() async {
+    final selected = _chapters.where((c) => ids.contains(c.id)).toList();
+    await queue.removeChapters(selected.map((c) => c.id).toSet());
+    _changed();
+    for (final content in selected) {
+      await _removeFiles(content.id);
+    }
+    await _retainCovers();
+  });
+
+  /// Opening is metadata-only; missing or corrupt pages fail when read/decoded.
+  Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {
+    final content = forComic(comic)
+        .where((c) => c.chapter.id == chapterId)
+        .firstOrNull;
+    if (content == null) throw StateError('本地没有完整下载此章节');
+    return _files.chapter(content);
+  }
+
+  bool _valid(DownloadTask task, int revision) =>
+      !_closed &&
+      networkAllowed &&
+      _tasks.contains(task) &&
+      _revision(task) == revision &&
+      task.state == DownloadState.downloading;
+
+  void _pump() {
+    if (_closed || !networkAllowed || _worker != null) return;
+    _worker =
+        Future<void>(() async {
+              while (!_closed && networkAllowed) {
+                final task = _tasks
+                    .where((t) => t.state == DownloadState.queued)
+                    .firstOrNull;
+                if (task == null) break;
+                await _download(task);
+              }
+            })
+            .catchError((Object error) {
+              _error = '下载队列异常：$error';
+              _changed();
+            })
+            .whenComplete(() {
+              _worker = null;
+              if (!_closed &&
+                  _tasks.any((t) => t.state == DownloadState.queued) &&
+                  networkAllowed &&
+                  _error == null) {
+                _pump();
+              }
+            });
+  }
+
+  Future<void> _download(DownloadTask task) async {
+    final revision = _revision(task);
+    try {
+      final started = await _serialize(() async {
+        if (_closed ||
+            !_tasks.contains(task) ||
+            _revision(task) != revision ||
+            task.state != DownloadState.queued) {
+          return false;
+        }
+        queue.updateTask(task, state: DownloadState.downloading);
+        await _save(task);
+        _changed();
+        return true;
+      });
+      if (!started || !_valid(task, revision)) return;
+      final chapter = await sources.chapter(
+        task.content.comic.identity,
+        task.content.chapter.id,
+      );
+      if (chapter.pageCount <= 0) throw StateError('章节没有图片');
+      await _serialize(() async {
+        if (!_valid(task, revision)) return;
+        if (task.content.pageCount != 0 &&
+            task.content.pageCount != chapter.pageCount) {
+          await _removeFiles(task.id);
+        }
+        queue.updateTask(
+          task,
+          content: ChapterDownloadInfo(
+            task.id,
+            task.content.comic,
+            task.content.chapter,
+            chapter.pageCount,
+          ),
+        );
+        await _files.createChapter(task.id);
+        queue.updateTask(task, completed: await _count(task.content));
+        await _save(task);
+        _changed();
+      });
+      if (!_valid(task, revision)) return;
+      if (!await _covers.contains(task.content.comic.identity)) {
+        final cover = await sources.cover(task.content.comic);
+        if (!_valid(task, revision)) return;
+        if (cover != null) await _validateImage(cover);
+        await _serialize(() async {
+          if (_valid(task, revision) &&
+              !await _covers.contains(task.content.comic.identity)) {
+            await _covers.save(task.content.comic.identity, cover);
+          }
+        });
+      }
+      if (!_valid(task, revision)) return;
+      final missing = <int>[];
+      for (var i = 0; i < chapter.pageCount; i++) {
+        if (!_valid(task, revision)) return;
+        // Validate checkpoint files too; corrupt files are downloaded again.
+        try {
+          await _validateImage(await _files.read(task.id, i));
+        } catch (_) {
+          missing.add(i);
+        }
+      }
+      await _serialize(() async {
+        if (!_valid(task, revision)) return;
+        queue.updateTask(task, completed: chapter.pageCount - missing.length);
+        _changed();
+      });
+      await _downloadPages(task, revision, chapter, missing);
+      await _serialize(() async {
+        if (!_valid(task, revision)) return;
+        if (await _count(task.content) != chapter.pageCount) {
+          throw StateError('章节图片不完整');
+        }
+        await queue.publish(task.content);
+        _changed();
+      });
+    } catch (error) {
+      await _serialize(() async {
+        if (!_tasks.contains(task) || _revision(task) != revision || _closed) {
+          return;
+        }
+        if (error is FileSystemException &&
+            {28, 112, 39}.contains(error.osError?.errorCode)) {
+          _error = '存储空间不足，请释放空间后手动继续';
+          for (final item in _tasks) {
+            _invalidate(item);
+            queue.updateTask(item, state: DownloadState.paused);
+            await _save(item);
+          }
+        } else {
+          queue.updateTask(task, state: DownloadState.failed, error: '$error');
+          await _save(task);
+        }
+        _changed();
+      });
+    } finally {
+      await _serialize(() async {
+        if (_tasks.contains(task) && task.state == DownloadState.downloading) {
+          queue.updateTask(task, state: DownloadState.queued);
+          await _save(task);
+          _changed();
+        }
+      });
+    }
+  }
+
+  bool _transient(Object error) =>
+      error is TimeoutException ||
+      error is SocketException ||
+      error is SourceException &&
+          {'timeout', 'networkError', 'busy'}.contains(error.code);
+
+  /// Refill on every committed page. Backoff never occupies an active slot.
+  /// Drain old work before returning so chapters and revisions cannot overlap.
+  Future<void> _downloadPages(
+    DownloadTask task,
+    int revision,
+    ChapterContent chapter,
+    List<int> missing,
+  ) async {
+    final ready = Queue<(int, int)>.from(missing.map((i) => (i, 1)));
+    final running = <Future<void>>{};
+    final cooling = <Future<void>>{};
+    final random = Random();
+    final stopped = Completer<void>();
+    Object? failure;
+    StackTrace? failureStack;
+    Completer<void>? changed;
+    void wake() {
+      final signal = changed;
+      if (signal != null && !signal.isCompleted) signal.complete();
+    }
+
+    void start(int index, int attempt) {
+      late final Future<void> work;
+      work =
+          (() async {
+            try {
+              final bytes = await chapter.readPage(index);
+              if (!_valid(task, revision)) return;
+              await _validateImage(bytes);
+              await _serialize(() async {
+                if (!_valid(task, revision)) return;
+                await _files.checkpoint(task.id, index, bytes);
+                queue.updateTask(task, completed: task.completed + 1);
+                _changed();
+              });
+            } catch (error, stack) {
+              if (!_valid(task, revision) || failure != null) return;
+              if (attempt < 3 && _transient(error)) {
+                late final Future<void> delay;
+                delay =
+                    Future.any<void>([
+                          Future<void>.sync(
+                            () => _retryDelay(
+                              Duration(
+                                milliseconds:
+                                    1000 * (1 << (attempt - 1)) +
+                                    random.nextInt(251),
+                              ),
+                            ),
+                          ),
+                          stopped.future,
+                        ])
+                        .then((_) {
+                          if (_valid(task, revision) && failure == null) {
+                            ready.add((index, attempt + 1));
+                          }
+                        })
+                        .catchError((Object error, StackTrace stack) {
+                          failure ??= error;
+                          failureStack ??= stack;
+                        })
+                        .whenComplete(() {
+                          cooling.remove(delay);
+                          wake();
+                        });
+                cooling.add(delay);
+              } else {
+                failure = error;
+                failureStack = stack;
+              }
+            }
+          })().whenComplete(() {
+            running.remove(work);
+            wake();
+          });
+      running.add(work);
+    }
+
+    _wakePages = wake;
+    try {
+      while (_valid(task, revision) && failure == null) {
+        changed = Completer<void>();
+        while (ready.isNotEmpty && running.length < concurrency) {
+          final (index, attempt) = ready.removeFirst();
+          start(index, attempt);
+        }
+        if (running.isEmpty && cooling.isEmpty) break;
+        await changed.future;
+      }
+      // Invalidation or a permanent failure abandons backoff immediately, but
+      // in-flight reads and commits must settle before the next chapter starts.
+      stopped.complete();
+      await Future.wait([...running, ...cooling]);
+      if (failure != null && _valid(task, revision)) {
+        Error.throwWithStackTrace(failure!, failureStack!);
+      }
+    } finally {
+      _wakePages = null;
+    }
+  }
+
+  /// Useful to callers shutting down resources and deterministic tests.
+  Future<void> get idle async {
+    while (_mutations != null || _worker != null) {
+      final mutations = _mutations;
+      if (mutations != null) await mutations;
+      final worker = _worker;
+      if (worker != null) await worker;
+    }
+  }
+
+  Future<void> close() => _closing ??= _close();
+
+  Future<void> _close() async {
+    _closed = true;
+    for (final task in _tasks) {
+      _invalidate(task);
+    }
+    try {
+      await _networkSubscription?.cancel();
+    } finally {
+      try {
+        await idle;
+      } finally {
+        queue.dispose();
+      }
+    }
+  }
+}

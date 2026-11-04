@@ -1,0 +1,116 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:oho/app/providers.dart';
+import 'package:oho/ui/categories/view_model.dart';
+import 'package:oho/ui/categories/list.dart';
+import 'package:oho/ui/core/feedback/loading_overlay.dart';
+import 'package:oho/ui/navigation.dart';
+import 'package:oho/ui/core/feedback/page_error.dart';
+
+class CategoryPage extends ConsumerWidget {
+  const CategoryPage({super.key, required this.onOpenSettings});
+
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final catalog = ref.watch(categoryCatalogProvider);
+    final view = ref.watch(categoryViewModelProvider);
+    final controller = ref.read(categoryViewModelProvider.notifier);
+    controller.setActive(ModalRoute.isCurrentOf(context) ?? true);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('分类'),
+        actions: [MainPageActions(onOpenSettings: onOpenSettings)],
+        bottom: view.sources.isEmpty
+            ? null
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(48),
+                child: DefaultTabController(
+                  key: ValueKey(
+                    Object.hashAll([
+                      ...view.sources.map((source) => source.id),
+                      view.source?.id,
+                    ]),
+                  ),
+                  length: view.sources.length,
+                  initialIndex: view.sources.indexWhere(
+                    (source) => source.id == view.source?.id,
+                  ),
+                  child: TabBar(
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    onTap: (index) => controller.select(view.sources[index].id),
+                    tabs: [
+                      for (final source in view.sources) Tab(text: source.name),
+                    ],
+                  ),
+                ),
+              ),
+      ),
+      body: catalog.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => PageError(
+          message: '$error',
+          onRetry: () => ref.invalidate(categoryCatalogProvider),
+        ),
+        data: (_) {
+          if (view.sources.isEmpty) {
+            return const SizedBox.expand();
+          }
+          return LoadingOverlay(
+            loading: view.loading,
+            error: view.error ?? view.preferenceError,
+            onRetry: controller.refresh,
+            child: Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    key: PageStorageKey('category/${view.source?.id}'),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      for (final group in view.groups) ...[
+                        Text(
+                          group.title,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 16),
+                        Wrap(
+                          spacing: 12,
+                          runSpacing: 12,
+                          children: [
+                            for (final entry in group.items)
+                              FilledButton.tonal(
+                                style: FilledButton.styleFrom(
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                    vertical: 14,
+                                  ),
+                                ),
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        CategoryListPage(entry: entry),
+                                  ),
+                                ),
+                                child: Text(entry.title),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 32),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}

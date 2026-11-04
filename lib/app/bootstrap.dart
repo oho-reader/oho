@@ -1,9 +1,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-
-import 'dependencies.dart';
-import 'oho_app.dart';
+import 'package:oho/app/dependencies.dart';
+import 'package:oho/app/app.dart';
 
 /// Gates the UI until application dependencies have finished loading.
 class AppBootstrap extends StatefulWidget {

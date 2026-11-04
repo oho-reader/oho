@@ -2,82 +2,82 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import '../database/database.dart';
-import '../database/repositories/comic_metadata.dart';
-import '../models/comics/metadata.dart';
-import '../models/tag_translation/tag_translation.dart';
-import '../database/repositories/preferences.dart';
-import '../services/categories/categories.dart';
-import '../services/explore/explore.dart';
-import '../services/search/search.dart';
-import '../services/downloads/downloads.dart';
-import '../models/favorites/favorites.dart';
-import '../models/history/history.dart';
-import '../models/home/home.dart';
-import '../services/comics/comics.dart';
-import '../services/comics/cache.dart';
-import '../services/comics/cache_retention.dart';
-import '../models/reader/reader.dart';
-import '../models/read_later/read_later.dart';
-import '../services/source/catalog.dart';
-import '../models/theme/theme.dart';
-import '../models/search/search_settings.dart';
+import 'package:oho/data/repositories/categories.dart';
+import 'package:oho/data/repositories/comics/cache_retention.dart';
+import 'package:oho/data/repositories/comics/repository.dart';
+import 'package:oho/data/repositories/downloads/queue.dart';
+import 'package:oho/data/repositories/downloads/repository.dart';
+import 'package:oho/data/repositories/explore.dart';
+import 'package:oho/data/repositories/favorites.dart';
+import 'package:oho/data/repositories/history.dart';
+import 'package:oho/data/repositories/local_comics.dart';
+import 'package:oho/data/repositories/preferences/categories.dart';
+import 'package:oho/data/repositories/preferences/explore.dart';
+import 'package:oho/data/repositories/preferences/home.dart';
+import 'package:oho/data/repositories/preferences/reader.dart';
+import 'package:oho/data/repositories/preferences/search.dart';
+import 'package:oho/data/repositories/preferences/search_filters.dart';
+import 'package:oho/data/repositories/preferences/theme.dart';
+import 'package:oho/data/repositories/read_later.dart';
+import 'package:oho/data/repositories/search.dart';
+import 'package:oho/data/repositories/sources/registry.dart';
+import 'package:oho/data/repositories/sources/repository.dart';
+import 'package:oho/data/repositories/tag_translation.dart';
+import 'package:oho/data/services/comic_cache.dart';
+import 'package:oho/data/services/database/comic_snapshots.dart';
+import 'package:oho/data/services/database/database.dart';
+import 'package:oho/data/services/preferences.dart';
+import 'package:oho/domain/source.dart';
 
 // The application owns these resources; providers expose, but do not close them.
 final databaseProvider = Provider<AppDatabase>(
   (ref) => throw StateError('Database has not been initialized'),
 );
 
-final readerSettingsModelProvider = Provider<ReaderSettingsModel>(
+final readerPreferencesProvider = Provider<ReaderPreferences>(
   (ref) => throw StateError('Reader settings have not been initialized'),
 );
 
-final themeSettingsModelProvider = Provider<ThemeSettingsModel>((ref) {
-  final model = ThemeSettingsModel(
-    store: ref.watch(preferencesRepositoryProvider),
-  );
+final themePreferencesProvider = Provider<ThemePreferences>((ref) {
+  final model = ThemePreferences(store: ref.watch(preferencesStoreProvider));
   ref.onDispose(model.dispose);
   return model;
 });
 
-final homeSettingsModelProvider = Provider<HomeSettingsModel>((ref) {
-  final model = HomeSettingsModel(
-    store: ref.watch(preferencesRepositoryProvider),
-  );
+final homePreferencesProvider = Provider<HomePreferences>((ref) {
+  final model = HomePreferences(store: ref.watch(preferencesStoreProvider));
   ref.onDispose(model.dispose);
   return model;
 });
 
-final searchSettingsModelProvider = FutureProvider<SearchSettingsModel>((
-  ref,
-) async {
-  final model = await SearchSettingsModel.load(
-    ref.watch(preferencesRepositoryProvider),
-  );
-  if (!ref.mounted) {
-    model.dispose();
-    throw StateError('Search settings provider was disposed');
-  }
-  ref.onDispose(model.dispose);
-  return model;
-});
-
-final preferencesRepositoryProvider = Provider<PreferencesRepository>(
-  (ref) => PreferencesRepository(),
+final searchFilterPreferencesProvider = FutureProvider<SearchFilterPreferences>(
+  (ref) async {
+    final model = await SearchFilterPreferences.load(
+      ref.watch(preferencesStoreProvider),
+    );
+    if (!ref.mounted) {
+      model.dispose();
+      throw StateError('Search settings provider was disposed');
+    }
+    ref.onDispose(model.dispose);
+    return model;
+  },
 );
 
-final tagTranslationProvider = Provider<TagTranslationModel?>((ref) => null);
+final preferencesStoreProvider = Provider<PreferencesStore>(
+  (ref) => PreferencesStore(),
+);
 
-final sourceCatalogProvider = Provider<SourceService?>((ref) => null);
-final sourcesModelProvider = Provider<SourcesModel?>(
-  (ref) => ref.watch(sourceCatalogProvider)?.model,
+final tagTranslationProvider = Provider<TagTranslationRepository?>(
+  (ref) => null,
 );
-final downloadsModelProvider = Provider<DownloadsModel?>(
-  (ref) => ref.watch(downloadsProvider)?.model,
+
+final sourceCatalogProvider = Provider<SourceRepository?>((ref) => null);
+final sourceRegistryProvider = Provider<SourceRegistry?>(
+  (ref) => ref.watch(sourceCatalogProvider)?.registry,
 );
-final localComicsModelProvider = Provider<LocalComicsModel?>(
-  (ref) => ref.watch(localCatalogProvider)?.model,
+final downloadQueueProvider = Provider<DownloadQueue?>(
+  (ref) => ref.watch(downloadsProvider)?.queue,
 );
 
 final comicCacheProvider = Provider<ComicCache>((ref) {
@@ -92,7 +92,8 @@ final sharedComicCacheProvider = Provider<ComicCache>((ref) {
   final cache = ref.watch(comicCacheProvider);
   final sources = ref.watch(sourceCatalogProvider);
   void sync() => cache.syncSources({
-    for (final source in sources?.model.categorySources ?? <CategorySource>[])
+    for (final source
+        in sources?.registry.categorySources ?? <CategorySource>[])
       source.id: source.revision,
   });
   sync();
@@ -118,15 +119,15 @@ final sharedComicCacheProvider = Provider<ComicCache>((ref) {
   return cache;
 });
 
-final exploreCatalogProvider = FutureProvider<ExploreService?>((ref) async {
+final exploreCatalogProvider = FutureProvider<ExploreRepository?>((ref) async {
   final cache = ref.watch(sharedComicCacheProvider);
   final sources = ref.watch(sourceCatalogProvider);
   if (sources == null) return null;
-  final model = await ExploreCatalogModel.load(
-    sources.model,
-    ref.watch(preferencesRepositoryProvider),
+  final model = await ExplorePreferences.load(
+    sources.registry,
+    ref.watch(preferencesStoreProvider),
   );
-  final service = ExploreService(sources, model, cache: cache);
+  final service = ExploreRepository(sources, model, cache: cache);
   if (!ref.mounted) {
     service.dispose();
     return null;
@@ -135,15 +136,17 @@ final exploreCatalogProvider = FutureProvider<ExploreService?>((ref) async {
   return service;
 });
 
-final categoryCatalogProvider = FutureProvider<CategoryService?>((ref) async {
+final categoryCatalogProvider = FutureProvider<CategoryRepository?>((
+  ref,
+) async {
   final cache = ref.watch(sharedComicCacheProvider);
   final sources = ref.watch(sourceCatalogProvider);
   if (sources == null) return null;
-  final model = await CategoryCatalogModel.load(
-    sources.model,
-    ref.watch(preferencesRepositoryProvider),
+  final model = await CategoryPreferences.load(
+    sources.registry,
+    ref.watch(preferencesStoreProvider),
   );
-  final service = CategoryService(sources, model, cache: cache);
+  final service = CategoryRepository(sources, model, cache: cache);
   if (!ref.mounted) {
     service.dispose();
     return null;
@@ -152,15 +155,15 @@ final categoryCatalogProvider = FutureProvider<CategoryService?>((ref) async {
   return service;
 });
 
-final searchCatalogProvider = FutureProvider<SearchService?>((ref) async {
+final searchCatalogProvider = FutureProvider<SearchRepository?>((ref) async {
   final cache = ref.watch(sharedComicCacheProvider);
   final sources = ref.watch(sourceCatalogProvider);
   if (sources == null) return null;
-  final model = await SearchCatalogModel.load(
-    sources.model,
-    ref.watch(preferencesRepositoryProvider),
+  final model = await SearchPreferences.load(
+    sources.registry,
+    ref.watch(preferencesStoreProvider),
   );
-  final service = SearchService(sources, model, cache: cache);
+  final service = SearchRepository(sources, model, cache: cache);
   if (!ref.mounted) {
     service.dispose();
     return null;
@@ -168,30 +171,29 @@ final searchCatalogProvider = FutureProvider<SearchService?>((ref) async {
   ref.onDispose(service.dispose);
   return service;
 });
-final localCatalogProvider = Provider<LocalComicsService?>((ref) => null);
-final downloadsProvider = Provider<DownloadService?>((ref) => null);
+final localCatalogProvider = Provider<ImportedComicsRepository?>((ref) => null);
+final downloadsProvider = Provider<DownloadRepository?>((ref) => null);
 
 /// The same comic interface is used by local lists, Explore and details.
-final comicsProvider = Provider<ComicsService>(
-  (ref) => ComicsService(
+final comicsProvider = Provider<ComicRepository>(
+  (ref) => ComicRepository(
     local: ref.watch(localCatalogProvider),
     sources: ref.watch(sourceCatalogProvider),
     downloads: ref.watch(downloadsProvider),
     cache: ref.watch(sharedComicCacheProvider),
-    saveRefreshedSummary: (summary) =>
-        ComicMetadata(ComicMetadataRepository(ref.read(databaseProvider)))
-            .replace(summary),
+    snapshots: ComicSnapshotsStore(ref.read(databaseProvider)),
   ),
   dependencies: [
     localCatalogProvider,
     sourceCatalogProvider,
     downloadsProvider,
     sharedComicCacheProvider,
+    databaseProvider,
   ],
 );
 
-final readLaterProvider = Provider<ReadLater?>((ref) => null);
-final favoritesProvider = Provider<Favorites?>((ref) => null);
-final historyProvider = Provider<History?>(
+final readLaterProvider = Provider<ReadLaterRepository?>((ref) => null);
+final favoritesProvider = Provider<FavoritesRepository?>((ref) => null);
+final historyProvider = Provider<HistoryRepository?>(
   (ref) => ref.watch(localCatalogProvider)?.history,
 );
