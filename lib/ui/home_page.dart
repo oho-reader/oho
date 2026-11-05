@@ -2,6 +2,10 @@ import 'package:oho/ui/core/comics/state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/download.dart';
+import 'package:oho/ui/downloads/page.dart';
+import 'package:oho/ui/downloads/view_model.dart';
+import 'package:oho/ui/local/import_button.dart';
 import 'package:oho/domain/settings.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/core/comics/cover.dart';
@@ -69,34 +73,153 @@ class HomePage extends ConsumerWidget {
                     child: Card.outlined(
                       margin: EdgeInsets.zero,
                       clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: () =>
-                            onOpen(HomeDestination.values.byName(card.name)),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 20,
-                                vertical: 12,
-                              ),
-                              leading: Icon(switch (card) {
-                                HomeCard.history => Icons.history_outlined,
-                                HomeCard.readLater => Icons.bookmark_border,
-                                HomeCard.localComics => Icons.folder_outlined,
-                              }),
-                              title: Text(card.label),
-                              trailing: const Icon(Icons.chevron_right),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          InkWell(
+                            onTap: () => onOpen(
+                              HomeDestination.values.byName(card.name),
                             ),
-                            if (settings.showsThumbnails(card))
-                              _CardPreview(card: card),
-                          ],
-                        ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                ListTile(
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 20,
+                                    vertical: 4,
+                                  ),
+                                  leading: Icon(switch (card) {
+                                    HomeCard.history => Icons.history_outlined,
+                                    HomeCard.readLater =>
+                                      Icons.watch_later_outlined,
+                                    HomeCard.localComics =>
+                                      Icons.folder_outlined,
+                                  }),
+                                  title: card == HomeCard.localComics
+                                      ? const _LocalCardTitle()
+                                      : Text(card.label),
+                                  trailing: const Icon(Icons.chevron_right),
+                                ),
+                                if (settings.showsThumbnails(card))
+                                  _CardPreview(card: card),
+                              ],
+                            ),
+                          ),
+                          if (card == HomeCard.localComics)
+                            const _LocalCardActions(),
+                        ],
                       ),
                     ),
                   ),
               ],
             ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _LocalCardTitle extends ConsumerWidget {
+  const _LocalCardTitle();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final downloaded = ref.watch(downloadedChaptersProvider).asData?.value;
+    final imported = ref.watch(localComicsProvider).asData?.value;
+    final keys = {
+      for (final chapter in downloaded ?? []) chapter.comic.identity.key,
+      for (final comic in imported ?? []) comic.summary.identity.key,
+    };
+    return Row(
+      children: [
+        const Flexible(child: Text('本地')),
+        const SizedBox(width: 8),
+        Container(
+          constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.secondaryContainer,
+            borderRadius: BorderRadius.circular(5),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            '${keys.length}',
+            style: DefaultTextStyle.of(context).style.copyWith(
+              color: Theme.of(context).colorScheme.onSecondaryContainer,
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              height: 1,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LocalCardActions extends ConsumerWidget {
+  const _LocalCardActions();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final downloads = ref.watch(downloadsViewModelProvider(null));
+    return ListenableBuilder(
+      listenable: downloads ?? const AlwaysStoppedAnimation(0),
+      builder: (context, _) {
+        final tasks = downloads?.tasks ?? const <DownloadTask>[];
+        final downloading = tasks.any(
+          (task) => task.state == DownloadState.downloading,
+        );
+        final failed = tasks.any((task) => task.state == DownloadState.failed);
+        final paused = tasks.any((task) => task.state == DownloadState.paused);
+        final total = tasks.fold(
+          0,
+          (sum, task) => sum + task.content.pageCount,
+        );
+        final completed = tasks.fold(0, (sum, task) => sum + task.completed);
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              if (tasks.isNotEmpty)
+                Flexible(
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(builder: (_) => const DownloadsPage()),
+                    ),
+                    icon: downloading
+                        ? SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(
+                              value: total > 0
+                                  ? (completed / total).clamp(0.0, 1.0)
+                                  : null,
+                              strokeWidth: 2,
+                              semanticsLabel: '下载进度',
+                            ),
+                          )
+                        : Icon(
+                            failed
+                                ? Icons.error_outline
+                                : paused
+                                ? Icons.pause_circle_outline
+                                : Icons.download_outlined,
+                            size: 18,
+                          ),
+                    label: Text(
+                      '${tasks.length} 个任务',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                )
+              else
+                const Spacer(),
+              const SizedBox(width: 12),
+              const ImportComicsButton(),
+            ],
           ),
         );
       },
@@ -115,7 +238,12 @@ class _CardPreview extends ConsumerWidget {
     if (comics.isEmpty) return const SizedBox.shrink();
     final content = ref.watch(comicsProvider);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+      padding: EdgeInsets.fromLTRB(
+        20,
+        0,
+        20,
+        card == HomeCard.localComics ? 4 : 16,
+      ),
       child: SizedBox(
         height: 128,
         child: ListView.separated(

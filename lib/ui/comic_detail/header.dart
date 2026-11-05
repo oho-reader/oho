@@ -138,7 +138,7 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
                       ? Icons.watch_later
                       : Icons.watch_later_outlined,
                 ),
-                label: Text(widget.queued ? '取消稍后再看' : '稍后再看'),
+                label: const Text('稍后再看'),
               ),
               OutlinedButton.icon(
                 style: _secondaryActionStyle,

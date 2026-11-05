@@ -17,11 +17,13 @@ class LocalViewModel extends Notifier<String?> {
     if (state != null) return;
     final catalog = ref.read(localCatalogProvider);
     if (catalog == null) return;
+    final keepAlive = ref.keepAlive();
     state = '正在导入…';
     try {
       await catalog.importArchive(name, contents);
     } finally {
       if (ref.mounted) state = null;
+      keepAlive.close();
     }
   }
 
@@ -32,11 +34,13 @@ class LocalViewModel extends Notifier<String?> {
     if (state != null) return;
     final catalog = ref.read(localCatalogProvider);
     if (catalog == null) return;
+    final keepAlive = ref.keepAlive();
     state = '正在导入…';
     try {
       await catalog.importDirectoryEntry(entry, type);
     } finally {
       if (ref.mounted) state = null;
+      keepAlive.close();
     }
   }
 
