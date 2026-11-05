@@ -2,28 +2,65 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/domain/settings.dart';
-import 'package:oho/ui/core/feedback/page_error.dart';
+import 'package:oho/ui/settings/home.dart';
 import 'package:oho/ui/theme.dart';
 
-class ThemeSettingsPage extends ConsumerWidget {
-  const ThemeSettingsPage({super.key});
+class AppearanceSettingsPage extends ConsumerWidget {
+  const AppearanceSettingsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(themePreferencesProvider);
+    final cards = ref.watch(comicCardPreferencesProvider);
     final schemes = AppColorSchemes.of(context);
     return ListenableBuilder(
-      listenable: settings,
+      listenable: Listenable.merge([settings, cards]),
       builder: (context, _) => Scaffold(
-        appBar: AppBar(title: const Text('主题')),
-        body: settings.errorMessage != null
-            ? PageError(
-                message: settings.errorMessage!,
-                onRetry: () => ref.invalidate(themePreferencesProvider),
-              )
-            : ListView(
+        appBar: AppBar(title: const Text('外观与布局')),
+        body: ListView(
+          children: [
+            ListTile(
+              leading: const Icon(Icons.home_outlined),
+              title: const Text('首页栏目'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const HomeSettingsPage()),
+              ),
+            ),
+            const Divider(),
+            SwitchListTile(
+              title: const Text('显示收藏角标'),
+              value: cards.showFavoriteBadge,
+              onChanged: cards.setShowFavoriteBadge,
+            ),
+            SwitchListTile(
+              title: const Text('显示阅读进度角标'),
+              value: cards.showProgressBadge,
+              onChanged: cards.setShowProgressBadge,
+            ),
+            if (cards.errorMessage case final message?)
+              Padding(
                 padding: const EdgeInsets.all(16),
+                child: Text(
+                  message,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            const Divider(),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (settings.errorMessage case final message?) ...[
+                    Text(
+                      message,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   Text('外观', style: Theme.of(context).textTheme.titleMedium),
                   const SizedBox(height: 12),
                   SegmentedButton<ThemeMode>(
@@ -79,6 +116,9 @@ class ThemeSettingsPage extends ConsumerWidget {
                   ),
                 ],
               ),
+            ),
+          ],
+        ),
       ),
     );
   }

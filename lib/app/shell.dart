@@ -1,24 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/categories/page.dart';
-import 'package:oho/ui/settings/categories.dart';
-import 'package:oho/ui/settings/comic_cards.dart';
+import 'package:oho/ui/settings/appearance.dart';
+import 'package:oho/ui/settings/browsing.dart';
 import 'package:oho/ui/settings/downloads.dart';
 import 'package:oho/ui/explore/page.dart';
-import 'package:oho/ui/settings/explore.dart';
 import 'package:oho/ui/favorites/page.dart';
 import 'package:oho/ui/history_page.dart';
 import 'package:oho/ui/home_page.dart';
-import 'package:oho/ui/settings/home.dart';
 import 'package:oho/ui/local/page.dart';
 import 'package:oho/ui/read_later_page.dart';
 import 'package:oho/ui/settings/reader.dart';
-import 'package:oho/ui/settings/search.dart';
 import 'package:oho/ui/settings/about.dart';
-import 'package:oho/ui/settings/app.dart';
 import 'package:oho/ui/settings/page.dart';
 import 'package:oho/ui/navigation.dart';
 import 'package:oho/ui/sources/page.dart';
-import 'package:oho/ui/settings/theme.dart';
 
 // Stable identities; display order is determined by the shell's tab list.
 enum AppTab {
@@ -62,17 +57,12 @@ class _AppShellState extends State<AppShell> {
   void _openSettings() => _openPage(_settingsPage());
 
   Widget _settingsPage() => SettingsPage(
-    onOpenAppSettings: () => _openPage(const AppSettingsPage()),
+    onOpenAppearanceSettings: () => _openPage(const AppearanceSettingsPage()),
+    onOpenBrowsingSettings: () => _openPage(const BrowsingSettingsPage()),
     onOpenAbout: () => _openPage(const AboutPage()),
     onOpenSources: () => _openPage(const SourcesPage()),
     onOpenReaderSettings: () => _openPage(const ReaderSettingsPage()),
-    onOpenExploreSettings: () => _openPage(const ExploreSettingsPage()),
-    onOpenCategorySettings: () => _openPage(const CategorySettingsPage()),
     onOpenDownloadSettings: () => _openPage(const DownloadSettingsPage()),
-    onOpenThemeSettings: () => _openPage(const ThemeSettingsPage()),
-    onOpenHomeSettings: () => _openPage(const HomeSettingsPage()),
-    onOpenComicCardSettings: () => _openPage(const ComicCardSettingsPage()),
-    onOpenSearchSettings: () => _openPage(const SearchSettingsPage()),
   );
 
   void _openHomeDestination(HomeDestination destination) {

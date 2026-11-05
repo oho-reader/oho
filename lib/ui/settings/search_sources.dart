@@ -10,7 +10,7 @@ class SearchSourceOrderPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = ref.watch(searchCatalogProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('漫画源管理')),
+      appBar: AppBar(title: const Text('搜索源')),
       body: catalog.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => PageError(

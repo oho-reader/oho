@@ -10,7 +10,7 @@ class ExploreSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = ref.watch(exploreCatalogProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('探索')),
+      appBar: AppBar(title: const Text('探索栏目')),
       body: catalog.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => PageError(

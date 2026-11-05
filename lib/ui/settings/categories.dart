@@ -10,7 +10,7 @@ class CategorySettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final catalog = ref.watch(categoryCatalogProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('分类')),
+      appBar: AppBar(title: const Text('分类栏目')),
       body: catalog.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => PageError(

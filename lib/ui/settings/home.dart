@@ -1,7 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
-import 'package:oho/ui/settings/home_card.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
 
 class HomeSettingsPage extends ConsumerWidget {
@@ -13,7 +12,7 @@ class HomeSettingsPage extends ConsumerWidget {
     return ListenableBuilder(
       listenable: settings,
       builder: (context, _) => Scaffold(
-        appBar: AppBar(title: const Text('首页')),
+        appBar: AppBar(title: const Text('首页栏目')),
         body: settings.errorMessage != null
             ? PageError(
                 message: settings.errorMessage!,
@@ -29,25 +28,38 @@ class HomeSettingsPage extends ConsumerWidget {
                       onReorderItem: settings.reorder,
                       itemBuilder: (context, index) {
                         final card = settings.order[index];
-                        return ListTile(
+                        return Column(
                           key: ValueKey(card),
-                          leading: ReorderableDragStartListener(
-                            index: index,
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 12),
-                              child: Tooltip(
-                                message: '拖动排序',
-                                child: Icon(Icons.drag_handle),
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            ListTile(
+                              leading: ReorderableDragStartListener(
+                                index: index,
+                                child: const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 12),
+                                  child: Tooltip(
+                                    message: '拖动排序',
+                                    child: Icon(Icons.drag_handle),
+                                  ),
+                                ),
                               ),
+                              title: Text(card.label),
                             ),
-                          ),
-                          title: Text(card.label),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => HomeCardSettingsPage(card: card),
+                            SwitchListTile(
+                              title: const Text('显示此栏目'),
+                              value: settings.isVisible(card),
+                              onChanged: (value) =>
+                                  settings.setVisible(card, value),
                             ),
-                          ),
+                            SwitchListTile(
+                              title: const Text('显示缩略图'),
+                              value: settings.showsThumbnails(card),
+                              onChanged: (value) =>
+                                  settings.setThumbnails(card, value),
+                            ),
+                            if (index < settings.order.length - 1)
+                              const Divider(),
+                          ],
                         );
                       },
                     ),
