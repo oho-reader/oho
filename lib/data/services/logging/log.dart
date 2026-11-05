@@ -467,7 +467,7 @@ class AppLog extends ChangeNotifier {
   });
 
   /// Produces a bounded, immutable snapshot before doing ZIP work off-isolate.
-  /// Sharing is a View concern; no platform share operation lives here.
+  /// Saving to a user-selected destination is a View concern.
   Future<File> export() async {
     final metadata = <String, Object?>{
       'exportedAt': DateTime.now().toUtc().toIso8601String(),

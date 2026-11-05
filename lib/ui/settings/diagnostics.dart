@@ -1,6 +1,7 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/services/logging/log.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:path/path.dart' as p;
 
 class DiagnosticsPage extends StatefulWidget {
   const DiagnosticsPage({super.key, required this.log});
@@ -65,7 +66,6 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
         children: [
           SwitchListTile(
             title: const Text('详细诊断'),
-            subtitle: const Text('临时记录 debug 日志，30 分钟后或重启后自动关闭。仍不记录凭据及阅读内容。'),
             value: widget.log.detailed,
             onChanged: widget.log.setDetailed,
           ),
@@ -73,22 +73,21 @@ class _DiagnosticsPageState extends State<DiagnosticsPage> {
             const ListTile(
               leading: Icon(Icons.info_outline),
               title: Text('本地日志暂不可用'),
-              subtitle: Text('仍可尝试导出最近的内存日志。'),
             ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: ExportLogsButton(log: widget.log),
-          ),
-          ListTile(
-            leading: const Icon(Icons.delete_outline),
-            title: const Text('清空日志'),
-            enabled: !_clearing,
-            onTap: _clearing ? null : _clear,
-          ),
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text(
-              '日志仅保存在本机，不自动上传。最多保留 5 个 2 MiB 文件，最长 7 天。导出包含诊断日志和应用、系统版本，不包含数据库、漫画源脚本或漫画内容。分享前请确认接收方可信。',
+            child: Row(
+              children: [
+                Expanded(child: ExportLogsButton(log: widget.log)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: _clearing ? null : _clear,
+                    icon: const Icon(Icons.delete_outline),
+                    label: Text(_clearing ? '正在清空…' : '清空日志'),
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -110,24 +109,22 @@ class _ExportLogsButtonState extends State<ExportLogsButton> {
   bool _busy = false;
 
   Future<void> _export() async {
-    // Capture a valid origin before awaiting; required by the iPad share sheet.
-    final box = context.findRenderObject() as RenderBox?;
-    final origin = box != null && box.hasSize
-        ? box.localToGlobal(Offset.zero) & box.size
-        : const Rect.fromLTWH(0, 0, 1, 1);
+    if (_busy) return;
     setState(() => _busy = true);
     try {
       final file = await widget.log.export();
+      final bytes = await file.readAsBytes();
       if (!mounted) return;
-      await SharePlus.instance.share(
-        ShareParams(
-          files: [XFile(file.path, mimeType: 'application/zip')],
-          title: 'Oho 诊断日志',
-          sharePositionOrigin: origin,
-        ),
+      final saved = await FilePicker.saveFile(
+        fileName: p.basename(file.path),
+        bytes: bytes,
+        mimeType: 'application/zip',
+        dialogTitle: '保存诊断日志',
       );
-      // Keep the snapshot for asynchronous receiving apps. Export cleanup is
-      // bounded and runs on startup/next export, not immediately after sharing.
+      if (saved != null && mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('日志已保存')));
+      }
     } catch (error, stack) {
       widget.log.record(
         LogLevel.warning,
@@ -137,9 +134,8 @@ class _ExportLogsButtonState extends State<ExportLogsButton> {
         stack: stack,
       );
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('无法导出或分享日志，请检查存储空间后重试')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('无法保存日志，请检查存储空间后重试')));
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -149,7 +145,7 @@ class _ExportLogsButtonState extends State<ExportLogsButton> {
   @override
   Widget build(BuildContext context) => OutlinedButton.icon(
     onPressed: _busy ? null : _export,
-    icon: const Icon(Icons.ios_share),
+    icon: const Icon(Icons.save_alt),
     label: Text(_busy ? '正在导出…' : '导出日志'),
   );
 }
