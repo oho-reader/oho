@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/repositories/categories.dart';
+import 'package:oho/data/repositories/diagnostics.dart';
 import 'package:oho/data/repositories/comics/cache_retention.dart';
 import 'package:oho/data/repositories/comics/repository.dart';
 import 'package:oho/data/repositories/downloads/queue.dart';
@@ -37,6 +38,11 @@ final appLogProvider = Provider<AppLog>((ref) {
   ref.onDispose(() => unawaited(log.close()));
   return log;
 });
+
+final diagnosticsRepositoryProvider =
+    Provider.family<DiagnosticsRepository, AppLog>(
+      (ref, log) => DiagnosticsRepository(log),
+    );
 
 // The application owns these resources; providers expose, but do not close them.
 final databaseProvider = Provider<AppDatabase>(

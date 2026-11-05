@@ -175,6 +175,7 @@ class DownloadRepository implements Listenable {
         LogLevel.info,
         'download',
         'state_changed',
+        sourceId: task.content.comic.sourceId,
         reference: log?.reference(task.id),
         fields: {'state': task.state.name},
       );
@@ -295,6 +296,7 @@ class DownloadRepository implements Listenable {
       LogLevel.info,
       'download',
       'cancelled',
+      sourceId: task.content.comic.sourceId,
       reference: log?.reference(task.id),
     );
     _invalidate(task);
@@ -460,6 +462,7 @@ class DownloadRepository implements Listenable {
           LogLevel.info,
           'download',
           'completed',
+          sourceId: task.content.comic.sourceId,
           reference: log?.reference(task.id),
           fields: {
             'pages': chapter.pageCount,
@@ -477,6 +480,7 @@ class DownloadRepository implements Listenable {
           LogLevel.error,
           'download',
           'failed',
+          sourceId: task.content.comic.sourceId,
           reference: log?.reference(task.id),
           fields: {'durationMs': watch.elapsedMilliseconds},
           error: error,
@@ -617,6 +621,7 @@ class DownloadRepository implements Listenable {
           LogLevel.debug,
           'download',
           'retries',
+          sourceId: task.content.comic.sourceId,
           reference: log?.reference(task.id),
           fields: {'count': retries},
         );

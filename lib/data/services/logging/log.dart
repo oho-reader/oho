@@ -5,19 +5,18 @@ import 'dart:developer' as developer;
 import 'dart:io';
 import 'dart:math';
 
-import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:oho/domain/source.dart';
+import 'package:oho/domain/diagnostics.dart';
+import 'package:oho/data/services/logging/redaction.dart';
 
-enum LogLevel { debug, info, warning, error }
+export 'package:oho/domain/diagnostics.dart' show LogLevel;
 
-/// Application-owned diagnostics. Never accepts arbitrary message text or
-/// serializes business objects. All outputs, including the console, use the
-/// same allowlist. Disk failures fall back to a bounded in-memory history.
+/// Bounded local diagnostics. Credential redaction happens before any output,
+/// including the console. Disk failures fall back to in-memory history.
 class AppLog extends ChangeNotifier {
   AppLog({this.debugBuild = kDebugMode, this.console = kDebugMode});
 
@@ -25,13 +24,11 @@ class AppLog extends ChangeNotifier {
   static const maxFiles = 5;
   static const retention = Duration(days: 7);
   static const _maxQueue = 256;
-  static const _maxRecordBytes = 4096;
+  static const _maxRecordBytes = 64 * 1024;
   static final _operationKey = Object();
   static final _fileName = RegExp(r'^oho-(\d+)-[a-f0-9]+-\d+\.jsonl$');
   static final _identifier = RegExp(r'^[a-z][a-zA-Z0-9_.]{0,79}$');
-  static final _frame = RegExp(
-    r'package:oho/[a-zA-Z0-9_/]+\.dart:\d+(?::\d+)?',
-  );
+
   static const _sourceErrorCodes = {
     'busy',
     'cancelled',
@@ -134,17 +131,15 @@ class AppLog extends ChangeNotifier {
   int _activeBytes = 0;
   int _sequence = 0;
   int _operations = 0;
+  int _records = 0;
+  int _revision = 0;
+  int get revision => _revision;
   int _clearEpoch = 0;
   int _dropped = 0;
   bool _scheduled = false;
   bool _storageAvailable = false;
   bool _closed = false;
-  DateTime? _detailedUntil;
-  Timer? _detailTimer;
   Timer? _maintenance;
-
-  bool get detailed =>
-      !_closed && (_detailedUntil?.isAfter(DateTime.now()) ?? false);
   bool get storageAvailable => _storageAvailable;
   String newOperation() => 'op-${++_operations}';
   String? get currentOperation => Zone.current[_operationKey] as String?;
@@ -158,26 +153,6 @@ class AppLog extends ChangeNotifier {
   T inOperation<T>(String id, T Function() action) =>
       runZoned(action, zoneValues: {_operationKey: id});
 
-  void setDetailed(bool enabled) {
-    if (_closed) return;
-    _detailTimer?.cancel();
-    _detailedUntil = enabled
-        ? DateTime.now().add(const Duration(minutes: 30))
-        : null;
-    if (enabled) {
-      _detailTimer = Timer(
-        const Duration(minutes: 30),
-        () => setDetailed(false),
-      );
-    }
-    record(
-      LogLevel.info,
-      'logging',
-      enabled ? 'detail_enabled' : 'detail_disabled',
-    );
-    notifyListeners();
-  }
-
   void record(
     LogLevel level,
     String scope,
@@ -185,11 +160,14 @@ class AppLog extends ChangeNotifier {
     String? operation,
     String? parent,
     String? reference,
+    String? sourceId,
+    String? sourceName,
+    String? message,
     Map<String, Object?> fields = const {},
     Object? error,
     StackTrace? stack,
   }) {
-    if (_closed || (level == LogLevel.debug && !debugBuild && !detailed)) {
+    if (_closed || (level == LogLevel.debug && !debugBuild)) {
       return;
     }
     // Logging must not replace the original failure with a serialization error.
@@ -201,6 +179,7 @@ class AppLog extends ChangeNotifier {
         'scope': scope,
         'event': event,
         'session': sessionId,
+        'id': '$sessionId-${++_records}',
       };
       for (final entry in {
         'operation': operation ?? currentOperation,
@@ -213,6 +192,13 @@ class AppLog extends ChangeNotifier {
       if (reference != null && RegExp(r'^[a-f0-9]{16}$').hasMatch(reference)) {
         data['reference'] = reference;
       }
+      if (sourceId != null) {
+        data['sourceId'] = LogRedaction.text(sourceId, limit: 256);
+      }
+      if (sourceName != null) {
+        data['sourceName'] = LogRedaction.text(sourceName, limit: 256);
+      }
+      if (message != null) data['message'] = LogRedaction.text(message);
       final safe = <String, Object?>{};
       for (final entry in fields.entries.take(16)) {
         final value = entry.value;
@@ -220,15 +206,24 @@ class AppLog extends ChangeNotifier {
             value is num &&
             value.isFinite) {
           safe[entry.key] = value;
-        } else if (value is String &&
-            (_stringValues[entry.key]?.contains(value) ?? false)) {
-          safe[entry.key] = value;
+        } else if (value is String) {
+          if (entry.key == 'url' || entry.key == 'finalUrl') {
+            safe[entry.key] = LogRedaction.text(LogRedaction.url(value));
+          } else if ((_stringValues[entry.key]?.contains(value) ?? false)) {
+            safe[entry.key] = value;
+          }
         }
       }
       if (safe.isNotEmpty) data['fields'] = safe;
       if (error != null) {
-        // Exception messages can contain SQL, filenames, credentials and JS
-        // values. Keep the native exception type, never error.toString().
+        data['error'] = LogRedaction.text(
+          error is FormatException
+              ? '${error.message} (offset: ${error.offset})'
+              : error.toString(),
+        );
+        if (error is SourceException && error.stack != null) {
+          data['sourceStack'] = LogRedaction.text(error.stack!, limit: 12000);
+        }
         final type = error.runtimeType.toString();
         data['errorType'] =
             RegExp(r'^[a-zA-Z_][a-zA-Z0-9_]{0,79}$').hasMatch(type)
@@ -242,18 +237,12 @@ class AppLog extends ChangeNotifier {
         }
       }
       if (stack != null) {
-        // Keep only application package locations, not JS frames or absolute
-        // paths. Native source/response text is deliberately omitted.
-        final raw = stack.toString();
-        data['stack'] = _frame
-            .allMatches(raw.substring(0, min(raw.length, 16384)))
-            .take(12)
-            .map((m) => m.group(0)!)
-            .toList();
+        data['stack'] = LogRedaction.text(stack.toString(), limit: 12000);
       }
       final line = '${jsonEncode(data)}\n';
       if (utf8.encode(line).length > _maxRecordBytes) return;
       final time = DateTime.now();
+      _revision++;
       _recent.add((line: line, time: time));
       if (_recent.length > 128) _recent.removeFirst();
       if (console) {
@@ -360,6 +349,7 @@ class AppLog extends ChangeNotifier {
           int.tryParse(_fileName.firstMatch(p.basename(file.path))![1]!) ?? 0;
       if (created < cutoff.millisecondsSinceEpoch) {
         await file.delete();
+        _revision++;
         files.remove(file);
         if (_active?.path == file.path) _active = null;
       }
@@ -369,6 +359,7 @@ class AppLog extends ChangeNotifier {
       final file = files.firstWhere((file) => file.path != _active?.path);
       files.remove(file);
       await file.delete();
+      _revision++;
       if (_active?.path == file.path) _active = null;
     }
   }
@@ -450,6 +441,7 @@ class AppLog extends ChangeNotifier {
   /// Serializes deletion with drains/snapshots; clears buffered records too.
   Future<void> clear() => _exclusive(() async {
     _clearEpoch++;
+    _revision++;
     _pending.clear();
     _recent.clear();
     _dropped = 0;
@@ -466,86 +458,59 @@ class AppLog extends ChangeNotifier {
     if (!_closed) notifyListeners();
   });
 
-  /// Produces a bounded, immutable snapshot before doing ZIP work off-isolate.
-  /// Saving to a user-selected destination is a View concern.
-  Future<File> export() async {
-    final metadata = <String, Object?>{
-      'exportedAt': DateTime.now().toUtc().toIso8601String(),
-      'platform': Platform.operatingSystem,
-      // Only numeric OS version fragments, never device names/build strings.
-      'systemVersion': RegExp(r'\d+(?:\.\d+){0,3}')
-          .allMatches(Platform.operatingSystemVersion)
-          .take(4)
-          .map((m) => m.group(0))
-          .toList(),
-      'mode': debugBuild
-          ? 'debug'
-          : kProfileMode
-          ? 'profile'
-          : 'release',
-      'privacy': 'No raw messages, URLs, paths, content, headers or bodies.',
-    };
-    try {
-      final info = await PackageInfo.fromPlatform();
-      metadata['appVersion'] = _safeVersion(info.version);
-      metadata['buildNumber'] = _safeVersion(info.buildNumber);
-    } catch (_) {
-      metadata['appVersion'] = 'unavailable';
-    }
-    late final int epoch;
-    final snapshot = await _exclusive(() async {
-      epoch = _clearEpoch;
-      await _drain();
-      final files = <String, List<int>>{};
-      var remaining = maxFiles * maxFileBytes;
-      var readFailed = false;
-      try {
-        await _prune();
-        for (final file in (await _files()).reversed.take(maxFiles)) {
-          final size = await file.length();
-          if (size > maxFileBytes || size > remaining) continue;
-          final bytes = await file.readAsBytes();
-          files['logs/${p.basename(file.path)}'] = bytes;
-          remaining -= bytes.length;
+  /// Reads a coherent, bounded snapshot serialized with writes and deletion.
+  /// Recent memory records also cover a partially failed disk write.
+  Future<({int epoch, List<String> lines, bool storageAvailable})> snapshot() =>
+      _exclusive(() async {
+        await _drain();
+        final lines = <String>{};
+        var readable = _storageAvailable;
+        try {
+          await _prune();
+          for (final file in await _files()) {
+            try {
+              if (await file.length() > maxFileBytes) continue;
+              lines.addAll(
+                const LineSplitter().convert(
+                  await file.readAsString(
+                    encoding: const Utf8Codec(allowMalformed: true),
+                  ),
+                ),
+              );
+            } catch (_) {
+              // One unreadable file must not hide other sessions.
+              readable = false;
+            }
+          }
+        } catch (_) {
+          readable = false;
         }
-      } catch (_) {
-        readFailed = true;
-      }
-      if (!_storageAvailable || readFailed || files.isEmpty) {
-        files['logs/memory.jsonl'] = utf8.encode(
-          _recent.map((r) => r.line).join(),
+        lines.addAll(_recent.map((r) => r.line.trimRight()));
+        return (
+          epoch: _clearEpoch,
+          lines: List<String>.unmodifiable(lines),
+          storageAvailable: readable,
         );
-      }
-      metadata['storageAvailable'] = _storageAvailable;
-      files['diagnostics.json'] = utf8.encode(jsonEncode(metadata));
-      return files;
-    });
-    final zip = await compute(_encodeSnapshot, snapshot);
-    if (zip.length > maxFiles * maxFileBytes + 1024 * 1024) {
-      throw StateError('诊断文件超过大小限制');
-    }
-    final directory = Directory(
-      p.join((await getTemporaryDirectory()).path, 'oho_diagnostics'),
-    );
-    return _exclusive(() async {
-      if (epoch != _clearEpoch) throw StateError('日志已清空，请重新导出');
-      await directory.create(recursive: true);
-      await _cleanExports(directory);
-      final file = File(
-        p.join(
-          directory.path,
-          'oho-logs-${DateTime.now().microsecondsSinceEpoch}.zip',
-        ),
-      );
-      await file.writeAsBytes(zip, flush: true);
-      return file;
-    });
-  }
+      });
 
-  static String _safeVersion(String value) =>
-      RegExp(r'^[0-9][0-9a-zA-Z.+_-]{0,63}$').hasMatch(value)
-      ? value
-      : 'unavailable';
+  /// Rejects an export whose snapshot was invalidated by a concurrent clear.
+  Future<File> saveExport(String text, {required int epoch}) =>
+      _exclusive(() async {
+        if (epoch != _clearEpoch) throw StateError('日志已清空，请重新导出');
+        final directory = Directory(
+          p.join((await getTemporaryDirectory()).path, 'oho_diagnostics'),
+        );
+        await directory.create(recursive: true);
+        await _cleanExports(directory, all: true);
+        final file = File(
+          p.join(
+            directory.path,
+            'oho-logs-${DateTime.now().microsecondsSinceEpoch}.txt',
+          ),
+        );
+        await file.writeAsString(text, flush: true);
+        return file;
+      });
 
   static Future<void> _cleanTemporaryExports() async {
     try {
@@ -568,7 +533,7 @@ class AppLog extends ChangeNotifier {
     final files = <File>[];
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is File &&
-          RegExp(r'^oho-logs-\d+\.zip$').hasMatch(p.basename(entity.path))) {
+          RegExp(r'^oho-logs-\d+\.txt$').hasMatch(p.basename(entity.path))) {
         files.add(entity);
       }
     }
@@ -587,7 +552,6 @@ class AppLog extends ChangeNotifier {
   Future<void> close() => _closing ??= _close();
   Future<void> _close() async {
     if (_closed) return;
-    _detailTimer?.cancel();
     _maintenance?.cancel();
     record(LogLevel.info, 'app', 'logging_stopped');
     _closed = true;
@@ -602,12 +566,4 @@ String _randomHex() {
     8,
     (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
   ).join();
-}
-
-List<int> _encodeSnapshot(Map<String, List<int>> files) {
-  final archive = Archive();
-  for (final entry in files.entries) {
-    archive.addFile(ArchiveFile.bytes(entry.key, entry.value));
-  }
-  return ZipEncoder().encode(archive);
 }

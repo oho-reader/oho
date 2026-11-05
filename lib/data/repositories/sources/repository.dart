@@ -179,6 +179,7 @@ class SourceRepository implements Listenable {
         LogLevel.warning,
         'source',
         'load_failed',
+        sourceId: record.id,
         reference: log?.reference(record.id),
         error: error,
         stack: stack,

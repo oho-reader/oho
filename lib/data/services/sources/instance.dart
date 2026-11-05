@@ -43,6 +43,8 @@ class SourceInstance {
     final host = SourceHost(
       log: log,
       sourceReference: sourceReference,
+      sourceId: id,
+      sourceName: manifest.name,
       cookies: cookies,
       interact: interact == null
           ? null
@@ -55,17 +57,15 @@ class SourceInstance {
           sourceLogs = 0;
         }
         sourceLogs++;
-        if (sourceLogs > 11) return;
-        // Scripts can emit arbitrary credentials/content. Do not attempt to
-        // redact unknown free text using a blacklist; omit the raw message.
+        if (sourceLogs > 101) return;
         log?.record(
-          LogLevel.debug,
+          sourceLogs == 101 ? LogLevel.warning : LogLevel.info,
           'source',
-          sourceLogs == 11
-              ? 'script_log_rate_limited'
-              : 'script_message_omitted',
+          sourceLogs == 101 ? 'script_log_rate_limited' : 'script_message',
           reference: sourceReference,
-          fields: {'messageLength': message.length},
+          sourceId: id,
+          sourceName: manifest.name,
+          message: sourceLogs == 101 ? '源日志超过每分钟 100 条，后续输出已限流' : message,
         );
       },
       read: storage.read,
@@ -174,9 +174,11 @@ class SourceInstance {
     _activeOperations.add(operation);
     return logger.inOperation(operation, () async {
       logger.record(
-        LogLevel.debug,
+        LogLevel.info,
         'source',
         'call_started',
+        sourceId: manifest.id,
+        sourceName: manifest.name,
         reference: _sourceReference,
         parent: parent,
         fields: {'method': method},
@@ -184,9 +186,11 @@ class SourceInstance {
       try {
         final result = await _invoke(method, args);
         logger.record(
-          LogLevel.debug,
+          LogLevel.info,
           'source',
           'call_completed',
+          sourceId: manifest.id,
+          sourceName: manifest.name,
           reference: _sourceReference,
           fields: {'method': method, 'durationMs': watch.elapsedMilliseconds},
         );
@@ -196,9 +200,11 @@ class SourceInstance {
             error is SourceException &&
             {'cancelled', 'runtimeClosed'}.contains(error.code);
         logger.record(
-          cancelled ? LogLevel.debug : LogLevel.warning,
+          cancelled ? LogLevel.info : LogLevel.warning,
           'source',
           cancelled ? 'call_cancelled' : 'call_failed',
+          sourceId: manifest.id,
+          sourceName: manifest.name,
           reference: _sourceReference,
           fields: {'method': method, 'durationMs': watch.elapsedMilliseconds},
           error: cancelled ? null : error,

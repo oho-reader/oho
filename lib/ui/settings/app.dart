@@ -49,7 +49,7 @@ class AppSettingsPage extends ConsumerWidget {
             ),
           ListTile(
             leading: const Icon(Icons.bug_report_outlined),
-            title: const Text('诊断'),
+            title: const Text('日志'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(

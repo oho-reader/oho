@@ -39,6 +39,8 @@ class SourceHost {
     this.onLog,
     this.log,
     this.sourceReference,
+    this.sourceId,
+    this.sourceName,
   }) {
     _crypto = _sharedCrypto ??= SourceCryptoHost();
     _cryptoUsers++;
@@ -46,6 +48,8 @@ class SourceHost {
   }
   final AppLog? log;
   final String? sourceReference;
+  final String? sourceId;
+  final String? sourceName;
   final SourceReadValue read;
   final SourceWriteValue write;
   final CookieJar cookies;
@@ -305,6 +309,19 @@ class SourceHost {
     final watch = Stopwatch()..start();
     int? httpStatus;
     var outcome = 'failed';
+    var finalUri = uri;
+    Object? failure;
+    StackTrace? failureStack;
+    log?.record(
+      LogLevel.info,
+      'http',
+      'request_started',
+      operation: operation,
+      parent: parent,
+      sourceId: sourceId,
+      sourceName: sourceName,
+      fields: {'method': method, 'url': uri.toString()},
+    );
     _requests++;
     try {
       return await (() async {
@@ -325,6 +342,7 @@ class SourceHost {
             ),
           );
           final status = response.statusCode;
+          httpStatus = status;
           final location = response.headers.value('location');
           if (!{301, 302, 303, 307, 308}.contains(status) || location == null) {
             break;
@@ -354,7 +372,23 @@ class SourceHost {
               }.contains(key.toLowerCase()),
             );
           }
+          log?.record(
+            LogLevel.info,
+            'http',
+            'redirect',
+            operation: operation,
+            parent: parent,
+            sourceId: sourceId,
+            sourceName: sourceName,
+            fields: {
+              'url': current.toString(),
+              'finalUrl': next.toString(),
+              'status': status,
+              'method': currentMethod,
+            },
+          );
           current = next;
+          finalUri = next;
         }
         httpStatus = response.statusCode;
         final limit = type == 'bytes' ? maxBinaryBodyBytes : maxBodyBytes;
@@ -385,27 +419,44 @@ class SourceHost {
           'body': responseBody,
         };
       })().timeout(Duration(milliseconds: timeoutMs));
-    } on TimeoutException {
+    } on TimeoutException catch (error, stack) {
+      failure = error;
+      failureStack = stack;
       outcome = 'timeout';
       throw const SourceException('timeout', 'HTTP request timed out');
-    } on DioException catch (error) {
+    } on DioException catch (error, stack) {
+      failure = SourceException(
+        'networkError',
+        '${error.type.name}: ${error.message}',
+      );
+      failureStack = stack;
       if (error.type == DioExceptionType.cancel) outcome = 'cancelled';
       throw SourceException(
         error.type == DioExceptionType.cancel ? 'cancelled' : 'networkError',
         '${error.message}',
       );
+    } catch (error, stack) {
+      failure = error;
+      failureStack = stack;
+      rethrow;
     } finally {
       log?.record(
         outcome == 'cancelled' ||
                 (outcome == 'completed' && (httpStatus ?? 0) < 400)
-            ? LogLevel.debug
+            ? LogLevel.info
             : LogLevel.warning,
         'http',
         'request_finished',
         operation: operation,
         parent: parent,
         reference: sourceReference,
+        sourceId: sourceId,
+        sourceName: sourceName,
+        error: failure,
+        stack: failureStack,
         fields: {
+          'url': uri.toString(),
+          'finalUrl': finalUri.toString(),
           'method': method,
           'state': outcome,
           'status': httpStatus,
