@@ -8,6 +8,7 @@ import 'package:oho/data/repositories/downloads/repository.dart';
 import 'package:oho/data/repositories/favorites.dart';
 import 'package:oho/data/repositories/history.dart';
 import 'package:oho/data/repositories/local_comics.dart';
+import 'package:oho/data/repositories/preferences/comic_cards.dart';
 import 'package:oho/data/repositories/preferences/home.dart';
 import 'package:oho/data/repositories/preferences/reader.dart';
 import 'package:oho/data/repositories/preferences/theme.dart';
@@ -36,6 +37,7 @@ class AppDependencies {
     this.readerSettings,
     this.themeSettings,
     this.homeSettings,
+    this.comicCardSettings,
     this.localComics,
     this.history,
     this.favorites,
@@ -52,6 +54,7 @@ class AppDependencies {
   final ReaderPreferences readerSettings;
   final ThemePreferences themeSettings;
   final HomePreferences homeSettings;
+  final ComicCardPreferences comicCardSettings;
   final ImportedComicsRepository? localComics;
   final HistoryRepository history;
   final FavoritesRepository favorites;
@@ -112,6 +115,10 @@ class AppDependencies {
         store: preferences,
         log: log,
       );
+      final comicCardSettings = await ComicCardPreferences.load(
+        store: preferences,
+        log: log,
+      );
       tagTranslation = TagTranslationRepository(
         preferences: preferences,
         cache: TranslationCache(
@@ -126,6 +133,7 @@ class AppDependencies {
         readerSettings,
         themeSettings,
         homeSettings,
+        comicCardSettings,
         local,
         history,
         FavoritesRepository(FavoritesStore(database)),
@@ -162,6 +170,8 @@ class AppDependencies {
     await themeSettings.saved;
     homeSettings.dispose();
     await homeSettings.saved;
+    comicCardSettings.dispose();
+    await comicCardSettings.saved;
     try {
       await downloads.close();
     } finally {

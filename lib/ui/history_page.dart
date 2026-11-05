@@ -43,7 +43,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
                 entry.identity,
                 summary: entry.summary,
               ),
-              coverLabel: '${entry.pageIndex + 1}/${entry.pageCount}',
+              footer: '第 ${entry.chapterNumber} 章 - 第 ${entry.pageIndex + 1} 页',
               badge: entry.source == 'local'
                   ? 'Local'
                   : ref

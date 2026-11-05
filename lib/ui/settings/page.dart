@@ -10,6 +10,7 @@ class SettingsPage extends StatelessWidget {
     required this.onOpenDownloadSettings,
     required this.onOpenThemeSettings,
     required this.onOpenHomeSettings,
+    required this.onOpenComicCardSettings,
     required this.onOpenSearchSettings,
     required this.onOpenAppSettings,
     required this.onOpenAbout,
@@ -22,6 +23,7 @@ class SettingsPage extends StatelessWidget {
   final VoidCallback onOpenDownloadSettings;
   final VoidCallback onOpenThemeSettings;
   final VoidCallback onOpenHomeSettings;
+  final VoidCallback onOpenComicCardSettings;
   final VoidCallback onOpenSearchSettings;
   final VoidCallback onOpenAppSettings;
   final VoidCallback onOpenAbout;
@@ -49,6 +51,12 @@ class SettingsPage extends StatelessWidget {
             title: const Text('主题'),
             trailing: const Icon(Icons.chevron_right),
             onTap: onOpenThemeSettings,
+          ),
+          ListTile(
+            leading: const Icon(Icons.style_outlined),
+            title: const Text('漫画卡片'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: onOpenComicCardSettings,
           ),
           ListTile(
             leading: const Icon(Icons.download_outlined),

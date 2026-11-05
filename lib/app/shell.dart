@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/categories/page.dart';
 import 'package:oho/ui/settings/categories.dart';
+import 'package:oho/ui/settings/comic_cards.dart';
 import 'package:oho/ui/settings/downloads.dart';
 import 'package:oho/ui/explore/page.dart';
 import 'package:oho/ui/settings/explore.dart';
@@ -70,6 +71,7 @@ class _AppShellState extends State<AppShell> {
     onOpenDownloadSettings: () => _openPage(const DownloadSettingsPage()),
     onOpenThemeSettings: () => _openPage(const ThemeSettingsPage()),
     onOpenHomeSettings: () => _openPage(const HomeSettingsPage()),
+    onOpenComicCardSettings: () => _openPage(const ComicCardSettingsPage()),
     onOpenSearchSettings: () => _openPage(const SearchSettingsPage()),
   );
 

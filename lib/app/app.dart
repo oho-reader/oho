@@ -12,6 +12,7 @@ import 'package:oho/data/repositories/downloads/repository.dart';
 import 'package:oho/data/repositories/favorites.dart';
 import 'package:oho/data/repositories/history.dart';
 import 'package:oho/data/repositories/local_comics.dart';
+import 'package:oho/data/repositories/preferences/comic_cards.dart';
 import 'package:oho/data/repositories/preferences/home.dart';
 import 'package:oho/data/repositories/preferences/reader.dart';
 import 'package:oho/data/repositories/preferences/theme.dart';
@@ -30,6 +31,7 @@ class OhoApp extends StatefulWidget {
     required this.readerSettings,
     this.themeSettings,
     this.homeSettings,
+    this.comicCardSettings,
     this.localComics,
     this.history,
     this.favorites,
@@ -48,6 +50,7 @@ class OhoApp extends StatefulWidget {
   final ReaderPreferences readerSettings;
   final ThemePreferences? themeSettings;
   final HomePreferences? homeSettings;
+  final ComicCardPreferences? comicCardSettings;
   final ImportedComicsRepository? localComics;
   final HistoryRepository? history;
   final FavoritesRepository? favorites;
@@ -121,6 +124,8 @@ class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
           themePreferencesProvider.overrideWithValue(settings),
         if (widget.homeSettings case final settings?)
           homePreferencesProvider.overrideWithValue(settings),
+        if (widget.comicCardSettings case final settings?)
+          comicCardPreferencesProvider.overrideWithValue(settings),
         localCatalogProvider.overrideWithValue(widget.localComics),
         historyProvider.overrideWithValue(
           widget.history ?? widget.localComics?.history,

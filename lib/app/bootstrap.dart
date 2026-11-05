@@ -86,6 +86,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
           readerSettings: dependencies.readerSettings,
           themeSettings: dependencies.themeSettings,
           homeSettings: dependencies.homeSettings,
+          comicCardSettings: dependencies.comicCardSettings,
           localComics: dependencies.localComics,
           history: dependencies.history,
           favorites: dependencies.favorites,
