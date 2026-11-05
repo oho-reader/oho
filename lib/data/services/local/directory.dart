@@ -48,6 +48,34 @@ class ImportEntry {
     ];
   }
 
+  /// Copies a selected entry once into caller-owned staging. Archive-backed
+  /// entries override this to decode directly to the destination in a worker.
+  Future<int> writeTo(
+    String destination, {
+    required int maxBytes,
+    void Function()? checkCancellation,
+  }) async {
+    checkCancellation?.call();
+    final output = await File(destination).open(mode: FileMode.write);
+    var count = 0;
+    try {
+      await for (final chunk in openRead()) {
+        checkCancellation?.call();
+        if (chunk.length > maxBytes - count) {
+          throw const FormatException('文件超过大小限制');
+        }
+        await output.writeFrom(chunk);
+        count += chunk.length;
+      }
+      if (count == 0) throw const FormatException('文件为空');
+      await output.flush();
+      checkCancellation?.call();
+      return count;
+    } finally {
+      await output.close();
+    }
+  }
+
   Stream<List<int>> openRead() async* {
     if (!_saf) {
       yield* File(path).openRead();

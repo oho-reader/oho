@@ -76,7 +76,7 @@ class DownloadQueue extends ChangeNotifier {
   );
   void changed() => notifyListeners();
 
-  Future<void> restore() async {
+  Future<void> reloadPreferences() async {
     wifiOnly = await _preferences.getBool(wifiKey) ?? true;
     final savedConcurrency = int.tryParse(
       await _preferences.getString(concurrencyKey) ?? '',
@@ -87,6 +87,10 @@ class DownloadQueue extends ChangeNotifier {
             savedConcurrency <= maxConcurrency
         ? savedConcurrency
         : defaultConcurrency;
+  }
+
+  Future<void> restore() async {
+    await reloadPreferences();
     _published.clear();
     _queue.clear();
     for (final row in await _repository.chapters()) {

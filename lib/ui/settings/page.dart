@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/backup/page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
@@ -52,6 +53,14 @@ class SettingsPage extends StatelessWidget {
           title: const Text('漫画源'),
           trailing: const Icon(Icons.chevron_right),
           onTap: onOpenSources,
+        ),
+        ListTile(
+          leading: const Icon(Icons.backup_outlined),
+          title: const Text('备份与恢复'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(
+            context,
+          ).push<void>(MaterialPageRoute(builder: (_) => const BackupPage())),
         ),
         ListTile(
           leading: const Icon(Icons.info_outline),

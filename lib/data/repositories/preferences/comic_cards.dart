@@ -56,6 +56,18 @@ class ComicCardPreferences extends ChangeNotifier {
     return model;
   }
 
+  Future<void> reload() async {
+    await saved;
+    final loaded = await ComicCardPreferences.load(store: _store, log: log);
+    if (!_disposed) {
+      _showFavoriteBadge = loaded._showFavoriteBadge;
+      _showProgressBadge = loaded._showProgressBadge;
+      _errorMessage = loaded._errorMessage;
+      notifyListeners();
+    }
+    loaded.dispose();
+  }
+
   Future<void> setShowFavoriteBadge(bool value) {
     if (_disposed) throw StateError('ComicCardPreferences is disposed');
     _showFavoriteBadge = value;

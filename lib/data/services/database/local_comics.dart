@@ -41,6 +41,7 @@ class LocalComicsStore {
             importedAt: importedAt,
             chapters: chapters,
           ),
+          mode: InsertMode.insertOrReplace,
         );
   }
 

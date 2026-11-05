@@ -13,16 +13,40 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private var pendingPicker: MethodChannel.Result? = null
+    private var pendingExport: Pair<MethodChannel.Result, List<String>>? = null
     private val entries = mutableMapOf<String, Boolean>()
     private val streams = mutableMapOf<Int, InputStream>()
     private var nextToken = 0
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "oho/export_files")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "save") {
+                    result.notImplemented()
+                } else if (pendingExport != null || pendingPicker != null) {
+                    result.error("busy", "文件选择器已打开", null)
+                } else {
+                    val paths = (call.arguments as? List<*>)?.filterIsInstance<String>()
+                    if (paths.isNullOrEmpty()) {
+                        result.error("export", "没有待导出的文件", null)
+                    } else {
+                        pendingExport = result to paths
+                        try {
+                            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                            }, 7342)
+                        } catch (error: Exception) {
+                            pendingExport = null
+                            result.error("export", error.message, null)
+                        }
+                    }
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "oho/import_directory")
             .setMethodCallHandler { call, result ->
                 if (call.method == "pick") {
-                    if (pendingPicker != null) {
+                    if (pendingPicker != null || pendingExport != null) {
                         result.error("busy", "目录选择器已打开", null)
                     } else {
                         pendingPicker = result
@@ -80,6 +104,41 @@ class MainActivity : FlutterActivity() {
 
     @Deprecated("Used by the document tree picker")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == 7342) {
+            val pending = pendingExport ?: return
+            pendingExport = null
+            val tree = data?.data
+            if (resultCode != Activity.RESULT_OK || tree == null) {
+                pending.first.success(false)
+                return
+            }
+            executor.execute {
+                var completed = 0
+                try {
+                    val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+                    for (path in pending.second) {
+                        val source = java.io.File(path)
+                        check(source.isFile && source.canonicalPath.startsWith(cacheDir.canonicalPath + java.io.File.separator)) { "无效的导出文件" }
+                        val target = DocumentsContract.createDocument(contentResolver, parent, "application/zip", source.name)
+                            ?: error("无法创建导出文件")
+                        try {
+                            source.inputStream().use { input ->
+                                val output = contentResolver.openOutputStream(target) ?: error("无法写入导出文件")
+                                output.use { input.copyTo(it, 256 * 1024) }
+                            }
+                            completed++
+                        } catch (error: Exception) {
+                            DocumentsContract.deleteDocument(contentResolver, target)
+                            throw error
+                        }
+                    }
+                    runOnUiThread { pending.first.success(true) }
+                } catch (error: Exception) {
+                    runOnUiThread { pending.first.error("export", "已保存 $completed 个文件，其余保存失败：${error.message}", null) }
+                }
+            }
+            return
+        }
         if (requestCode != 7341) {
             super.onActivityResult(requestCode, resultCode, data)
             return
@@ -149,6 +208,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         pendingPicker?.error("directory", "目录选择已中断", null)
         pendingPicker = null
+        pendingExport?.first?.error("export", "导出选择已中断", null)
+        pendingExport = null
         executor.execute { releaseEntries() }
         executor.shutdown()
         super.onDestroy()

@@ -16,6 +16,8 @@ import 'package:oho/domain/reader.dart';
 import 'package:oho/ui/downloads/page.dart';
 import 'package:oho/ui/local/view_model.dart';
 import 'package:oho/ui/local/import_button.dart';
+import 'package:oho/ui/local/export.dart';
+import 'package:oho/ui/comic_detail/page.dart';
 import 'package:oho/ui/core/comics/cover.dart';
 import 'package:oho/ui/core/comics/list/item.dart';
 import 'package:oho/ui/core/comics/annotations.dart';
@@ -51,20 +53,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
     if (catalog == null) return;
     _opening = true;
     try {
-      final directory = ref
-          .read(comicsProvider)
-          .directory(ComicIdentity.local(comic.id));
-      await ReadingNavigation(
-        history: ref.read(historyProvider),
-        readLater: ref.read(readLaterProvider),
-      ).open(
-        context,
-        comic: ComicIdentity.local(comic.id),
-        summary: comic.summary,
-        loadChapter: (id) => catalog.chapter(comic, id),
-        chapterDirectory: directory,
-        adjacentChapter: directory.adjacent,
-      );
+      await openComicDetail(context, comic.summary);
     } catch (error) {
       _showError('打开失败', error);
     } finally {
@@ -158,6 +147,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
               id: comic.id,
               identity: ComicIdentity.local(comic.id),
               title: comic.title,
+              summary: comic.summary,
               cover: ChapterCover(chapter: catalog?.chapter(comic)),
               badge: 'Local',
               onOpen: () => _open(comic),
@@ -175,6 +165,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
           title: '本地',
           entries: ref.watch(comicAnnotationsProvider).decorate(visibleEntries),
           onAddToFavorites: favoriteAddAction(context, ref, visibleEntries),
+          onExport: (ids) => exportSelectedComics(context, ref, ids),
           header: _searching
               ? Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),

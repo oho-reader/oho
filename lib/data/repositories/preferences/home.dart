@@ -68,6 +68,23 @@ class HomePreferences extends ChangeNotifier {
     return model;
   }
 
+  Future<void> reload() async {
+    await saved;
+    final loaded = await HomePreferences.load(store: _store, log: log);
+    if (!_disposed) {
+      _order = loaded._order;
+      _hidden
+        ..clear()
+        ..addAll(loaded._hidden);
+      _withoutThumbnails
+        ..clear()
+        ..addAll(loaded._withoutThumbnails);
+      _errorMessage = loaded._errorMessage;
+      notifyListeners();
+    }
+    loaded.dispose();
+  }
+
   Future<void> reorder(int oldIndex, int newIndex) {
     final card = _order.removeAt(oldIndex);
     _order.insert(newIndex, card);

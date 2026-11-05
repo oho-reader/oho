@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/repositories/categories.dart';
+import 'package:oho/data/repositories/backup.dart';
+import 'package:oho/data/repositories/comic_transfer.dart';
+import 'package:oho/data/services/database/backup.dart';
 import 'package:oho/data/repositories/diagnostics.dart';
 import 'package:oho/data/repositories/comics/cache_retention.dart';
 import 'package:oho/data/repositories/comics/repository.dart';
@@ -48,6 +51,14 @@ final diagnosticsRepositoryProvider =
 // The application owns these resources; providers expose, but do not close them.
 final databaseProvider = Provider<AppDatabase>(
   (ref) => throw StateError('Database has not been initialized'),
+);
+
+final backupRepositoryProvider = Provider<BackupRepository>(
+  (ref) => BackupRepository(
+    BackupStore(ref.watch(databaseProvider)),
+    ref.watch(preferencesStoreProvider),
+  ),
+  dependencies: [databaseProvider, preferencesStoreProvider],
 );
 
 final readerPreferencesProvider = Provider<ReaderPreferences>(
@@ -202,6 +213,14 @@ final searchCatalogProvider = FutureProvider<SearchRepository?>((ref) async {
   ref.onDispose(service.dispose);
   return service;
 });
+final comicTransferRepositoryProvider = Provider<ComicTransferRepository>(
+  (ref) => ComicTransferRepository(
+    ref.watch(localCatalogProvider),
+    ref.watch(downloadsProvider),
+  ),
+  dependencies: [localCatalogProvider, downloadsProvider],
+);
+
 final localCatalogProvider = Provider<ImportedComicsRepository?>((ref) => null);
 final downloadsProvider = Provider<DownloadRepository?>((ref) => null);
 

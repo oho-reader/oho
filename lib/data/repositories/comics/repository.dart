@@ -129,7 +129,30 @@ class ComicRepository {
     ComicDetails? previousDetails,
   }) async {
     if (summary.sourceId == 'local') {
-      return ComicDetails((await _findLocal(summary.id)).summary);
+      final comic = await _findLocal(summary.id);
+      final metadata = comic.metadata;
+      return ComicDetails(
+        comic.summary,
+        description: [
+          if (metadata.description?.isNotEmpty == true) metadata.description!,
+          if (metadata.series != null) '系列：${metadata.series}',
+          if (metadata.volume != null) '卷：${metadata.volume}',
+          if (metadata.number != null) '期：${metadata.number}',
+          if (metadata.originalSource != null)
+            '原始来源：${metadata.originalSource}',
+        ].join('\n\n'),
+        related: [
+          if (metadata.originalSource != null &&
+              metadata.originalComicId != null &&
+              metadata.originalSource != 'local')
+            metadata.summary ??
+                ComicSummary(
+                  sourceId: metadata.originalSource!,
+                  id: metadata.originalComicId!,
+                  title: comic.title,
+                ),
+        ],
+      );
     }
     previousDetails = previousDetails ?? cache?.details(summary.identity);
     final epoch = cache?.comicEpoch(summary.identity);

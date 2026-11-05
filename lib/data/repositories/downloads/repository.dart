@@ -227,6 +227,16 @@ class DownloadRepository implements Listenable {
     _pump();
   }
 
+  Future<void> reloadPreferences() => _command(() async {
+    await queue.reloadPreferences();
+    for (final task in _tasks) {
+      _invalidate(task);
+    }
+    _changed();
+    _wakePages?.call();
+    _pump();
+  });
+
   Future<void> setWifiOnly(bool value) => _command(() async {
     await queue.setWifiOnly(value);
     for (final task in _tasks) {

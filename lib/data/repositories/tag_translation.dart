@@ -97,6 +97,15 @@ class TagTranslationRepository extends ChangeNotifier {
     return _index?.lookup('rows', namespaces.single) ?? original;
   }
 
+  Future<void> reloadPreference() async {
+    await _saved;
+    if (_closed) return;
+    _enabled = await preferences.getBool(enabledKey) ?? true;
+    if (!_enabled) _cancel?.cancel('标签翻译已关闭');
+    notifyListeners();
+    if (_enabled) unawaited(_enableDownload());
+  }
+
   Future<void> setEnabled(bool value) {
     if (_closed) return Future.value();
     _enabled = value;

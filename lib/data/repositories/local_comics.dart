@@ -7,9 +7,18 @@ import 'package:oho/data/services/database/database.dart' as db;
 import 'package:oho/data/services/database/local_comics.dart';
 import 'package:oho/data/services/local/directory.dart';
 import 'package:oho/data/services/local/files.dart';
+import 'package:oho/data/services/local/import.dart';
+import 'package:oho/domain/comic_metadata.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/imported_comic.dart';
+
+class PreparedComicImport {
+  PreparedComicImport._(this._session, this.comics);
+  final ComicImportSession _session;
+  final List<PlannedComic> comics;
+  Future<void> close() => _session.close();
+}
 
 /// Local records, import and deletion flows, independent of favorites.
 class ImportedComicsRepository {
@@ -29,10 +38,29 @@ class ImportedComicsRepository {
   final HistoryRepository? history;
   final LocalComicFiles _files;
   final Map<String, ChapterContent> _chapters = {};
+  Future<void> _mutations = Future.value();
+
+  Future<T> _serialize<T>(Future<T> Function() action) {
+    final result = _mutations.then((_) => action());
+    _mutations = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return result;
+  }
+
+  static String _marker(String title, int pages, String chapters) =>
+      jsonEncode([title, pages, chapters]);
+  static String _chaptersJson(ImportedComic comic) => jsonEncode({
+    'items': comic.chapters.map((chapter) => chapter.toJson()).toList(),
+    'metadata': comic.metadata.toJson(),
+  });
 
   Future<void> initialize() async {
-    final ids = (await list()).map((comic) => comic.id).toSet();
-    await _files.initialize(ids);
+    await _files.initialize({
+      for (final row in await _repository.list())
+        row.id: _marker(row.title, row.pageCount, row.chapters),
+    });
   }
 
   ImportedComic _comic(db.LocalComic row) => ImportedComic(
@@ -41,11 +69,19 @@ class ImportedComicsRepository {
     pageCount: row.pageCount,
     importedAt: row.importedAt,
     chapters: List.unmodifiable(
-      (jsonDecode(row.chapters) as List).map(
+      (_catalog(row.chapters)['items'] as List).map(
         (value) => ImportedChapterInfo.fromJson(value as Map),
       ),
     ),
+    metadata: ComicMetadata.fromJson(
+      _catalog(row.chapters)['metadata'] as Map? ?? {},
+    ),
   );
+  static Map _catalog(String json) {
+    final value = jsonDecode(json);
+    return value is List ? {'items': value} : value as Map;
+  }
+
   Future<List<ImportedComic>> list() async =>
       (await _repository.list()).map(_comic).toList();
   Stream<List<ImportedComic>> watch() =>
@@ -65,9 +101,7 @@ class ImportedComicsRepository {
       title: comic.title,
       pageCount: comic.pageCount,
       importedAt: comic.importedAt,
-      chapters: jsonEncode(
-        comic.chapters.map((chapter) => chapter.toJson()).toList(),
-      ),
+      chapters: _chaptersJson(comic),
     );
   }
 
@@ -84,52 +118,105 @@ class ImportedComicsRepository {
     );
   }
 
-  Future<ImportedComic> importArchive(
-    String name,
-    Stream<List<int>> contents,
-  ) => _publish(
-    LocalComicFiles.archiveTitle(name),
-    (staging) => _files.prepareArchive(name, contents, staging),
-  );
+  Future<PreparedComicImport> prepareImport({
+    ImportEntry? directory,
+    String? name,
+    Stream<List<int>>? contents,
+    required bool multiple,
+    required ImportCancellation cancellation,
+  }) async {
+    final session = await ComicImportSession.create(cancellation);
+    try {
+      final root = directory ?? await session.archive(name!, contents!);
+      return PreparedComicImport._(
+        session,
+        await session.inspect(root, multiple: multiple),
+      );
+    } catch (_) {
+      await session.close();
+      rethrow;
+    }
+  }
 
-  Future<ImportedComic> importDirectory(
-    String path,
-    LocalDirectoryImport type,
-  ) => importDirectoryEntry(ImportEntry.directory(path), type);
-
-  Future<ImportedComic> importDirectoryEntry(
-    ImportEntry source,
-    LocalDirectoryImport type,
-  ) => _publish(
-    source.name,
-    (staging) => _files.prepareDirectory(source, type, staging),
-  );
+  Future<ImportedComic?> importPlan(
+    PlannedComic plan, {
+    required ImportCancellation cancellation,
+    bool replace = false,
+  }) => _serialize(() async {
+    cancellation.check();
+    if (plan.error != null) throw FormatException(plan.error!);
+    final id = plan.metadata.stableId;
+    if (id != null && !RegExp(r'^[a-f0-9]{32}$').hasMatch(id)) {
+      throw const FormatException('无效的漫画身份');
+    }
+    final previous = id == null
+        ? null
+        : (await list()).where((c) => c.id == id).firstOrNull;
+    if (previous != null && !replace) return null;
+    return _publish(
+      plan.title,
+      (staging) => _files.preparePlan(plan, staging, cancellation),
+      metadata: plan.metadata,
+      stableId: id,
+      replacing: previous != null,
+      cancellation: cancellation,
+    );
+  });
 
   /// Publishes a record only after every chapter's private files are ready.
   Future<ImportedComic> _publish(
     String title,
-    Future<List<ImportedChapterInfo>> Function(Directory) prepare,
-  ) async {
+    Future<List<ImportedChapterInfo>> Function(Directory) prepare, {
+    ComicMetadata metadata = const ComicMetadata(),
+    String? stableId,
+    bool replacing = false,
+    ImportCancellation? cancellation,
+  }) async {
     final operation = log?.newOperation();
     final watch = Stopwatch()..start();
     log?.record(LogLevel.info, 'import', 'started', operation: operation);
     final random = Random.secure();
-    final id = List.generate(
-      16,
-      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ).join();
+    final id =
+        stableId ??
+        List.generate(
+          16,
+          (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+        ).join();
+    var published = false;
+    var backedUp = false;
     try {
       final staging = await _files.createStaging(id);
       final chapters = await prepare(staging);
-      await _files.publish(staging, id);
+      cancellation?.check();
       final comic = ImportedComic(
         id: id,
         title: title,
         pageCount: chapters.fold(0, (sum, chapter) => sum + chapter.pageCount),
         importedAt: DateTime.now(),
         chapters: List.unmodifiable(chapters),
+        metadata: metadata,
       );
+      await _files.markCatalog(
+        staging,
+        _marker(comic.title, comic.pageCount, _chaptersJson(comic)),
+      );
+      cancellation?.check();
+      if (replacing) {
+        // A prior committed replacement may have left a cleanup-only backup.
+        await _files.remove('$id.previous');
+        await _files.rename(id, '$id.previous');
+        backedUp = true;
+      }
+      await _files.publish(staging, id);
+      published = true;
       await _insert(comic);
+      _chapters.removeWhere((key, _) => key.startsWith('$id/'));
+      if (backedUp) {
+        // Publication succeeded. Stale backup cleanup must not undo the commit.
+        try {
+          await _files.remove('$id.previous');
+        } catch (_) {}
+      }
       log?.record(
         LogLevel.info,
         'import',
@@ -152,7 +239,9 @@ class ImportedComicsRepository {
         stack: stack,
       );
       try {
-        await _files.discard(id);
+        await _files.remove('$id.pending');
+        if (published) await _files.remove(id);
+        if (backedUp) await _files.rename('$id.previous', id);
       } catch (cleanupError, cleanupStack) {
         log?.record(
           LogLevel.warning,
@@ -171,7 +260,7 @@ class ImportedComicsRepository {
     }
   }
 
-  Future<void> delete(Set<String> ids) async {
+  Future<void> delete(Set<String> ids) => _serialize(() async {
     if (ids.isEmpty) return;
     // Only IDs from persisted records may become filesystem paths.
     final comics = (await _repository.findAll(ids)).map(_comic).toList();
@@ -180,5 +269,5 @@ class ImportedComicsRepository {
       await _files.remove(comic.id);
       _chapters.removeWhere((key, _) => key.startsWith('${comic.id}/'));
     }
-  }
+  });
 }

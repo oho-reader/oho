@@ -63,6 +63,17 @@ class ReaderPreferences extends ChangeNotifier {
     }
   }
 
+  Future<void> reload() async {
+    await saved;
+    final loaded = await ReaderPreferences.load(store: _store, log: log);
+    if (!_disposed) {
+      _settings = loaded._settings;
+      _errorMessage = loaded._errorMessage;
+      notifyListeners();
+    }
+    loaded.dispose();
+  }
+
   Future<void> setMode(ReadingMode mode) =>
       _update(ReaderSettings(mode: mode, preloadPages: _settings.preloadPages));
 

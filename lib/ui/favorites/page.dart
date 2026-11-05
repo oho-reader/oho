@@ -1,5 +1,6 @@
 import 'package:oho/ui/core/comics/list/selection.dart';
 import 'package:oho/ui/favorites/providers.dart';
+import 'package:oho/ui/backup/page.dart';
 import 'package:oho/ui/core/comics/state.dart';
 import 'package:oho/ui/favorites/editing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -502,6 +503,19 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
           foldersOnly: foldersOnly,
         );
         final actions = [
+          if (_sourceId == null)
+            IconButton(
+              tooltip: '收藏导入导出',
+              icon: const Icon(Icons.import_export),
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => BackupPage(
+                    favoritesOnly: true,
+                    listIds: selectedId == null ? null : {selectedId},
+                  ),
+                ),
+              ),
+            ),
           if (widget.onOpenSettings case final action?)
             MainPageActions(onOpenSettings: action),
         ];
@@ -604,6 +618,14 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               _refreshNetwork();
             },
             onAddToFavorites: favoriteAddAction(context, ref, entries),
+            onExport: _sourceId != null
+                ? null
+                : (ids) => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) =>
+                          BackupPage(favoritesOnly: true, comicKeys: ids),
+                    ),
+                  ),
             onRefreshInformation: (comic) async {
               await ref.read(refreshComicInformationProvider)(comic);
             },

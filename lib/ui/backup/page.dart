@@ -1,0 +1,203 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:oho/data/repositories/backup.dart';
+import 'package:oho/ui/backup/view_model.dart';
+
+class BackupPage extends ConsumerStatefulWidget {
+  const BackupPage({
+    super.key,
+    this.favoritesOnly = false,
+    this.comicKeys,
+    this.listIds,
+  });
+  final bool favoritesOnly;
+  final Set<String>? comicKeys;
+  final Set<int>? listIds;
+  @override
+  ConsumerState<BackupPage> createState() => _BackupPageState();
+}
+
+class _BackupPageState extends ConsumerState<BackupPage> {
+  bool _selecting = false;
+  void _message(String text) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    }
+  }
+
+  Future<bool> _confirm(String title, String content) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: Text(content),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('继续'),
+            ),
+          ],
+        ),
+      ) ==
+      true;
+
+  Future<void> _export(BackupKind kind, {bool selected = false}) async {
+    setState(() => _selecting = true);
+    try {
+      if (!await _confirm(
+        '导出备份',
+        '文件未加密，包含收藏${kind == BackupKind.app ? '、阅读记录和应用设置' : ''}等隐私信息，请妥善保管。漫画源和漫画文件不会包含在内。',
+      )) {
+        return;
+      }
+      if (!mounted) return;
+      final bytes = await ref
+          .read(backupViewModelProvider.notifier)
+          .export(
+            kind,
+            comicKeys: selected ? widget.comicKeys : null,
+            listIds: selected ? widget.listIds : null,
+          );
+      if (!mounted) return;
+      final extension = kind == BackupKind.app ? 'ohobackup' : 'ohofavorites';
+      final stamp = DateTime.now().toIso8601String().replaceAll(
+        RegExp(r'[:.]'),
+        '-',
+      );
+      final saved = await FilePicker.saveFile(
+        fileName: 'oho-$stamp.$extension',
+        bytes: bytes,
+        mimeType: 'application/zip',
+        dialogTitle: '保存备份',
+      );
+      if (saved != null) _message('备份已导出');
+    } catch (error) {
+      _message('导出失败：$error');
+    } finally {
+      if (mounted) setState(() => _selecting = false);
+    }
+  }
+
+  Future<void> _import(BackupKind kind) async {
+    setState(() => _selecting = true);
+    try {
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: [
+          kind == BackupKind.app ? 'ohobackup' : 'ohofavorites',
+          'zip',
+        ],
+      );
+      if (file == null || !mounted) return;
+      final backup = await ref
+          .read(backupViewModelProvider.notifier)
+          .inspect(file.readAsByteStream(), kind);
+      if (!mounted) return;
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('恢复备份'),
+          content: Text(
+            '备份时间：${backup.createdAt.toLocal()}\n'
+            '收藏 ${backup.comics} 部，分组 ${backup.lists} 个\n'
+            '${kind == BackupKind.app ? '历史 ${backup.history} 条，稍后再看 ${backup.readLater} 部，设置 ${backup.settings} 项\n' : ''}'
+            '\n合并不会删除现有数据，也不会覆盖当前应用设置。覆盖将替换${kind == BackupKind.app ? '收藏、历史、稍后再看和设置' : '全部本地收藏'}，但不删除漫画源、漫画文件或下载任务。',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('取消'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('覆盖恢复…'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('合并导入'),
+            ),
+          ],
+        ),
+      );
+      if (replace == null || !mounted) return;
+      if (replace &&
+          !await _confirm('确认覆盖恢复', '此操作会替换上述范围内的当前数据，无法撤销。建议先导出当前数据。')) {
+        return;
+      }
+      if (!mounted) return;
+      final warning = await ref
+          .read(backupViewModelProvider.notifier)
+          .restore(backup, replace: replace);
+      _message(warning ?? '恢复完成。缺失的漫画源或本地文件不会从备份中恢复，请另行安装或导入。');
+    } catch (error) {
+      _message('导入失败：$error');
+    } finally {
+      if (mounted) setState(() => _selecting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = ref.watch(backupViewModelProvider);
+    final busy = _selecting || progress != null;
+    return PopScope(
+      canPop: !busy,
+      child: Scaffold(
+        appBar: AppBar(title: Text(widget.favoritesOnly ? '收藏导入导出' : '备份与恢复')),
+        body: Column(
+          children: [
+            if (busy) const LinearProgressIndicator(),
+            if (progress != null)
+              Padding(padding: const EdgeInsets.all(12), child: Text(progress)),
+            Expanded(
+              child: ListView(
+                children: [
+                  if (!widget.favoritesOnly) ...[
+                    ListTile(
+                      title: const Text('导出 App 数据'),
+                      leading: const Icon(Icons.backup_outlined),
+                      onTap: busy ? null : () => _export(BackupKind.app),
+                    ),
+                    ListTile(
+                      title: const Text('导入 App 数据'),
+                      leading: const Icon(Icons.restore),
+                      onTap: busy ? null : () => _import(BackupKind.app),
+                    ),
+                    const Divider(),
+                  ],
+                  ListTile(
+                    title: const Text('导出全部本地收藏'),
+                    leading: const Icon(Icons.file_upload_outlined),
+                    onTap: busy ? null : () => _export(BackupKind.favorites),
+                  ),
+                  if (widget.comicKeys != null || widget.listIds != null)
+                    ListTile(
+                      title: Text(
+                        widget.comicKeys != null
+                            ? '导出所选 ${widget.comicKeys!.length} 部收藏'
+                            : '导出当前收藏分组',
+                      ),
+                      leading: const Icon(Icons.checklist),
+                      onTap: busy
+                          ? null
+                          : () => _export(BackupKind.favorites, selected: true),
+                    ),
+                  ListTile(
+                    title: const Text('导入本地收藏'),
+                    leading: const Icon(Icons.file_download_outlined),
+                    onTap: busy ? null : () => _import(BackupKind.favorites),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

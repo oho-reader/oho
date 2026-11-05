@@ -64,6 +64,18 @@ class ThemePreferences extends ChangeNotifier {
     return model;
   }
 
+  Future<void> reload() async {
+    await saved;
+    final loaded = await ThemePreferences.load(store: _store, log: log);
+    if (!_disposed) {
+      _mode = loaded._mode;
+      _palette = loaded._palette;
+      _errorMessage = loaded._errorMessage;
+      notifyListeners();
+    }
+    loaded.dispose();
+  }
+
   Future<void> setMode(ThemeAppearance mode) {
     if (_disposed) throw StateError('ThemePreferences is disposed');
     _mode = mode;

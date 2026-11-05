@@ -21,6 +21,7 @@ class ComicListPage extends StatefulWidget {
     this.actions = const [],
     this.busyMessage,
     this.onAddToFavorites,
+    this.onExport,
     this.onRefreshInformation,
     this.confirmDelete = true,
     this.drawer,
@@ -43,6 +44,7 @@ class ComicListPage extends StatefulWidget {
   final List<Widget> actions;
   final String? busyMessage;
   final Future<bool> Function(Set<String>)? onAddToFavorites;
+  final Future<void> Function(Set<String>)? onExport;
   final Future<void> Function(ComicSummary)? onRefreshInformation;
   final bool confirmDelete;
   final Widget? drawer;
@@ -63,6 +65,7 @@ class _ComicListPageState extends State<ComicListPage> {
   bool _selecting = false;
   bool _deleting = false;
   bool _adding = false;
+  bool _exporting = false;
   String? _refreshProgress;
 
   List<ComicSummary> get _refreshable => [
@@ -152,6 +155,20 @@ class _ComicListPageState extends State<ComicListPage> {
       }
     } finally {
       if (mounted) setState(() => _adding = false);
+    }
+  }
+
+  Future<void> _export() async {
+    setState(() => _exporting = true);
+    try {
+      await widget.onExport!(Set.of(_selected));
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('导出失败：$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -258,6 +275,8 @@ class _ComicListPageState extends State<ComicListPage> {
       onSelected: (action) {
         if (action == 'delete') {
           _delete();
+        } else if (action == 'export') {
+          _export();
         } else if (action == 'refreshInformation') {
           _refreshInformation();
         } else {
@@ -265,6 +284,8 @@ class _ComicListPageState extends State<ComicListPage> {
         }
       },
       itemBuilder: (_) => [
+        if (widget.onExport != null)
+          const PopupMenuItem(value: 'export', child: Text('导出')),
         if (widget.canDelete)
           const PopupMenuItem(value: 'delete', child: Text('删除')),
         if (widget.onAddToFavorites != null)
@@ -322,7 +343,9 @@ class _ComicListPageState extends State<ComicListPage> {
     final busy = _refreshProgress ?? (_deleting ? '正在删除…' : widget.busyMessage);
     final active = TickerMode.valuesOf(context).enabled;
     return PopScope(
-      canPop: !active || (busy == null && !_selecting && widget.onBack == null),
+      canPop:
+          !active ||
+          (busy == null && !_exporting && !_selecting && widget.onBack == null),
       onPopInvokedWithResult: (didPop, _) {
         if (!active || didPop || busy != null) return;
         if (_selecting) {
@@ -334,7 +357,7 @@ class _ComicListPageState extends State<ComicListPage> {
       child: Stack(
         children: [
           AbsorbPointer(
-            absorbing: busy != null || _adding,
+            absorbing: busy != null || _adding || _exporting,
             child: Scaffold(
               drawer: _selecting ? null : widget.drawer,
               drawerEnableOpenDragGesture: false,
