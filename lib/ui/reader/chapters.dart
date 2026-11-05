@@ -1,4 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:oho/domain/comic.dart';
+import 'package:oho/ui/core/comics/state.dart';
+import 'package:oho/ui/core/comics/downloaded_chapter_icon.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:oho/data/repositories/comics/chapter_directory.dart';
 import 'package:oho/domain/chapter.dart';
@@ -8,26 +12,30 @@ import 'package:oho/ui/core/feedback/loading_overlay.dart';
 Future<String?> openReaderChapters(
   BuildContext context,
   ChapterDirectory directory,
-  String current,
-) => Navigator.of(context).push<String>(
+  String current, {
+  required ComicIdentity comic,
+}) => Navigator.of(context).push<String>(
   MaterialPageRoute(
-    builder: (_) => ChapterPage(directory: directory, current: current),
+    builder: (_) =>
+        ChapterPage(comic: comic, directory: directory, current: current),
   ),
 );
 
-class ChapterPage extends StatefulWidget {
+class ChapterPage extends ConsumerStatefulWidget {
   const ChapterPage({
     super.key,
+    required this.comic,
     required this.directory,
     required this.current,
   });
+  final ComicIdentity comic;
   final ChapterDirectory directory;
   final String current;
   @override
-  State<ChapterPage> createState() => _ChapterPageState();
+  ConsumerState<ChapterPage> createState() => _ChapterPageState();
 }
 
-class _ChapterPageState extends State<ChapterPage> {
+class _ChapterPageState extends ConsumerState<ChapterPage> {
   bool _loading = false;
   final _descendingGroups = <String?>{};
   String? _selectedGroup;
@@ -89,6 +97,9 @@ class _ChapterPageState extends State<ChapterPage> {
   Widget build(BuildContext context) {
     final items = widget.directory.groupItems(_group);
     final ordered = _descending ? items.reversed.toList() : items;
+    final downloadedChapterIds = ref.watch(
+      downloadedChapterIdsProvider(widget.comic.key),
+    );
     return Scaffold(
       appBar: AppBar(
         title: const Text('章节'),
@@ -139,6 +150,7 @@ class _ChapterPageState extends State<ChapterPage> {
                         key: ValueKey((_group, _descending, _groupInitialized)),
                         chapters: ordered,
                         current: widget.current,
+                        downloadedChapterIds: downloadedChapterIds,
                       ),
               ),
               if (!widget.directory.complete)
@@ -159,8 +171,10 @@ class _ChapterList extends StatefulWidget {
     super.key,
     required this.chapters,
     required this.current,
+    required this.downloadedChapterIds,
   });
 
+  final Set<String> downloadedChapterIds;
   final List<ChapterInfo> chapters;
   final String current;
 
@@ -223,6 +237,9 @@ class _ChapterListState extends State<_ChapterList> {
             final chapter = widget.chapters[index];
             return ListTile(
               title: Text(chapter.title),
+              trailing: widget.downloadedChapterIds.contains(chapter.id)
+                  ? const DownloadedChapterIcon()
+                  : null,
               selected: chapter.id == widget.current,
               selectedColor: colors.primary,
               selectedTileColor: colors.primaryContainer,

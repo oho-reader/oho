@@ -64,6 +64,7 @@ class ReadingNavigation {
     final progressWriters = <ReadingProgress>[session.progress];
     final route = MaterialPageRoute<void>(
       builder: (_) => _ReadingRoute(
+        comic: comic,
         initial: session,
         prepare: (id) async {
           final next = await ReadingSession.prepare(
@@ -108,11 +109,13 @@ class ReadingNavigation {
 
 class _ReadingRoute extends StatefulWidget {
   const _ReadingRoute({
+    required this.comic,
     required this.initial,
     required this.prepare,
     this.adjacent,
     this.directory,
   });
+  final ComicIdentity comic;
   final ChapterDirectory? directory;
   final ReadingSession initial;
   final Future<ReadingSession> Function(String id) prepare;
@@ -166,6 +169,7 @@ class _ReadingRouteState extends State<_ReadingRoute> {
       context,
       widget.directory!,
       _session.chapterId,
+      comic: widget.comic,
     );
     if (id != null && mounted) await _switchTo(id);
   }

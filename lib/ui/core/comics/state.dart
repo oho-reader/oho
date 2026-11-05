@@ -22,6 +22,16 @@ final downloadedChaptersProvider =
       }).distinct(listEquals);
     });
 
+/// Published chapters only. The full comic key prevents cross-source matches.
+final downloadedChapterIdsProvider = Provider.autoDispose
+    .family<Set<String>, String>((ref, comicKey) {
+      final chapters = ref.watch(downloadedChaptersProvider).asData?.value;
+      return Set.unmodifiable({
+        for (final chapter in chapters ?? const <ChapterDownloadInfo>[])
+          if (chapter.comic.identity.key == comicKey) chapter.chapter.id,
+      });
+    });
+
 final historyEntriesProvider = StreamProvider<List<HistoryEntry>>((ref) {
   return ref.watch(historyProvider)?.watch() ?? Stream.value(const []);
 }, dependencies: [historyProvider]);

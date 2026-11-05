@@ -1,6 +1,7 @@
 import 'package:oho/ui/comic_detail/header.dart';
 import 'package:oho/ui/favorites/providers.dart';
 import 'package:oho/ui/core/comics/state.dart';
+import 'package:oho/ui/core/comics/downloaded_chapter_icon.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -223,6 +224,9 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     final isFavorite =
         favorites.asData?.value.contains(controller.identity) ?? false;
     final store = ref.watch(favoritesProvider);
+    final downloadedChapterIds = ref.watch(
+      downloadedChapterIdsProvider(controller.identity.key),
+    );
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -457,12 +461,24 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
-                            child: _chapterButton(chapters[first], previous),
+                            child: _chapterButton(
+                              chapters[first],
+                              previous,
+                              downloaded: downloadedChapterIds.contains(
+                                chapters[first].id,
+                              ),
+                            ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: first + 1 < chapters.length
-                                ? _chapterButton(chapters[first + 1], previous)
+                                ? _chapterButton(
+                                    chapters[first + 1],
+                                    previous,
+                                    downloaded: downloadedChapterIds.contains(
+                                      chapters[first + 1].id,
+                                    ),
+                                  )
                                 : const SizedBox.shrink(),
                           ),
                         ],
@@ -504,7 +520,11 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     label: Text(label),
   );
 
-  Widget _chapterButton(ChapterInfo chapter, HistoryEntry? previous) {
+  Widget _chapterButton(
+    ChapterInfo chapter,
+    HistoryEntry? previous, {
+    required bool downloaded,
+  }) {
     final colors = Theme.of(context).colorScheme;
     final selected = previous?.chapterId == chapter.id;
     return TextButton(
@@ -524,6 +544,10 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
+          if (downloaded) ...[
+            const DownloadedChapterIcon(),
+            const SizedBox(width: 6),
+          ],
           if (selected) ...[
             const Icon(Icons.history, size: 18),
             const SizedBox(width: 6),
