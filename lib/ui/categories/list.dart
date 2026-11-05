@@ -12,6 +12,7 @@ import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/ui/categories/list_view_model.dart';
 import 'package:oho/ui/comic_detail/page.dart';
+import 'package:oho/ui/search/page.dart';
 import 'package:oho/ui/core/comics/cover.dart';
 import 'package:oho/ui/core/comics/filters.dart';
 import 'package:oho/ui/core/comics/list/item.dart';
@@ -80,10 +81,40 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
                       }
                     },
             ),
-          IconButton(
-            tooltip: '刷新',
-            onPressed: state.loading ? null : controller.refresh,
-            icon: const Icon(Icons.refresh),
+          PopupMenuButton<String>(
+            tooltip: '更多',
+            icon: const Icon(Icons.more_vert),
+            onSelected: (action) {
+              switch (action) {
+                case 'refresh':
+                  controller.refresh();
+                case 'search':
+                  Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => SearchPage(initialQuery: entry.title),
+                    ),
+                  );
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'refresh',
+                enabled: !state.loading,
+                child: const ListTile(
+                  leading: Icon(Icons.refresh),
+                  title: Text('刷新'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'search',
+                child: ListTile(
+                  leading: Icon(Icons.search),
+                  title: Text('在搜索页打开'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ],
           ),
         ],
       ),
