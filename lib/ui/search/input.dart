@@ -69,44 +69,16 @@ class SearchSources extends StatelessWidget {
   Widget build(BuildContext context) {
     return Wrap(
       spacing: 8,
-      runSpacing: 8,
+      runSpacing: 0,
       children: [
         for (final entry in entries)
-          _SearchChoice(
-            label: entry.name,
+          ChoiceChip(
+            label: Text(entry.name),
+            showCheckmark: false,
             selected: selectedId == entry.id,
             onSelected: (_) => onSelected(entry.id),
           ),
       ],
-    );
-  }
-}
-
-class _SearchChoice extends StatelessWidget {
-  const _SearchChoice({
-    required this.label,
-    required this.selected,
-    required this.onSelected,
-  });
-  final String label;
-  final bool selected;
-  final ValueChanged<bool>? onSelected;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return ChoiceChip(
-      label: Text(label),
-      selected: selected,
-      onSelected: onSelected,
-      showCheckmark: false,
-      selectedColor: colors.primary,
-      backgroundColor: colors.surface,
-      labelStyle: Theme.of(context).textTheme.bodyLarge
-          ?.copyWith(color: selected ? colors.onPrimary : colors.onSurface),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      side: BorderSide(color: selected ? colors.primary : colors.outline),
     );
   }
 }
@@ -128,7 +100,7 @@ class SearchFilterGroups extends StatelessWidget {
     children: [
       for (final filter in source?.filters ?? [])
         Padding(
-          padding: const EdgeInsets.only(top: 24),
+          padding: const EdgeInsets.only(top: 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -136,14 +108,15 @@ class SearchFilterGroups extends StatelessWidget {
                 filter.label,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 4),
               Wrap(
                 spacing: 8,
-                runSpacing: 8,
+                runSpacing: 0,
                 children: [
                   for (final option in filter.options.entries)
-                    _SearchChoice(
-                      label: option.value,
+                    ChoiceChip(
+                      label: Text(option.value),
+                      showCheckmark: false,
                       selected: filter.multiple
                           ? (values[filter.key] as List? ?? []).contains(
                               option.key,
@@ -265,7 +238,7 @@ class SearchConditionsDialogState extends State<SearchConditionsDialog> {
                           '搜索于',
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 4),
                         SearchSources(
                           entries: entries,
                           selectedId: source?.id,
@@ -282,6 +255,13 @@ class SearchConditionsDialogState extends State<SearchConditionsDialog> {
                           onChanged: (key, value) =>
                               setState(() => _values(source!.id)[key] = value),
                         ),
+                        const SizedBox(height: 16),
+                        ComicFilterOptions(
+                          enabled: _filterEnabled,
+                          matchCount: widget.matchCount,
+                          onChanged: (value) =>
+                              setState(() => _filterEnabled = value),
+                        ),
                         if (_error != null)
                           Padding(
                             padding: const EdgeInsets.only(top: 16),
@@ -295,12 +275,6 @@ class SearchConditionsDialogState extends State<SearchConditionsDialog> {
                       ],
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                ComicFilterOptions(
-                  enabled: _filterEnabled,
-                  matchCount: widget.matchCount,
-                  onChanged: (value) => setState(() => _filterEnabled = value),
                 ),
                 const SizedBox(height: 8),
                 Center(

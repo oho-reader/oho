@@ -73,10 +73,10 @@ class _SourceFilterSheetState extends State<_SourceFilterSheet> {
                         group.label,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 4),
                       Wrap(
                         spacing: 8,
-                        runSpacing: 4,
+                        runSpacing: 0,
                         children: [
                           for (final option in group.options.entries)
                             ChoiceChip(
@@ -104,7 +104,7 @@ class _SourceFilterSheetState extends State<_SourceFilterSheet> {
                             ),
                         ],
                       ),
-                      const SizedBox(height: 20),
+                      const SizedBox(height: 16),
                     ],
                     ComicFilterOptions(
                       enabled: _filterEnabled,

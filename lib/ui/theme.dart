@@ -56,6 +56,38 @@ ButtonStyle destructiveButtonStyle(
 
 ThemeData buildAppTheme(ColorScheme colors) => ThemeData(
   colorScheme: colors,
+  chipTheme: ChipThemeData(
+    padding: const EdgeInsets.symmetric(horizontal: 4),
+    labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+    side: WidgetStateBorderSide.resolveWith(
+      (states) => BorderSide(
+        color: states.contains(WidgetState.selected)
+            ? Colors.transparent
+            : colors.outlineVariant,
+      ),
+    ),
+    color: WidgetStateProperty.resolveWith((states) {
+      if (states.contains(WidgetState.disabled)) {
+        return colors.onSurface.withValues(alpha: 0.08);
+      }
+      return states.contains(WidgetState.selected)
+          ? colors.primaryContainer
+          : colors.surfaceContainerLow;
+    }),
+    labelStyle: TextStyle(
+      fontSize: 14,
+      fontWeight: FontWeight.w500,
+      color: WidgetStateColor.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? colors.onSurface.withValues(alpha: 0.38)
+            : states.contains(WidgetState.selected)
+            ? colors.onPrimaryContainer
+            : colors.onSurfaceVariant,
+      ),
+    ),
+    checkmarkColor: colors.onPrimaryContainer,
+  ),
   floatingActionButtonTheme: FloatingActionButtonThemeData(
     backgroundColor: colors.primaryContainer,
     foregroundColor: colors.onPrimaryContainer,

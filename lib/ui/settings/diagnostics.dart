@@ -129,6 +129,7 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                       const Text('每项可多选，未选择表示全部。不同维度同时生效。'),
                       const SizedBox(height: 16),
                       const Text('级别'),
+                      const SizedBox(height: 4),
                       Wrap(
                         spacing: 8,
                         children: [
@@ -146,6 +147,7 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                       ),
                       const SizedBox(height: 16),
                       const Text('分类'),
+                      const SizedBox(height: 4),
                       Wrap(
                         spacing: 8,
                         children: [
@@ -163,6 +165,7 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                       ),
                       const SizedBox(height: 16),
                       const Text('漫画源'),
+                      const SizedBox(height: 4),
                       Wrap(
                         spacing: 8,
                         children: [
