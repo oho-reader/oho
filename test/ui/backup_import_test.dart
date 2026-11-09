@@ -116,6 +116,10 @@ void main() {
         if (contents == 'valid') {
           expect(find.text('恢复备份'), findsOneWidget);
           expect(find.text('合并导入'), findsOneWidget);
+          final overwrite = find.widgetWithText(TextButton, '覆盖恢复…');
+          final button = tester.widget<TextButton>(overwrite);
+          final colors = Theme.of(tester.element(overwrite)).colorScheme;
+          expect(button.style?.foregroundColor?.resolve({}), colors.error);
         } else {
           expect(find.text('恢复备份'), findsNothing);
           expect(find.byType(SnackBar), findsOneWidget);

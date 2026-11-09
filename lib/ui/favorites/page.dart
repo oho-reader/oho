@@ -5,6 +5,7 @@ import 'package:oho/ui/core/comics/state.dart';
 import 'package:oho/ui/favorites/editing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/source_favorites.dart';
 import 'package:oho/domain/favorites.dart';
@@ -312,14 +313,9 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                       const PopupMenuItem(value: 'order', child: Text('自定义排序')),
                     if (service == null ||
                         folder!.capabilities.contains('delete'))
-                      PopupMenuItem(
+                      const PopupMenuItem(
                         value: 'delete',
-                        child: Text(
-                          '删除文件夹',
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                        ),
+                        child: DestructiveMenuLabel('删除文件夹'),
                       ),
                   ],
                 ),

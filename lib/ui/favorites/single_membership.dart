@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/theme.dart';
 import 'package:oho/data/repositories/source_favorites.dart';
 import 'package:oho/domain/favorites.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
@@ -218,6 +219,7 @@ class _SingleMembershipEditorState
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: OutlinedButton(
+            style: destructiveButtonStyle(context),
             onPressed: enabled && controller.canWrite(null)
                 ? () => controller.submit()
                 : null,

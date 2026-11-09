@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/theme.dart';
 
 /// Ordinary two-action confirmation. Rich previews and choices stay feature-owned.
 Future<bool?> showConfirmationDialog(
@@ -10,7 +11,6 @@ Future<bool?> showConfirmationDialog(
 }) => showDialog<bool>(
   context: context,
   builder: (context) {
-    final colors = Theme.of(context).colorScheme;
     return AlertDialog(
       title: Text(title),
       content: message == null || message.isEmpty ? null : Text(message),
@@ -21,10 +21,7 @@ Future<bool?> showConfirmationDialog(
         ),
         FilledButton(
           style: destructive
-              ? FilledButton.styleFrom(
-                  backgroundColor: colors.error,
-                  foregroundColor: colors.onError,
-                )
+              ? destructiveButtonStyle(context, filled: true)
               : null,
           onPressed: () => Navigator.pop(context, true),
           child: Text(confirmLabel),

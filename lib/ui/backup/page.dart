@@ -6,6 +6,7 @@ import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/backup.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/ui/backup/view_model.dart';
+import 'package:oho/ui/theme.dart';
 
 class BackupPage extends ConsumerStatefulWidget {
   const BackupPage({
@@ -94,13 +95,14 @@ class _BackupPageState extends ConsumerState<BackupPage> {
               onPressed: () => Navigator.pop(context),
               child: const Text('取消'),
             ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('覆盖恢复…'),
-            ),
             FilledButton(
               onPressed: () => Navigator.pop(context, false),
               child: const Text('合并导入'),
+            ),
+            TextButton(
+              style: destructiveButtonStyle(context),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('覆盖恢复…'),
             ),
           ],
         ),

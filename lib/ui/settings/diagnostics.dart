@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
 import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/data/repositories/diagnostics.dart';
 import 'package:oho/data/services/logging/log.dart';
@@ -293,7 +294,13 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                 itemBuilder: (_) => const [
                   PopupMenuItem(value: 'all', child: Text('导出全部日志')),
                   PopupMenuItem(value: 'filtered', child: Text('导出当前筛选结果')),
-                  PopupMenuItem(value: 'clear', child: Text('清空全部日志')),
+                  PopupMenuItem(
+                    value: 'clear',
+                    child: DestructiveMenuLabel(
+                      '清空全部日志',
+                      icon: Icons.delete_sweep_outlined,
+                    ),
+                  ),
                 ],
               ),
             ],

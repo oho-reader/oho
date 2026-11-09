@@ -35,6 +35,25 @@ class AppColorSchemes extends InheritedWidget {
       darkDynamic != oldWidget.darkDynamic;
 }
 
+/// Keeps disabled actions muted while emphasizing enabled destructive actions.
+ButtonStyle destructiveButtonStyle(
+  BuildContext context, {
+  bool filled = false,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  return ButtonStyle(
+    foregroundColor: WidgetStateProperty.resolveWith((states) {
+      if (states.contains(WidgetState.disabled)) return null;
+      return filled ? colors.onError : colors.error;
+    }),
+    backgroundColor: filled
+        ? WidgetStateProperty.resolveWith((states) {
+            return states.contains(WidgetState.disabled) ? null : colors.error;
+          })
+        : null,
+  );
+}
+
 ThemeData buildAppTheme(ColorScheme colors) => ThemeData(
   colorScheme: colors,
   floatingActionButtonTheme: FloatingActionButtonThemeData(

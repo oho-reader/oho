@@ -3,6 +3,7 @@ import 'package:oho/domain/comic.dart';
 import 'package:oho/ui/core/comics/list/item.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
 import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
+import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
 import 'package:oho/ui/core/comics/list/list.dart';
 
 /// One list layout and selection interaction for local comics and history.
@@ -275,12 +276,15 @@ class _ComicListPageState extends State<ComicListPage> {
       itemBuilder: (_) => [
         if (widget.onExport != null)
           const PopupMenuItem(value: 'export', child: Text('导出')),
-        if (widget.canDelete)
-          const PopupMenuItem(value: 'delete', child: Text('删除')),
         if (widget.onAddToFavorites != null)
           const PopupMenuItem(value: 'favorite', child: Text('添加到收藏')),
         if (widget.onRefreshInformation != null && _refreshable.isNotEmpty)
           const PopupMenuItem(value: 'refreshInformation', child: Text('刷新信息')),
+        if (widget.canDelete)
+          const PopupMenuItem(
+            value: 'delete',
+            child: DestructiveMenuLabel('删除'),
+          ),
       ],
     ),
   ];

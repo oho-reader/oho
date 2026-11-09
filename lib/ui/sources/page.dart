@@ -2,6 +2,7 @@ import 'package:oho/ui/sources/view_model.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/theme.dart';
 import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/sources/repository.dart';
@@ -306,6 +307,7 @@ class _SourceHeader extends StatelessWidget {
         ),
         IconButton(
           tooltip: '移除',
+          style: destructiveButtonStyle(context),
           constraints: const BoxConstraints.tightFor(width: 40, height: 48),
           onPressed: locked ? null : onRemove,
           icon: const Icon(Icons.delete_outline),

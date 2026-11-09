@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/theme.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/downloads/repository.dart';
 import 'package:oho/domain/comic.dart';
@@ -202,6 +203,7 @@ class DownloadsPage extends ConsumerWidget {
                                       ),
                                       IconButton(
                                         tooltip: '取消任务',
+                                        style: destructiveButtonStyle(context),
                                         onPressed: () => _run(
                                           context,
                                           () => downloads.cancel(task.id),
