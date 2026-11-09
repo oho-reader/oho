@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/ui/comic_detail/comments_view_model.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
-import 'package:oho/ui/core/source_image.dart';
+import 'package:oho/ui/core/source_avatar.dart';
 
 class CommentsPage extends ConsumerStatefulWidget {
   const CommentsPage({super.key, required this.comic, this.parent});
@@ -148,19 +148,8 @@ class _CommentTile extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (comment.avatarUrl != null) ...[
-          SizedBox(
-            width: 40,
-            height: 40,
-            child: ClipOval(
-              child: SourceImage(
-                sourceId: comic.source,
-                url: comment.avatarUrl,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-        ],
+        SourceAvatar(sourceId: comic.source, url: comment.avatarUrl),
+        const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
