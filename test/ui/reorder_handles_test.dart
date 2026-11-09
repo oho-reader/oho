@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,8 +39,11 @@ class _Sources extends ChangeNotifier implements SourceRepository {
       ),
   ];
 
+  Completer<void>? reorderGate;
+
   @override
   Future<void> reorder(List<String> ids) async {
+    await reorderGate?.future;
     installed = [
       for (final id in ids)
         installed.singleWhere((source) => source.manifest.id == id),
@@ -56,7 +61,11 @@ class _Sources extends ChangeNotifier implements SourceRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-Future<void> holdAndDrag(WidgetTester tester, double distance) async {
+Future<void> holdAndDrag(
+  WidgetTester tester,
+  double distance, {
+  bool settleAfterDrop = true,
+}) async {
   final gesture = await tester.startGesture(
     tester.getCenter(find.byIcon(Icons.drag_handle).first),
   );
@@ -70,7 +79,13 @@ Future<void> holdAndDrag(WidgetTester tester, double distance) async {
   }
   await tester.pumpAndSettle();
   await gesture.up();
-  await tester.pumpAndSettle();
+  if (settleAfterDrop) {
+    await tester.pumpAndSettle();
+  } else {
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+  }
 }
 
 void main() {
@@ -112,6 +127,64 @@ void main() {
     await holdAndDrag(tester, 200);
     expect(settings.order.take(2), [original[1], original[0]]);
     await settings.saved;
+  });
+
+  testWidgets('sources stay visible while their order is being saved', (
+    tester,
+  ) async {
+    final sources = _Sources()..reorderGate = Completer<void>();
+    addTearDown(sources.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sourceCatalogProvider.overrideWithValue(sources)],
+        child: const MaterialApp(home: SourcesPage()),
+      ),
+    );
+
+    await holdAndDrag(tester, 140, settleAfterDrop: false);
+    expect(find.text('One').hitTestable(), findsOneWidget);
+    expect(find.text('Two').hitTestable(), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+
+    sources.reorderGate!.complete();
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Two')).dy,
+      lessThan(tester.getTopLeft(find.text('One')).dy),
+    );
+    expect(sources.installed.map((source) => source.manifest.id), [
+      'Two',
+      'One',
+    ]);
+  });
+
+  testWidgets('failed source reorders show feedback and allow retry', (
+    tester,
+  ) async {
+    final sources = _Sources()..reorderGate = Completer<void>();
+    addTearDown(sources.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sourceCatalogProvider.overrideWithValue(sources)],
+        child: const MaterialApp(home: SourcesPage()),
+      ),
+    );
+
+    await holdAndDrag(tester, 140, settleAfterDrop: false);
+    sources.reorderGate!.completeError(StateError('Could not save order'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Could not save order'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('One')).dy,
+      lessThan(tester.getTopLeft(find.text('Two')).dy),
+    );
+
+    sources.reorderGate = null;
+    await holdAndDrag(tester, 140);
+    expect(
+      tester.getTopLeft(find.text('Two')).dy,
+      lessThan(tester.getTopLeft(find.text('One')).dy),
+    );
   });
 
   testWidgets('sources can be reordered after holding the handle', (

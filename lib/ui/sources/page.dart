@@ -18,13 +18,20 @@ class SourcesPage extends ConsumerStatefulWidget {
 
 class _SourcesPageState extends ConsumerState<SourcesPage> {
   bool _busy = false;
+  bool _loading = false;
   final _expanded = <String>{};
   final _settingsBusy = <String>{};
   bool get _locked => _busy || _settingsBusy.isNotEmpty;
 
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(
+    Future<void> Function() action, {
+    bool showLoading = true,
+  }) async {
     if (_locked) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _loading = showLoading;
+    });
     try {
       await action();
     } catch (error) {
@@ -33,7 +40,12 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
             .showSnackBar(SnackBar(content: Text('$error')));
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -158,7 +170,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                 builder: (context, _) {
                   final sources = catalog.installed;
                   return LoadingOverlay(
-                    loading: _busy,
+                    loading: _loading,
                     child: Column(
                       children: [
                         Expanded(
@@ -185,6 +197,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                                       () => ref
                                           .read(sourcesViewModelProvider)
                                           .reorder(ids),
+                                      showLoading: false,
                                     );
                                   },
                                   children: [
