@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:oho/data/repositories/preferences/source_filters.dart';
+import 'package:oho/data/repositories/preferences/source_order.dart';
 import 'package:oho/data/repositories/sources/registry.dart';
 import 'package:oho/data/services/preferences.dart';
 import 'package:oho/domain/source.dart';
@@ -96,15 +97,10 @@ class ExplorePreferences extends ChangeNotifier {
 
   void _sync() {
     final available = _sources.explore;
-    var added = false;
-    for (final entry in available) {
-      if (!_order.contains(entry.key)) {
-        _order.add(entry.key);
-        added = true;
-      }
-    }
-    available.sort(
-      (a, b) => _order.indexOf(a.key).compareTo(_order.indexOf(b.key)),
+    final added = syncSourceOrder(
+      available,
+      _order,
+      keyOf: (entry) => entry.key,
     );
     final changed =
         _filterVersion != _sources.filterVersion ||
@@ -121,14 +117,13 @@ class ExplorePreferences extends ChangeNotifier {
   }
 
   Future<void> reorder(int oldIndex, int newIndex) {
-    final visible = [..._entries];
-    visible.insert(newIndex, visible.removeAt(oldIndex));
-    final keys = _entries.map((entry) => entry.key).toSet();
-    var index = 0;
-    for (var i = 0; i < _order.length; i++) {
-      if (keys.contains(_order[i])) _order[i] = visible[index++].key;
-    }
-    _entries = visible;
+    _entries = reorderSources(
+      _entries,
+      _order,
+      oldIndex,
+      newIndex,
+      keyOf: (entry) => entry.key,
+    );
     notifyListeners();
     return _save();
   }

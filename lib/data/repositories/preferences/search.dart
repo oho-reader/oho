@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:oho/data/repositories/preferences/source_order.dart';
 import 'package:oho/data/repositories/sources/registry.dart';
 import 'package:oho/data/services/preferences.dart';
 import 'package:oho/domain/source.dart';
@@ -168,16 +169,7 @@ class SearchPreferences extends ChangeNotifier {
     final entries = _sources.searchable;
     // Unseen sources use a stable default, never the source manager's order.
     entries.sort((a, b) => a.id.compareTo(b.id));
-    var added = false;
-    for (final entry in entries) {
-      if (!_order.contains(entry.id)) {
-        _order.add(entry.id);
-        added = true;
-      }
-    }
-    entries.sort(
-      (a, b) => _order.indexOf(a.id).compareTo(_order.indexOf(b.id)),
-    );
+    final added = syncSourceOrder(entries, _order, keyOf: (entry) => entry.id);
     final changed =
         _filterVersion != _sources.filterVersion ||
         entries.length != _entries.length ||
@@ -194,14 +186,13 @@ class SearchPreferences extends ChangeNotifier {
   }
 
   Future<void> reorder(int oldIndex, int newIndex) {
-    final visible = [..._entries];
-    visible.insert(newIndex, visible.removeAt(oldIndex));
-    final ids = _entries.map((entry) => entry.id).toSet();
-    var index = 0;
-    for (var i = 0; i < _order.length; i++) {
-      if (ids.contains(_order[i])) _order[i] = visible[index++].id;
-    }
-    _entries = visible;
+    _entries = reorderSources(
+      _entries,
+      _order,
+      oldIndex,
+      newIndex,
+      keyOf: (entry) => entry.id,
+    );
     notifyListeners();
     return _save();
   }
