@@ -1,0 +1,90 @@
+# Set up and verify development
+
+Run commands from the repository root. Use PowerShell for the script examples.
+
+## Prepare the environment
+
+1. Install Flutter with a bundled Dart SDK that satisfies `environment.sdk` in [pubspec.yaml](../pubspec.yaml).
+2. Install the Android SDK and configure an Android device or emulator. To build or run iOS, use macOS with Xcode and the required signing configuration.
+3. Check the toolchain:
+
+	```powershell
+	flutter --version
+	flutter doctor
+	```
+
+4. Install the locked dependencies:
+
+	```powershell
+	flutter pub get --enforce-lockfile
+	```
+
+Do not upgrade dependencies or change version fields as part of unrelated work.
+
+## Run the app
+
+1. List available devices:
+
+	```powershell
+	flutter devices
+	```
+
+2. Start the app on the chosen device:
+
+	```powershell
+	flutter run -d <device-id>
+	```
+
+Use an Android or iOS target. Detection of a desktop or browser device does not establish support for that platform.
+
+## Check a change
+
+1. Check formatting without writing files:
+
+	```powershell
+	dart format --output=none --set-exit-if-changed lib test tool
+	```
+
+2. Run static analysis:
+
+	```powershell
+	flutter analyze
+	```
+
+3. Run all tests:
+
+	```powershell
+	./tool/test.ps1
+	```
+
+To run one test file, pass its path:
+
+```powershell
+	./tool/test.ps1 test/data/repositories/comic_transfer_test.dart
+```
+
+[tool/test.ps1](../tool/test.ps1) runs `flutter test` from the repository root, forwards its arguments, and returns its exit code. It does not add test setup. On other shells, use `flutter test` directly.
+
+The current test suite does not cover the reader lifecycle. A passing suite does not verify reader image ownership or final progress persistence. For reader changes, also check [Reader lifecycle](reader-lifecycle.md) and verify chapter switching, route exit, and app suspension on a device.
+
+## Regenerate database code
+
+After changing Drift tables or database queries, regenerate the output:
+
+```powershell
+	dart run build_runner build
+```
+
+Do not edit `lib/data/services/database/database.g.dart` by hand. Drift builder options are in [build.yaml](../build.yaml).
+
+To check generated output without replacing project files, run:
+
+```powershell
+	dart run build_runner build --only-check
+```
+
+## Work on sources
+
+Keep the `oho-sources` checkout beside this repository, or resolve its location before starting source work. Read its [README](../../oho-sources/README.md), [API reference](../../oho-sources/oho.js), and [template](../../oho-sources/template.js).
+
+Do not duplicate the source contract in this repository or change source version fields.

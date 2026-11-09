@@ -1,0 +1,72 @@
+# Architecture
+
+## Directory responsibilities
+
+The application code is organized by responsibility:
+
+- `lib/app/`: startup, application resource assembly and release, the app root, and the top-level shell.
+- `lib/domain/`: pure Dart application models, constraints, behavior, and read interfaces.
+- `lib/data/repositories/`: data entry points, business coordination, and related background work.
+- `lib/data/services/`: database, files, networking, source runtime, and platform capabilities.
+- `lib/data/services/database/`: `AppDatabase`, schema, migrations, transactions, and stores.
+- `lib/data/models/`: models needed at external boundaries.
+- `lib/ui/<feature>/`: feature pages, ViewModels, and cohesive presentation code.
+- `lib/ui/core/`: presentation components and state shared across features.
+- `lib/ui/navigation.dart`: routes and navigation orchestration.
+- `lib/utils/`: pure helpers without business ownership, state, or external resource lifetimes.
+
+The top-level code directories can be listed with:
+
+```powershell
+	Get-ChildItem lib -Directory
+```
+
+## Dependency boundaries
+
+`domain` depends only on the Dart SDK and other domain files. It has no dependency on Flutter, Drift, Riverpod, data, or UI.
+
+Repositories coordinate business operations and expose domain models. A repository can explicitly depend on another repository, but the dependency graph remains acyclic. Services depend on lower-level capabilities. They do not call back into repositories through callbacks or providers.
+
+Repositories and services use constructor injection. `lib/app/providers.dart` contains resource injection anchors and data capability factories. Feature ViewModel providers live with their features.
+
+## Database access
+
+Database access follows `Repository -> Store -> AppDatabase`. Repositories do not use the Drift DSL, generated tables, or transaction objects directly. Database records are mapped within data, and UI consumes domain models.
+
+A store groups a complete database operation and can access several tables. Related database changes happen in one transaction. Repositories coordinate file and network operations outside that transaction.
+
+The application uses one shared database connection. `AppDependencies.load` in `lib/app/dependencies.dart` creates the database and assembles repositories with stores backed by that connection.
+
+## Presentation responsibilities
+
+Riverpod remains the state-management mechanism. ViewModels combine data, maintain presentation state, and call repositories. They do not hold `BuildContext`, create widgets, or navigate.
+
+Views own layout, gestures, focus, scrolling, animation, navigation, and feedback. Simple subscriptions use lightweight providers rather than a ViewModel that only forwards calls.
+
+`ui/core` does not depend on concrete feature pages. Shared comic presentation code has the following owners:
+
+| Responsibility | Location |
+| --- | --- |
+| Cross-page comic subscriptions | `lib/ui/core/comics/state.dart` |
+| Favorite and reading-progress annotations | `lib/ui/core/comics/annotations.dart` |
+| Favorite editing flows | `lib/ui/favorites/` |
+
+## Resource ownership
+
+The creator ultimately releases a resource. Borrowers remove their own listeners and presentation state without closing the shared resource.
+
+`AppBootstrap` in `lib/app/bootstrap.dart` owns loaded `AppDependencies` and the process logger transferred from `main`. If dependency loading finishes after bootstrap disposal, the late result is closed rather than published.
+
+`AppDependencies.close` releases application-owned resources, waits for preference saves, closes downloads and sources, and finally closes the shared database. `OhoApp` in `lib/app/app.dart` exposes those resources through provider overrides. Those overrides do not transfer ownership to borrowers.
+
+Default providers can own resources they create. For example, the default `appLogProvider` and `comicCacheProvider` register cleanup for their own resources. Application overrides borrow the corresponding application-owned resources instead.
+
+Provider factories remain lazy. Asynchronous factories account for disposal before completion. For example, `searchFilterPreferencesProvider` disposes a late-created model when its provider is no longer mounted.
+
+Reader image ownership and progress writes have additional route-completion requirements, described in [Reader lifecycle](reader-lifecycle.md).
+
+## File organization
+
+Business directories use responsibility-based filenames. A small feature can remain in one file. Files are split or combined by cohesive responsibility, not by a fixed file-count target.
+
+The project avoids forwarding-only layers, mechanical abstract and implementation pairs, and repository-wide barrel files.
