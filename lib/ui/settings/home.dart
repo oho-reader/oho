@@ -39,6 +39,7 @@ class HomeSettingsPage extends ConsumerWidget {
                                   padding: EdgeInsets.symmetric(vertical: 12),
                                   child: Tooltip(
                                     message: '拖动排序',
+                                    triggerMode: TooltipTriggerMode.manual,
                                     child: Icon(Icons.drag_handle),
                                   ),
                                 ),
