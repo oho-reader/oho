@@ -1,6 +1,22 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/settings.dart';
 
+/// Keeps scroll boundaries fixed without stretch, glow, or platform bounce.
+class AppScrollBehavior extends MaterialScrollBehavior {
+  const AppScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const ClampingScrollPhysics();
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
+}
+
 /// Shares platform colors and palette resolution with the theme previews.
 class AppColorSchemes extends InheritedWidget {
   const AppColorSchemes({

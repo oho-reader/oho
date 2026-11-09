@@ -23,6 +23,8 @@ class ReaderPage extends ConsumerStatefulWidget {
     this.switchingChapter = false,
     this.hasPreviousChapter,
     this.hasNextChapter,
+    this.previousChapterTitle,
+    this.nextChapterTitle,
   });
 
   final ChapterContent chapter;
@@ -37,6 +39,8 @@ class ReaderPage extends ConsumerStatefulWidget {
   final bool switchingChapter;
   final bool? hasPreviousChapter;
   final bool? hasNextChapter;
+  final String? previousChapterTitle;
+  final String? nextChapterTitle;
 
   @override
   ConsumerState<ReaderPage> createState() => _ReaderPageState();
@@ -91,43 +95,37 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
 
   Widget _readingSurface(ReaderSettings settings) => ColoredBox(
     color: Colors.black,
-    child: Stack(
-      children: [
-        Positioned.fill(
-          child: SafeArea(
-            child: ReaderViewport(
-              cache: _viewModel.cache,
-              mode: settings.mode,
-              pageIndex: _viewModel.index,
-              pageOffset: _viewModel.pageOffset,
-              onPositionChanged: _viewModel.reportPosition,
-              onPageChanged: _viewModel.seek,
-              onToggleControls: _viewModel.toggleControls,
-              controlsVisible: _viewModel.controlsVisible,
-              switchingChapter: widget.switchingChapter,
-              hasPreviousChapter: widget.hasPreviousChapter,
-              hasNextChapter: widget.hasNextChapter,
-              onPreviousChapter: widget.onPreviousChapter,
-              onNextChapter: widget.onNextChapter,
-            ),
-          ),
-        ),
-        if (_viewModel.controlsVisible)
-          Positioned.fill(
-            child: _ReaderToolbar(
-              title: widget.chapter.title,
-              pageIndex: _viewModel.index,
-              pageCount: widget.chapter.pageCount,
-              mode: settings.mode,
-              onOpenSettings: () => openReaderSettings(context),
-              onSeek: _viewModel.seek,
-              onPreviousChapter: widget.onPreviousChapter,
-              onNextChapter: widget.onNextChapter,
-              onChooseChapter: widget.onChooseChapter,
-              switchingChapter: widget.switchingChapter,
-            ),
-          ),
-      ],
+    child: SafeArea(
+      child: ReaderViewport(
+        cache: _viewModel.cache,
+        mode: settings.mode,
+        pageIndex: _viewModel.index,
+        pageOffset: _viewModel.pageOffset,
+        onPositionChanged: _viewModel.reportPosition,
+        onPageChanged: _viewModel.seek,
+        onToggleControls: _viewModel.toggleControls,
+        switchingChapter: widget.switchingChapter,
+        hasPreviousChapter: widget.hasPreviousChapter,
+        hasNextChapter: widget.hasNextChapter,
+        previousChapterTitle: widget.previousChapterTitle,
+        nextChapterTitle: widget.nextChapterTitle,
+        onPreviousChapter: widget.onPreviousChapter,
+        onNextChapter: widget.onNextChapter,
+        controls: _viewModel.controlsVisible
+            ? _ReaderToolbar(
+                title: widget.chapter.title,
+                pageIndex: _viewModel.index,
+                pageCount: widget.chapter.pageCount,
+                mode: settings.mode,
+                onOpenSettings: () => openReaderSettings(context),
+                onSeek: _viewModel.seek,
+                onPreviousChapter: widget.onPreviousChapter,
+                onNextChapter: widget.onNextChapter,
+                onChooseChapter: widget.onChooseChapter,
+                switchingChapter: widget.switchingChapter,
+              )
+            : null,
+      ),
     ),
   );
 

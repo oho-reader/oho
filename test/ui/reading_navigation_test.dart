@@ -12,6 +12,8 @@ import 'package:oho/ui/core/feedback/page_error.dart';
 import 'package:oho/ui/navigation.dart';
 import 'package:oho/ui/reader/page.dart';
 import 'package:oho/ui/reader/preferences.dart';
+import 'package:oho/ui/reader/viewport.dart';
+import 'package:oho/ui/theme.dart';
 
 class _Settings extends ReaderPreferencesNotifier {
   @override
@@ -32,11 +34,13 @@ Future<void> _mount(
   Future<ChapterContent> Function(String) load, {
   String? chapterId,
   int? pageIndex,
+  bool adjacent = false,
 }) async {
   final directory = ChapterDirectory(
     (_) async => {
       'items': [
         {'id': 'one', 'title': 'Chapter', 'order': 1},
+        if (adjacent) {'id': 'two', 'title': 'Second chapter', 'order': 2},
       ],
     },
   );
@@ -44,6 +48,7 @@ Future<void> _mount(
     ProviderScope(
       overrides: [readerSettingsProvider.overrideWith(_Settings.new)],
       child: MaterialApp(
+        scrollBehavior: const AppScrollBehavior(),
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
@@ -51,6 +56,7 @@ Future<void> _mount(
                 context,
                 comic: const ComicIdentity('test', 'comic'),
                 chapterDirectory: directory,
+                adjacentChapter: adjacent ? directory.adjacent : null,
                 loadChapter: load,
                 explicitChapterId: chapterId,
                 explicitPageIndex: pageIndex,
@@ -68,6 +74,35 @@ Future<void> _mount(
 }
 
 void main() {
+  testWidgets(
+    'boundary gap shows the adjacent directory title and switches once',
+    (tester) async {
+      final loaded = <String>[];
+      await _mount(tester, (id) async {
+        loaded.add(id);
+        return _Chapter();
+      }, adjacent: true);
+      await tester.pumpAndSettle();
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(ReaderViewport)),
+      );
+      await gesture.moveBy(const Offset(-30, 0));
+      await tester.pump();
+      await gesture.moveBy(const Offset(-100, 0));
+      await tester.pump();
+      expect(find.text('Second chapter'), findsOneWidget);
+      expect(find.text('松开进入下一章'), findsOneWidget);
+      expect(loaded, ['one']);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(loaded, ['one', 'two']);
+      expect(find.byType(SnackBar), findsNothing);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final entry in ['resume', 'chapter', 'thumbnail']) {
     testWidgets(
       '$entry opens the reading route before chapter loading finishes',

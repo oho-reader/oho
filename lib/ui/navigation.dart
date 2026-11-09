@@ -123,6 +123,8 @@ class _ReadingRouteState extends State<_ReadingRoute> {
   bool _switching = false;
   bool? _hasPrevious;
   bool? _hasNext;
+  String? _previousTitle;
+  String? _nextTitle;
 
   @override
   void initState() {
@@ -155,6 +157,12 @@ class _ReadingRouteState extends State<_ReadingRoute> {
       setState(() {
         _hasPrevious = ids[0] != null;
         _hasNext = ids[1] != null;
+        final chapters = widget.directory?.items ?? const <ChapterInfo>[];
+        _previousTitle = chapters
+            .where((c) => c.id == ids[0])
+            .firstOrNull
+            ?.title;
+        _nextTitle = chapters.where((c) => c.id == ids[1]).firstOrNull?.title;
       });
     } catch (_) {
       // The toolbar remains available to retry and report lookup errors.
@@ -165,6 +173,7 @@ class _ReadingRouteState extends State<_ReadingRoute> {
     setState(() {
       _session = next;
       _hasPrevious = _hasNext = null;
+      _previousTitle = _nextTitle = null;
     });
     _loadAdjacent();
   }
@@ -203,12 +212,7 @@ class _ReadingRouteState extends State<_ReadingRoute> {
     try {
       final id = await widget.adjacent!(_session!.chapterId, direction);
       if (!mounted) return;
-      if (id == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(direction < 0 ? '已经是第一章' : '已经是最后一章')),
-        );
-        return;
-      }
+      if (id == null) return;
       await _session!.progress.flush();
       final next = await widget.prepare(id);
       if (!mounted) return;
@@ -248,6 +252,8 @@ class _ReadingRouteState extends State<_ReadingRoute> {
       switchingChapter: _switching,
       hasPreviousChapter: _hasPrevious,
       hasNextChapter: _hasNext,
+      previousChapterTitle: _previousTitle,
+      nextChapterTitle: _nextTitle,
       onChooseChapter: widget.directory == null ? null : _choose,
       onPreviousChapter: widget.adjacent == null ? null : () => _switch(-1),
       onNextChapter: widget.adjacent == null ? null : () => _switch(1),

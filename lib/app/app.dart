@@ -158,6 +158,7 @@ class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
                   final schemes = AppColorSchemes.of(context);
                   return MaterialApp(
                     debugShowCheckedModeBanner: false,
+                    scrollBehavior: const AppScrollBehavior(),
                     scaffoldMessengerKey: _messenger,
                     navigatorKey: widget.navigatorKey,
                     themeMode: ThemeMode.values.byName(settings.mode.name),

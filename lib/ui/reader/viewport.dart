@@ -21,10 +21,12 @@ class ReaderViewport extends StatefulWidget {
     required this.onToggleControls,
     this.pageOffset = 0,
     this.onPositionChanged,
-    this.controlsVisible = false,
+    this.controls,
     this.switchingChapter = false,
     this.hasPreviousChapter,
     this.hasNextChapter,
+    this.previousChapterTitle,
+    this.nextChapterTitle,
     this.onPreviousChapter,
     this.onNextChapter,
   });
@@ -36,10 +38,12 @@ class ReaderViewport extends StatefulWidget {
   final VoidCallback onToggleControls;
   final double pageOffset;
   final ValueChanged<ReadingPosition>? onPositionChanged;
-  final bool controlsVisible;
+  final Widget? controls;
   final bool switchingChapter;
   final bool? hasPreviousChapter;
   final bool? hasNextChapter;
+  final String? previousChapterTitle;
+  final String? nextChapterTitle;
   final VoidCallback? onPreviousChapter;
   final VoidCallback? onNextChapter;
 
@@ -270,44 +274,58 @@ class _ReaderViewportState extends State<ReaderViewport> {
           atEnd: continuous ? _atEnd : _index == widget.cache.pageCount - 1,
           pageDirection: continuous ? 0 : _pageDirection,
           locked: _locked || _restoring || _pendingOffset > 0,
-          controlsVisible: widget.controlsVisible,
+          controlsVisible: widget.controls != null,
           switching: widget.switchingChapter,
           hasPrevious: widget.hasPreviousChapter,
           hasNext: widget.hasNextChapter,
+          previousTitle: widget.previousChapterTitle,
+          nextTitle: widget.nextChapterTitle,
           onPrevious: widget.onPreviousChapter,
           onNext: widget.onNextChapter,
-          child: ZoomView(
-            onScrollLockChanged: (locked) {
-              if (_locked != locked) setState(() => _locked = locked);
-            },
-            onTap: _onTap,
-            child: continuous
-                ? ScrollablePositionedList.builder(
-                    itemCount: widget.cache.pageCount,
-                    itemBuilder: image,
-                    initialScrollIndex: _index,
-                    itemScrollController: _items,
-                    scrollOffsetController: _scrollOffset,
-                    itemPositionsListener: _positions,
-                    padding: EdgeInsets.zero,
-                    addAutomaticKeepAlives: false,
-                    physics: _locked
-                        ? const NeverScrollableScrollPhysics()
-                        : const ClampingScrollPhysics(),
-                  )
-                : Directionality(
-                    textDirection: TextDirection.ltr,
-                    child: PageView.builder(
-                      controller: _pages,
-                      reverse: widget.mode == ReadingMode.rightToLeft,
-                      physics: _locked
-                          ? const NeverScrollableScrollPhysics()
-                          : const PageScrollPhysics(),
-                      itemCount: widget.cache.pageCount,
-                      itemBuilder: image,
-                      onPageChanged: _reportPage,
-                    ),
-                  ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              ZoomView(
+                onScrollLockChanged: (locked) {
+                  if (_locked != locked) setState(() => _locked = locked);
+                },
+                onTap: _onTap,
+                child: continuous
+                    ? ScrollablePositionedList.builder(
+                        itemCount: widget.cache.pageCount,
+                        itemBuilder: image,
+                        initialScrollIndex: _index,
+                        itemScrollController: _items,
+                        scrollOffsetController: _scrollOffset,
+                        itemPositionsListener: _positions,
+                        padding: EdgeInsets.zero,
+                        addAutomaticKeepAlives: false,
+                        physics: _locked
+                            ? const NeverScrollableScrollPhysics()
+                            : const AlwaysScrollableScrollPhysics(
+                                parent: ClampingScrollPhysics(),
+                              ),
+                      )
+                    : Directionality(
+                        textDirection: TextDirection.ltr,
+                        child: PageView.builder(
+                          controller: _pages,
+                          reverse: widget.mode == ReadingMode.rightToLeft,
+                          physics: _locked
+                              ? const NeverScrollableScrollPhysics()
+                              : const PageScrollPhysics(
+                                  parent: AlwaysScrollableScrollPhysics(
+                                    parent: ClampingScrollPhysics(),
+                                  ),
+                                ),
+                          itemCount: widget.cache.pageCount,
+                          itemBuilder: image,
+                          onPageChanged: _reportPage,
+                        ),
+                      ),
+              ),
+              if (widget.controls != null) widget.controls!,
+            ],
           ),
         );
       },

@@ -18,6 +18,8 @@ class ReaderChapterEdges extends StatefulWidget {
     this.onNext,
     this.hasPrevious,
     this.hasNext,
+    this.previousTitle,
+    this.nextTitle,
   });
 
   final Widget child;
@@ -32,9 +34,26 @@ class ReaderChapterEdges extends StatefulWidget {
   final VoidCallback? onNext;
   final bool? hasPrevious;
   final bool? hasNext;
+  final String? previousTitle;
+  final String? nextTitle;
 
   @override
   State<ReaderChapterEdges> createState() => _ReaderChapterEdgesState();
+}
+
+/// A closing chapter gap consumes drag distance before pages can scroll back.
+class _ChapterPullPhysics extends ScrollPhysics {
+  const _ChapterPullPhysics(this.consume, {super.parent});
+
+  final double Function(double) consume;
+
+  @override
+  _ChapterPullPhysics applyTo(ScrollPhysics? ancestor) =>
+      _ChapterPullPhysics(consume, parent: buildParent(ancestor));
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) =>
+      super.applyPhysicsToUserOffset(position, consume(offset));
 }
 
 class _ReaderChapterEdgesState extends State<ReaderChapterEdges> {
@@ -51,6 +70,8 @@ class _ReaderChapterEdgesState extends State<ReaderChapterEdges> {
   bool? _has(int direction) =>
       direction < 0 ? widget.hasPrevious : widget.hasNext;
   bool get _enabled => widget.onPrevious != null || widget.onNext != null;
+  bool get _continuous => widget.mode == ReadingMode.continuous;
+  int get _forwardSign => widget.mode == ReadingMode.rightToLeft ? 1 : -1;
 
   @override
   void didUpdateWidget(ReaderChapterEdges oldWidget) {
@@ -73,38 +94,60 @@ class _ReaderChapterEdgesState extends State<ReaderChapterEdges> {
 
   void _down(PointerDownEvent event) {
     _pointers.add(event.pointer);
-    if (_pointers.length > 1) {
-      setState(() {
+    setState(() {
+      if (_pointers.length > 1) {
         _blocked = true;
-        _eligible = 0;
-        _pull = 0;
-      });
-      return;
-    }
-    _blocked = widget.locked || widget.switching || !_enabled;
-    _eligible = _selected != 0 && _at(_selected) ? _selected : 0;
-    _movement = Offset.zero;
-    _pull = 0;
+      } else {
+        _blocked = widget.locked || widget.switching || !_enabled;
+        _movement = Offset.zero;
+      }
+      _eligible = 0;
+      _pull = 0;
+    });
   }
 
   void _move(PointerMoveEvent event) {
     if (_blocked || _pointers.length != 1) return;
     _movement += event.delta;
-    final continuous = widget.mode == ReadingMode.continuous;
-    final primary = continuous ? _movement.dy : _movement.dx;
-    final cross = continuous ? _movement.dx : _movement.dy;
+    final primary = _continuous ? _movement.dy : _movement.dx;
+    final cross = _continuous ? _movement.dx : _movement.dy;
     if (primary.abs() < 8 || primary.abs() < cross.abs()) return;
-    final delta = continuous ? event.delta.dy : event.delta.dx;
-    final forwardSign = widget.mode == ReadingMode.rightToLeft ? 1 : -1;
+    final delta = _continuous ? event.delta.dy : event.delta.dx;
     setState(() {
-      if (delta != 0) _direction = delta * forwardSign > 0 ? 1 : -1;
+      if (delta != 0) _direction = delta * _forwardSign > 0 ? 1 : -1;
       _selected = _at(_direction) ? _direction : 0;
-      if (continuous && _eligible != 0 && _at(_eligible)) {
-        _pull = (_pull - delta * _eligible).clamp(0.0, double.infinity);
-      } else {
-        _pull = 0;
-      }
     });
+  }
+
+  double _consumePull(double delta) {
+    if (_pull == 0) return delta;
+    final remaining = _pull - delta * _eligible;
+    final unconsumed = remaining < 0 ? -remaining * _eligible : 0.0;
+    setState(() {
+      _pull = remaining.clamp(0.0, double.infinity);
+      if (_pull == 0) _eligible = 0;
+    });
+    return unconsumed;
+  }
+
+  bool _overscroll(OverscrollNotification notification) {
+    if (_blocked ||
+        _pointers.length != 1 ||
+        _eligible != 0 ||
+        notification.depth != 0 ||
+        notification.dragDetails == null ||
+        notification.metrics.axis !=
+            (_continuous ? Axis.vertical : Axis.horizontal)) {
+      return false;
+    }
+    final direction = notification.overscroll < 0 ? -1 : 1;
+    if (!_at(direction)) return false;
+    // Start only from actual overscroll, never from ordinary page movement.
+    setState(() {
+      _eligible = direction;
+      _pull = notification.overscroll.abs();
+    });
+    return false;
   }
 
   void _up(PointerEvent event, {bool cancelled = false}) {
@@ -116,19 +159,9 @@ class _ReaderChapterEdgesState extends State<ReaderChapterEdges> {
         !widget.locked &&
         !widget.switching &&
         direction != 0 &&
-        _selected == direction &&
         _at(direction) &&
         _has(direction) == true &&
         _pull >= _threshold;
-    if (!cancelled &&
-        !_blocked &&
-        _selected != 0 &&
-        _has(_selected) == false &&
-        _movement.distance > 24) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(_selected < 0 ? '已是第一章' : '已是最后一章')),
-      );
-    }
     setState(() {
       _pull = 0;
       _eligible = 0;
@@ -146,14 +179,17 @@ class _ReaderChapterEdgesState extends State<ReaderChapterEdges> {
         _has(_selected) == true &&
         !widget.controlsVisible &&
         !widget.locked;
-    final showPull =
-        _pull > 0 &&
-        _eligible != 0 &&
-        _has(_eligible) == true &&
-        !widget.controlsVisible;
     final label = _eligible < 0 ? '上一章' : '下一章';
+    final title = _eligible < 0 ? widget.previousTitle : widget.nextTitle;
+    final message = _has(_eligible) == false
+        ? (_eligible < 0 ? '已是第一章' : '已是最后一章')
+        : _has(_eligible) == null
+        ? '正在查找$label'
+        : _pull >= _threshold
+        ? '松开进入$label'
+        : '继续拉动进入$label';
     return Scaffold(
-      backgroundColor: Colors.transparent,
+      backgroundColor: Colors.black,
       floatingActionButton: showButton
           ? AppFloatingActionButton(
               heroTag: 'reader-chapter',
@@ -164,46 +200,102 @@ class _ReaderChapterEdgesState extends State<ReaderChapterEdges> {
                   : (_selected < 0 ? widget.onPrevious : widget.onNext),
             )
           : null,
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          Listener(
-            onPointerDown: _down,
-            onPointerMove: _move,
-            onPointerUp: _up,
-            onPointerCancel: (event) => _up(event, cancelled: true),
-            child: widget.child,
-          ),
-          if (showPull)
-            Positioned(
-              top: _eligible < 0 ? 24 : null,
-              bottom: _eligible > 0 ? 24 : null,
-              left: 64,
-              right: 64,
-              child: IgnorePointer(
-                child: Center(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: const Color(0xE6222222),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
+      body: Listener(
+        onPointerDown: _down,
+        onPointerMove: _move,
+        onPointerUp: _up,
+        onPointerCancel: (event) => _up(event, cancelled: true),
+        child: NotificationListener<OverscrollNotification>(
+          onNotification: _overscroll,
+          child: ClipRect(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final extent = _continuous
+                    ? constraints.maxHeight
+                    : constraints.maxWidth;
+                final offset =
+                    _pull.clamp(0.0, extent / 2) * _eligible * _forwardSign;
+                return TweenAnimationBuilder<double>(
+                  tween: Tween(end: offset),
+                  duration: Duration(milliseconds: _pull > 0 ? 0 : 180),
+                  curve: Curves.easeOut,
+                  builder: (context, displacement, child) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (_pull > 0 && displacement != 0)
+                        Positioned(
+                          top: _continuous && displacement < 0 ? null : 0,
+                          bottom: _continuous && displacement > 0 ? null : 0,
+                          left: !_continuous && displacement < 0 ? null : 0,
+                          right: !_continuous && displacement > 0 ? null : 0,
+                          height: _continuous ? displacement.abs() : null,
+                          width: _continuous ? null : displacement.abs(),
+                          child: IgnorePointer(
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: SizedBox(
+                                  width: _continuous
+                                      ? constraints.maxWidth - 32
+                                      : (displacement.abs() - 16).clamp(
+                                          1.0,
+                                          constraints.maxWidth,
+                                        ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        message,
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      if (_has(_eligible) == true &&
+                                          title != null) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          title,
+                                          maxLines: 2,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                            color: Colors.white70,
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      Transform.translate(
+                        offset: _continuous
+                            ? Offset(0, displacement)
+                            : Offset(displacement, 0),
+                        child: child,
                       ),
-                      child: Text(
-                        _pull >= _threshold
-                            ? '松开进入$label'
-                            : '继续${_eligible < 0 ? '下' : '上'}拉进入$label',
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                    ),
+                    ],
                   ),
-                ),
-              ),
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(context).copyWith(
+                      overscroll: false,
+                      physics: _ChapterPullPhysics(
+                        _consumePull,
+                        parent: ScrollConfiguration.of(context)
+                            .getScrollPhysics(context),
+                      ),
+                    ),
+                    child: widget.child,
+                  ),
+                );
+              },
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
