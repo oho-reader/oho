@@ -298,11 +298,13 @@ class ComicListItemContent extends ConsumerWidget {
               ],
               if (hasTags) ...[
                 const SizedBox(height: gap),
-                ComicTags(
-                  comic: summary,
-                  dense: true,
-                  maxLines: tagLines,
-                  excludedGroups: excludedGroups,
+                IgnorePointer(
+                  child: ComicTags(
+                    comic: summary,
+                    dense: true,
+                    maxLines: tagLines,
+                    excludedGroups: excludedGroups,
+                  ),
                 ),
               ],
               if (rating != null) ...[
