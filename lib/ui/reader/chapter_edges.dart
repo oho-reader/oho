@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/reader.dart';
+import 'package:oho/ui/core/app_floating_action_button.dart';
 
 /// Boundary gestures and controls, independent of chapter loading and progress.
 class ReaderChapterEdges extends StatefulWidget {
@@ -151,60 +152,59 @@ class _ReaderChapterEdgesState extends State<ReaderChapterEdges> {
         _has(_eligible) == true &&
         !widget.controlsVisible;
     final label = _eligible < 0 ? '上一章' : '下一章';
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        Listener(
-          onPointerDown: _down,
-          onPointerMove: _move,
-          onPointerUp: _up,
-          onPointerCancel: (event) => _up(event, cancelled: true),
-          child: widget.child,
-        ),
-        if (showPull)
-          Positioned(
-            top: _eligible < 0 ? 24 : null,
-            bottom: _eligible > 0 ? 24 : null,
-            left: 64,
-            right: 64,
-            child: IgnorePointer(
-              child: Center(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: const Color(0xE6222222),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      floatingActionButton: showButton
+          ? AppFloatingActionButton(
+              heroTag: 'reader-chapter',
+              tooltip: _selected < 0 ? '上一章' : '下一章',
+              icon: _selected < 0 ? Icons.skip_previous : Icons.skip_next,
+              onPressed: widget.switching
+                  ? null
+                  : (_selected < 0 ? widget.onPrevious : widget.onNext),
+            )
+          : null,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Listener(
+            onPointerDown: _down,
+            onPointerMove: _move,
+            onPointerUp: _up,
+            onPointerCancel: (event) => _up(event, cancelled: true),
+            child: widget.child,
+          ),
+          if (showPull)
+            Positioned(
+              top: _eligible < 0 ? 24 : null,
+              bottom: _eligible > 0 ? 24 : null,
+              left: 64,
+              right: 64,
+              child: IgnorePointer(
+                child: Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xE6222222),
+                      borderRadius: BorderRadius.circular(20),
                     ),
-                    child: Text(
-                      _pull >= _threshold
-                          ? '松开进入$label'
-                          : '继续${_eligible < 0 ? '下' : '上'}拉进入$label',
-                      style: const TextStyle(color: Colors.white),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
+                      ),
+                      child: Text(
+                        _pull >= _threshold
+                            ? '松开进入$label'
+                            : '继续${_eligible < 0 ? '下' : '上'}拉进入$label',
+                        style: const TextStyle(color: Colors.white),
+                      ),
                     ),
                   ),
                 ),
               ),
             ),
-          ),
-        if (showButton)
-          Positioned(
-            right: 16,
-            bottom: 16,
-            child: FloatingActionButton(
-              tooltip: _selected < 0 ? '上一章' : '下一章',
-              onPressed: widget.switching
-                  ? null
-                  : (_selected < 0 ? widget.onPrevious : widget.onNext),
-              child: Icon(
-                _selected < 0 ? Icons.skip_previous : Icons.skip_next,
-              ),
-            ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

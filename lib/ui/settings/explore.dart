@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
+import 'package:oho/ui/core/settings/reorderable_toggle_list.dart';
 
 class ExploreSettingsPage extends ConsumerWidget {
   const ExploreSettingsPage({super.key});
@@ -29,38 +30,17 @@ class ExploreSettingsPage extends ConsumerWidget {
                   onRetry: () => ref.invalidate(exploreCatalogProvider),
                 );
               }
-              return Column(
-                children: [
-                  Expanded(
-                    child: ReorderableListView.builder(
-                      padding: EdgeInsets.zero,
-                      buildDefaultDragHandles: false,
-                      itemCount: entries.length,
-                      onReorderItem: catalog.reorder,
-                      itemBuilder: (context, index) => ListTile(
-                        key: ValueKey(entries[index].key),
-                        leading: ReorderableDragStartListener(
-                          index: index,
-                          child: const Padding(
-                            padding: EdgeInsets.symmetric(vertical: 12),
-                            child: Tooltip(
-                              message: '拖动排序',
-                              child: Icon(Icons.drag_handle),
-                            ),
-                          ),
-                        ),
-                        title: Text(entries[index].label),
-                        trailing: Switch(
-                          value: catalog.preferences.isEnabled(
-                            entries[index].key,
-                          ),
-                          onChanged: (enabled) => catalog.preferences
-                              .setEnabled(entries[index].key, enabled),
-                        ),
-                      ),
+              return ReorderableToggleList(
+                entries: [
+                  for (final entry in entries)
+                    ToggleListEntry(
+                      id: entry.key,
+                      title: entry.label,
+                      enabled: catalog.preferences.isEnabled(entry.key),
                     ),
-                  ),
                 ],
+                onReorder: catalog.reorder,
+                onChanged: catalog.preferences.setEnabled,
               );
             },
           );

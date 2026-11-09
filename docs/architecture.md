@@ -51,6 +51,23 @@ Views own layout, gestures, focus, scrolling, animation, navigation, and feedbac
 | Favorite and reading-progress annotations | `lib/ui/core/comics/annotations.dart` |
 | Favorite editing flows | `lib/ui/favorites/` |
 
+## Shared UI conventions
+
+Application-wide colors, shapes, sizes, and elevation belong in `lib/ui/theme.dart`. Feature pages do not introduce local overrides for an existing shared control.
+
+| Responsibility | Shared implementation |
+| --- | --- |
+| Icon-only floating actions with required tooltips and explicit Hero identities | `lib/ui/core/app_floating_action_button.dart` |
+| Reorderable settings rows with an enabled switch | `lib/ui/core/settings/reorderable_toggle_list.dart` |
+| Ordinary cancel and confirm dialogs, including destructive action colors | `lib/ui/core/feedback/confirmation_dialog.dart` |
+| Installed source names and the Local label | `sourceNamesProvider` in `lib/ui/core/comics/state.dart` |
+| Loading and error feedback that preserves the content subtree | `lib/ui/core/feedback/loading_overlay.dart` |
+| Full-page errors with optional retry | `lib/ui/core/feedback/page_error.dart` |
+
+Floating actions use `Scaffold.floatingActionButton` for safe-area, keyboard, and Snackbar avoidance. The reader's chapter-edge scaffold lives inside the reading surface's existing safe area, with the toolbar overlaid by the reader page.
+
+Shared widgets receive presentation data and callbacks. Pages retain provider subscriptions, persistence, navigation, and operation-specific validation. Rich previews and multi-choice dialogs remain feature-owned. Unknown source names fall back to the source ID.
+
 ## Resource ownership
 
 The creator ultimately releases a resource. Borrowers remove their own listeners and presentation state without closing the shared resource.

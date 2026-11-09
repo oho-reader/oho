@@ -11,6 +11,7 @@ import 'package:oho/domain/download.dart';
 import 'package:oho/ui/core/comics/cover.dart';
 import 'package:oho/ui/core/comics/list/item.dart';
 import 'package:oho/ui/core/comics/annotations.dart';
+import 'package:oho/ui/core/comics/state.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
 
 class DownloadsPage extends ConsumerWidget {
@@ -36,6 +37,7 @@ class DownloadsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final downloads = ref.watch(downloadsViewModelProvider(comic));
+    final sourceNames = ref.watch(sourceNamesProvider);
     if (downloads == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('下载')),
@@ -127,17 +129,7 @@ class DownloadsPage extends ConsumerWidget {
                                           content: cover,
                                         ),
                                         badge:
-                                            ref
-                                                .watch(sourceCatalogProvider)
-                                                ?.installed
-                                                .where(
-                                                  (s) =>
-                                                      s.manifest.id ==
-                                                      summary.sourceId,
-                                                )
-                                                .firstOrNull
-                                                ?.manifest
-                                                .name ??
+                                            sourceNames[summary.sourceId] ??
                                             summary.sourceId,
                                         footer: summary.readingMode == 'gallery'
                                             ? '整本画廊${failed == 0 ? '' : ' · 下载失败'}'

@@ -16,7 +16,7 @@ class ReadLaterPage extends ConsumerWidget {
     final queue = ref.watch(readLaterEntriesProvider);
     final entries = queue.asData?.value ?? [];
     final content = ref.watch(comicsProvider);
-    final sources = ref.watch(sourceCatalogProvider);
+    final sourceNames = ref.watch(sourceNamesProvider);
     final annotations = ref.watch(comicAnnotationsProvider);
     return ComicListPage(
       key: const PageStorageKey('read-later'),
@@ -29,14 +29,7 @@ class ReadLaterPage extends ConsumerWidget {
             title: comic.title,
             summary: comic,
             cover: comicIdentityCover(content, comic.identity, summary: comic),
-            badge: comic.sourceId == 'local'
-                ? 'Local'
-                : sources?.installed
-                          .where((s) => s.manifest.id == comic.sourceId)
-                          .firstOrNull
-                          ?.manifest
-                          .name ??
-                      comic.sourceId,
+            badge: sourceNames[comic.sourceId] ?? comic.sourceId,
             onOpen: () => openComicDetail(context, comic),
           ),
       ]),

@@ -2,6 +2,7 @@ import 'package:oho/ui/search/view_model.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/ui/search/suggestions.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
@@ -141,24 +142,13 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                                   catalog == null || catalog.history.isEmpty
                                   ? null
                                   : () async {
-                                      final clear = await showDialog<bool>(
-                                        context: context,
-                                        builder: (context) => AlertDialog(
-                                          title: const Text('清空搜索历史？'),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(context, false),
-                                              child: const Text('取消'),
-                                            ),
-                                            TextButton(
-                                              onPressed: () =>
-                                                  Navigator.pop(context, true),
-                                              child: const Text('清空'),
-                                            ),
-                                          ],
-                                        ),
-                                      );
+                                      final clear =
+                                          await showConfirmationDialog(
+                                            context,
+                                            title: '清空搜索历史？',
+                                            confirmLabel: '清空',
+                                            destructive: true,
+                                          );
                                       if (clear == true && mounted) {
                                         ref
                                             .read(searchEntryViewModelProvider)

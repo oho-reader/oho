@@ -32,6 +32,19 @@ final downloadedChapterIdsProvider = Provider.autoDispose
       });
     });
 
+/// Display names update when sources are installed, renamed, or removed.
+/// Callers fall back to the source ID when it is not installed.
+final sourceNamesProvider = Provider<Map<String, String>>((ref) {
+  final sources = ref.watch(sourceCatalogProvider);
+  sources?.addListener(ref.invalidateSelf);
+  ref.onDispose(() => sources?.removeListener(ref.invalidateSelf));
+  return Map.unmodifiable({
+    for (final source in sources?.installed ?? [])
+      source.manifest.id: source.manifest.name,
+    'local': 'Local',
+  });
+}, dependencies: [sourceCatalogProvider]);
+
 final historyEntriesProvider = StreamProvider<List<HistoryEntry>>((ref) {
   return ref.watch(historyProvider)?.watch() ?? Stream.value(const []);
 }, dependencies: [historyProvider]);

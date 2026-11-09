@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/ui/core/comics/list/item.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
+import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/ui/core/comics/list/list.dart';
 
 /// One list layout and selection interaction for local comics and history.
@@ -203,24 +204,12 @@ class _ComicListPageState extends State<ComicListPage> {
     if (ids.isEmpty) return;
     final confirmed = !widget.confirmDelete
         ? true
-        : await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: Text(widget.deleteTitle(ids.length)),
-              content: widget.deleteMessage.isEmpty
-                  ? null
-                  : Text(widget.deleteMessage),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('取消'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text('删除'),
-                ),
-              ],
-            ),
+        : await showConfirmationDialog(
+            context,
+            title: widget.deleteTitle(ids.length),
+            message: widget.deleteMessage,
+            confirmLabel: '删除',
+            destructive: true,
           );
     if (confirmed != true || !mounted) return;
     setState(() => _deleting = true);

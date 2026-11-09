@@ -2,6 +2,7 @@ import 'package:oho/ui/sources/view_model.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/sources/repository.dart';
 import 'package:oho/domain/source.dart';
@@ -35,26 +36,6 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     }
   }
 
-  Future<bool> _confirm(String title, String message) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          content: Text(message),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('确认'),
-            ),
-          ],
-        ),
-      ) ??
-      false;
-
   Future<void> _import(SourceRepository catalog) => _run(() async {
     final file = await FilePicker.pickFile(
       type: FileType.custom,
@@ -69,10 +50,13 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
       (source) => source.manifest.id == candidate.manifest.id,
     );
     final manifest = candidate.manifest;
-    if (!await _confirm(
-      replace ? '替换漫画源？' : '安装漫画源？',
-      '${manifest.name} · ${manifest.version}',
-    )) {
+    if (await showConfirmationDialog(
+          context,
+          title: replace ? '替换漫画源？' : '安装漫画源？',
+          message: '${manifest.name} · ${manifest.version}',
+          destructive: replace,
+        ) !=
+        true) {
       return;
     }
     await ref
@@ -83,7 +67,15 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
 
   Future<void> _remove(SourceRepository catalog, InstalledSource source) =>
       _run(() async {
-        if (!await _confirm('移除漫画源？', source.manifest.name)) return;
+        if (await showConfirmationDialog(
+              context,
+              title: '移除漫画源？',
+              message: source.manifest.name,
+              destructive: true,
+            ) !=
+            true) {
+          return;
+        }
         await ref.read(sourcesViewModelProvider).remove(source.manifest.id);
         if (mounted) setState(() => _expanded.remove(source.manifest.id));
       });

@@ -108,6 +108,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
     final busyMessage = ref.watch(localViewModelProvider);
     return Consumer(
       builder: (context, ref, _) {
+        final sourceNames = ref.watch(sourceNamesProvider);
         final entries = [
           if (downloads != null)
             for (final group in groups.values)
@@ -123,15 +124,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
                 ),
                 onOpen: () => _openDownload(group.first.comic),
                 badge:
-                    ref
-                        .watch(sourceCatalogProvider)
-                        ?.installed
-                        .where(
-                          (s) => s.manifest.id == group.first.comic.sourceId,
-                        )
-                        .firstOrNull
-                        ?.manifest
-                        .name ??
+                    sourceNames[group.first.comic.sourceId] ??
                     group.first.comic.sourceId,
                 chapters: [
                   for (final content in group)

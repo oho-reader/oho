@@ -392,6 +392,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     return Consumer(
       builder: (context, ref, _) {
         final snapshot = ref.watch(comicAnnotationsProvider).favorites;
+        final sourceNames = ref.watch(sourceNamesProvider);
         final localFolder = snapshot.lists
             .where((l) => l.id == selectedId)
             .firstOrNull;
@@ -425,7 +426,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                 footer: _dateText(
                   DateTime.fromMicrosecondsSinceEpoch(comic.addedAt),
                 ),
-                badge: _sourceName(comic.source),
+                badge: sourceNames[comic.source] ?? comic.source,
                 onOpen: () => _presentation.open(
                   context,
                   ref,
@@ -682,16 +683,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     );
   }
 
-  String _sourceName(String source) => source == 'local'
-      ? 'Local'
-      : ref
-                .read(sourceCatalogProvider)
-                ?.installed
-                .where((s) => s.manifest.id == source)
-                .firstOrNull
-                ?.manifest
-                .name ??
-            source;
   String? _dateText(DateTime? date) =>
       date?.toLocal().toIso8601String().substring(0, 10);
 }

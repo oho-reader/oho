@@ -3,7 +3,6 @@ import 'package:oho/ui/core/comics/state.dart';
 import 'package:oho/ui/favorites/editing.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
 import 'package:oho/ui/core/comics/list/item.dart';
 import 'package:oho/ui/core/comics/cover.dart';
 import 'package:oho/ui/navigation.dart';
@@ -24,6 +23,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final content = ref.watch(readingContentProvider);
     final history = ref.watch(historyEntriesProvider);
     final annotations = ref.watch(comicAnnotationsProvider);
+    final sourceNames = ref.watch(sourceNamesProvider);
     final entries = history.asData?.value ?? [];
     final resolved = content.asData?.value;
     final error = content.error ?? history.error ?? annotations.error;
@@ -40,16 +40,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
             summary: entry.summary,
           ),
           footer: '第 ${entry.chapterNumber} 章 - 第 ${entry.pageIndex + 1} 页',
-          badge: entry.source == 'local'
-              ? 'Local'
-              : ref
-                        .watch(sourceCatalogProvider)
-                        ?.installed
-                        .where((s) => s.manifest.id == entry.source)
-                        .firstOrNull
-                        ?.manifest
-                        .name ??
-                    entry.source,
+          badge: sourceNames[entry.source] ?? entry.source,
           onOpen: () => _presentation.open(
             context,
             ref,

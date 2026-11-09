@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/data/repositories/diagnostics.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/diagnostics.dart';
@@ -57,22 +58,12 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
   }
 
   Future<void> _clear() async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('清空日志？'),
-        content: const Text('将清空全部日志，不限于当前筛选结果。不影响漫画、下载或阅读记录。'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('清空'),
-          ),
-        ],
-      ),
+    final confirmed = await showConfirmationDialog(
+      context,
+      title: '清空日志？',
+      message: '将清空全部日志，不限于当前筛选结果。不影响漫画、下载或阅读记录。',
+      confirmLabel: '清空',
+      destructive: true,
     );
     if (confirmed != true || !mounted) return;
     setState(() => _busy = true);

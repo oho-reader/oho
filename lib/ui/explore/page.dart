@@ -1,4 +1,5 @@
 import 'package:oho/ui/core/comics/list/list.dart';
+import 'package:oho/ui/core/app_floating_action_button.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -135,14 +136,15 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
               ),
       ),
       floatingActionButton: _showRefresh && view.selectedKey != null
-          ? FloatingActionButton(
+          ? AppFloatingActionButton(
+              heroTag: 'explore-refresh',
               tooltip: '刷新',
+              icon: Icons.refresh,
               onPressed: hasHome
                   ? () => setState(() => _homeRefreshRevision++)
                   : tab?.loading == true
                   ? null
                   : controller.refresh,
-              child: const Icon(Icons.refresh),
             )
           : null,
       bottomNavigationBar:

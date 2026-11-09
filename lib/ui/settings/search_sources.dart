@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
+import 'package:oho/ui/core/settings/reorderable_toggle_list.dart';
 
 class SearchSourceOrderPage extends ConsumerWidget {
   const SearchSourceOrderPage({super.key});
@@ -29,42 +30,17 @@ class SearchSourceOrderPage extends ConsumerWidget {
                       onRetry: () => ref.invalidate(searchCatalogProvider),
                     );
                   }
-                  return Column(
-                    children: [
-                      Expanded(
-                        child: entries.isEmpty
-                            ? const SizedBox.expand()
-                            : ReorderableListView.builder(
-                                padding: EdgeInsets.zero,
-                                buildDefaultDragHandles: false,
-                                itemCount: entries.length,
-                                onReorderItem: catalog.reorder,
-                                itemBuilder: (context, index) => ListTile(
-                                  key: ValueKey(entries[index].id),
-                                  leading: ReorderableDragStartListener(
-                                    index: index,
-                                    child: const Padding(
-                                      padding: EdgeInsets.symmetric(
-                                        vertical: 12,
-                                      ),
-                                      child: Tooltip(
-                                        message: '拖动排序',
-                                        child: Icon(Icons.drag_handle),
-                                      ),
-                                    ),
-                                  ),
-                                  title: Text(entries[index].name),
-                                  trailing: Switch(
-                                    value: catalog.preferences.isEnabled(
-                                      entries[index].id,
-                                    ),
-                                    onChanged: (enabled) => catalog.preferences
-                                        .setEnabled(entries[index].id, enabled),
-                                  ),
-                                ),
-                              ),
-                      ),
+                  return ReorderableToggleList(
+                    entries: [
+                      for (final entry in entries)
+                        ToggleListEntry(
+                          id: entry.id,
+                          title: entry.name,
+                          enabled: catalog.preferences.isEnabled(entry.id),
+                        ),
                     ],
+                    onReorder: catalog.reorder,
+                    onChanged: catalog.preferences.setEnabled,
                   );
                 },
               ),

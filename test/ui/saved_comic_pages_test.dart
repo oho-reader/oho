@@ -31,6 +31,10 @@ void main() {
         container = ProviderContainer(
           overrides: [
             comicsProvider.overrideWithValue(ComicRepository()),
+            sourceNamesProvider.overrideWithValue({
+              'local': 'Local',
+              'site': 'Installed site',
+            }),
             readingContentProvider.overrideWith(
               (ref) async => ComicRepository(),
             ),
@@ -110,6 +114,25 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
+      testWidgets(
+        'shows source names and falls back to unavailable source IDs',
+        (tester) async {
+          await mount(tester);
+          comics.add([
+            const ComicSummary(sourceId: 'site', id: 'one', title: 'Installed'),
+            const ComicSummary(
+              sourceId: 'missing',
+              id: 'two',
+              title: 'Unavailable',
+            ),
+          ]);
+          await tester.pumpAndSettle();
+          expect(find.text('Installed site'), findsOneWidget);
+          expect(find.text('missing'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        },
+      );
+
       testWidgets('shows an error and retries the subscription', (
         tester,
       ) async {
@@ -144,7 +167,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(deleted, isEmpty);
         expect(find.text(history ? '删除 1 条历史？' : '移除 1 部作品？'), findsOneWidget);
-        await tester.tap(find.widgetWithText(TextButton, '删除'));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('删除'),
+          ),
+        );
         await tester.pumpAndSettle();
         expect(deleted.map((identity) => identity.key), [comic.identity.key]);
         expect(tester.takeException(), isNull);

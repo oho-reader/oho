@@ -89,9 +89,9 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
     );
   }
 
-  Widget _readingSurface(ReaderSettings settings) => Scaffold(
-    backgroundColor: Colors.black,
-    body: Stack(
+  Widget _readingSurface(ReaderSettings settings) => ColoredBox(
+    color: Colors.black,
+    child: Stack(
       children: [
         Positioned.fill(
           child: SafeArea(

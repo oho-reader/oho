@@ -1,6 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/backup.dart';
 import 'package:oho/data/services/logging/log.dart';
@@ -28,29 +29,15 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     }
   }
 
-  Future<bool> _confirm(String title) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(title),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('继续'),
-            ),
-          ],
-        ),
-      ) ==
-      true;
-
   Future<void> _export(BackupKind kind, {bool selected = false}) async {
     setState(() => _selecting = true);
     try {
-      if (!await _confirm(kind == BackupKind.app ? '导出 App 数据' : '导出本地收藏')) {
+      if (await showConfirmationDialog(
+            context,
+            title: kind == BackupKind.app ? '导出 App 数据' : '导出本地收藏',
+            confirmLabel: '继续',
+          ) !=
+          true) {
         return;
       }
       if (!mounted) return;
@@ -119,7 +106,14 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         ),
       );
       if (replace == null || !mounted) return;
-      if (replace && !await _confirm('确认覆盖恢复')) {
+      if (replace &&
+          await showConfirmationDialog(
+                context,
+                title: '确认覆盖恢复',
+                confirmLabel: '继续',
+                destructive: true,
+              ) !=
+              true) {
         return;
       }
       if (!mounted) return;

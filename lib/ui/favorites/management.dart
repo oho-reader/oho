@@ -5,31 +5,18 @@ import 'package:oho/data/repositories/source_favorites.dart';
 import 'package:oho/domain/favorites.dart';
 import 'package:oho/ui/favorites/dialogs.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
+import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 
 Future<bool?> confirmFavoriteDeletion(
   BuildContext context,
   String name, {
   bool remote = false,
-}) => showDialog<bool>(
-  context: context,
-  builder: (context) => AlertDialog(
-    title: Text(remote ? '删除“$name”？' : '是否删除文件夹“$name”？'),
-    content: remote ? const Text('将删除网站上的收藏文件夹，不会删除漫画内容。') : null,
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context, false),
-        child: const Text('取消'),
-      ),
-      FilledButton(
-        style: FilledButton.styleFrom(
-          backgroundColor: Theme.of(context).colorScheme.error,
-          foregroundColor: Theme.of(context).colorScheme.onError,
-        ),
-        onPressed: () => Navigator.pop(context, true),
-        child: const Text('删除'),
-      ),
-    ],
-  ),
+}) => showConfirmationDialog(
+  context,
+  title: remote ? '删除“$name”？' : '是否删除文件夹“$name”？',
+  message: remote ? '将删除网站上的收藏文件夹，不会删除漫画内容。' : null,
+  confirmLabel: '删除',
+  destructive: true,
 );
 
 Future<String?> editNetworkFolderName(

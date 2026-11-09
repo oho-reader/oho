@@ -22,6 +22,7 @@ import 'package:oho/ui/favorites/editing.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
 import 'package:oho/ui/core/comics/source_list.dart';
+import 'package:oho/ui/core/app_floating_action_button.dart';
 
 Future<void> openComicDetail(BuildContext context, ComicSummary summary) =>
     Navigator.of(context).push<void>(
@@ -297,14 +298,15 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             ],
           ),
           floatingActionButton: _scrolled && pageError == null
-              ? FloatingActionButton(
+              ? AppFloatingActionButton(
+                  heroTag: 'comic-detail-top',
                   tooltip: '回到顶部',
+                  icon: Icons.arrow_upward,
                   onPressed: () => _scroll.animateTo(
                     0,
                     duration: const Duration(milliseconds: 300),
                     curve: Curves.easeOut,
                   ),
-                  child: const Icon(Icons.arrow_upward),
                 )
               : null,
           body: LoadingOverlay(

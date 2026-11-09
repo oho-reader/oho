@@ -37,6 +37,18 @@ class AppColorSchemes extends InheritedWidget {
 
 ThemeData buildAppTheme(ColorScheme colors) => ThemeData(
   colorScheme: colors,
+  floatingActionButtonTheme: FloatingActionButtonThemeData(
+    backgroundColor: colors.primaryContainer,
+    foregroundColor: colors.onPrimaryContainer,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    sizeConstraints: const BoxConstraints.tightFor(width: 56, height: 56),
+    iconSize: 24,
+    elevation: 6,
+    focusElevation: 6,
+    hoverElevation: 8,
+    highlightElevation: 6,
+    disabledElevation: 6,
+  ),
   appBarTheme: AppBarThemeData(
     backgroundColor: colors.surfaceContainer,
     foregroundColor: colors.onSurface,
