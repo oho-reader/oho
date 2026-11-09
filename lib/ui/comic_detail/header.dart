@@ -108,7 +108,6 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
                     SelectableText(
                       summary.title,
                       style: theme.textTheme.titleLarge?.copyWith(
-                        fontSize: 20,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -116,17 +115,19 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
                     const SizedBox(height: 8),
                     Text(
                       summary.sourceId,
-                      style: Theme.of(context).textTheme.bodyMedium,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 12),
           Wrap(
-            spacing: 12,
-            runSpacing: 8,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               OutlinedButton.icon(
                 style: _secondaryActionStyle,
@@ -160,13 +161,12 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
                 ),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 4),
           Row(
             children: [
               if (widget.canDownload) ...[
                 Expanded(
                   child: FilledButton.icon(
-                    style: _primaryActionStyle,
                     onPressed:
                         widget.controller.loadingDetails ||
                             widget.controller.detailError != null ||
@@ -181,7 +181,6 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
               ],
               Expanded(
                 child: FilledButton.icon(
-                  style: _primaryActionStyle,
                   onPressed:
                       widget.opening ||
                           widget.historyLoading ||
@@ -246,12 +245,12 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
             _sectionHeading('信息'),
             if (summary.rating case final rating?)
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: ComicRatingStars(rating: rating),
               ),
             for (final (index, entry) in groups.entries.indexed)
               Padding(
-                padding: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: ComicTags(
                   comic: ComicSummary(
                     sourceId: summary.sourceId,
@@ -270,7 +269,7 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
           ],
           if (!widget.controller.isGallery) ...[
             const Padding(
-              padding: EdgeInsets.only(top: 20, bottom: 12),
+              padding: EdgeInsets.only(top: 12, bottom: 4),
               child: Divider(),
             ),
             Row(
@@ -326,7 +325,7 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
   Widget _description(String description) => LayoutBuilder(
     builder: (context, constraints) {
       final style = DefaultTextStyle.of(context).style
-          .merge(Theme.of(context).textTheme.bodyLarge?.copyWith(height: 1.6));
+          .merge(Theme.of(context).textTheme.bodyMedium);
       final painter = TextPainter(
         text: TextSpan(text: description, style: style),
         textDirection: Directionality.of(context),
@@ -367,25 +366,16 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
   );
 
   ButtonStyle get _secondaryActionStyle => OutlinedButton.styleFrom(
-    minimumSize: const Size(0, 42),
-    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-    shape: const StadiumBorder(),
     foregroundColor: Theme.of(context).colorScheme.onSurface,
   );
 
-  ButtonStyle get _primaryActionStyle => FilledButton.styleFrom(
-    minimumSize: const Size(0, 48),
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-    shape: const StadiumBorder(),
-  );
-
   Widget _sectionHeading(String title) => Padding(
-    padding: const EdgeInsets.only(top: 20, bottom: 16),
+    padding: const EdgeInsets.only(top: 12, bottom: 8),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const Divider(),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
         Text(title, style: Theme.of(context).textTheme.titleLarge),
       ],
     ),

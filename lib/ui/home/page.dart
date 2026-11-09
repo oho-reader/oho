@@ -90,8 +90,7 @@ class HomePage extends ConsumerWidget {
                               children: [
                                 ListTile(
                                   contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 20,
-                                    vertical: 4,
+                                    horizontal: 16,
                                   ),
                                   leading: Icon(switch (card) {
                                     HomeCard.history => Icons.history_outlined,
@@ -184,7 +183,7 @@ class _LocalCardActions extends ConsumerWidget {
         );
         final completed = tasks.fold(0, (sum, task) => sum + task.completed);
         return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -290,10 +289,10 @@ class _CardPreviewState extends ConsumerState<_CardPreview> {
     final content = ref.watch(comicsProvider);
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        20,
+        16,
         0,
-        20,
-        card == HomeCard.localComics ? 4 : 16,
+        16,
+        card == HomeCard.localComics ? 4 : 12,
       ),
       child: SizedBox(
         height: 128,

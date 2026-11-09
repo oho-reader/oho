@@ -534,7 +534,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       onPressed: _opening ? null : () => _open(chapter.id),
       style: TextButton.styleFrom(
         minimumSize: const Size(double.infinity, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         backgroundColor: selected
             ? colors.primaryContainer
             : colors.surfaceContainer,

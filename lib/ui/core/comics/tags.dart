@@ -79,12 +79,12 @@ class TagPill extends StatelessWidget {
                 ? ComicListStyle.tagHorizontalPadding
                 : compact
                 ? 9
-                : 16,
+                : 12,
             vertical: dense
                 ? ComicListStyle.tagVerticalPadding
                 : compact
                 ? 4
-                : 8,
+                : 6,
           ),
           child: label,
         ),
@@ -174,7 +174,7 @@ class ComicTags extends ConsumerWidget {
     if (!compact) {
       return Wrap(
         spacing: groupLabel == null ? 4 : 8,
-        runSpacing: groupLabel == null ? 4 : 8,
+        runSpacing: groupLabel == null ? 4 : 6,
         children: [
           if (groupLabel != null)
             TagPill(

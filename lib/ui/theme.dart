@@ -56,6 +56,57 @@ ButtonStyle destructiveButtonStyle(
 
 ThemeData buildAppTheme(ColorScheme colors) => ThemeData(
   colorScheme: colors,
+  materialTapTargetSize: MaterialTapTargetSize.padded,
+  textTheme: const TextTheme(
+    titleLarge: TextStyle(
+      fontSize: 18,
+      height: 1.3,
+      fontWeight: FontWeight.w500,
+    ),
+    titleMedium: TextStyle(
+      fontSize: 16,
+      height: 1.3,
+      fontWeight: FontWeight.w500,
+    ),
+    titleSmall: TextStyle(
+      fontSize: 14,
+      height: 1.3,
+      fontWeight: FontWeight.w500,
+    ),
+    bodyLarge: TextStyle(fontSize: 14, height: 1.4),
+    bodyMedium: TextStyle(fontSize: 14, height: 1.4),
+    bodySmall: TextStyle(fontSize: 12, height: 1.3),
+    labelLarge: TextStyle(fontSize: 14, height: 1.3),
+    labelMedium: TextStyle(fontSize: 12, height: 1.3),
+    labelSmall: TextStyle(fontSize: 11, height: 1.3),
+  ),
+  listTileTheme: const ListTileThemeData(
+    contentPadding: EdgeInsets.symmetric(horizontal: 16),
+    minTileHeight: 48,
+    minVerticalPadding: 8,
+    horizontalTitleGap: 12,
+  ),
+  filledButtonTheme: FilledButtonThemeData(
+    style: FilledButton.styleFrom(
+      minimumSize: const Size(64, 40),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      iconSize: 18,
+    ),
+  ),
+  outlinedButtonTheme: OutlinedButtonThemeData(
+    style: OutlinedButton.styleFrom(
+      minimumSize: const Size(64, 36),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      iconSize: 18,
+    ),
+  ),
+  textButtonTheme: TextButtonThemeData(
+    style: TextButton.styleFrom(
+      minimumSize: const Size(48, 36),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      iconSize: 18,
+    ),
+  ),
   chipTheme: ChipThemeData(
     padding: const EdgeInsets.symmetric(horizontal: 4),
     labelPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -76,7 +127,7 @@ ThemeData buildAppTheme(ColorScheme colors) => ThemeData(
           : colors.surfaceContainerLow;
     }),
     labelStyle: TextStyle(
-      fontSize: 14,
+      fontSize: 13,
       fontWeight: FontWeight.w500,
       color: WidgetStateColor.resolveWith(
         (states) => states.contains(WidgetState.disabled)
