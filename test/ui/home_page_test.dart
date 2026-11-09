@@ -5,13 +5,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/comics/repository.dart';
+import 'package:oho/data/repositories/comics/chapter_directory.dart';
+import 'package:oho/data/repositories/downloads/repository.dart';
 import 'package:oho/data/repositories/read_later.dart';
 import 'package:oho/data/services/preferences.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/chapter.dart';
+import 'package:oho/domain/reader.dart';
 import 'package:oho/domain/settings.dart';
 import 'package:oho/ui/comic_detail/page.dart';
 import 'package:oho/ui/core/comics/cover.dart';
 import 'package:oho/ui/home/page.dart';
+import 'package:oho/ui/core/comics/state.dart';
+import 'package:oho/ui/downloads/view_model.dart';
+import 'package:oho/ui/reader/page.dart';
+import 'package:oho/ui/reader/preferences.dart';
 
 class _ReadLater implements ReadLaterRepository {
   _ReadLater(this.comics);
@@ -27,6 +35,53 @@ class _ReadLater implements ReadLaterRepository {
 class _Comics extends ComicRepository {
   @override
   Future<Uint8List?> thumbnail(ComicSummary summary) async => null;
+
+  @override
+  ChapterDirectory directory(ComicIdentity comic, {bool gallery = false}) =>
+      _directory();
+
+  @override
+  Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {
+    if (comic.source != 'local') throw StateError('Source unavailable');
+    return _Chapter('Imported chapter');
+  }
+}
+
+ChapterDirectory _directory() => ChapterDirectory(
+  (_) async => {
+    'items': [
+      {'id': 'chapter', 'title': 'Chapter', 'order': 0},
+    ],
+    'nextCursor': null,
+  },
+);
+
+class _Chapter implements ChapterContent {
+  _Chapter(this.title);
+  @override
+  final String title;
+  @override
+  int get pageCount => 1;
+  @override
+  Future<Uint8List> readPage(int index) async =>
+      throw StateError('Image unavailable');
+}
+
+class _Downloads implements DownloadRepository {
+  @override
+  ChapterDirectory directory(ComicIdentity comic) => _directory();
+
+  @override
+  Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async =>
+      _Chapter('Downloaded chapter');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ReaderSettings extends ReaderPreferencesNotifier {
+  @override
+  ReaderSettings build() => const ReaderSettings();
 }
 
 class _Preferences implements PreferencesStore {
@@ -60,6 +115,52 @@ void main() {
   });
 
   for (final local in [false, true]) {
+    testWidgets(
+      'local card opens ${local ? 'imported' : 'downloaded'} thumbnails in the reader',
+      (tester) async {
+        final opened = <HomeDestination>[];
+        final comic = ComicSummary(
+          sourceId: local ? 'local' : 'site',
+          id: 'one',
+          title: 'First',
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              preferencesStoreProvider.overrideWithValue(_Preferences()),
+              comicsProvider.overrideWithValue(_Comics()),
+              downloadsProvider.overrideWithValue(_Downloads()),
+              downloadsViewModelProvider(null).overrideWithValue(null),
+              downloadedChaptersProvider.overrideWith(
+                (ref) => Stream.value([]),
+              ),
+              homePreviewProvider(HomeCard.localComics)
+                  .overrideWith((ref) => Stream.value([comic])),
+              readerSettingsProvider.overrideWith(_ReaderSettings.new),
+            ],
+            child: MaterialApp(
+              home: Scaffold(body: HomePage(onOpen: opened.add)),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byType(ComicThumbnail));
+        await tester.pumpAndSettle();
+
+        expect(opened, isEmpty);
+        expect(find.byType(ComicDetailPage), findsNothing);
+        expect(find.byType(ReaderPage), findsOneWidget);
+        expect(
+          tester.widget<ReaderPage>(find.byType(ReaderPage)).chapter.title,
+          local ? 'Imported chapter' : 'Downloaded chapter',
+        );
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.byType(ReaderPage), findsNothing);
+      },
+    );
+
     testWidgets(
       local
           ? 'local thumbnail attempts reading without opening the card'

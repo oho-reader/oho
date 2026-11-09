@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
+import 'package:oho/domain/reader.dart';
 import 'package:oho/ui/downloads/page.dart';
 import 'package:oho/ui/navigation.dart';
 import 'package:oho/ui/downloads/view_model.dart';
@@ -241,6 +242,44 @@ class _CardPreview extends ConsumerStatefulWidget {
 
 class _CardPreviewState extends ConsumerState<_CardPreview> {
   final _navigation = ComicNavigation();
+  bool _opening = false;
+
+  Future<void> _openLocal(ComicSummary comic) async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      final content = ref.read(comicsProvider);
+      final downloads = ref.read(downloadsProvider);
+      final imported = comic.sourceId == 'local';
+      if (!imported && downloads == null) {
+        throw StateError('漫画内容不可用');
+      }
+      final directory = imported
+          ? content.directory(comic.identity)
+          : downloads!.directory(comic.identity);
+      await ReadingNavigation(
+        history: ref.read(historyProvider),
+        readLater: ref.read(readLaterProvider),
+      ).open(
+        context,
+        comic: comic.identity,
+        summary: comic,
+        resumePolicy: ReadingResumePolicy.firstAvailableChapter,
+        chapterDirectory: directory,
+        loadChapter: (id) => imported
+            ? content.chapter(comic.identity, id)
+            : downloads!.chapter(comic.identity, id),
+        adjacentChapter: directory.adjacent,
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('打开失败：$error')));
+      }
+    } finally {
+      _opening = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -268,14 +307,16 @@ class _CardPreviewState extends ConsumerState<_CardPreview> {
               message: comic.title,
               child: InkWell(
                 borderRadius: BorderRadius.circular(6),
-                onTap: () => _navigation.open(
-                  context,
-                  ref,
-                  content,
-                  comic.identity,
-                  title: comic.title,
-                  summary: comic,
-                ),
+                onTap: () => card == HomeCard.localComics
+                    ? _openLocal(comic)
+                    : _navigation.open(
+                        context,
+                        ref,
+                        content,
+                        comic.identity,
+                        title: comic.title,
+                        summary: comic,
+                      ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(6),
                   child: SizedBox(
