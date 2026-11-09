@@ -14,7 +14,7 @@ class CategoryPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final catalog = ref.watch(categoryCatalogProvider);
+    final catalog = ref.watch(categoryCatalogProvider).unwrapPrevious();
     final view = ref.watch(categoryViewModelProvider);
     final controller = ref.read(categoryViewModelProvider.notifier);
     controller.setActive(ModalRoute.isCurrentOf(context) ?? true);

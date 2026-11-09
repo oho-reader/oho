@@ -14,6 +14,7 @@ class ComicFilterBuilder extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) => ref
       .watch(searchFilterPreferencesProvider)
+      .unwrapPrevious()
       .when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => PageError(

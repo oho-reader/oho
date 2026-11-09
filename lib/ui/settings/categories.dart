@@ -8,7 +8,7 @@ class CategorySettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final catalog = ref.watch(categoryCatalogProvider);
+    final catalog = ref.watch(categoryCatalogProvider).unwrapPrevious();
     return Scaffold(
       appBar: AppBar(title: const Text('分类栏目')),
       body: catalog.when(

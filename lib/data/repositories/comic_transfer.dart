@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:oho/data/repositories/downloads/repository.dart';
 import 'package:oho/data/repositories/local_comics.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/local/export.dart';
 import 'package:oho/data/services/local/import.dart';
 import 'package:oho/domain/comic.dart';
@@ -12,16 +13,12 @@ import 'package:oho/domain/imported_comic.dart';
 import 'package:path/path.dart' as p;
 
 class ComicExportItem {
-  const ComicExportItem(
-    this.key,
-    this.title,
-    this.chapterCount, {
-    this.downloaded = false,
-  });
+  ComicExportItem(this.key, this.title, List<String> chapterIds)
+    : chapterIds = List.unmodifiable(chapterIds);
   final String key;
   final String title;
-  final int chapterCount;
-  final bool downloaded;
+  final List<String> chapterIds;
+  int get chapterCount => chapterIds.length;
 }
 
 class ComicExportResult {
@@ -40,7 +37,8 @@ class ComicExportBatch {
 }
 
 class ComicTransferRepository {
-  ComicTransferRepository(this.local, this.downloads);
+  ComicTransferRepository(this.local, this.downloads, {this.log});
+  final AppLog? log;
   final ImportedComicsRepository? local;
   final DownloadRepository? downloads;
 
@@ -49,11 +47,9 @@ class ComicTransferRepository {
     for (final comic in await local?.list() ?? <ImportedComic>[]) {
       if (ids.contains(comic.id)) {
         result.add(
-          ComicExportItem(
-            ComicIdentity.local(comic.id).key,
-            comic.title,
-            comic.chapters.length,
-          ),
+          ComicExportItem(ComicIdentity.local(comic.id).key, comic.title, [
+            for (final chapter in comic.chapters) chapter.id,
+          ]),
         );
       }
     }
@@ -66,12 +62,10 @@ class ComicTransferRepository {
         (c) => c.comic.identity.key == key,
       );
       result.add(
-        ComicExportItem(
-          key,
-          chapter.comic.title,
-          downloads!.forComic(chapter.comic.identity).length,
-          downloaded: true,
-        ),
+        ComicExportItem(key, chapter.comic.title, [
+          for (final content in downloads!.forComic(chapter.comic.identity))
+            if (ids.contains(content.id)) content.chapter.id,
+        ]),
       );
     }
     return result;
@@ -128,6 +122,12 @@ class ComicTransferRepository {
         final id = identity[1] as String;
         if (source == 'local') {
           final comic = (await local!.list()).firstWhere((c) => c.id == id);
+          final chapters = comic.chapters
+              .where((chapter) => item.chapterIds.contains(chapter.id))
+              .toList();
+          if (chapters.isEmpty || chapters.length != item.chapterCount) {
+            throw StateError('所选章节已发生变化，请重新选择');
+          }
           final original = comic.metadata;
           final metadata = ComicMetadata(
             title: comic.title,
@@ -146,14 +146,19 @@ class ComicTransferRepository {
             output,
             title: comic.title,
             metadata: metadata,
-            chapters: comic.chapters,
+            chapters: chapters,
             loadChapter: (id) async => local!.chapter(comic, id),
             cancellation: cancellation,
           );
         } else {
           final comicId = ComicIdentity(source, id);
-          final chapters = downloads!.forComic(comicId);
-          if (chapters.isEmpty) throw StateError('没有可导出的完整章节');
+          final chapters = downloads!
+              .forComic(comicId)
+              .where((chapter) => item.chapterIds.contains(chapter.chapter.id))
+              .toList();
+          if (chapters.isEmpty || chapters.length != item.chapterCount) {
+            throw StateError('所选章节已发生变化，请重新选择');
+          }
           final summary = chapters.first.comic;
           final metadata = ComicMetadata(
             title: summary.title,
@@ -184,7 +189,15 @@ class ComicTransferRepository {
           );
         }
         result.add(ComicExportResult(item, file: output));
-      } catch (error) {
+      } catch (error, stack) {
+        log?.record(
+          LogLevel.error,
+          'comic_export',
+          'package_failed',
+          message: item.title,
+          error: error,
+          stack: stack,
+        );
         if (await output.exists()) await output.delete();
         result.add(ComicExportResult(item, error: '$error'));
         if (error is ImportCancelled) break;

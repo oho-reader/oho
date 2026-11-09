@@ -8,7 +8,7 @@ class ExploreSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final catalog = ref.watch(exploreCatalogProvider);
+    final catalog = ref.watch(exploreCatalogProvider).unwrapPrevious();
     return Scaffold(
       appBar: AppBar(title: const Text('探索栏目')),
       body: catalog.when(

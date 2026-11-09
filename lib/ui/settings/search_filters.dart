@@ -28,7 +28,9 @@ class SearchFilterSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(searchFilterPreferencesProvider);
+    final settings = ref
+        .watch(searchFilterPreferencesProvider)
+        .unwrapPrevious();
     return Scaffold(
       appBar: AppBar(title: const Text('过滤规则')),
       body: settings.when(

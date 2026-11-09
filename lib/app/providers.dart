@@ -217,6 +217,7 @@ final comicTransferRepositoryProvider = Provider<ComicTransferRepository>(
   (ref) => ComicTransferRepository(
     ref.watch(localCatalogProvider),
     ref.watch(downloadsProvider),
+    log: ref.watch(appLogProvider),
   ),
   dependencies: [localCatalogProvider, downloadsProvider],
 );

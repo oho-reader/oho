@@ -39,7 +39,9 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(searchFilterPreferencesProvider);
+    final settings = ref
+        .watch(searchFilterPreferencesProvider)
+        .unwrapPrevious();
     return settings.when(
       loading: () => Scaffold(
         appBar: AppBar(),
@@ -63,7 +65,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
     final provider = searchViewModelProvider(widget.initialQuery);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
-    final catalog = ref.watch(searchCatalogProvider).value;
+    final catalog = ref.watch(searchCatalogProvider).unwrapPrevious().value;
     final pagination = state.pagination;
     final page = pagination.current;
     final items =

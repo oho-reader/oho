@@ -8,7 +8,7 @@ class SearchSourceOrderPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final catalog = ref.watch(searchCatalogProvider);
+    final catalog = ref.watch(searchCatalogProvider).unwrapPrevious();
     return Scaffold(
       appBar: AppBar(title: const Text('搜索源')),
       body: catalog.when(

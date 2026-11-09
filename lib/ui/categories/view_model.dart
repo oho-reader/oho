@@ -49,7 +49,7 @@ class CategoryViewModel extends Notifier<CategoryState> {
     ref.onCancel(() => setActive(false));
     ref.onResume(() => setActive(true));
     _request++;
-    final catalog = ref.watch(categoryCatalogProvider).value;
+    final catalog = ref.watch(categoryCatalogProvider).unwrapPrevious().value;
     _catalog = catalog;
     if (catalog == null) return const CategoryState();
     void changed() {

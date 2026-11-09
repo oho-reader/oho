@@ -50,7 +50,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
   Widget build(BuildContext context) => ComicFilterBuilder(builder: _buildPage);
 
   Widget _buildPage(BuildContext context, SearchFilterPreferences settings) {
-    final catalog = ref.watch(exploreCatalogProvider);
+    final catalog = ref.watch(exploreCatalogProvider).unwrapPrevious();
     final view = ref.watch(exploreViewModelProvider);
     final controller = ref.read(exploreViewModelProvider.notifier);
     controller.setActive(

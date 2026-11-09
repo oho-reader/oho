@@ -41,7 +41,7 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
     final view = ref.watch(provider);
     final state = view.pagination;
     final controller = ref.read(provider.notifier);
-    final catalog = ref.watch(categoryCatalogProvider);
+    final catalog = ref.watch(categoryCatalogProvider).unwrapPrevious();
     final page = state.current;
     final items =
         page?.items

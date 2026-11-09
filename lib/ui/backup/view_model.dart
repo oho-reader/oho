@@ -6,7 +6,10 @@ import 'package:oho/data/repositories/backup.dart';
 import 'package:oho/ui/favorites/providers.dart';
 
 final backupViewModelProvider =
-    NotifierProvider.autoDispose<BackupViewModel, String?>(BackupViewModel.new);
+    NotifierProvider.autoDispose<BackupViewModel, String?>(
+      BackupViewModel.new,
+      dependencies: [backupRepositoryProvider, favoriteViewProvider],
+    );
 
 class BackupViewModel extends Notifier<String?> {
   @override

@@ -35,7 +35,7 @@ class CategoryListViewModel extends Notifier<CategoryListState> {
 
   @override
   CategoryListState build() {
-    final catalog = ref.watch(categoryCatalogProvider).value;
+    final catalog = ref.watch(categoryCatalogProvider).unwrapPrevious().value;
     _catalog = catalog;
     ref.onDispose(() {
       _request++;

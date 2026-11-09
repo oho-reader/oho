@@ -7,6 +7,8 @@ import WebKit
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, UIDocumentPickerDelegate {
   private var directoryResult: FlutterResult?
   private var exportResult: FlutterResult?
+  private var exportURL: URL?
+  private var exportScoped = false
   private var directoryURL: URL?
   private var directoryScoped = false
 
@@ -38,8 +40,8 @@ import WebKit
     presenter.present(picker, animated: true)
   }
 
-  private func exportFiles(_ paths: [String], result: @escaping FlutterResult) {
-    guard directoryResult == nil && exportResult == nil else {
+  private func pickExportDirectory(_ result: @escaping FlutterResult) {
+    guard directoryResult == nil && exportResult == nil && exportURL == nil else {
       result(FlutterError(code: "busy", message: "文件选择器已打开", details: nil))
       return
     }
@@ -47,13 +49,13 @@ import WebKit
       .compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
       .first { $0.isKeyWindow }?.rootViewController
     while let presented = presenter?.presentedViewController { presenter = presented }
-    guard let presenter = presenter, !paths.isEmpty,
-          paths.allSatisfy({ FileManager.default.fileExists(atPath: $0) }) else {
+    guard let presenter = presenter else {
       result(FlutterError(code: "export", message: "无法导出文件", details: nil))
       return
     }
     exportResult = result
-    let picker = UIDocumentPickerViewController(forExporting: paths.map { URL(fileURLWithPath: $0) }, asCopy: true)
+    let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+    picker.allowsMultipleSelection = false
     picker.delegate = self
     presenter.present(picker, animated: true)
   }
@@ -61,7 +63,10 @@ import WebKit
   func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
     if let result = exportResult {
       exportResult = nil
-      result(true)
+      guard let url = urls.first else { result(nil); return }
+      exportScoped = url.startAccessingSecurityScopedResource()
+      exportURL = url
+      result(url.path)
       return
     }
     let result = directoryResult
@@ -75,7 +80,7 @@ import WebKit
   func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
     if let result = exportResult {
       exportResult = nil
-      result(false)
+      result(nil)
       return
     }
     let result = directoryResult
@@ -110,15 +115,56 @@ import WebKit
     let exportChannel = FlutterMethodChannel(name: "oho/export_files",
       binaryMessenger: engineBridge.applicationRegistrar.messenger())
     exportChannel.setMethodCallHandler { [weak self] call, result in
-      guard call.method == "save", let paths = call.arguments as? [String] else {
-        result(FlutterMethodNotImplemented)
-        return
-      }
       guard let self = self else {
         result(FlutterError(code: "export", message: "应用已关闭", details: nil))
         return
       }
-      self.exportFiles(paths, result: result)
+      switch call.method {
+      case "pick": self.pickExportDirectory(result)
+      case "save":
+        guard let arguments = call.arguments as? [String: String],
+              let path = arguments["path"],
+              let directory = self.exportURL,
+              arguments["directory"] == directory.path else {
+          result(FlutterError(code: "export", message: "无效的导出目录或文件", details: nil))
+          return
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+          do {
+            let source = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+            let cache = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+              .resolvingSymlinksInPath().path + "/"
+            guard source.path.hasPrefix(cache) else {
+              throw NSError(domain: "oho.export", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "无效的导出文件"])
+            }
+            let target = directory.appendingPathComponent(source.lastPathComponent)
+            guard !FileManager.default.fileExists(atPath: target.path) else {
+              throw NSError(domain: "oho.export", code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "目标文件已存在，不会覆盖"])
+            }
+            do {
+              try FileManager.default.copyItem(at: source, to: target)
+            } catch {
+              try? FileManager.default.removeItem(at: target)
+              throw error
+            }
+            DispatchQueue.main.async { result(nil) }
+          } catch {
+            DispatchQueue.main.async {
+              result(FlutterError(code: "export", message: error.localizedDescription, details: nil))
+            }
+          }
+        }
+      case "release":
+        if let path = call.arguments as? String, self.exportURL?.path == path {
+          if self.exportScoped { self.exportURL?.stopAccessingSecurityScopedResource() }
+          self.exportURL = nil
+          self.exportScoped = false
+        }
+        result(nil)
+      default: result(FlutterMethodNotImplemented)
+      }
     }
     let channel = FlutterMethodChannel(
       name: "oho/import_directory",

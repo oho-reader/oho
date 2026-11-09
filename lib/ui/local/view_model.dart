@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/repositories/local_comics.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/comic_transfer.dart';
+import 'package:oho/data/services/export_files.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/local/directory.dart';
 import 'package:oho/data/services/local/import.dart';
 import 'package:oho/ui/core/comics/state.dart';
@@ -28,7 +30,10 @@ final importConflictsProvider = Provider.autoDispose
     });
 
 final localViewModelProvider =
-    NotifierProvider.autoDispose<LocalViewModel, String?>(LocalViewModel.new);
+    NotifierProvider.autoDispose<LocalViewModel, String?>(
+      LocalViewModel.new,
+      dependencies: [comicTransferRepositoryProvider],
+    );
 
 class LocalImportResult {
   const LocalImportResult(this.title, this.message);
@@ -39,15 +44,12 @@ class LocalImportResult {
 class LocalViewModel extends Notifier<String?> {
   PreparedComicImport? _session;
   ImportCancellation? _cancellation;
-  ComicExportBatch? _exportBatch;
   @override
   String? build() {
     ref.onDispose(() {
       _cancellation?.cancelled = true;
       final session = _session;
       if (session != null) unawaited(session.close());
-      final batch = _exportBatch;
-      if (batch != null) unawaited(batch.close());
     });
     return null;
   }
@@ -131,27 +133,52 @@ class LocalViewModel extends Notifier<String?> {
   Future<List<ComicExportItem>> exportSelection(Set<String> ids) =>
       ref.read(comicTransferRepositoryProvider).selected(ids);
 
-  Future<void> finishExport({bool retainForSharing = false}) async {
-    final batch = _exportBatch;
-    _exportBatch = null;
-    await batch?.close(retainForSharing: retainForSharing);
-  }
-
-  Future<List<ComicExportResult>> export(List<ComicExportItem> items) =>
-      _run('正在导出…', () async {
-        _cancellation = ImportCancellation();
-        final batch = await ref
-            .read(comicTransferRepositoryProvider)
-            .export(
-              items,
-              _cancellation!,
-              onProgress: (done, total) {
-                if (ref.mounted) state = '正在导出 $done / $total';
-              },
-            );
-        _exportBatch = batch;
-        return batch.results;
-      });
+  Future<({int saved, List<String> failed})> export(
+    List<ComicExportItem> items,
+    ExportFiles destination,
+  ) => _run('正在导出…', () async {
+    _cancellation = ImportCancellation();
+    final batch = await ref
+        .read(comicTransferRepositoryProvider)
+        .export(
+          items,
+          _cancellation!,
+          onProgress: (done, total) {
+            if (ref.mounted) state = '正在导出 $done / $total';
+          },
+        );
+    var saved = 0;
+    final failed = <String>[];
+    try {
+      for (final result in batch.results) {
+        final file = result.file;
+        if (file == null) {
+          failed.add(result.item.title);
+          continue;
+        }
+        state = '正在保存 ${result.item.title}…';
+        try {
+          await destination.save(file);
+          saved++;
+        } catch (error, stack) {
+          failed.add(result.item.title);
+          ref
+              .read(appLogProvider)
+              .record(
+                LogLevel.error,
+                'comic_export',
+                'save_failed',
+                message: result.item.title,
+                error: error,
+                stack: stack,
+              );
+        }
+      }
+      return (saved: saved, failed: failed);
+    } finally {
+      await batch.close();
+    }
+  });
 
   Future<void> delete(Set<String> ids) async {
     try {

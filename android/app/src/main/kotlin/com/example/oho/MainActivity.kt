@@ -13,7 +13,8 @@ import java.util.concurrent.Executors
 class MainActivity : FlutterActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private var pendingPicker: MethodChannel.Result? = null
-    private var pendingExport: Pair<MethodChannel.Result, List<String>>? = null
+    private var pendingExport: MethodChannel.Result? = null
+    private var exportDirectory: Uri? = null
     private val entries = mutableMapOf<String, Boolean>()
     private val streams = mutableMapOf<Int, InputStream>()
     private var nextToken = 0
@@ -22,25 +23,44 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "oho/export_files")
             .setMethodCallHandler { call, result ->
-                if (call.method != "save") {
-                    result.notImplemented()
-                } else if (pendingExport != null || pendingPicker != null) {
-                    result.error("busy", "文件选择器已打开", null)
-                } else {
-                    val paths = (call.arguments as? List<*>)?.filterIsInstance<String>()
-                    if (paths.isNullOrEmpty()) {
-                        result.error("export", "没有待导出的文件", null)
-                    } else {
-                        pendingExport = result to paths
-                        try {
-                            startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                            }, 7342)
-                        } catch (error: Exception) {
-                            pendingExport = null
-                            result.error("export", error.message, null)
+                when (call.method) {
+                    "pick" -> {
+                        if (pendingExport != null || pendingPicker != null || exportDirectory != null) {
+                            result.error("busy", "文件选择器已打开", null)
+                        } else {
+                            pendingExport = result
+                            try {
+                                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                                }, 7342)
+                            } catch (error: Exception) {
+                                pendingExport = null
+                                result.error("export", error.message, null)
+                            }
                         }
                     }
+                    "save" -> {
+                        val directory = call.argument<String>("directory")
+                        val path = call.argument<String>("path")
+                        val tree = exportDirectory
+                        if (tree == null || tree.toString() != directory || path == null) {
+                            result.error("export", "无效的导出目录或文件", null)
+                        } else {
+                            executor.execute {
+                                try {
+                                    saveExport(tree, path)
+                                    runOnUiThread { result.success(null) }
+                                } catch (error: Exception) {
+                                    runOnUiThread { result.error("export", error.message, null) }
+                                }
+                            }
+                        }
+                    }
+                    "release" -> {
+                        if (exportDirectory?.toString() == call.arguments) exportDirectory = null
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
                 }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "oho/import_directory")
@@ -109,34 +129,11 @@ class MainActivity : FlutterActivity() {
             pendingExport = null
             val tree = data?.data
             if (resultCode != Activity.RESULT_OK || tree == null) {
-                pending.first.success(false)
+                pending.success(null)
                 return
             }
-            executor.execute {
-                var completed = 0
-                try {
-                    val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-                    for (path in pending.second) {
-                        val source = java.io.File(path)
-                        check(source.isFile && source.canonicalPath.startsWith(cacheDir.canonicalPath + java.io.File.separator)) { "无效的导出文件" }
-                        val target = DocumentsContract.createDocument(contentResolver, parent, "application/zip", source.name)
-                            ?: error("无法创建导出文件")
-                        try {
-                            source.inputStream().use { input ->
-                                val output = contentResolver.openOutputStream(target) ?: error("无法写入导出文件")
-                                output.use { input.copyTo(it, 256 * 1024) }
-                            }
-                            completed++
-                        } catch (error: Exception) {
-                            DocumentsContract.deleteDocument(contentResolver, target)
-                            throw error
-                        }
-                    }
-                    runOnUiThread { pending.first.success(true) }
-                } catch (error: Exception) {
-                    runOnUiThread { pending.first.error("export", "已保存 $completed 个文件，其余保存失败：${error.message}", null) }
-                }
-            }
+            exportDirectory = tree
+            pending.success(tree.toString())
             return
         }
         if (requestCode != 7341) {
@@ -168,6 +165,27 @@ class MainActivity : FlutterActivity() {
             } catch (error: Exception) {
                 runOnUiThread { result.error("directory", error.message, null) }
             }
+        }
+    }
+
+    private fun saveExport(tree: Uri, path: String) {
+        val source = java.io.File(path)
+        check(source.isFile && source.canonicalPath.startsWith(cacheDir.canonicalPath + java.io.File.separator)) { "无效的导出文件" }
+        val parent = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
+        val target = DocumentsContract.createDocument(contentResolver, parent, "application/zip", source.name)
+            ?: error("无法创建导出文件")
+        try {
+            source.inputStream().use { input ->
+                val output = contentResolver.openOutputStream(target) ?: error("无法写入导出文件")
+                output.use { input.copyTo(it, 256 * 1024) }
+            }
+        } catch (error: Exception) {
+            try {
+                DocumentsContract.deleteDocument(contentResolver, target)
+            } catch (cleanup: Exception) {
+                error.addSuppressed(cleanup)
+            }
+            throw error
         }
     }
 
@@ -208,8 +226,9 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         pendingPicker?.error("directory", "目录选择已中断", null)
         pendingPicker = null
-        pendingExport?.first?.error("export", "导出选择已中断", null)
+        pendingExport?.error("export", "导出选择已中断", null)
         pendingExport = null
+        exportDirectory = null
         executor.execute { releaseEntries() }
         executor.shutdown()
         super.onDestroy()

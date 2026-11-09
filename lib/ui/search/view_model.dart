@@ -37,7 +37,7 @@ class SearchViewModel extends Notifier<SearchState> {
 
   @override
   SearchState build() {
-    final catalog = ref.watch(searchCatalogProvider).value;
+    final catalog = ref.watch(searchCatalogProvider).unwrapPrevious().value;
     _catalog = catalog;
     ref.onDispose(() {
       _request++;
@@ -194,7 +194,9 @@ class SearchViewModel extends Notifier<SearchState> {
 }
 
 final searchEntryViewModelProvider = Provider.autoDispose<SearchEntryViewModel>(
-  (ref) => SearchEntryViewModel(ref.watch(searchCatalogProvider).value),
+  (ref) => SearchEntryViewModel(
+    ref.watch(searchCatalogProvider).unwrapPrevious().value,
+  ),
   dependencies: [searchCatalogProvider],
 );
 

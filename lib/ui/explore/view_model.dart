@@ -41,7 +41,8 @@ class ExploreViewModel extends Notifier<ExploreViewState> {
   @override
   ExploreViewState build() {
     _epoch++;
-    final catalog = ref.watch(exploreCatalogProvider).value;
+    // Previous async values may already have released their resources.
+    final catalog = ref.watch(exploreCatalogProvider).unwrapPrevious().value;
     _catalog = catalog;
     ref.onDispose(() {
       _epoch++;

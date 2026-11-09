@@ -1,0 +1,129 @@
+import 'package:drift/native.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:oho/app/providers.dart';
+import 'package:oho/data/services/backup_archive.dart';
+import 'package:oho/data/services/database/database.dart';
+import 'package:oho/data/services/preferences.dart';
+import 'package:oho/ui/backup/page.dart';
+
+class _Preferences implements PreferencesStore {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _BackupFile extends PlatformFile {
+  _BackupFile(this.name, this.bytes);
+  @override
+  final String name;
+  final Uint8List bytes;
+  @override
+  Uri get uri => Uri.parse('content://downloads/$name');
+  @override
+  Never get xFile => throw UnimplementedError();
+  @override
+  int lengthSync() => bytes.length;
+  @override
+  Future<int> length() async => bytes.length;
+  @override
+  Future<Uint8List> readAsBytes() async => bytes;
+  @override
+  Stream<Uint8List> readAsByteStream() => Stream.value(bytes);
+}
+
+class _Picker extends FilePickerPlatform {
+  _Picker(this.file);
+  final PlatformFile file;
+
+  @override
+  Future<PlatformFile?> pickFile({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    AndroidOptions androidOptions = const AndroidOptions(),
+    DarwinOptions darwinOptions = const DarwinOptions(),
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async {
+    // Android does not recognize Oho extensions; a ZIP-only MIME filter
+    // disables these documents even though they contain valid ZIP archives.
+    return type == FileType.any ? file : null;
+  }
+}
+
+Uint8List _backupBytes(bool favorites) => BackupArchive.encode({
+  'type': favorites ? 'oho-favorites-backup' : 'oho-app-backup',
+  'createdAt': '2026-11-09T00:00:00Z',
+  'data': {
+    for (final key in [
+      'lists',
+      'comics',
+      'memberships',
+      'views',
+      'settings',
+      'history',
+      'readLater',
+    ])
+      key: <Object>[],
+  },
+  'preferences': <String, Object?>{},
+});
+
+void main() {
+  for (final favorites in [false, true]) {
+    for (final contents in ['valid', 'wrongKind', 'invalid']) {
+      testWidgets('imports custom-extension backup ($favorites, $contents)', (
+        tester,
+      ) async {
+        final originalPicker = FilePickerPlatform.instance;
+        addTearDown(() => FilePickerPlatform.instance = originalPicker);
+        final extension = favorites ? 'ohofavorites' : 'ohobackup';
+        FilePickerPlatform.instance = _Picker(
+          _BackupFile(
+            'oho-export.$extension',
+            contents == 'invalid'
+                ? Uint8List.fromList([1, 2, 3])
+                : _backupBytes(
+                    contents == 'wrongKind' ? !favorites : favorites,
+                  ),
+          ),
+        );
+        final database = AppDatabase.withExecutor(NativeDatabase.memory());
+        addTearDown(database.close);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              databaseProvider.overrideWithValue(database),
+              preferencesStoreProvider.overrideWithValue(_Preferences()),
+            ],
+            child: const MaterialApp(home: BackupPage()),
+          ),
+        );
+
+        await tester.tap(find.text(favorites ? '导入本地收藏' : '导入 App 数据'));
+        // The page keeps its indeterminate progress indicator active while
+        // the restore confirmation is open, so it cannot settle here.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        if (contents == 'valid') {
+          expect(find.text('恢复备份'), findsOneWidget);
+          expect(find.text('合并导入'), findsOneWidget);
+        } else {
+          expect(find.text('恢复备份'), findsNothing);
+          expect(find.byType(SnackBar), findsOneWidget);
+          expect(find.text('导入失败'), findsOneWidget);
+          expect(find.textContaining('请选择对应类型的备份文件'), findsNothing);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+  }
+}

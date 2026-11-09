@@ -64,7 +64,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    final catalog = ref.watch(searchCatalogProvider);
+    final catalog = ref.watch(searchCatalogProvider).unwrapPrevious();
     return catalog.when(
       loading: () => Scaffold(
         appBar: AppBar(title: const Text('搜索')),

@@ -1,38 +1,49 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
-/// Exports existing files without collecting whole comics into memory.
+/// Owns access to a chosen export directory until [close] is called.
 class ExportFiles {
+  ExportFiles._(this._directory, this._native);
   static const _channel = MethodChannel('oho/export_files');
+  final String _directory;
+  final bool _native;
 
-  static Future<bool> save(List<File> files) async {
-    if (files.isEmpty) return false;
-    if (Platform.isAndroid || Platform.isIOS) {
-      return await _channel.invokeMethod<bool>(
-            'save',
-            files.map((f) => f.path).toList(),
-          ) ??
-          false;
+  static Future<ExportFiles?> pickDirectory() async {
+    final native =
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    final directory = native
+        ? await _channel.invokeMethod<String>('pick')
+        : await FilePicker.getDirectoryPath(dialogTitle: '选择漫画导出目录');
+    return directory == null ? null : ExportFiles._(directory, native);
+  }
+
+  /// Copies one package without collecting the file into memory.
+  Future<void> save(File file) async {
+    if (_native) {
+      await _channel.invokeMethod<void>('save', {
+        'directory': _directory,
+        'path': file.path,
+      });
+      return;
     }
-    final destination = await FilePicker.getDirectoryPath(
-      dialogTitle: '选择漫画导出目录',
-    );
-    if (destination == null) return false;
-    for (final file in files) {
-      final target = File(p.join(destination, p.basename(file.path)));
-      if (await target.exists()) {
-        throw FileSystemException('目标文件已存在，不会覆盖', target.path);
-      }
-      try {
-        await file.copy(target.path);
-      } catch (_) {
-        if (await target.exists()) await target.delete();
-        rethrow;
-      }
+    final target = File(p.join(_directory, p.basename(file.path)));
+    if (await target.exists()) {
+      throw FileSystemException('目标文件已存在，不会覆盖', target.path);
     }
-    return true;
+    try {
+      await file.copy(target.path);
+    } catch (_) {
+      if (await target.exists()) await target.delete();
+      rethrow;
+    }
+  }
+
+  Future<void> close() async {
+    if (_native) await _channel.invokeMethod<void>('release', _directory);
   }
 }

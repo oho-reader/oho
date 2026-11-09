@@ -1,7 +1,9 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/backup.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/ui/backup/view_model.dart';
 
 class BackupPage extends ConsumerStatefulWidget {
@@ -26,12 +28,11 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     }
   }
 
-  Future<bool> _confirm(String title, String content) async =>
+  Future<bool> _confirm(String title) async =>
       await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: Text(title),
-          content: Text(content),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -49,10 +50,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   Future<void> _export(BackupKind kind, {bool selected = false}) async {
     setState(() => _selecting = true);
     try {
-      if (!await _confirm(
-        '导出备份',
-        '文件未加密，包含收藏${kind == BackupKind.app ? '、阅读记录和应用设置' : ''}等隐私信息，请妥善保管。漫画源和漫画文件不会包含在内。',
-      )) {
+      if (!await _confirm(kind == BackupKind.app ? '导出 App 数据' : '导出本地收藏')) {
         return;
       }
       if (!mounted) return;
@@ -84,15 +82,12 @@ class _BackupPageState extends ConsumerState<BackupPage> {
   }
 
   Future<void> _import(BackupKind kind) async {
+    final log = ref.read(appLogProvider);
     setState(() => _selecting = true);
     try {
-      final file = await FilePicker.pickFile(
-        type: FileType.custom,
-        allowedExtensions: [
-          kind == BackupKind.app ? 'ohobackup' : 'ohofavorites',
-          'zip',
-        ],
-      );
+      // System MIME filters do not recognize Oho's custom extensions.
+      // Validate the archive contents and backup kind after selection instead.
+      final file = await FilePicker.pickFile();
       if (file == null || !mounted) return;
       final backup = await ref
           .read(backupViewModelProvider.notifier)
@@ -105,8 +100,7 @@ class _BackupPageState extends ConsumerState<BackupPage> {
           content: Text(
             '备份时间：${backup.createdAt.toLocal()}\n'
             '收藏 ${backup.comics} 部，分组 ${backup.lists} 个\n'
-            '${kind == BackupKind.app ? '历史 ${backup.history} 条，稍后再看 ${backup.readLater} 部，设置 ${backup.settings} 项\n' : ''}'
-            '\n合并不会删除现有数据，也不会覆盖当前应用设置。覆盖将替换${kind == BackupKind.app ? '收藏、历史、稍后再看和设置' : '全部本地收藏'}，但不删除漫画源、漫画文件或下载任务。',
+            '${kind == BackupKind.app ? '历史 ${backup.history} 条，稍后再看 ${backup.readLater} 部，设置 ${backup.settings} 项' : ''}',
           ),
           actions: [
             TextButton(
@@ -125,17 +119,31 @@ class _BackupPageState extends ConsumerState<BackupPage> {
         ),
       );
       if (replace == null || !mounted) return;
-      if (replace &&
-          !await _confirm('确认覆盖恢复', '此操作会替换上述范围内的当前数据，无法撤销。建议先导出当前数据。')) {
+      if (replace && !await _confirm('确认覆盖恢复')) {
         return;
       }
       if (!mounted) return;
       final warning = await ref
           .read(backupViewModelProvider.notifier)
           .restore(backup, replace: replace);
-      _message(warning ?? '恢复完成。缺失的漫画源或本地文件不会从备份中恢复，请另行安装或导入。');
-    } catch (error) {
-      _message('导入失败：$error');
+      if (warning != null) {
+        log.record(
+          LogLevel.warning,
+          'backup',
+          'refresh_failed',
+          message: warning,
+        );
+      }
+      _message('导入成功');
+    } catch (error, stack) {
+      log.record(
+        LogLevel.error,
+        'backup',
+        'import_failed',
+        error: error,
+        stack: stack,
+      );
+      _message('导入失败');
     } finally {
       if (mounted) setState(() => _selecting = false);
     }
