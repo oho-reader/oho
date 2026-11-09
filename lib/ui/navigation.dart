@@ -12,6 +12,7 @@ import 'package:oho/data/repositories/reading.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/reader.dart';
+import 'package:oho/ui/core/feedback/page_error.dart';
 import 'package:oho/ui/reader/chapters.dart';
 import 'package:oho/ui/reader/page.dart';
 import 'package:oho/ui/settings/reader.dart';
@@ -44,60 +45,50 @@ class ReadingNavigation {
     ReadingResumePolicy resumePolicy = ReadingResumePolicy.requireSavedChapter,
     Future<String?> Function(String chapterId, int direction)? adjacentChapter,
   }) async {
-    final session = await ReadingSession.prepare(
-      comic: comic,
-      summary: summary,
-      loadChapter: loadChapter,
-      directory: chapterDirectory,
-      explicitChapterId: explicitChapterId,
-      explicitPageIndex: explicitPageIndex,
-      resumePolicy: resumePolicy,
-      history: history,
-      onSaveError: (error) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text('无法保存阅读进度：$error')));
-        }
-      },
-    );
     if (!context.mounted) return;
-    final progressWriters = <ReadingProgress>[session.progress];
+    final progressWriters = <ReadingProgress>[];
+    Future<ReadingSession> prepare(String? id, {int? pageIndex}) async {
+      final session = await ReadingSession.prepare(
+        comic: comic,
+        summary: summary,
+        loadChapter: loadChapter,
+        directory: chapterDirectory,
+        explicitChapterId: id,
+        explicitPageIndex: pageIndex,
+        resumePolicy: resumePolicy,
+        history: history,
+        onSaveError: (error) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text('无法保存阅读进度：$error')));
+          }
+        },
+      );
+      progressWriters.add(session.progress);
+      return session;
+    }
+
     final route = MaterialPageRoute<void>(
       builder: (_) => _ReadingRoute(
         comic: comic,
-        initial: session,
-        prepare: (id) async {
-          final next = await ReadingSession.prepare(
-            comic: comic,
-            summary: summary,
-            loadChapter: loadChapter,
-            directory: chapterDirectory,
-            explicitChapterId: id,
-            resumePolicy: resumePolicy,
-            history: history,
-            onSaveError: (error) {
-              if (context.mounted) {
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(SnackBar(content: Text('无法保存阅读进度：$error')));
-              }
-            },
-          );
-          progressWriters.add(next.progress);
-          return next;
+        loadInitial: () =>
+            prepare(explicitChapterId, pageIndex: explicitPageIndex),
+        prepare: prepare,
+        onReady: () async {
+          try {
+            await readLater?.delete([comic]);
+          } catch (error) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text('无法从稍后再看移除：$error')));
+            }
+          }
         },
         adjacent: summary?.readingMode == 'gallery' ? null : adjacentChapter,
         directory: summary?.readingMode == 'gallery' ? null : chapterDirectory,
       ),
     );
     final popped = Navigator.of(context).push<void>(route);
-    try {
-      await readLater?.delete([comic]);
-    } catch (error) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('无法从稍后再看移除：$error')));
-      }
-    }
     await popped;
     await route.completed;
     // Disposal flushes the last debounced position after the exit animation.
@@ -110,14 +101,16 @@ class ReadingNavigation {
 class _ReadingRoute extends StatefulWidget {
   const _ReadingRoute({
     required this.comic,
-    required this.initial,
+    required this.loadInitial,
     required this.prepare,
+    required this.onReady,
     this.adjacent,
     this.directory,
   });
   final ComicIdentity comic;
   final ChapterDirectory? directory;
-  final ReadingSession initial;
+  final Future<ReadingSession> Function() loadInitial;
+  final Future<void> Function() onReady;
   final Future<ReadingSession> Function(String id) prepare;
   final Future<String?> Function(String id, int direction)? adjacent;
   @override
@@ -125,7 +118,8 @@ class _ReadingRoute extends StatefulWidget {
 }
 
 class _ReadingRouteState extends State<_ReadingRoute> {
-  late ReadingSession _session = widget.initial;
+  ReadingSession? _session;
+  Object? _error;
   bool _switching = false;
   bool? _hasPrevious;
   bool? _hasNext;
@@ -133,13 +127,25 @@ class _ReadingRouteState extends State<_ReadingRoute> {
   @override
   void initState() {
     super.initState();
-    _loadAdjacent();
+    _loadInitial();
+  }
+
+  Future<void> _loadInitial() async {
+    setState(() => _error = null);
+    try {
+      final session = await widget.loadInitial();
+      if (!mounted) return;
+      _replaceSession(session);
+      unawaited(widget.onReady());
+    } catch (error) {
+      if (mounted) setState(() => _error = error);
+    }
   }
 
   Future<void> _loadAdjacent() async {
     final adjacent = widget.adjacent;
     if (adjacent == null) return;
-    final session = _session;
+    final session = _session!;
     try {
       final ids = await Future.wait([
         adjacent(session.chapterId, -1),
@@ -168,7 +174,7 @@ class _ReadingRouteState extends State<_ReadingRoute> {
     final id = await openReaderChapters(
       context,
       widget.directory!,
-      _session.chapterId,
+      _session!.chapterId,
       comic: widget.comic,
     );
     if (id != null && mounted) await _switchTo(id);
@@ -178,7 +184,7 @@ class _ReadingRouteState extends State<_ReadingRoute> {
     if (_switching) return;
     setState(() => _switching = true);
     try {
-      await _session.progress.flush();
+      await _session!.progress.flush();
       final next = await widget.prepare(id);
       if (mounted) _replaceSession(next);
     } catch (error) {
@@ -195,7 +201,7 @@ class _ReadingRouteState extends State<_ReadingRoute> {
     if (_switching) return;
     setState(() => _switching = true);
     try {
-      final id = await widget.adjacent!(_session.chapterId, direction);
+      final id = await widget.adjacent!(_session!.chapterId, direction);
       if (!mounted) return;
       if (id == null) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -203,7 +209,7 @@ class _ReadingRouteState extends State<_ReadingRoute> {
         );
         return;
       }
-      await _session.progress.flush();
+      await _session!.progress.flush();
       final next = await widget.prepare(id);
       if (!mounted) return;
       _replaceSession(next);
@@ -219,23 +225,34 @@ class _ReadingRouteState extends State<_ReadingRoute> {
 
   @override
   void dispose() {
-    _session.progress.flush();
+    _session?.progress.flush();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => ReaderPage(
-    key: ValueKey(_session),
-    chapter: _session.chapter,
-    initialPosition: _session.position,
-    progress: _session.progress,
-    switchingChapter: _switching,
-    hasPreviousChapter: _hasPrevious,
-    hasNextChapter: _hasNext,
-    onChooseChapter: widget.directory == null ? null : _choose,
-    onPreviousChapter: widget.adjacent == null ? null : () => _switch(-1),
-    onNextChapter: widget.adjacent == null ? null : () => _switch(1),
-  );
+  Widget build(BuildContext context) {
+    final session = _session;
+    if (session == null) {
+      return Scaffold(
+        appBar: AppBar(),
+        body: _error == null
+            ? const Center(child: CircularProgressIndicator())
+            : PageError(message: '加载章节失败：$_error', onRetry: _loadInitial),
+      );
+    }
+    return ReaderPage(
+      key: ValueKey(session),
+      chapter: session.chapter,
+      initialPosition: session.position,
+      progress: session.progress,
+      switchingChapter: _switching,
+      hasPreviousChapter: _hasPrevious,
+      hasNextChapter: _hasNext,
+      onChooseChapter: widget.directory == null ? null : _choose,
+      onPreviousChapter: widget.adjacent == null ? null : () => _switch(-1),
+      onNextChapter: widget.adjacent == null ? null : () => _switch(1),
+    );
+  }
 }
 
 /// Presentation adapter for covers, navigation and user feedback.
