@@ -54,11 +54,18 @@ class SourceWebViewPageState extends State<SourceWebViewPage>
     try {
       await _controller.setNavigationDelegate(
         NavigationDelegate(
-          onNavigationRequest: (request) =>
-              _httpUrl(request.url) ||
-                  (widget.session.isRetiring && request.url == 'about:blank')
-              ? NavigationDecision.navigate
-              : NavigationDecision.prevent,
+          onNavigationRequest: (request) {
+            // Turnstile needs internal frames. WebKit sends their navigations
+            // through this delegate too; keep the main page HTTP(S)-only.
+            final internalFrame =
+                !request.isMainFrame &&
+                const {'about:blank', 'about:srcdoc'}.contains(request.url);
+            return _httpUrl(request.url) ||
+                    internalFrame ||
+                    (widget.session.isRetiring && request.url == 'about:blank')
+                ? NavigationDecision.navigate
+                : NavigationDecision.prevent;
+          },
           onPageStarted: (url) {
             _navigation++;
             _pageReady = false;
