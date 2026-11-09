@@ -4,6 +4,7 @@ import 'package:oho/app/providers.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
 import 'package:oho/ui/downloads/page.dart';
+import 'package:oho/ui/navigation.dart';
 import 'package:oho/ui/downloads/view_model.dart';
 import 'package:oho/ui/local/import_button.dart';
 import 'package:oho/domain/settings.dart';
@@ -12,7 +13,10 @@ import 'package:oho/ui/core/comics/cover.dart';
 
 List<ComicSummary> _preview(Iterable<ComicSummary> comics) {
   final seen = <String>{};
-  return comics.where((comic) => seen.add(comic.identity.key)).take(6).toList();
+  return comics
+      .where((comic) => seen.add(comic.identity.key))
+      .take(10)
+      .toList();
 }
 
 final homePreviewProvider = StreamProvider.autoDispose
@@ -227,12 +231,20 @@ class _LocalCardActions extends ConsumerWidget {
   }
 }
 
-class _CardPreview extends ConsumerWidget {
+class _CardPreview extends ConsumerStatefulWidget {
   const _CardPreview({required this.card});
   final HomeCard card;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_CardPreview> createState() => _CardPreviewState();
+}
+
+class _CardPreviewState extends ConsumerState<_CardPreview> {
+  final _navigation = ComicNavigation();
+
+  @override
+  Widget build(BuildContext context) {
+    final card = widget.card;
     final comics =
         ref.watch(homePreviewProvider(card)).asData?.value ?? const [];
     if (comics.isEmpty) return const SizedBox.shrink();
@@ -254,15 +266,26 @@ class _CardPreview extends ConsumerWidget {
             final comic = comics[index];
             return Tooltip(
               message: comic.title,
-              child: ClipRRect(
+              child: InkWell(
                 borderRadius: BorderRadius.circular(6),
-                child: SizedBox(
-                  width: 96,
-                  height: 128,
-                  child: ComicThumbnail(
-                    key: ValueKey(comic.identity.key),
-                    content: content,
-                    summary: comic,
+                onTap: () => _navigation.open(
+                  context,
+                  ref,
+                  content,
+                  comic.identity,
+                  title: comic.title,
+                  summary: comic,
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: SizedBox(
+                    width: 96,
+                    height: 128,
+                    child: ComicThumbnail(
+                      key: ValueKey(comic.identity.key),
+                      content: content,
+                      summary: comic,
+                    ),
                   ),
                 ),
               ),
