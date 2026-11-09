@@ -37,6 +37,20 @@ Do not upgrade dependencies or change version fields as part of unrelated work.
 
 Use an Android or iOS target. Detection of a desktop or browser device does not establish support for that platform.
 
+## Build an unsigned IPA on GitHub
+
+1. Open the repository's **Actions** tab and select **Build unsigned IPA**.
+2. Select **Run workflow**, choose the branch, and start the run.
+3. After the run succeeds, download the **oho-unsigned-ipa** artifact. Extract `oho-unsigned.ipa` from the downloaded archive.
+
+The workflow builds a Release app on macOS without Apple certificates or provisioning profiles. The IPA must be signed before installation on a device. Artifacts expire after 14 days.
+
+To start the workflow from the command line:
+
+```powershell
+	gh workflow run unsigned-ipa.yml --ref main
+```
+
 ## Check a change
 
 1. Check formatting without writing files:
