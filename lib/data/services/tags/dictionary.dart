@@ -14,6 +14,10 @@ const translationChanges =
 const translationAttribution =
     'EhTagTranslation/Database 及贡献者；主要采用 CC BY-NC-SA 3.0 中国大陆，部分条目另有来源许可。仅限非商业使用，须保留署名与许可。';
 
+// GitHub API and release assets may pause while responding or redirecting.
+// The repository separately bounds the total update duration.
+const _downloadIdleTimeout = Duration(seconds: 30);
+
 /// Transport must honor the cancellation token; the service also bounds bytes.
 abstract interface class TranslationTransport {
   Future<Stream<List<int>>> open(Uri uri, CancelToken cancel);
@@ -23,8 +27,8 @@ abstract interface class TranslationTransport {
 class GithubTranslationTransport implements TranslationTransport {
   final Dio _dio = Dio(
     BaseOptions(
-      connectTimeout: const Duration(seconds: 8),
-      receiveTimeout: const Duration(seconds: 8),
+      connectTimeout: _downloadIdleTimeout,
+      receiveTimeout: _downloadIdleTimeout,
       headers: {'Accept': 'application/vnd.github+json', 'User-Agent': 'Oho'},
     ),
   );
@@ -249,7 +253,7 @@ class TranslationDownloader {
     if (cancel.isCancelled) throw cancel.cancelError!;
     final bytes = BytesBuilder(copy: false);
     final stream = await transport.open(uri, cancel);
-    await for (final chunk in stream.timeout(const Duration(seconds: 8))) {
+    await for (final chunk in stream.timeout(_downloadIdleTimeout)) {
       if (cancel.isCancelled) throw cancel.cancelError!;
       if (bytes.length + chunk.length > limit) {
         throw const FormatException('翻译下载超过大小限制');

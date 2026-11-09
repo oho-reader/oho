@@ -179,7 +179,7 @@ class TagTranslationRepository extends ChangeNotifier {
   }) async {
     final cancel = _cancel = CancelToken();
     final timeout = Timer(
-      const Duration(seconds: 25),
+      const Duration(minutes: 3),
       () => cancel.cancel('翻译更新超时'),
     );
     _busy = true;
