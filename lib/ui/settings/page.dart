@@ -1,9 +1,7 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/ui/backup/page.dart';
+import 'package:oho/ui/settings/application.dart';
 
-class SettingsPage extends ConsumerWidget {
+class SettingsPage extends StatelessWidget {
   const SettingsPage({
     super.key,
     required this.onOpenAppearanceSettings,
@@ -22,7 +20,7 @@ class SettingsPage extends ConsumerWidget {
   final VoidCallback onOpenAbout;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+  Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('设置')),
     body: ListView(
       children: [
@@ -57,38 +55,13 @@ class SettingsPage extends ConsumerWidget {
           onTap: onOpenSources,
         ),
         ListTile(
-          leading: const Icon(Icons.backup_outlined),
-          title: const Text('备份与恢复'),
+          leading: const Icon(Icons.settings_applications_outlined),
+          title: const Text('应用'),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(
-            context,
-          ).push<void>(MaterialPageRoute(builder: (_) => const BackupPage())),
-        ),
-        if (ref.watch(appLockProvider) case final lock?)
-          ListenableBuilder(
-            listenable: lock,
-            builder: (context, _) => Column(
-              children: [
-                SwitchListTile(
-                  secondary: const Icon(Icons.lock_outline),
-                  title: const Text('应用锁'),
-                  subtitle: const Text('打开应用时验证身份，并隐藏后台预览'),
-                  value: lock.enabled,
-                  onChanged: lock.busy ? null : lock.setEnabled,
-                ),
-                if (lock.errorMessage case final message?)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Text(
-                      message,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => const ApplicationSettingsPage()),
           ),
+        ),
         ListTile(
           leading: const Icon(Icons.info_outline),
           title: const Text('关于'),

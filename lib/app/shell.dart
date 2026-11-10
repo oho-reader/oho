@@ -107,6 +107,8 @@ class _AppShellState extends State<AppShell> {
         ],
       ),
       bottomNavigationBar: NavigationBar(
+        height: 56,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysHide,
         selectedIndex: _tabs.indexOf(_selectedTab),
         onDestinationSelected: (index) => setState(() {
           _selectedTab = _tabs[index];

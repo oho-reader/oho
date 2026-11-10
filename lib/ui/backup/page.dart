@@ -8,7 +8,7 @@ import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/ui/backup/view_model.dart';
 import 'package:oho/ui/theme.dart';
 
-class BackupPage extends ConsumerStatefulWidget {
+class BackupPage extends StatelessWidget {
   const BackupPage({
     super.key,
     this.favoritesOnly = false,
@@ -19,10 +19,35 @@ class BackupPage extends ConsumerStatefulWidget {
   final Set<String>? comicKeys;
   final Set<int>? listIds;
   @override
-  ConsumerState<BackupPage> createState() => _BackupPageState();
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(favoritesOnly ? '收藏导入导出' : '备份与恢复')),
+    body: BackupContent(
+      favoritesOnly: favoritesOnly,
+      comicKeys: comicKeys,
+      listIds: listIds,
+    ),
+  );
 }
 
-class _BackupPageState extends ConsumerState<BackupPage> {
+class BackupContent extends ConsumerStatefulWidget {
+  const BackupContent({
+    super.key,
+    this.favoritesOnly = false,
+    this.comicKeys,
+    this.listIds,
+    this.additionalActions = const [],
+  });
+
+  final bool favoritesOnly;
+  final Set<String>? comicKeys;
+  final Set<int>? listIds;
+  final List<Widget> additionalActions;
+
+  @override
+  ConsumerState<BackupContent> createState() => _BackupContentState();
+}
+
+class _BackupContentState extends ConsumerState<BackupContent> {
   bool _selecting = false;
   void _message(String text) {
     if (mounted) {
@@ -151,56 +176,54 @@ class _BackupPageState extends ConsumerState<BackupPage> {
     final busy = _selecting || progress != null;
     return PopScope(
       canPop: !busy,
-      child: Scaffold(
-        appBar: AppBar(title: Text(widget.favoritesOnly ? '收藏导入导出' : '备份与恢复')),
-        body: Column(
-          children: [
-            if (busy) const LinearProgressIndicator(),
-            if (progress != null)
-              Padding(padding: const EdgeInsets.all(12), child: Text(progress)),
-            Expanded(
-              child: ListView(
-                children: [
-                  if (!widget.favoritesOnly) ...[
-                    ListTile(
-                      title: const Text('导出 App 数据'),
-                      leading: const Icon(Icons.backup_outlined),
-                      onTap: busy ? null : () => _export(BackupKind.app),
-                    ),
-                    ListTile(
-                      title: const Text('导入 App 数据'),
-                      leading: const Icon(Icons.restore),
-                      onTap: busy ? null : () => _import(BackupKind.app),
-                    ),
-                    const Divider(),
-                  ],
+      child: Column(
+        children: [
+          if (busy) const LinearProgressIndicator(),
+          if (progress != null)
+            Padding(padding: const EdgeInsets.all(12), child: Text(progress)),
+          Expanded(
+            child: ListView(
+              children: [
+                if (!widget.favoritesOnly) ...[
                   ListTile(
-                    title: const Text('导出全部本地收藏'),
-                    leading: const Icon(Icons.file_upload_outlined),
-                    onTap: busy ? null : () => _export(BackupKind.favorites),
+                    title: const Text('导出 App 数据'),
+                    leading: const Icon(Icons.backup_outlined),
+                    onTap: busy ? null : () => _export(BackupKind.app),
                   ),
-                  if (widget.comicKeys != null || widget.listIds != null)
-                    ListTile(
-                      title: Text(
-                        widget.comicKeys != null
-                            ? '导出所选 ${widget.comicKeys!.length} 部收藏'
-                            : '导出当前收藏分组',
-                      ),
-                      leading: const Icon(Icons.checklist),
-                      onTap: busy
-                          ? null
-                          : () => _export(BackupKind.favorites, selected: true),
-                    ),
                   ListTile(
-                    title: const Text('导入本地收藏'),
-                    leading: const Icon(Icons.file_download_outlined),
-                    onTap: busy ? null : () => _import(BackupKind.favorites),
+                    title: const Text('导入 App 数据'),
+                    leading: const Icon(Icons.restore),
+                    onTap: busy ? null : () => _import(BackupKind.app),
                   ),
+                  const Divider(),
                 ],
-              ),
+                ListTile(
+                  title: const Text('导出全部本地收藏'),
+                  leading: const Icon(Icons.file_upload_outlined),
+                  onTap: busy ? null : () => _export(BackupKind.favorites),
+                ),
+                if (widget.comicKeys != null || widget.listIds != null)
+                  ListTile(
+                    title: Text(
+                      widget.comicKeys != null
+                          ? '导出所选 ${widget.comicKeys!.length} 部收藏'
+                          : '导出当前收藏分组',
+                    ),
+                    leading: const Icon(Icons.checklist),
+                    onTap: busy
+                        ? null
+                        : () => _export(BackupKind.favorites, selected: true),
+                  ),
+                ListTile(
+                  title: const Text('导入本地收藏'),
+                  leading: const Icon(Icons.file_download_outlined),
+                  onTap: busy ? null : () => _import(BackupKind.favorites),
+                ),
+                ...widget.additionalActions,
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

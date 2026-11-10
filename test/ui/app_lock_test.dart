@@ -128,6 +128,13 @@ void main() {
         ),
       ),
     );
+    expect(find.text('备份与恢复'), findsNothing);
+    expect(find.text('应用锁'), findsNothing);
+    await tester.tap(find.text('应用'));
+    await tester.pumpAndSettle();
+    expect(find.text('导出 App 数据'), findsOneWidget);
+    expect(find.text('导入 App 数据'), findsOneWidget);
+    expect(find.text('日志'), findsOneWidget);
     final toggle = find.widgetWithText(SwitchListTile, '应用锁');
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
     await tester.ensureVisible(toggle);
@@ -138,5 +145,21 @@ void main() {
     response.complete(true);
     await tester.pumpAndSettle();
     expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(tester.widget<SwitchListTile>(toggle).subtitle, isNull);
+
+    authentication.respond = () async => false;
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text('验证未完成，请重试'),
+      ),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.text('验证未完成，请重试'), findsNothing);
   });
 }

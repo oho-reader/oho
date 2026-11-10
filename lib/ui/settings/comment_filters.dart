@@ -24,10 +24,6 @@ class CommentFilterSettingsPage extends ConsumerWidget {
           listenable: settings,
           builder: (context, _) => ListView(
             children: [
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('评论和回复正文包含任一关键词时隐藏，忽略英文大小写。'),
-              ),
               if (settings.errorMessage != null)
                 ListTile(title: Text(settings.errorMessage!)),
               for (var i = 0; i < settings.keywords.length; i++)
