@@ -374,7 +374,7 @@ class SourceInstance {
           'request': request,
           'error': {
             ...error.toJson(),
-            if (error is _ImageHttpException) 'status': error.status,
+            if (error is ImageHttpException) 'status': error.status,
           },
           'attempt': attempt + 1,
         });
@@ -398,7 +398,7 @@ class SourceInstance {
     }) as Map;
     final status = response['status'] as int;
     if (status < 200 || status >= 300) {
-      throw _ImageHttpException(status);
+      throw ImageHttpException(status);
     }
     return response['body'] as Uint8List;
   }
@@ -457,13 +457,4 @@ class SourceInstance {
       await _host.close();
     }
   }
-}
-
-class _ImageHttpException extends SourceException {
-  _ImageHttpException(this.status)
-    : super(
-        status >= 500 && status <= 599 ? 'imageServerError' : 'requestFailed',
-        'Image HTTP $status',
-      );
-  final int status;
 }

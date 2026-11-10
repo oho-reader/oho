@@ -165,6 +165,16 @@ class SourceException implements Exception {
   String toString() => '$code: $message';
 }
 
+/// HTTP failure while fetching image bytes, with status preserved for recovery.
+class ImageHttpException extends SourceException {
+  ImageHttpException(this.status)
+    : super(
+        status >= 500 && status <= 599 ? 'imageServerError' : 'requestFailed',
+        'Image HTTP $status',
+      );
+  final int status;
+}
+
 class SourceManifest {
   const SourceManifest(this.json);
   static const apiVersion = 1;

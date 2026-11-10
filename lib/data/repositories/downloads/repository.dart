@@ -53,6 +53,7 @@ class DownloadRepository implements Listenable {
   List<DownloadTask> get _tasks => queue.tasks;
   List<ChapterDownloadInfo> get _chapters => queue.chapters;
   final _revisions = Expando<int>();
+  final _throttledTasks = Expando<bool>();
   int _revision(DownloadTask task) => _revisions[task] ?? 0;
   void _invalidate(DownloadTask task) {
     _revisions[task] = _revision(task) + 1;
@@ -527,7 +528,8 @@ class DownloadRepository implements Listenable {
       error is SourceException &&
           {'timeout', 'networkError', 'busy'}.contains(error.code);
 
-  /// Refill on every committed page. Backoff never occupies an active slot.
+  /// Refill on every committed page. A 503 cools the whole task and reduces
+  /// concurrency to one; other transient backoff does not occupy an active slot.
   /// Drain old work before returning so chapters and revisions cannot overlap.
   Future<void> _downloadPages(
     DownloadTask task,
@@ -538,6 +540,8 @@ class DownloadRepository implements Listenable {
     final ready = Queue<(int, int)>.from(missing.map((i) => (i, 1)));
     final running = <Future<void>>{};
     final cooling = <Future<void>>{};
+    final serverCooling = <Future<void>>{};
+    final unavailableRetries = <int, int>{};
     final random = Random();
     final stopped = Completer<void>();
     Object? failure;
@@ -565,7 +569,14 @@ class DownloadRepository implements Listenable {
               });
             } catch (error, stack) {
               if (!_valid(task, revision) || failure != null) return;
-              if (attempt < 3 && _transient(error)) {
+              final unavailable =
+                  error is ImageHttpException && error.status == 503;
+              if (unavailable) _throttledTasks[task] = true;
+              final serverAttempt = unavailableRetries[index] ?? 0;
+              if (unavailable
+                  ? serverAttempt < 5
+                  : attempt < 3 && _transient(error)) {
+                if (unavailable) unavailableRetries[index] = serverAttempt + 1;
                 retries++;
                 late final Future<void> delay;
                 delay =
@@ -574,7 +585,15 @@ class DownloadRepository implements Listenable {
                             () => _retryDelay(
                               Duration(
                                 milliseconds:
-                                    1000 * (1 << (attempt - 1)) +
+                                    (unavailable
+                                        ? const [
+                                            2000,
+                                            4000,
+                                            8000,
+                                            16000,
+                                            30000,
+                                          ][serverAttempt]
+                                        : 1000 * (1 << (attempt - 1))) +
                                     random.nextInt(251),
                               ),
                             ),
@@ -583,7 +602,11 @@ class DownloadRepository implements Listenable {
                         ])
                         .then((_) {
                           if (_valid(task, revision) && failure == null) {
-                            ready.add((index, attempt + 1));
+                            if (unavailable) {
+                              ready.addFirst((index, attempt));
+                            } else {
+                              ready.add((index, attempt + 1));
+                            }
                           }
                         })
                         .catchError((Object error, StackTrace stack) {
@@ -592,9 +615,11 @@ class DownloadRepository implements Listenable {
                         })
                         .whenComplete(() {
                           cooling.remove(delay);
+                          serverCooling.remove(delay);
                           wake();
                         });
                 cooling.add(delay);
+                if (unavailable) serverCooling.add(delay);
               } else {
                 failure = error;
                 failureStack = stack;
@@ -611,7 +636,10 @@ class DownloadRepository implements Listenable {
     try {
       while (_valid(task, revision) && failure == null) {
         changed = Completer<void>();
-        while (ready.isNotEmpty && running.length < concurrency) {
+        final limit = _throttledTasks[task] == true ? 1 : concurrency;
+        while (ready.isNotEmpty &&
+            serverCooling.isEmpty &&
+            running.length < limit) {
           final (index, attempt) = ready.removeFirst();
           start(index, attempt);
         }

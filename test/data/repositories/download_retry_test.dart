@@ -1,0 +1,275 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oho/data/repositories/downloads/queue.dart';
+import 'package:oho/data/repositories/downloads/repository.dart';
+import 'package:oho/data/repositories/sources/repository.dart';
+import 'package:oho/data/services/database/database.dart';
+import 'package:oho/data/services/database/downloads.dart';
+import 'package:oho/data/services/preferences.dart';
+import 'package:oho/domain/chapter.dart';
+import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/download.dart';
+import 'package:oho/domain/source.dart';
+
+const _comic = ComicSummary(sourceId: 'site', id: 'comic', title: 'Comic');
+const _chapter = ChapterInfo(id: 'chapter', title: 'Chapter', order: 0);
+
+class _Preferences implements PreferencesStore {
+  @override
+  Future<bool?> getBool(String key) async => false;
+  @override
+  Future<String?> getString(String key) async => null;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Chapter implements ChapterContent {
+  _Chapter(this.pageCount, this.read);
+  @override
+  final int pageCount;
+  final Future<Uint8List> Function(int) read;
+  @override
+  String get title => 'Chapter';
+  @override
+  Future<Uint8List> readPage(int index) => read(index);
+}
+
+class _Sources implements SourceRepository {
+  late ChapterContent content;
+  @override
+  Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async =>
+      content;
+  @override
+  Future<Uint8List?> cover(ComicSummary comic) async => null;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> _until(bool Function() condition) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  while (!condition()) {
+    if (DateTime.now().isAfter(deadline)) fail('Condition did not become true');
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory directory;
+  late AppDatabase database;
+  late _Sources sources;
+  late DownloadRepository repository;
+  late List<Duration> delays;
+  late List<Completer<void>> timers;
+  late List<int> reads;
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('download-retry-');
+    database = AppDatabase.withExecutor(NativeDatabase.memory());
+    sources = _Sources();
+    delays = [];
+    timers = [];
+    reads = [];
+    repository = DownloadRepository(
+      DownloadQueue(DownloadsStore(database), preferences: _Preferences()),
+      directory,
+      sources: sources,
+      validateImage: (bytes) async {
+        if (bytes.isEmpty) throw StateError('Empty image');
+      },
+      retryDelay: (duration) {
+        delays.add(duration);
+        final timer = Completer<void>();
+        timers.add(timer);
+        return timer.future;
+      },
+    );
+    await repository.initialize(monitorNetwork: false);
+    repository.updateNetwork(connected: true, wifi: true);
+  });
+
+  tearDown(() async {
+    await repository.close();
+    await database.close();
+    await directory.delete(recursive: true);
+  });
+
+  Future<void> start(int pages, Future<Uint8List> Function(int) read) async {
+    sources.content = _Chapter(pages, (index) {
+      reads.add(index);
+      return read(index);
+    });
+    await repository.enqueue(_comic, [_chapter]);
+  }
+
+  test('503 blocks new work, drains active reads and stays serial', () async {
+    final pending = List.generate(8, (_) => Completer<Uint8List>());
+    var first = true;
+    await start(8, (index) {
+      if (index == 0 && first) {
+        first = false;
+        return Future.error(ImageHttpException(503));
+      }
+      return pending[index].future;
+    });
+    await _until(() => timers.length == 1 && reads.length == 4);
+    pending[1].complete(Uint8List.fromList([1]));
+    pending[2].complete(Uint8List.fromList([2]));
+    pending[3].complete(Uint8List.fromList([3]));
+    await _until(() => repository.tasks.single.completed == 3);
+    expect(reads, [0, 1, 2, 3]);
+    expect(repository.tasks.single.state, DownloadState.downloading);
+    timers.single.complete();
+    await _until(() => reads.length == 5);
+    expect(reads.last, 0);
+    for (final index in [0, 4, 5, 6, 7]) {
+      expect(reads.last, index);
+      final count = reads.length;
+      pending[index].complete(Uint8List.fromList([index]));
+      if (index != 7) await _until(() => reads.length == count + 1);
+    }
+    await repository.idle;
+    expect(repository.tasks, isEmpty);
+    expect(repository.chapters.single.pageCount, 8);
+  });
+
+  test('503 retries five times with exponential backoff then fails', () async {
+    await start(1, (_) async => throw ImageHttpException(503));
+    for (var i = 0; i < 5; i++) {
+      await _until(() => timers.length == i + 1);
+      final base = [2000, 4000, 8000, 16000, 30000][i];
+      expect(delays[i].inMilliseconds, inInclusiveRange(base, base + 250));
+      expect(reads.length, i + 1);
+      timers[i].complete();
+    }
+    await repository.idle;
+    expect(reads.length, 6);
+    expect(delays.length, 5);
+    expect(repository.tasks.single.state, DownloadState.failed);
+    expect(repository.tasks.single.error, contains('503'));
+  });
+
+  test('simultaneous 503s wait for all cooldowns', () async {
+    final attempts = <int, int>{};
+    await start(5, (index) async {
+      attempts[index] = (attempts[index] ?? 0) + 1;
+      if (index < 4 && attempts[index] == 1) throw ImageHttpException(503);
+      return Uint8List.fromList([index]);
+    });
+    await _until(() => timers.length == 4);
+    for (final timer in timers.take(3)) {
+      timer.complete();
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    expect(reads.length, 4);
+    timers.last.complete();
+    await repository.idle;
+    expect(repository.chapters.single.pageCount, 5);
+    expect(reads.length, 9);
+  });
+
+  test(
+    'pause interrupts cooldown and resume keeps completed checkpoints',
+    () async {
+      var failPage = true;
+      await start(2, (index) async {
+        if (index == 1 && failPage) throw ImageHttpException(503);
+        return Uint8List.fromList([index]);
+      });
+      await _until(
+        () => timers.isNotEmpty && repository.tasks.single.completed == 1,
+      );
+      await repository.pause();
+      await repository.idle;
+      expect(repository.tasks.single.state, DownloadState.paused);
+      final before = reads.length;
+      timers.single.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(reads.length, before);
+      failPage = false;
+      await repository.resume();
+      await repository.idle;
+      expect(reads.where((index) => index == 0).length, 1);
+      expect(repository.chapters.single.pageCount, 2);
+    },
+  );
+
+  for (final action in ['cancel', 'close', 'disconnect']) {
+    test('$action interrupts 503 cooldown without late retries', () async {
+      await start(1, (_) async => throw ImageHttpException(503));
+      await _until(() => timers.length == 1);
+      if (action == 'cancel') {
+        await repository.cancel(repository.tasks.single.id);
+      } else if (action == 'close') {
+        await repository.close();
+      } else {
+        repository.updateNetwork(connected: false, wifi: false);
+      }
+      await repository.idle;
+      timers.single.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      expect(reads.length, 1);
+      if (action == 'cancel') expect(repository.tasks, isEmpty);
+    });
+  }
+
+  test(
+    'a new task uses configured concurrency after a throttled task',
+    () async {
+      var failFirst = true;
+      await start(1, (_) async {
+        if (failFirst) {
+          failFirst = false;
+          throw ImageHttpException(503);
+        }
+        return Uint8List.fromList([1]);
+      });
+      await _until(() => timers.length == 1);
+      timers.single.complete();
+      await repository.idle;
+      final pending = Completer<Uint8List>();
+      sources.content = _Chapter(4, (index) {
+        reads.add(index);
+        return pending.future;
+      });
+      await repository.enqueue(_comic, [
+        const ChapterInfo(id: 'next', title: 'Next', order: 1),
+      ]);
+      await _until(() => reads.length == 6);
+      pending.complete(Uint8List.fromList([2]));
+      await repository.idle;
+      expect(repository.chapters.length, 2);
+      expect(repository.concurrency, 4);
+    },
+  );
+
+  for (final status in [403, 404, 500, 502]) {
+    test('HTTP $status keeps existing failure behavior', () async {
+      await start(1, (_) async => throw ImageHttpException(status));
+      await repository.idle;
+      expect(reads.length, 1);
+      expect(delays, isEmpty);
+      expect(repository.tasks.single.state, DownloadState.failed);
+    });
+  }
+
+  test('network errors retain the existing two retries', () async {
+    await start(
+      1,
+      (_) async => throw const SourceException('networkError', 'Offline'),
+    );
+    for (var i = 0; i < 2; i++) {
+      await _until(() => timers.length == i + 1);
+      final base = 1000 * (1 << i);
+      expect(delays[i].inMilliseconds, inInclusiveRange(base, base + 250));
+      timers[i].complete();
+    }
+    await repository.idle;
+    expect(reads.length, 3);
+    expect(repository.tasks.single.state, DownloadState.failed);
+  });
+}
