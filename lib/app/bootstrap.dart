@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/dependencies.dart';
 import 'package:oho/app/app.dart';
 import 'package:oho/data/services/logging/log.dart';
+import 'package:oho/data/services/app_privacy.dart';
 import 'package:oho/ui/settings/diagnostics.dart';
 
 /// Gates the UI until application dependencies have finished loading.
@@ -17,19 +18,56 @@ class AppBootstrap extends StatefulWidget {
   State<AppBootstrap> createState() => _AppBootstrapState();
 }
 
-class _AppBootstrapState extends State<AppBootstrap> {
+class _AppBootstrapState extends State<AppBootstrap>
+    with WidgetsBindingObserver {
   late Future<AppDependencies> _initialization;
   AppDependencies? _dependencies;
+  bool _canExportLogs = false;
 
   @override
   void initState() {
     super.initState();
     _initialization = _initialize();
+    WidgetsBinding.instance.addObserver(this);
+    _revealBootstrap();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _revealBootstrap();
+  }
+
+  void _revealBootstrap() {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted ||
+          _dependencies != null ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      // Loading and initialization errors contain no private content. They must
+      // remain usable even if the app was backgrounded before startup finished.
+      try {
+        await AppPrivacy().reveal();
+      } catch (error, stack) {
+        widget.log.record(
+          LogLevel.warning,
+          'app',
+          'privacy_reveal_failed',
+          error: error,
+          stack: stack,
+        );
+      }
+    });
   }
 
   Future<AppDependencies> _initialize() async {
     try {
       widget.log.record(LogLevel.info, 'app', 'initializing');
+      // Diagnostics may include private data. A failed startup must not expose
+      // log export when the device-local lock is enabled or cannot be read.
+      _canExportLogs = false;
+      final lockEnabled = await AppPrivacy().isEnabled();
+      if (mounted) setState(() => _canExportLogs = !lockEnabled);
       final dependencies = await AppDependencies.load(log: widget.log);
       if (!mounted) {
         await dependencies.close();
@@ -51,6 +89,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     final dependencies = _dependencies;
     unawaited(_close(dependencies));
     super.dispose();
@@ -80,6 +119,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
         final dependencies = snapshot.requireData;
         return OhoApp(
           log: widget.log,
+          appLock: dependencies.appLock,
           database: dependencies.database,
           comicCache: dependencies.comicCache,
           tagTranslation: dependencies.tagTranslation,
@@ -111,7 +151,7 @@ class _AppBootstrapState extends State<AppBootstrap> {
                         }),
                         child: const Text('重试'),
                       ),
-                      ExportLogsButton(log: widget.log),
+                      if (_canExportLogs) ExportLogsButton(log: widget.log),
                     ],
                   )
                 : const CircularProgressIndicator(),

@@ -82,6 +82,12 @@ Provider factories remain lazy. Asynchronous factories account for disposal befo
 
 Reader image ownership and progress writes have additional route-completion requirements, described in [Reader lifecycle](reader-lifecycle.md).
 
+## App lock
+
+`AppLockRepository` owns the lock state and uses `local_auth` for system device authentication, including device credentials. `AppLockGate` covers the entire navigator without disposing its routes. It obscures content on temporary inactivity and locks on background entry; authentication is single-flight and cancellation never grants access.
+
+`AppPrivacy` bridges native task-switcher protection. Its native persisted flag is the single source for both the app-lock preference and snapshot protection, so protection is available before Flutter starts. This device-local setting is not included in portable backups. iOS retains a blur cover until Flutter paints a safe frame; Android disables recents screenshots where supported and uses a native cover during inactivity, with `FLAG_SECURE` on older systems. Ordinary focused foreground screenshots remain allowed.
+
 ## File organization
 
 Business directories use responsibility-based filenames. A small feature can remain in one file. Files are split or combined by cohesive responsibility, not by a fixed file-count target.

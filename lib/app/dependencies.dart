@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:local_auth/local_auth.dart';
 import 'package:path/path.dart' as p;
+import 'package:oho/data/repositories/app_lock.dart';
+import 'package:oho/data/services/app_privacy.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:oho/data/repositories/downloads/queue.dart';
 import 'package:oho/data/repositories/downloads/repository.dart';
@@ -34,6 +37,7 @@ import 'package:oho/app/source_interaction.dart';
 class AppDependencies {
   AppDependencies._(
     this.database,
+    this.appLock,
     this.readerSettings,
     this.themeSettings,
     this.homeSettings,
@@ -48,6 +52,7 @@ class AppDependencies {
     this.comicCache,
   );
 
+  final AppLockRepository appLock;
   final ComicCache comicCache;
   final TagTranslationRepository tagTranslation;
   final AppDatabase database;
@@ -69,9 +74,14 @@ class AppDependencies {
     DownloadRepository? downloads;
     TagTranslationRepository? tagTranslation;
     ComicCache? comicCache;
+    AppLockRepository? appLock;
     try {
       await database.open();
       final preferences = PreferencesStore();
+      appLock = await AppLockRepository.load(
+        authentication: LocalAuthentication(),
+        privacy: AppPrivacy(),
+      );
       final history = HistoryRepository(HistoryStore(database), log: log);
       final support = await getApplicationSupportDirectory();
       final local = ImportedComicsRepository(
@@ -130,6 +140,7 @@ class AppDependencies {
       unawaited(tagTranslation.ensureInitialized());
       return AppDependencies._(
         database,
+        appLock,
         readerSettings,
         themeSettings,
         homeSettings,
@@ -144,6 +155,7 @@ class AppDependencies {
         comicCache,
       );
     } catch (_) {
+      appLock?.dispose();
       await comicCache?.close();
       await tagTranslation?.close();
       try {
@@ -162,6 +174,8 @@ class AppDependencies {
   Future<void> close() => _closing ??= _close();
 
   Future<void> _close() async {
+    appLock.dispose();
+    await appLock.saved;
     await comicCache.close();
     await tagTranslation.close();
     readerSettings.dispose();

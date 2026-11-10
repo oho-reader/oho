@@ -81,6 +81,18 @@ To run one test file, pass its path:
 
 The current test suite does not cover the reader lifecycle. A passing suite does not verify reader image ownership or final progress persistence. For reader changes, also check [Reader lifecycle](reader-lifecycle.md) and verify chapter switching, route exit, and app suspension on a device.
 
+## Verify app lock on devices
+
+Automated lock-state and UI checks:
+
+```powershell
+./tool/test.ps1 test/data/repositories/app_lock_test.dart test/ui/app_lock_test.dart
+```
+
+On both Android and iOS, verify that the setting starts disabled, enabling/disabling requires system authentication, and cold starts and background returns require fresh authentication. Test cancellation, device-passcode fallback, unavailable credentials, and backgrounding during authentication. Notification shades and system prompts must not trigger authentication loops. Existing routes and downloads must survive locking.
+
+On iOS, inspect the task-switcher preview for blur and check that returning never flashes the previous content. On Android, inspect recents on Android 13+ and an older supported version; ordinary focused foreground screenshots should still work. Check background/foreground transitions during startup and initialization errors as well. iOS native builds and these visual checks require macOS/Xcode and devices; passing Flutter tests does not verify them.
+
 ## Regenerate database code
 
 After changing Drift tables or database queries, regenerate the output:

@@ -1,7 +1,9 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/app/providers.dart';
 import 'package:oho/ui/backup/page.dart';
 
-class SettingsPage extends StatelessWidget {
+class SettingsPage extends ConsumerWidget {
   const SettingsPage({
     super.key,
     required this.onOpenAppearanceSettings,
@@ -20,7 +22,7 @@ class SettingsPage extends StatelessWidget {
   final VoidCallback onOpenAbout;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
     appBar: AppBar(title: const Text('设置')),
     body: ListView(
       children: [
@@ -62,6 +64,31 @@ class SettingsPage extends StatelessWidget {
             context,
           ).push<void>(MaterialPageRoute(builder: (_) => const BackupPage())),
         ),
+        if (ref.watch(appLockProvider) case final lock?)
+          ListenableBuilder(
+            listenable: lock,
+            builder: (context, _) => Column(
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.lock_outline),
+                  title: const Text('应用锁'),
+                  subtitle: const Text('打开应用时验证身份，并隐藏后台预览'),
+                  value: lock.enabled,
+                  onChanged: lock.busy ? null : lock.setEnabled,
+                ),
+                if (lock.errorMessage case final message?)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(
+                      message,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ListTile(
           leading: const Icon(Icons.info_outline),
           title: const Text('关于'),

@@ -4,13 +4,78 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
-import io.flutter.embedding.android.FlutterActivity
+import android.os.Build
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.InputStream
 import java.util.concurrent.Executors
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
+    private var privacyEnabled = false
+    private var privacyBackgrounded = false
+    private var privacyFocused = false
+    private var privacyNeedsCover = false
+    private var privacyCover: View? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        privacyEnabled = getSharedPreferences("oho.app_privacy", MODE_PRIVATE)
+            .getBoolean("enabled", false)
+        super.onCreate(savedInstanceState)
+        updatePrivacy()
+    }
+
+    private fun updatePrivacy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            setRecentsScreenshotEnabled(!privacyEnabled)
+        } else if (privacyEnabled && (privacyBackgrounded || !privacyFocused || privacyNeedsCover)) {
+            // Older Android has no recents-only flag. Protect snapshots while
+            // unfocused, but continue to allow ordinary foreground screenshots.
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        if (privacyEnabled && privacyNeedsCover) {
+            if (privacyCover == null) {
+                val cover = View(this).apply {
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                    isClickable = true
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+                }
+                (window.decorView as ViewGroup).addView(cover, ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                privacyCover = cover
+            }
+        } else {
+            privacyCover?.let { (it.parent as? ViewGroup)?.removeView(it) }
+            privacyCover = null
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        privacyFocused = hasFocus
+        if (!hasFocus && privacyEnabled) privacyNeedsCover = true
+        updatePrivacy()
+    }
+
+    override fun onPause() {
+        privacyBackgrounded = true
+        if (privacyEnabled) privacyNeedsCover = true
+        updatePrivacy()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        privacyBackgrounded = false
+        updatePrivacy()
+    }
+
     private val executor = Executors.newSingleThreadExecutor()
     private var pendingPicker: MethodChannel.Result? = null
     private var pendingExport: MethodChannel.Result? = null
@@ -21,6 +86,35 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "oho/app_privacy")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "isEnabled" -> result.success(privacyEnabled)
+                    "setEnabled" -> {
+                        val enabled = call.arguments as? Boolean
+                        if (enabled == null) {
+                            result.error("privacy", "Invalid privacy setting", null)
+                        } else if (!getSharedPreferences("oho.app_privacy", MODE_PRIVATE)
+                                .edit().putBoolean("enabled", enabled).commit()) {
+                            result.error("privacy", "Unable to save privacy setting", null)
+                        } else {
+                            privacyEnabled = enabled
+                            privacyNeedsCover = enabled && (privacyBackgrounded || !privacyFocused)
+                            updatePrivacy()
+                            result.success(null)
+                        }
+                    }
+                    "reveal" -> {
+                        // Flutter signals only after its safe frame is painted.
+                        if (!privacyBackgrounded && privacyFocused) {
+                            privacyNeedsCover = false
+                            updatePrivacy()
+                        }
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "oho/export_files")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

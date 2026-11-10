@@ -96,6 +96,28 @@ import WebKit
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let privacyChannel = FlutterMethodChannel(
+      name: "oho/app_privacy",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    privacyChannel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "isEnabled":
+        result(SceneDelegate.privacyEnabled)
+      case "setEnabled":
+        guard let enabled = call.arguments as? Bool else {
+          result(FlutterError(code: "privacy", message: "Invalid privacy setting", details: nil))
+          return
+        }
+        SceneDelegate.setPrivacyEnabled(enabled)
+        result(nil)
+      case "reveal":
+        SceneDelegate.revealActiveScenes()
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
     // Cookie reads use webview_flutter. This channel only clears every WebKit
     // data type, including IndexedDB and service-worker caches between logins.
     let webViewData = FlutterMethodChannel(

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/repositories/categories.dart';
+import 'package:oho/data/repositories/app_lock.dart';
 import 'package:oho/data/repositories/backup.dart';
 import 'package:oho/data/repositories/comic_transfer.dart';
 import 'package:oho/data/services/database/backup.dart';
@@ -60,6 +61,8 @@ final backupRepositoryProvider = Provider<BackupRepository>(
   ),
   dependencies: [databaseProvider, preferencesStoreProvider],
 );
+
+final appLockProvider = Provider<AppLockRepository?>((ref) => null);
 
 final readerPreferencesProvider = Provider<ReaderPreferences>(
   (ref) => throw StateError('Reader settings have not been initialized'),

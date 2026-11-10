@@ -7,6 +7,8 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
+import 'package:oho/app/app_lock.dart';
+import 'package:oho/data/repositories/app_lock.dart';
 import 'package:oho/app/shell.dart';
 import 'package:oho/data/repositories/downloads/repository.dart';
 import 'package:oho/data/repositories/favorites.dart';
@@ -42,8 +44,10 @@ class OhoApp extends StatefulWidget {
     this.tagTranslation,
     this.comicCache,
     this.log,
+    this.appLock,
   });
 
+  final AppLockRepository? appLock;
   final AppLog? log;
   final ComicCache? comicCache;
   final TagTranslationRepository? tagTranslation;
@@ -116,6 +120,7 @@ class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
       overrides: [
         if (widget.log case final log?) appLogProvider.overrideWithValue(log),
         openComicTagProvider.overrideWithValue(openComicTag),
+        appLockProvider.overrideWithValue(widget.appLock),
         if (widget.comicCache case final cache?)
           comicCacheProvider.overrideWithValue(cache),
         tagTranslationProvider.overrideWithValue(widget.tagTranslation),
@@ -168,6 +173,10 @@ class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
                     darkTheme: buildAppTheme(
                       schemes.resolve(settings.palette, Brightness.dark),
                     ),
+                    builder: widget.appLock == null
+                        ? null
+                        : (context, child) =>
+                              AppLockGate(lock: widget.appLock!, child: child!),
                     home: const AppShell(),
                   );
                 },
