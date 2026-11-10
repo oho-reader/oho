@@ -111,6 +111,11 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                 : ListView(
                     padding: const EdgeInsets.all(16),
                     children: [
+                      Text(
+                        '漫画源',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
                       SearchSources(
                         entries: catalog?.entries ?? const [],
                         selectedId: catalog?.selected?.id,
@@ -127,11 +132,9 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                             .setFilter(key, value),
                       ),
                       Padding(
-                        padding: const EdgeInsets.only(top: 24),
+                        padding: const EdgeInsets.only(top: 16),
                         child: Row(
                           children: [
-                            const Icon(Icons.history),
-                            const SizedBox(width: 12),
                             Expanded(
                               child: Text(
                                 '搜索历史',
@@ -171,13 +174,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                             onSecondaryTapDown: (details) =>
                                 _historyMenu(query, details.globalPosition),
                             child: ListTile(
-                              contentPadding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                              ),
-                              leading: const VerticalDivider(
-                                width: 1,
-                                thickness: 2,
-                              ),
+                              contentPadding: EdgeInsets.zero,
                               title: Text(
                                 query,
                                 maxLines: 1,
