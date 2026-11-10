@@ -184,12 +184,13 @@ void main() {
     await enqueue(_a, ['a1', 'a2']);
     await enqueue(_b, ['b1']);
     await repository.pause(task('a1').id);
-    repository.queue.updateTask(
-      task('a2'),
-      state: DownloadState.failed,
-      error: 'Failed',
-    );
-    await repository.queue.saveTask(task('a2'));
+    await repository.pause(task('b1').id);
+    sources.read = (_) async => throw StateError('Source failure');
+    repository.updateNetwork(connected: true, wifi: true);
+    await repository.idle;
+    repository.updateNetwork(connected: false, wifi: false);
+    await repository.resume(task('b1').id);
+    expect(task('a2').state, DownloadState.failed);
     await repository.controlComic(_a.identity, pause: false);
     expect(task('a1').state, DownloadState.queued);
     expect(task('a2').state, DownloadState.queued);

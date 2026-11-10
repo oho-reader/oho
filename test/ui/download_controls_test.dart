@@ -28,8 +28,9 @@ class _Downloads implements DownloadRepository {
   final queue = _Queue();
   @override
   final tasks = <DownloadTask>[];
-  final paused = <String>[];
-  final resumed = <String>[];
+  final paused = <String?>[];
+  final resumed = <String?>[];
+  String? queueError;
   final controlledComics = <(String, bool)>[];
   List<String>? comicOrder;
   List<String>? chapterOrder;
@@ -47,16 +48,16 @@ class _Downloads implements DownloadRepository {
   Future<void> reorderChapters(ComicIdentity comic, List<String> ids) async =>
       chapterOrder = ids;
   @override
-  String? get error => null;
+  String? get error => queueError;
   @override
   bool get networkAllowed => true;
   @override
   bool get wifiOnly => false;
 
   @override
-  Future<void> pause([String? id]) async => paused.add(id!);
+  Future<void> pause([String? id]) async => paused.add(id);
   @override
-  Future<void> resume([String? id]) async => resumed.add(id!);
+  Future<void> resume([String? id]) async => resumed.add(id);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -91,6 +92,37 @@ Future<void> _dragFirstToLast(WidgetTester tester) async {
 }
 
 void main() {
+  for (final state in [DownloadState.queued, DownloadState.downloading]) {
+    testWidgets('stopped queue can resume from committed $state state', (
+      tester,
+    ) async {
+      final repository = _Downloads()..queueError = 'Download stopped';
+      repository.tasks.add(_task(state));
+      addTearDown(repository.queue.dispose);
+      final model = DownloadsViewModel(repository, null);
+      addTearDown(model.dispose);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downloadsViewModelProvider(null).overrideWithValue(model),
+            sourceNamesProvider.overrideWithValue({'site': 'Site'}),
+          ],
+          child: const MaterialApp(home: DownloadsPage()),
+        ),
+      );
+      final button = tester.widget<IconButton>(
+        find.byWidgetPredicate(
+          (widget) => widget is IconButton && widget.tooltip == '全部继续',
+        ),
+      );
+      expect(button.onPressed, isNotNull);
+      await tester.tap(find.byTooltip('全部继续'));
+      await tester.pump();
+      expect(repository.resumed, [null]);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('comic rows show aggregate progress and scoped controls', (
     tester,
   ) async {
@@ -245,17 +277,24 @@ void main() {
     },
   );
 
-  test('bulk controls act only on tasks in a matching state', () async {
-    final repository = _Downloads();
-    addTearDown(repository.queue.dispose);
-    repository.tasks.addAll(DownloadState.values.map(_task));
-    final model = DownloadsViewModel(repository, _comic);
-    addTearDown(model.dispose);
-    await model.controlAll(true);
-    await model.controlAll(false);
-    expect(repository.paused, ['queued', 'downloading']);
-    expect(repository.resumed, ['paused', 'failed']);
-  });
+  test(
+    'bulk controls delegate one operation scoped to the current comic',
+    () async {
+      final repository = _Downloads();
+      addTearDown(repository.queue.dispose);
+      repository.tasks.addAll(DownloadState.values.map(_task));
+      final model = DownloadsViewModel(repository, _comic);
+      addTearDown(model.dispose);
+      await model.controlAll(true);
+      await model.controlAll(false);
+      expect(repository.controlledComics, [
+        (_comic.identity.key, true),
+        (_comic.identity.key, false),
+      ]);
+      expect(repository.paused, isEmpty);
+      expect(repository.resumed, isEmpty);
+    },
+  );
 
   for (final state in DownloadState.values) {
     testWidgets('bulk buttons reflect $state tasks', (tester) async {
@@ -289,7 +328,7 @@ void main() {
       expect(resume.onPressed != null, !canPause);
       await tester.tap(find.byTooltip(canPause ? '全部暂停' : '全部继续'));
       await tester.pump();
-      expect(canPause ? repository.paused : repository.resumed, [state.name]);
+      expect(repository.controlledComics, [(_comic.identity.key, canPause)]);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });

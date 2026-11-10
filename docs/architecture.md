@@ -37,6 +37,18 @@ A store groups a complete database operation and can access several tables. Rela
 
 The application uses one shared database connection. `AppDependencies.load` in `lib/app/dependencies.dart` creates the database and assembles repositories with stores backed by that connection.
 
+## Downloads
+
+`DownloadQueue` owns durable task transitions and their observable state. It stages changes, persists them through `DownloadsStore`, and then updates the existing task objects and notifies listeners. Queue-wide and comic-scoped pause/resume operations commit in one transaction. Startup also commits paused task states before exposing the restored queue. Clearing a task error writes an explicit database null.
+
+`DownloadRepository` retains network work, checkpoint files, worker revisions, scheduling, and final cleanup. Ordinary pause/resume invalidates affected work only after the queue commit succeeds. A failed command reports an error without changing committed task state or stopping unrelated work.
+
+Page progress is backed by committed checkpoint files, not a database write per page. Chapter metadata and its matching checkpoint count are published together. A background queue write failure stops dispatch until a successful manual resume; network changes and newly enqueued tasks do not release that stop. An interrupted task can retain its last committed downloading state and becomes runnable again after manual recovery.
+
+Disk exhaustion stops work even if saving paused states also fails. The queue retains the storage warning and last committed task states rather than publishing an uncommitted pause. The downloads page keeps manual resume available while the queue is stopped.
+
+`test/data/repositories/download_transitions_test.dart` exercises these failure rules through the repository with a real in-memory database and rejected writes. Ordering, checkpoint, and retry behavior remain covered by the download ordering and retry tests.
+
 ## Presentation responsibilities
 
 Riverpod remains the state-management mechanism. ViewModels combine data, maintain presentation state, and call repositories. They do not hold `BuildContext`, create widgets, or navigate.

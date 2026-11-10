@@ -142,9 +142,20 @@ class DownloadRepository implements Listenable {
     if (_closed) {
       return Future.error(StateError('DownloadRepository is closed'));
     }
-    return _serialize(() {
+    return _serialize(() async {
       if (_closed) throw StateError('DownloadRepository is closed');
-      return action();
+      try {
+        return await action();
+      } catch (error, stack) {
+        log?.record(
+          LogLevel.error,
+          'download',
+          'command_failed',
+          error: error,
+          stack: stack,
+        );
+        rethrow;
+      }
     });
   }
 
@@ -168,8 +179,7 @@ class DownloadRepository implements Listenable {
   Future<int> _count(ChapterDownloadInfo content) =>
       _files.count(content.id, content.pageCount);
 
-  Future<void> _save(DownloadTask task) async {
-    await queue.saveTask(task);
+  void _logState(DownloadTask task) {
     if (_loggedStates[task] != task.state) {
       _loggedStates[task] = task.state;
       log?.record(
@@ -188,8 +198,7 @@ class DownloadRepository implements Listenable {
     await _files.create();
     await queue.restore();
     for (final task in _tasks) {
-      queue.updateTask(task, completed: await _count(task.content));
-      await _save(task);
+      queue.updateProgress(task, await _count(task.content));
     }
     final ids = {
       'covers',
@@ -271,7 +280,8 @@ class DownloadRepository implements Listenable {
             ChapterDownloadInfo(id, comic, chapter, 0),
             DownloadState.queued,
           );
-          await _save(task);
+          await queue.addTask(task);
+          _logState(task);
         }
         _changed();
         _pump();
@@ -292,21 +302,11 @@ class DownloadRepository implements Listenable {
       );
 
   Future<void> _control(bool pause, bool Function(DownloadTask) matches) async {
-    if (!pause) _error = null;
-    for (final task in _tasks.where(matches)) {
-      final running =
-          task.state == DownloadState.downloading ||
-          task.state == DownloadState.queued;
-      if (pause != running) continue;
+    final tasks = await queue.control(pause, matches);
+    for (final task in tasks) {
       _invalidate(task);
-      queue.updateTask(
-        task,
-        state: pause ? DownloadState.paused : DownloadState.queued,
-        clearError: !pause,
-      );
-      await _save(task);
+      _logState(task);
     }
-    _changed();
     if (!pause) _pump();
   }
 
@@ -396,18 +396,23 @@ class DownloadRepository implements Listenable {
   bool _valid(DownloadTask task, int revision) =>
       !_closed &&
       networkAllowed &&
+      _error == null &&
       _tasks.contains(task) &&
       _revision(task) == revision &&
       task.state == DownloadState.downloading;
 
+  // A halted worker may retain a committed downloading state. Once the user
+  // releases the queue error, it is runnable again without rewriting it early.
+  bool _runnable(DownloadTask task) =>
+      task.state == DownloadState.queued ||
+      task.state == DownloadState.downloading;
+
   void _pump() {
-    if (_closed || !networkAllowed || _worker != null) return;
+    if (_closed || !networkAllowed || _error != null || _worker != null) return;
     _worker =
         Future<void>(() async {
-              while (!_closed && networkAllowed) {
-                final task = _tasks
-                    .where((t) => t.state == DownloadState.queued)
-                    .firstOrNull;
+              while (!_closed && networkAllowed && _error == null) {
+                final task = _tasks.where(_runnable).firstOrNull;
                 if (task == null) break;
                 await _download(task);
               }
@@ -420,13 +425,13 @@ class DownloadRepository implements Listenable {
                 error: error,
                 stack: stack,
               );
-              _error = '下载队列异常：$error';
+              _error ??= '下载已停止，请手动继续：$error';
               _changed();
             })
             .whenComplete(() {
               _worker = null;
               if (!_closed &&
-                  _tasks.any((t) => t.state == DownloadState.queued) &&
+                  _tasks.any(_runnable) &&
                   networkAllowed &&
                   _error == null) {
                 _pump();
@@ -444,21 +449,18 @@ class DownloadRepository implements Listenable {
   Future<void> _runDownload(DownloadTask task) async {
     final watch = Stopwatch()..start();
     final revision = _revision(task);
+    var persistenceFailed = false;
     try {
       final started = await _serialize(() async {
         if (_closed ||
             !_tasks.contains(task) ||
             _revision(task) != revision ||
-            task.state != DownloadState.queued ||
-            _tasks
-                    .where((item) => item.state == DownloadState.queued)
-                    .firstOrNull !=
-                task) {
+            !_runnable(task) ||
+            _tasks.where(_runnable).firstOrNull != task) {
           return false;
         }
-        queue.updateTask(task, state: DownloadState.downloading);
-        await _save(task);
-        _changed();
+        await queue.updateTask(task, state: DownloadState.downloading);
+        _logState(task);
         return true;
       });
       if (!started || !_valid(task, revision)) return;
@@ -473,19 +475,18 @@ class DownloadRepository implements Listenable {
             task.content.pageCount != chapter.pageCount) {
           await _removeFiles(task.id);
         }
-        queue.updateTask(
-          task,
-          content: ChapterDownloadInfo(
-            task.id,
-            task.content.comic,
-            task.content.chapter,
-            chapter.pageCount,
-          ),
-        );
         await _files.createChapter(task.id);
-        queue.updateTask(task, completed: await _count(task.content));
-        await _save(task);
-        _changed();
+        final content = ChapterDownloadInfo(
+          task.id,
+          task.content.comic,
+          task.content.chapter,
+          chapter.pageCount,
+        );
+        await queue.updateTask(
+          task,
+          content: content,
+          completed: await _count(content),
+        );
       });
       if (!_valid(task, revision)) return;
       if (!await _covers.contains(task.content.comic.identity)) {
@@ -512,8 +513,7 @@ class DownloadRepository implements Listenable {
       }
       await _serialize(() async {
         if (!_valid(task, revision)) return;
-        queue.updateTask(task, completed: chapter.pageCount - missing.length);
-        _changed();
+        queue.updateProgress(task, chapter.pageCount - missing.length);
       });
       await _downloadPages(task, revision, chapter, missing);
       await _serialize(() async {
@@ -536,40 +536,56 @@ class DownloadRepository implements Listenable {
         _changed();
       });
     } catch (error, stack) {
-      await _serialize(() async {
-        if (!_tasks.contains(task) || _revision(task) != revision || _closed) {
-          return;
-        }
-        log?.record(
-          LogLevel.error,
-          'download',
-          'failed',
-          sourceId: task.content.comic.sourceId,
-          reference: log?.reference(task.id),
-          fields: {'durationMs': watch.elapsedMilliseconds},
-          error: error,
-          stack: stack,
-        );
-        if (error is FileSystemException &&
-            {28, 112, 39}.contains(error.osError?.errorCode)) {
-          _error = '存储空间不足，请释放空间后手动继续';
-          for (final item in _tasks) {
-            _invalidate(item);
-            queue.updateTask(item, state: DownloadState.paused);
-            await _save(item);
+      if (error is DownloadPersistenceException) {
+        persistenceFailed = true;
+        rethrow;
+      }
+      try {
+        await _serialize(() async {
+          if (!_tasks.contains(task) ||
+              _revision(task) != revision ||
+              _closed) {
+            return;
           }
-        } else {
-          queue.updateTask(task, state: DownloadState.failed, error: '$error');
-          await _save(task);
-        }
-        _changed();
-      });
+          log?.record(
+            LogLevel.error,
+            'download',
+            'failed',
+            sourceId: task.content.comic.sourceId,
+            reference: log?.reference(task.id),
+            fields: {'durationMs': watch.elapsedMilliseconds},
+            error: error,
+            stack: stack,
+          );
+          if (error is FileSystemException &&
+              {28, 112, 39}.contains(error.osError?.errorCode)) {
+            _error = '存储空间不足，请释放空间后手动继续';
+            for (final item in _tasks) {
+              _invalidate(item);
+            }
+            for (final item in await queue.control(true, (_) => true)) {
+              _logState(item);
+            }
+          } else {
+            await queue.updateTask(
+              task,
+              state: DownloadState.failed,
+              error: '$error',
+            );
+            _logState(task);
+          }
+        });
+      } on DownloadPersistenceException {
+        persistenceFailed = true;
+        rethrow;
+      }
     } finally {
       await _serialize(() async {
-        if (_tasks.contains(task) && task.state == DownloadState.downloading) {
-          queue.updateTask(task, state: DownloadState.queued);
-          await _save(task);
-          _changed();
+        if (!persistenceFailed &&
+            _tasks.contains(task) &&
+            task.state == DownloadState.downloading) {
+          await queue.updateTask(task, state: DownloadState.queued);
+          _logState(task);
         }
       });
     }
@@ -617,8 +633,7 @@ class DownloadRepository implements Listenable {
               await _serialize(() async {
                 if (!_valid(task, revision)) return;
                 await _files.checkpoint(task.id, index, bytes);
-                queue.updateTask(task, completed: task.completed + 1);
-                _changed();
+                queue.updateProgress(task, task.completed + 1);
               });
             } catch (error, stack) {
               if (!_valid(task, revision) || failure != null) return;

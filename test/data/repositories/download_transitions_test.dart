@@ -1,0 +1,396 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oho/data/repositories/downloads/queue.dart';
+import 'package:oho/data/repositories/downloads/repository.dart';
+import 'package:oho/data/repositories/sources/repository.dart';
+import 'package:oho/data/services/database/database.dart';
+import 'package:oho/data/services/database/downloads.dart';
+import 'package:oho/data/services/preferences.dart';
+import 'package:oho/domain/chapter.dart';
+import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/download.dart';
+
+const _comic = ComicSummary(sourceId: 'site', id: 'comic', title: 'Comic');
+
+class _Preferences implements PreferencesStore {
+  @override
+  Future<bool?> getBool(String key) async => false;
+  @override
+  Future<String?> getString(String key) async => null;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Chapter implements ChapterContent {
+  _Chapter(this.read);
+  final Future<Uint8List> Function() read;
+  @override
+  int get pageCount => 1;
+  @override
+  String get title => 'Chapter';
+  @override
+  Future<Uint8List> readPage(int index) => read();
+}
+
+class _Sources implements SourceRepository {
+  final requested = <String>[];
+  Future<Uint8List> Function(String)? read;
+  @override
+  Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {
+    requested.add(chapterId);
+    return _Chapter(
+      () async =>
+          read == null ? Uint8List.fromList([1]) : await read!(chapterId),
+    );
+  }
+
+  @override
+  Future<Uint8List?> cover(ComicSummary comic) async => null;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> _until(bool Function() condition) async {
+  final deadline = DateTime.now().add(const Duration(seconds: 5));
+  while (!condition()) {
+    if (DateTime.now().isAfter(deadline)) fail('Condition did not become true');
+    await Future<void>.delayed(const Duration(milliseconds: 1));
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory directory;
+  late AppDatabase database;
+  late _Sources sources;
+  late DownloadRepository repository;
+
+  DownloadRepository createRepository() => DownloadRepository(
+    DownloadQueue(DownloadsStore(database), preferences: _Preferences()),
+    directory,
+    sources: sources,
+    validateImage: (_) async {},
+  );
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('download-transitions-');
+    database = AppDatabase.withExecutor(NativeDatabase.memory());
+    sources = _Sources();
+    repository = createRepository();
+    await repository.initialize(monitorNetwork: false);
+  });
+
+  tearDown(() async {
+    await repository.close();
+    await database.close();
+    await directory.delete(recursive: true);
+  });
+
+  Future<void> enqueue(List<String> ids) => repository.enqueue(_comic, [
+    for (var i = 0; i < ids.length; i++)
+      ChapterInfo(id: ids[i], title: ids[i], order: i),
+  ]);
+
+  test('a rejected pause does not invalidate active work', () async {
+    await enqueue(['one']);
+    final page = Completer<Uint8List>();
+    sources.read = (_) => page.future;
+    repository.updateNetwork(connected: true, wifi: true);
+    await _until(() => repository.tasks.single.content.pageCount == 1);
+    final task = repository.tasks.single;
+    await database.customStatement(
+      "CREATE TRIGGER reject_pause BEFORE UPDATE ON download_tasks "
+      "WHEN NEW.state = 'paused' "
+      "BEGIN SELECT RAISE(ABORT, 'Rejected pause'); END",
+    );
+
+    await expectLater(repository.pause(task.id), throwsA(anything));
+    expect(task.state, DownloadState.downloading);
+    page.complete(Uint8List.fromList([1]));
+    await repository.idle;
+    expect(repository.error, isNull);
+    expect(repository.tasks, isEmpty);
+    expect(repository.chapters.single.chapter.id, 'one');
+  });
+
+  for (final scope in ['queue', 'comic']) {
+    test('rejected $scope pause leaves every task unchanged', () async {
+      await enqueue(['one', 'two']);
+      final tasks = repository.tasks;
+      var notifications = 0;
+      repository.addListener(() => notifications++);
+      await database.customStatement(
+        "CREATE TRIGGER reject_second BEFORE UPDATE ON download_tasks "
+        "WHEN NEW.id = '${tasks.last.id}' AND NEW.state = 'paused' "
+        "BEGIN SELECT RAISE(ABORT, 'Rejected second pause'); END",
+      );
+
+      await expectLater(
+        scope == 'queue'
+            ? repository.pause()
+            : repository.controlComic(_comic.identity, pause: true),
+        throwsA(anything),
+      );
+      expect(tasks.map((task) => task.state), [
+        DownloadState.queued,
+        DownloadState.queued,
+      ]);
+      expect(notifications, 0);
+      expect(repository.error, isNull);
+    });
+  }
+
+  test('rejected bulk resume preserves errors across restart', () async {
+    await enqueue(['one', 'two']);
+    sources.read = (_) async => throw StateError('Source failure');
+    repository.updateNetwork(connected: true, wifi: true);
+    await repository.idle;
+    repository.updateNetwork(connected: false, wifi: false);
+    final tasks = repository.tasks;
+    expect(tasks.every((task) => task.state == DownloadState.failed), isTrue);
+    await database.customStatement(
+      "CREATE TRIGGER reject_resume BEFORE UPDATE ON download_tasks "
+      "WHEN NEW.id = '${tasks.last.id}' AND NEW.state = 'queued' "
+      "BEGIN SELECT RAISE(ABORT, 'Rejected resume'); END",
+    );
+
+    await expectLater(repository.resume(), throwsA(anything));
+    expect(tasks.every((task) => task.state == DownloadState.failed), isTrue);
+    expect(
+      tasks.every((task) => task.error!.contains('Source failure')),
+      isTrue,
+    );
+    await repository.close();
+    repository = createRepository();
+    await repository.initialize(monitorNetwork: false);
+    expect(repository.tasks.length, 2);
+    expect(
+      repository.tasks.every((task) => task.error!.contains('Source failure')),
+      isTrue,
+    );
+  });
+
+  test(
+    'disk exhaustion stops work even when its bulk pause cannot be saved',
+    () async {
+      await enqueue(['one', 'two']);
+      final tasks = repository.tasks;
+      sources.read = (_) async => throw const FileSystemException(
+        'No space',
+        '',
+        OSError('Disk full', 28),
+      );
+      await database.customStatement(
+        "CREATE TRIGGER reject_disk_pause BEFORE UPDATE ON download_tasks "
+        "WHEN NEW.id = '${tasks.last.id}' AND NEW.state = 'paused' "
+        "BEGIN SELECT RAISE(ABORT, 'Cannot save pause'); END",
+      );
+
+      repository.updateNetwork(connected: true, wifi: true);
+      await repository.idle;
+      expect(repository.error, contains('存储空间不足'));
+      expect(tasks.map((task) => task.state), [
+        DownloadState.downloading,
+        DownloadState.queued,
+      ]);
+      expect(sources.requested, ['one']);
+      await database.customStatement('DROP TRIGGER reject_disk_pause');
+      repository.updateNetwork(connected: true, wifi: true);
+      await repository.idle;
+      expect(sources.requested, ['one']);
+      sources.read = (_) async => Uint8List.fromList([1]);
+      await repository.resume();
+      await repository.idle;
+      expect(repository.tasks, isEmpty);
+      expect(repository.chapters.length, 2);
+    },
+  );
+
+  for (final phase in ['metadata', 'publication']) {
+    test(
+      'rejected $phase stops dispatch and preserves reusable checkpoints',
+      () async {
+        await enqueue(['one', 'two']);
+        final task = repository.tasks.first;
+        var pageReads = 0;
+        sources.read = (_) async {
+          pageReads++;
+          return Uint8List.fromList([1]);
+        };
+        await database.customStatement(
+          phase == 'metadata'
+              ? "CREATE TRIGGER reject_write BEFORE UPDATE ON download_tasks "
+                    "WHEN NEW.page_count = 1 "
+                    "BEGIN SELECT RAISE(ABORT, 'Rejected metadata'); END"
+              : "CREATE TRIGGER reject_write BEFORE INSERT ON downloaded_chapters "
+                    "BEGIN SELECT RAISE(ABORT, 'Rejected publication'); END",
+        );
+        repository.updateNetwork(connected: true, wifi: true);
+        await repository.idle;
+
+        expect(task.state, DownloadState.downloading);
+        expect(task.content.pageCount, phase == 'metadata' ? 0 : 1);
+        expect(task.completed, phase == 'metadata' ? 0 : 1);
+        expect(repository.error, isNotNull);
+        expect(repository.chapters, isEmpty);
+        expect(sources.requested, ['one']);
+        expect(pageReads, phase == 'metadata' ? 0 : 1);
+        await database.customStatement('DROP TRIGGER reject_write');
+        repository.updateNetwork(connected: true, wifi: true);
+        await repository.idle;
+        expect(sources.requested, ['one']);
+
+        await repository.resume();
+        await repository.idle;
+        expect(repository.tasks, isEmpty);
+        expect(repository.chapters.length, 2);
+        expect(pageReads, 2);
+      },
+    );
+  }
+
+  test('resuming an absent task cannot release a stopped queue', () async {
+    await enqueue(['one']);
+    await database.customStatement(
+      "CREATE TRIGGER reject_start BEFORE UPDATE ON download_tasks "
+      "WHEN NEW.state = 'downloading' "
+      "BEGIN SELECT RAISE(ABORT, 'Rejected start'); END",
+    );
+    repository.updateNetwork(connected: true, wifi: true);
+    await repository.idle;
+    final error = repository.error;
+    expect(error, isNotNull);
+    await database.customStatement('DROP TRIGGER reject_start');
+
+    await repository.resume('missing');
+    await repository.idle;
+    expect(repository.error, error);
+    expect(sources.requested, isEmpty);
+  });
+
+  test('manual recovery does not strand an interrupted active task', () async {
+    await enqueue(['one', 'two']);
+    await database.customStatement(
+      "CREATE TRIGGER reject_metadata BEFORE UPDATE ON download_tasks "
+      "WHEN NEW.page_count = 1 "
+      "BEGIN SELECT RAISE(ABORT, 'Rejected metadata'); END",
+    );
+    repository.updateNetwork(connected: true, wifi: true);
+    await repository.idle;
+    expect(repository.tasks.first.state, DownloadState.downloading);
+    expect(repository.error, isNotNull);
+    await database.customStatement('DROP TRIGGER reject_metadata');
+
+    await repository.resume(repository.tasks.last.id);
+    await repository.idle;
+    expect(repository.error, isNull);
+    expect(repository.tasks, isEmpty);
+    expect(repository.chapters.length, 2);
+  });
+
+  test('restart does not expose an uncommitted paused task', () async {
+    await enqueue(['one']);
+    await repository.close();
+    await database.customStatement(
+      "CREATE TRIGGER reject_restore BEFORE UPDATE ON download_tasks "
+      "WHEN NEW.state = 'paused' "
+      "BEGIN SELECT RAISE(ABORT, 'Rejected restart normalization'); END",
+    );
+    repository = createRepository();
+
+    await expectLater(
+      repository.initialize(monitorNetwork: false),
+      throwsA(anything),
+    );
+    expect(repository.tasks, isEmpty);
+  });
+
+  test('successful resume clears task errors durably', () async {
+    await enqueue(['one']);
+    sources.read = (_) async => throw StateError('Source failure');
+    repository.updateNetwork(connected: true, wifi: true);
+    await repository.idle;
+    expect(repository.tasks.single.error, isNotNull);
+    repository.updateNetwork(connected: false, wifi: false);
+    await repository.resume();
+    expect(repository.tasks.single.error, isNull);
+
+    await repository.close();
+    repository = createRepository();
+    await repository.initialize(monitorNetwork: false);
+    expect(repository.tasks.single.error, isNull);
+  });
+
+  test(
+    'a rejected failure transition preserves the last committed state',
+    () async {
+      await enqueue(['one', 'two']);
+      final task = repository.tasks.first;
+      sources.read = (_) async => throw StateError('Source failure');
+      await database.customStatement(
+        "CREATE TRIGGER reject_failure BEFORE UPDATE ON download_tasks "
+        "WHEN NEW.state = 'failed' "
+        "BEGIN SELECT RAISE(ABORT, 'Rejected failure state'); END",
+      );
+
+      repository.updateNetwork(connected: true, wifi: true);
+      await repository.idle;
+      expect(task.state, DownloadState.downloading);
+      expect(task.error, isNull);
+      expect(repository.error, isNotNull);
+      expect(sources.requested, ['one']);
+    },
+  );
+
+  test('a rejected start stops dispatch until manual resume', () async {
+    await enqueue(['one', 'two']);
+    final task = repository.tasks.first;
+    await database.customStatement(
+      "CREATE TRIGGER reject_start BEFORE UPDATE ON download_tasks "
+      "WHEN NEW.state = 'downloading' "
+      "BEGIN SELECT RAISE(ABORT, 'Rejected start'); END",
+    );
+    repository.updateNetwork(connected: true, wifi: true);
+    await repository.idle;
+
+    expect(task.state, DownloadState.queued);
+    expect(repository.error, isNotNull);
+    expect(sources.requested, isEmpty);
+    await database.customStatement('DROP TRIGGER reject_start');
+    repository.updateNetwork(connected: true, wifi: true);
+    await repository.idle;
+    expect(sources.requested, isEmpty);
+
+    await repository.resume();
+    await repository.idle;
+    expect(repository.error, isNull);
+    expect(repository.tasks, isEmpty);
+    expect(repository.chapters.length, 2);
+  });
+
+  test(
+    'a rejected pause leaves the live task and notifications unchanged',
+    () async {
+      await enqueue(['one']);
+      final task = repository.tasks.single;
+      var notifications = 0;
+      repository.addListener(() => notifications++);
+      await database.customStatement(
+        "CREATE TRIGGER reject_pause BEFORE UPDATE ON download_tasks "
+        "WHEN NEW.state = 'paused' "
+        "BEGIN SELECT RAISE(ABORT, 'Rejected pause'); END",
+      );
+
+      await expectLater(repository.pause(task.id), throwsA(anything));
+
+      expect(task.state, DownloadState.queued);
+      expect(repository.tasks.single, same(task));
+      expect(notifications, 0);
+      expect(repository.error, isNull);
+    },
+  );
+}

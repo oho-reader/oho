@@ -72,11 +72,12 @@ class DownloadsPage extends ConsumerWidget {
               IconButton(
                 tooltip: '全部继续',
                 onPressed:
-                    tasks.any(
-                      (task) =>
-                          task.state == DownloadState.paused ||
-                          task.state == DownloadState.failed,
-                    )
+                    (downloads.error != null && tasks.isNotEmpty) ||
+                        tasks.any(
+                          (task) =>
+                              task.state == DownloadState.paused ||
+                              task.state == DownloadState.failed,
+                        )
                     ? () => _run(context, () => downloads.controlAll(false))
                     : null,
                 icon: const Icon(Icons.play_arrow),

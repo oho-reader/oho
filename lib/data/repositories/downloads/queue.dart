@@ -5,6 +5,14 @@ import 'package:oho/data/services/preferences.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
 
+/// A durable queue write failed; background work must stop, not retry it.
+class DownloadPersistenceException implements Exception {
+  const DownloadPersistenceException(this.cause);
+  final Object cause;
+  @override
+  String toString() => 'Unable to persist download queue: $cause';
+}
+
 // Body image URLs are not persisted: sources resolve them again on resume.
 /// Single owner of the queue, offline metadata and observable download state.
 class DownloadQueue extends ChangeNotifier {
@@ -26,12 +34,16 @@ class DownloadQueue extends ChangeNotifier {
   String? error;
   List<DownloadTask> get tasks => List.unmodifiable(_queue);
   List<ChapterDownloadInfo> get chapters => List.unmodifiable(_published);
-  void addTask(DownloadTask task) {
+  void _validateNewTask(DownloadTask task) {
     if (_queue.any(
       (item) => item.content.key == task.content.key || item.id == task.id,
     )) {
       throw ArgumentError('重复的下载任务');
     }
+  }
+
+  void _insertTask(DownloadTask task) {
+    _validateNewTask(task);
     final last = _queue.lastIndexWhere(
       (item) =>
           item.content.comic.identity.key == task.content.comic.identity.key,
@@ -39,24 +51,44 @@ class DownloadQueue extends ChangeNotifier {
     _queue.insert(last < 0 ? _queue.length : last + 1, task);
   }
 
-  void discardChapters(Set<String> ids) =>
+  void _discardChapters(Set<String> ids) =>
       _published.removeWhere((c) => ids.contains(c.id));
-  void updateTask(
+  Future<void> _persist(Future<void> Function() write) async {
+    try {
+      await write();
+    } catch (error, stack) {
+      Error.throwWithStackTrace(DownloadPersistenceException(error), stack);
+    }
+  }
+
+  Future<void> updateTask(
     DownloadTask task, {
     ChapterDownloadInfo? content,
     DownloadState? state,
     int? completed,
     String? error,
     bool clearError = false,
-  }) {
+  }) async {
     if (!_queue.contains(task)) throw StateError('下载任务不在队列中');
-    final count = content?.pageCount ?? task.content.pageCount;
-    if (completed != null && (completed < 0 || completed > count)) {
-      throw ArgumentError('无效的下载进度');
-    }
+    RangeError.checkValueInInterval(
+      completed ?? task.completed,
+      0,
+      content?.pageCount ?? task.content.pageCount,
+    );
     if (content != null && content.id != task.id) {
       throw ArgumentError('下载标识不可更改');
     }
+    await _persist(
+      () => _repository.saveTask(
+        _record(
+          task,
+          content: content,
+          state: state,
+          error: error,
+          clearError: clearError,
+        ),
+      ),
+    );
     task.update(
       content: content,
       state: state,
@@ -64,6 +96,15 @@ class DownloadQueue extends ChangeNotifier {
       error: error,
       clearError: clearError,
     );
+    changed();
+  }
+
+  /// The checkpoint files, not the task row, make page progress durable.
+  void updateProgress(DownloadTask task, int completed) {
+    if (!_queue.contains(task)) throw StateError('下载任务不在队列中');
+    RangeError.checkValueInInterval(completed, 0, task.content.pageCount);
+    task.update(completed: completed);
+    changed();
   }
 
   bool get networkAllowed => connected && (!wifiOnly || wifi);
@@ -95,21 +136,25 @@ class DownloadQueue extends ChangeNotifier {
 
   Future<void> restore() async {
     await reloadPreferences();
-    _published.clear();
-    _queue.clear();
-    for (final row in await _repository.chapters()) {
-      _published.add(
+    final chapters = [
+      for (final row in await _repository.chapters())
         ChapterDownloadInfo.decode(row.id, row.metadata, row.pageCount),
-      );
-    }
-    for (final row in await _repository.tasks()) {
-      addTask(
+    ];
+    final tasks = [
+      for (final row in await _repository.tasks())
         DownloadTask(
           ChapterDownloadInfo.decode(row.id, row.metadata, row.pageCount),
           DownloadState.paused,
           row.error,
         ),
-      );
+    ];
+    await _persist(() => _repository.saveTasks(tasks.map(_record).toList()));
+    _published
+      ..clear()
+      ..addAll(chapters);
+    _queue.clear();
+    for (final task in tasks) {
+      _insertTask(task);
     }
   }
 
@@ -124,13 +169,46 @@ class DownloadQueue extends ChangeNotifier {
     _concurrency = value;
   }
 
-  db.DownloadTaskRecord _record(DownloadTask task) => db.DownloadTaskRecord(
+  db.DownloadTaskRecord _record(
+    DownloadTask task, {
+    ChapterDownloadInfo? content,
+    DownloadState? state,
+    String? error,
+    bool clearError = false,
+  }) => db.DownloadTaskRecord(
     id: task.id,
-    metadata: task.content.metadata,
-    state: task.state.name,
-    pageCount: task.content.pageCount,
-    error: task.error,
+    metadata: (content ?? task.content).metadata,
+    state: (state ?? task.state).name,
+    pageCount: (content ?? task.content).pageCount,
+    error: error ?? (clearError ? null : task.error),
   );
+
+  /// Keep live task identities stable, but expose changes only after commit.
+  Future<List<DownloadTask>> control(
+    bool pause,
+    bool Function(DownloadTask) matches,
+  ) async {
+    final tasks = _queue.where((task) {
+      final running =
+          task.state == DownloadState.downloading ||
+          task.state == DownloadState.queued;
+      return matches(task) && (pause == running || (!pause && error != null));
+    }).toList();
+    if (tasks.isEmpty) return tasks;
+    final state = pause ? DownloadState.paused : DownloadState.queued;
+    await _persist(
+      () => _repository.saveTasks([
+        for (final task in tasks)
+          _record(task, state: state, clearError: !pause),
+      ]),
+    );
+    for (final task in tasks) {
+      task.update(state: state, clearError: !pause);
+    }
+    if (!pause) error = null;
+    changed();
+    return tasks;
+  }
 
   Future<void> reorder(List<DownloadTask> tasks) async {
     if (tasks.length != _queue.length ||
@@ -138,15 +216,16 @@ class DownloadQueue extends ChangeNotifier {
         !tasks.every(_queue.contains)) {
       throw ArgumentError('Invalid download queue order');
     }
-    await _repository.reorderTasks(tasks.map(_record).toList());
+    await _persist(() => _repository.reorderTasks(tasks.map(_record).toList()));
     _queue
       ..clear()
       ..addAll(tasks);
   }
 
-  Future<void> saveTask(DownloadTask task) async {
-    await _repository.saveTask(_record(task));
-    if (!_queue.contains(task)) addTask(task);
+  Future<void> addTask(DownloadTask task) async {
+    _validateNewTask(task);
+    await _persist(() => _repository.saveTask(_record(task)));
+    _insertTask(task);
   }
 
   Future<void> removeTask(String id) async {
@@ -156,16 +235,18 @@ class DownloadQueue extends ChangeNotifier {
 
   Future<void> removeChapters(Set<String> ids) async {
     await _repository.removeChapters(ids);
-    discardChapters(ids);
+    _discardChapters(ids);
   }
 
   Future<void> publish(ChapterDownloadInfo content) async {
     if (content.pageCount <= 0) throw ArgumentError('章节没有图片');
-    await _repository.publish(
-      db.DownloadedChapterRecord(
-        id: content.id,
-        metadata: content.metadata,
-        pageCount: content.pageCount,
+    await _persist(
+      () => _repository.publish(
+        db.DownloadedChapterRecord(
+          id: content.id,
+          metadata: content.metadata,
+          pageCount: content.pageCount,
+        ),
       ),
     );
     _published.add(content);

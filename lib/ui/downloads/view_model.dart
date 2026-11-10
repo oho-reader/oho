@@ -57,18 +57,12 @@ class DownloadsViewModel extends ChangeNotifier {
     pending = {for (final task in tasks) task.id: task};
   }
 
-  Future<void> controlAll(bool pause) async {
-    for (final task in List<DownloadTask>.of(tasks)) {
-      if (pause &&
-          (task.state == DownloadState.queued ||
-              task.state == DownloadState.downloading)) {
-        await repository.pause(task.id);
-      } else if (!pause &&
-          (task.state == DownloadState.paused ||
-              task.state == DownloadState.failed)) {
-        await repository.resume(task.id);
-      }
+  Future<void> controlAll(bool pause) {
+    final scope = comic;
+    if (scope != null) {
+      return repository.controlComic(scope.identity, pause: pause);
     }
+    return pause ? repository.pause() : repository.resume();
   }
 
   DownloadProgress progress(Iterable<ChapterDownloadInfo> contents) =>

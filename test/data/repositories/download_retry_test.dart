@@ -24,6 +24,8 @@ class _Preferences implements PreferencesStore {
   @override
   Future<String?> getString(String key) async => null;
   @override
+  Future<void> setString(String key, String value) async {}
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
@@ -40,9 +42,13 @@ class _Chapter implements ChapterContent {
 
 class _Sources implements SourceRepository {
   late ChapterContent content;
+  final requested = <String>[];
   @override
-  Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async =>
-      content;
+  Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {
+    requested.add(chapterId);
+    return content;
+  }
+
   @override
   Future<Uint8List?> cover(ComicSummary comic) async => null;
   @override
@@ -106,6 +112,38 @@ void main() {
     await repository.enqueue(_comic, [_chapter]);
   }
 
+  test(
+    'changed chapter metadata publishes matching checkpoint progress',
+    () async {
+      final pending = Completer<Uint8List>();
+      await start(
+        3,
+        (index) async =>
+            index == 2 ? await pending.future : Uint8List.fromList([index]),
+      );
+      await _until(
+        () => repository.tasks.single.completed == 2 && reads.length == 3,
+      );
+      await repository.pause();
+      pending.complete(Uint8List.fromList([2]));
+      await repository.idle;
+      sources.content = _Chapter(1, (_) async => Uint8List.fromList([1]));
+      final invalidProgress = <int>[];
+      repository.addListener(() {
+        for (final task in repository.tasks) {
+          if (task.completed > task.content.pageCount) {
+            invalidProgress.add(task.completed);
+          }
+        }
+      });
+
+      await repository.resume();
+      await repository.idle;
+      expect(invalidProgress, isEmpty);
+      expect(repository.chapters.single.pageCount, 1);
+    },
+  );
+
   test('503 blocks new work, drains active reads and stays serial', () async {
     final pending = List.generate(8, (_) => Completer<Uint8List>());
     var first = true;
@@ -136,6 +174,51 @@ void main() {
     expect(repository.tasks, isEmpty);
     expect(repository.chapters.single.pageCount, 8);
   });
+
+  test(
+    '503 throttling survives reorder and an in-flight concurrency change',
+    () async {
+      await repository.setConcurrency(3);
+      final pending = List.generate(4, (_) => Completer<Uint8List>());
+      var first = true;
+      await start(4, (index) {
+        if (index == 0 && first) {
+          first = false;
+          return Future.error(ImageHttpException(503));
+        }
+        return pending[index].future;
+      });
+      await _until(() => timers.length == 1 && reads.length == 3);
+      sources.content = _Chapter(1, (_) async => Uint8List.fromList([1]));
+      await repository.enqueue(_comic, [
+        const ChapterInfo(id: 'next', title: 'Next', order: 1),
+        const ChapterInfo(id: 'last', title: 'Last', order: 2),
+      ]);
+      final tasks = repository.tasks;
+      await repository.reorderChapters(_comic.identity, [
+        tasks[2].id,
+        tasks[1].id,
+        tasks[0].id,
+      ]);
+      await repository.setConcurrency(2);
+      pending[1].complete(Uint8List.fromList([1]));
+      pending[2].complete(Uint8List.fromList([2]));
+      await _until(() => tasks.first.completed == 2);
+      expect(reads, [0, 1, 2]);
+      expect(sources.requested, ['chapter']);
+      timers.single.complete();
+      await _until(() => reads.length == 4);
+      expect(reads.last, 0);
+      pending[0].complete(Uint8List.fromList([0]));
+      await _until(() => reads.length == 5);
+      expect(reads.last, 3);
+      pending[3].complete(Uint8List.fromList([3]));
+      await repository.idle;
+      expect(repository.concurrency, 2);
+      expect(sources.requested, ['chapter', 'last', 'next']);
+      expect(repository.chapters.length, 3);
+    },
+  );
 
   test('503 retries five times with exponential backoff then fails', () async {
     await start(1, (_) async => throw ImageHttpException(503));
