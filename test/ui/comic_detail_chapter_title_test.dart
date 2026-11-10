@@ -8,9 +8,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/comics/chapter_directory.dart';
 import 'package:oho/data/repositories/comics/repository.dart';
+import 'package:oho/data/repositories/downloads/repository.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/download.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/reader.dart';
+import 'package:oho/domain/source.dart';
 import 'package:oho/ui/comic_detail/page.dart';
 import 'package:oho/ui/reader/page.dart';
 import 'package:oho/ui/reader/preferences.dart';
@@ -35,7 +38,24 @@ class _ReaderSettings extends ReaderPreferencesNotifier {
   ReaderSettings build() => const ReaderSettings();
 }
 
+class _OfflineDownloads implements DownloadRepository {
+  @override
+  ChapterDirectory directory(ComicIdentity comic) => _Comics().directory(comic);
+
+  @override
+  List<ChapterDownloadInfo> forComic(ComicIdentity comic) => [];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _Comics extends ComicRepository {
+  _Comics({this.offline = false});
+  final bool offline;
+
+  @override
+  DownloadRepository? get downloads => offline ? _OfflineDownloads() : null;
+
   @override
   Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {
     if (chapterId != 'short') throw StateError('Unexpected chapter');
@@ -46,7 +66,13 @@ class _Comics extends ComicRepository {
   Future<ComicDetails> details(
     ComicSummary summary, {
     ComicDetails? previousDetails,
-  }) async => ComicDetails(summary);
+  }) async => ComicDetails(
+    summary,
+    offline: offline,
+    sourceError: offline
+        ? const SourceException('networkError', 'Long internal error')
+        : null,
+  );
 
   @override
   ChapterDirectory directory(ComicIdentity comic, {bool gallery = false}) =>
@@ -61,11 +87,11 @@ class _Comics extends ComicRepository {
       );
 }
 
-Future<void> _mount(WidgetTester tester) async {
+Future<void> _mount(WidgetTester tester, {bool offline = false}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        comicsProvider.overrideWithValue(_Comics()),
+        comicsProvider.overrideWithValue(_Comics(offline: offline)),
         readerSettingsProvider.overrideWith(_ReaderSettings.new),
       ],
       child: const MaterialApp(home: ComicDetailPage(summary: _comic)),
@@ -79,6 +105,16 @@ Finder _titleParagraphs(String title) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('offline details show concise status with a retry action', (
+    tester,
+  ) async {
+    await _mount(tester, offline: true);
+    expect(find.text('当前为离线内容'), findsOneWidget);
+    expect(find.text('仅显示已下载内容'), findsOneWidget);
+    expect(find.textContaining('internal'), findsNothing);
+    expect(find.byTooltip('重试在线加载'), findsOneWidget);
+  });
+
   testWidgets('short chapter titles also support long press', (tester) async {
     await _mount(tester);
     await tester.longPress(find.byKey(const ValueKey('short')));

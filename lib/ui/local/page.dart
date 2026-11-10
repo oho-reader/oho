@@ -176,7 +176,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
           loading:
               error == null &&
               (comics.isLoading || ref.watch(comicAnnotationsProvider).loading),
-          error: error == null ? null : '无法加载本地漫画或收藏进度：$error',
+          error: error == null ? null : '无法加载本地漫画',
           onRetry: () {
             ref.read(localViewModelProvider.notifier).retry();
             ref.invalidate(downloadedChaptersProvider);

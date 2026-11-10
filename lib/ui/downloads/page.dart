@@ -27,10 +27,10 @@ class DownloadsPage extends ConsumerWidget {
   ) async {
     try {
       await action();
-    } catch (error) {
+    } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('操作失败：$error')));
+            .showSnackBar(const SnackBar(content: Text('操作失败，请重试')));
       }
     }
   }
@@ -59,16 +59,26 @@ class DownloadsPage extends ConsumerWidget {
             actions: [
               IconButton(
                 tooltip: '全部暂停',
-                onPressed: tasks.isEmpty
-                    ? null
-                    : () => _run(context, () => downloads.controlAll(true)),
+                onPressed:
+                    tasks.any(
+                      (task) =>
+                          task.state == DownloadState.queued ||
+                          task.state == DownloadState.downloading,
+                    )
+                    ? () => _run(context, () => downloads.controlAll(true))
+                    : null,
                 icon: const Icon(Icons.pause),
               ),
               IconButton(
                 tooltip: '全部继续',
-                onPressed: tasks.isEmpty
-                    ? null
-                    : () => _run(context, () => downloads.controlAll(false)),
+                onPressed:
+                    tasks.any(
+                      (task) =>
+                          task.state == DownloadState.paused ||
+                          task.state == DownloadState.failed,
+                    )
+                    ? () => _run(context, () => downloads.controlAll(false))
+                    : null,
                 icon: const Icon(Icons.play_arrow),
               ),
             ],

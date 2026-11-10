@@ -74,9 +74,13 @@ class DownloadsViewModel extends ChangeNotifier {
 
   Future<void> controlAll(bool pause) async {
     for (final task in List<DownloadTask>.of(tasks)) {
-      if (pause) {
+      if (pause &&
+          (task.state == DownloadState.queued ||
+              task.state == DownloadState.downloading)) {
         await repository.pause(task.id);
-      } else {
+      } else if (!pause &&
+          (task.state == DownloadState.paused ||
+              task.state == DownloadState.failed)) {
         await repository.resume(task.id);
       }
     }

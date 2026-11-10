@@ -11,7 +11,8 @@ Future<int?> showFavoriteListEditor(
   context: context,
   builder: (_) => FolderNameDialog<int>(
     initialName: list?.name,
-    formatError: (error) => '保存失败：$error',
+    formatError: (error) =>
+        error is ArgumentError ? error.message.toString() : '保存失败',
     onSave: (name) => saveFavoriteList(store, list, name),
   ),
 );
@@ -63,7 +64,7 @@ class _FolderNameDialogState<T> extends State<FolderNameDialog<T>> {
       if (mounted) Navigator.pop(context, result);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = widget.formatError?.call(error) ?? '$error');
+        setState(() => _error = widget.formatError?.call(error) ?? '保存失败');
       }
     } finally {
       if (mounted) setState(() => _saving = false);

@@ -62,7 +62,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       loading:
           error == null &&
           (content.isLoading || history.isLoading || annotations.loading),
-      error: error == null ? null : '无法加载历史：$error',
+      error: error == null ? null : '无法加载历史',
       onRetry: () {
         ref.invalidate(localComicsProvider);
         ref.invalidate(readingContentProvider);

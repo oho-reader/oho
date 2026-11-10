@@ -36,10 +36,10 @@ class _FavoriteFolderDrawerState extends ConsumerState<FavoriteFolderDrawer> {
     setState(() => busy = true);
     try {
       await action();
-    } catch (error) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('操作失败：$error')));
+            .showSnackBar(const SnackBar(content: Text('操作失败')));
       }
     } finally {
       if (mounted) setState(() => busy = false);

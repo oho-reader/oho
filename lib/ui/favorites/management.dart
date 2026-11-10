@@ -58,8 +58,8 @@ class _FavoriteOrderPageState extends State<FavoriteOrderPage> {
     try {
       await widget.onSave(order);
       if (mounted) Navigator.pop(context);
-    } catch (e) {
-      if (mounted) setState(() => error = '$e');
+    } catch (_) {
+      if (mounted) setState(() => error = '排序保存失败');
     } finally {
       if (mounted) setState(() => busy = false);
     }

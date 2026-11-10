@@ -62,8 +62,8 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     setState(() => _busy = true);
     try {
       await action();
-    } catch (error) {
-      _message('操作失败：$error');
+    } catch (_) {
+      _message('操作失败');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

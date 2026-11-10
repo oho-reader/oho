@@ -58,15 +58,6 @@ class _BackupContentState extends ConsumerState<BackupContent> {
   Future<void> _export(BackupKind kind, {bool selected = false}) async {
     setState(() => _selecting = true);
     try {
-      if (await showConfirmationDialog(
-            context,
-            title: kind == BackupKind.app ? '导出 App 数据' : '导出本地收藏',
-            confirmLabel: '继续',
-          ) !=
-          true) {
-        return;
-      }
-      if (!mounted) return;
       final bytes = await ref
           .read(backupViewModelProvider.notifier)
           .export(
@@ -87,8 +78,17 @@ class _BackupContentState extends ConsumerState<BackupContent> {
         dialogTitle: '保存备份',
       );
       if (saved != null) _message('备份已导出');
-    } catch (error) {
-      _message('导出失败：$error');
+    } catch (error, stack) {
+      ref
+          .read(appLogProvider)
+          .record(
+            LogLevel.error,
+            'backup',
+            'export_failed',
+            error: error,
+            stack: stack,
+          );
+      _message('导出失败');
     } finally {
       if (mounted) setState(() => _selecting = false);
     }

@@ -5,10 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
+import 'package:oho/data/repositories/backup.dart';
 import 'package:oho/data/services/backup_archive.dart';
 import 'package:oho/data/services/database/database.dart';
 import 'package:oho/data/services/preferences.dart';
 import 'package:oho/ui/backup/page.dart';
+import 'package:oho/ui/backup/view_model.dart';
 
 class _Preferences implements PreferencesStore {
   @override
@@ -37,6 +39,25 @@ final class _BackupFile extends PlatformFile {
 class _Picker extends FilePickerPlatform {
   _Picker(this.file);
   final PlatformFile file;
+  int saves = 0;
+  Uint8List? savedBytes;
+
+  @override
+  Future<Uri?> saveFile({
+    required String fileName,
+    required Uint8List bytes,
+    String mimeType = 'application/octet-stream',
+    String? dialogTitle,
+    String? initialDirectory,
+    Function(FilePickerStatus)? onFileSaving,
+    WindowsOptions windowsOptions = const WindowsOptions(),
+    LinuxOptions linuxOptions = const LinuxOptions(),
+    WebOptions webOptions = const WebOptions(),
+  }) async {
+    saves++;
+    savedBytes = bytes;
+    return Uri.parse('file:///backup.ohofavorites');
+  }
 
   @override
   Future<PlatformFile?> pickFile({
@@ -76,7 +97,37 @@ Uint8List _backupBytes(bool favorites) => BackupArchive.encode({
   'preferences': <String, Object?>{},
 });
 
+class _ExportModel extends BackupViewModel {
+  @override
+  Future<Uint8List> export(
+    BackupKind kind, {
+    Set<String>? comicKeys,
+    Set<int>? listIds,
+  }) async => _backupBytes(true);
+}
+
 void main() {
+  testWidgets('export opens the save picker without a redundant confirmation', (
+    tester,
+  ) async {
+    final originalPicker = FilePickerPlatform.instance;
+    addTearDown(() => FilePickerPlatform.instance = originalPicker);
+    final picker = _Picker(_BackupFile('unused', Uint8List(0)));
+    FilePickerPlatform.instance = picker;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [backupViewModelProvider.overrideWith(_ExportModel.new)],
+        child: const MaterialApp(home: BackupPage(favoritesOnly: true)),
+      ),
+    );
+    await tester.tap(find.text('导出全部本地收藏'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(picker.saves, 1);
+    expect(picker.savedBytes, isNotEmpty);
+    expect(find.text('备份已导出'), findsOneWidget);
+  });
+
   for (final favorites in [false, true]) {
     for (final contents in ['valid', 'wrongKind', 'invalid']) {
       testWidgets('imports custom-extension backup ($favorites, $contents)', (

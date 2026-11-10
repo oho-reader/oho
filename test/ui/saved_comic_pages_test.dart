@@ -139,7 +139,8 @@ void main() {
         await mount(tester);
         comics.addError(StateError('Unavailable'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('Unavailable'), findsOneWidget);
+        expect(find.text(history ? '无法加载历史' : '无法加载稍后再看'), findsOneWidget);
+        expect(find.textContaining('Unavailable'), findsNothing);
         await tester.tap(find.text('重试'));
         await tester.pump();
         await tester.pump();

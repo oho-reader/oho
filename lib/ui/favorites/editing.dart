@@ -8,10 +8,8 @@ import 'package:oho/data/repositories/favorites.dart';
 import 'package:oho/data/repositories/sources/repository.dart';
 import 'package:oho/domain/favorites.dart';
 import 'package:oho/ui/favorites/management.dart';
-import 'package:oho/ui/favorites/single_membership.dart';
 import 'package:oho/ui/favorites/dialogs.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
-import 'package:oho/ui/core/feedback/page_error.dart';
 
 Future<bool> openAddToFavorites(
   BuildContext context,
@@ -96,7 +94,13 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
   }
 
   Future<void> _save(Set<int>? ids) async {
-    if (await _viewModel.save(ids) && mounted) Navigator.pop(context, true);
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await _viewModel.save(ids) || !mounted) return;
+    final error = _viewModel.error;
+    Navigator.pop(context, _viewModel.changed);
+    if (error != null) {
+      messenger.showSnackBar(SnackBar(content: Text(error)));
+    }
   }
 
   Future<void> _create() async {
@@ -141,50 +145,30 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
       ),
     if (_viewModel.networkLoading)
       const Padding(
-        padding: EdgeInsets.all(24),
+        padding: EdgeInsets.all(16),
         child: Center(child: CircularProgressIndicator()),
+      )
+    else if (_viewModel.networkError != null)
+      Center(
+        child: IconButton(
+          tooltip: '重试加载网络收藏',
+          onPressed: _viewModel.saving ? null : _viewModel.loadNetwork,
+          icon: const Icon(Icons.refresh),
+        ),
       ),
-    if (_viewModel.networkError != null)
-      PageError(
-        message: _viewModel.networkError!,
-        onRetry: _viewModel.loadNetwork,
-      ),
-    if (_viewModel.networkReady && _viewModel.network?.singleMembership == true)
-      SingleMembershipEditor(
-        service: _viewModel.network!,
-        items: widget.items,
-        folders: _viewModel.folders,
-        enabled:
-            !_viewModel.saving &&
-            _viewModel.networkReady &&
-            !_viewModel.networkLoading,
-        onBusy: (busy) {
-          if (mounted) setState(() => _viewModel.saving = busy);
-        },
-        onChanged: () {
-          if (mounted) setState(() => _viewModel.changed = true);
-        },
-      ),
-    if (_viewModel.networkReady && _viewModel.network?.singleMembership != true)
+    if (_viewModel.networkReady && !_viewModel.networkLoading)
       for (final folder in _viewModel.folders)
         CheckboxListTile(
           controlAffinity: ListTileControlAffinity.trailing,
           title: Text(folder.name),
-          value: _viewModel.selectedNetwork.contains(folder.id),
-          onChanged:
-              _viewModel.saving ||
-                  _viewModel.networkLoading ||
-                  !_viewModel.networkReady ||
-                  !folder.capabilities.contains('add') ||
-                  _viewModel.savedNetwork.contains(folder.id)
-              ? null
-              : (value) => setState(() {
-                  if (value == true) {
-                    _viewModel.selectedNetwork.add(folder.id);
-                  } else {
-                    _viewModel.selectedNetwork.remove(folder.id);
-                  }
-                }),
+          tristate: true,
+          value: _viewModel.networkSelection(folder.id),
+          onChanged: _viewModel.canSelectNetwork(folder)
+              ? (_) => _viewModel.selectNetwork(
+                  folder,
+                  _viewModel.nextNetworkSelection(folder),
+                )
+              : null,
         ),
   ];
 
@@ -201,11 +185,8 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
       final canSave =
           !_viewModel.saving &&
           ((localReady && (widget.editing || selected.isNotEmpty)) ||
-              (_viewModel.networkReady &&
-                  _viewModel.network?.singleMembership != true &&
-                  _viewModel.selectedNetwork.isNotEmpty) ||
-              _viewModel.changed);
-      final pageError = _viewModel.error ?? snapshot.error;
+              _viewModel.hasNetworkEdits);
+      final pageError = snapshot.error;
       return PopScope(
         canPop: !_viewModel.saving,
         child: Scaffold(
@@ -214,9 +195,7 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
             loading:
                 _viewModel.saving || (!snapshot.hasData && !snapshot.hasError),
             error: pageError,
-            onRetry: _viewModel.error != null
-                ? () => setState(() => _viewModel.error = null)
-                : snapshot.hasError
+            onRetry: snapshot.hasError
                 ? () => setState(() => _stream = widget.store.watch())
                 : null,
             child: Column(
@@ -264,10 +243,7 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
                           child: OutlinedButton(
                             onPressed: _viewModel.saving
                                 ? null
-                                : () => Navigator.pop(
-                                    context,
-                                    _viewModel.changed,
-                                  ),
+                                : () => Navigator.pop(context, false),
                             child: const Text('取消'),
                           ),
                         ),
@@ -283,14 +259,7 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
                                         : null,
                                   )
                                 : null,
-                            child: Text(
-                              _viewModel.network?.singleMembership == true &&
-                                      _viewModel.changed
-                                  ? '完成'
-                                  : widget.editing
-                                  ? '保存'
-                                  : '添加',
-                            ),
+                            child: const Text('保存'),
                           ),
                         ),
                       ],
