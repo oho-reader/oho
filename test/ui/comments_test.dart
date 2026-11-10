@@ -9,6 +9,9 @@ import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/comics/repository.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/ui/comic_detail/comments.dart';
+import 'package:oho/data/repositories/preferences/comment_filters.dart';
+
+import '../helpers/memory_preferences.dart';
 
 const _comic = ComicIdentity('site', 'comic');
 final _pixel = image.encodePng(image.Image(width: 1, height: 1));
@@ -58,10 +61,16 @@ Future<void> _mount(
   WidgetTester tester,
   _CommentRepository repository, {
   ComicComment? parent,
+  CommentFilterPreferences? filters,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [comicsProvider.overrideWithValue(repository)],
+      overrides: [
+        comicsProvider.overrideWithValue(repository),
+        preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+        if (filters != null)
+          commentFilterPreferencesProvider.overrideWith((ref) async => filters),
+      ],
       child: MaterialApp(
         home: CommentsPage(comic: _comic, parent: parent),
       ),
@@ -104,6 +113,34 @@ void _expectAligned(WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('immediately filters loaded replies and their parent body', (
+    tester,
+  ) async {
+    final filters = CommentFilterPreferences(store: MemoryPreferences());
+    addTearDown(filters.dispose);
+    final repository = _CommentRepository();
+    await _mount(
+      tester,
+      repository,
+      filters: filters,
+      parent: ComicComment({
+        'id': 'parent',
+        'author': 'Parent author',
+        'content': 'Parent body',
+      }),
+    );
+    await filters.add('body');
+    await tester.pumpAndSettle();
+    expect(find.text('First body'), findsNothing);
+    expect(find.text('Second body'), findsNothing);
+    expect(find.text('Parent body'), findsNothing);
+    await filters.remove(0);
+    await tester.pumpAndSettle();
+    expect(find.text('First body'), findsOneWidget);
+    expect(find.text('Parent body'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('reserves aligned avatar slots while loading and after success', (
     tester,
   ) async {

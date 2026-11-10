@@ -4,15 +4,20 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/comics/repository.dart';
+import 'package:oho/data/repositories/preferences/comment_filters.dart';
 import 'package:oho/domain/comic.dart';
 
 final commentsViewModelProvider = Provider.autoDispose
     .family<CommentsViewModel, ComicIdentity>((ref, comic) {
-      final controller = CommentsViewModel(ref.watch(comicsProvider), comic);
+      final controller = CommentsViewModel(
+        ref.watch(comicsProvider),
+        comic,
+        filters: ref.watch(commentFilterPreferencesProvider.future),
+      );
       ref.onDispose(controller.dispose);
       unawaited(controller.loadNext());
       return controller;
-    }, dependencies: [comicsProvider]);
+    }, dependencies: [comicsProvider, commentFilterPreferencesProvider]);
 
 final commentRepliesViewModelProvider = Provider.autoDispose
     .family<CommentsViewModel, (ComicIdentity, String)>((ref, key) {
@@ -20,54 +25,83 @@ final commentRepliesViewModelProvider = Provider.autoDispose
         ref.watch(comicsProvider),
         key.$1,
         commentId: key.$2,
+        filters: ref.watch(commentFilterPreferencesProvider.future),
       );
       ref.onDispose(controller.dispose);
       unawaited(controller.loadNext());
       return controller;
-    }, dependencies: [comicsProvider]);
+    }, dependencies: [comicsProvider, commentFilterPreferencesProvider]);
 
 class CommentsViewModel extends ChangeNotifier {
-  CommentsViewModel(this.catalog, this.comic, {this.commentId});
+  CommentsViewModel(
+    this.catalog,
+    this.comic, {
+    this.commentId,
+    required Future<CommentFilterPreferences> filters,
+  }) : _filtersFuture = filters;
+
+  final Future<CommentFilterPreferences> _filtersFuture;
+  CommentFilterPreferences? _filters;
   final ComicRepository catalog;
   final ComicIdentity comic;
   final String? commentId;
   bool canReadReplies = false;
-  List<ComicComment>? items;
+  List<ComicComment>? _items;
   int page = 0;
   int? totalPages;
   bool loading = false;
   Object? error;
   bool _disposed = false;
 
+  List<ComicComment>? get items =>
+      _items?.where((item) => !hides(item)).toList();
+
+  bool hides(ComicComment comment) => _filters?.hides(comment.content) ?? false;
   bool get hasMore => totalPages == null || page < totalPages!;
+
+  void _filtersChanged() {
+    if (_disposed) return;
+    notifyListeners();
+    if (items?.isEmpty == true && hasMore && error == null) {
+      unawaited(loadNext());
+    }
+  }
 
   Future<void> loadNext() => _load();
 
   Future<void> _load({bool refresh = false}) async {
     if (_disposed || loading || (!refresh && !hasMore)) return;
-    final target = refresh ? 1 : page + 1;
     error = null;
     loading = true;
     if (refresh) {
-      items = null;
+      _items = null;
       page = 0;
       totalPages = null;
     }
     notifyListeners();
     try {
-      final result = commentId == null
-          ? await catalog.comments(comic, target)
-          : await catalog.comments(comic, target, commentId: commentId);
+      final filters = await _filtersFuture;
       if (_disposed) return;
-      canReadReplies = result.canReadReplies;
-      final ids = items?.map((item) => item.id).toSet() ?? <String>{};
-      items = [
-        ...?items,
-        for (final item in result.items)
-          if (ids.add(item.id)) item,
-      ];
-      page = target;
-      totalPages = result.totalPages;
+      if (_filters == null) {
+        _filters = filters;
+        filters.addListener(_filtersChanged);
+      }
+      do {
+        final target = page + 1;
+        final result = commentId == null
+            ? await catalog.comments(comic, target)
+            : await catalog.comments(comic, target, commentId: commentId);
+        if (_disposed) return;
+        canReadReplies = result.canReadReplies;
+        final ids = _items?.map((item) => item.id).toSet() ?? <String>{};
+        _items = [
+          ...?_items,
+          for (final item in result.items)
+            if (ids.add(item.id)) item,
+        ];
+        page = target;
+        totalPages = result.totalPages;
+      } while (items!.isEmpty && hasMore);
     } catch (failure) {
       if (!_disposed) error = failure;
     } finally {
@@ -83,6 +117,7 @@ class CommentsViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _filters?.removeListener(_filtersChanged);
     super.dispose();
   }
 }

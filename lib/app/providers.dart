@@ -18,6 +18,7 @@ import 'package:oho/data/repositories/history.dart';
 import 'package:oho/data/repositories/local_comics.dart';
 import 'package:oho/data/repositories/preferences/categories.dart';
 import 'package:oho/data/repositories/preferences/comic_cards.dart';
+import 'package:oho/data/repositories/preferences/comment_filters.dart';
 import 'package:oho/data/repositories/preferences/explore.dart';
 import 'package:oho/data/repositories/preferences/home.dart';
 import 'package:oho/data/repositories/preferences/reader.dart';
@@ -108,6 +109,19 @@ final searchFilterPreferencesProvider = FutureProvider<SearchFilterPreferences>(
     return model;
   },
 );
+
+final commentFilterPreferencesProvider =
+    FutureProvider<CommentFilterPreferences>((ref) async {
+      final model = await CommentFilterPreferences.load(
+        ref.watch(preferencesStoreProvider),
+      );
+      if (!ref.mounted) {
+        model.dispose();
+        throw StateError('Comment settings provider was disposed');
+      }
+      ref.onDispose(model.dispose);
+      return model;
+    });
 
 final preferencesStoreProvider = Provider<PreferencesStore>(
   (ref) => PreferencesStore(),

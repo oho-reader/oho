@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/ui/settings/categories.dart';
+import 'package:oho/ui/settings/comment_filters.dart';
 import 'package:oho/ui/settings/explore.dart';
 import 'package:oho/ui/settings/search_filters.dart';
 import 'package:oho/ui/settings/search_sources.dart';
@@ -47,6 +48,16 @@ class BrowsingSettingsPage extends ConsumerWidget {
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
                 builder: (_) => const SearchFilterSettingsPage(),
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.comments_disabled_outlined),
+            title: const Text('评论过滤'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => const CommentFilterSettingsPage(),
               ),
             ),
           ),

@@ -58,7 +58,8 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
       builder: (context, _) {
         final items = controller.items ?? const <ComicComment>[];
         final parent = widget.parent;
-        final offset = parent == null ? 0 : 1;
+        final visibleParent = parent != null && !controller.hides(parent);
+        final offset = visibleParent ? 1 : 0;
         WidgetsBinding.instance.addPostFrameCallback((_) => _loadNearEnd());
         return Scaffold(
           appBar: AppBar(
@@ -88,7 +89,7 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
                     ? const Divider(indent: 16, endIndent: 16)
                     : const SizedBox.shrink(),
                 itemBuilder: (context, index) {
-                  if (parent != null && index == 0) {
+                  if (visibleParent && index == 0) {
                     return _CommentTile(comic: widget.comic, comment: parent);
                   }
                   if (index == items.length + offset) {
