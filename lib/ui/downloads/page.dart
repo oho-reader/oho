@@ -1,4 +1,5 @@
 import 'package:oho/ui/downloads/view_model.dart';
+import 'package:oho/ui/downloads/progress.dart';
 
 import 'dart:typed_data';
 
@@ -51,7 +52,6 @@ class DownloadsPage extends ConsumerWidget {
         final tasks = downloads.tasks;
         final contents = downloads.contents;
         final comicGroups = downloads.comicGroups;
-        final chapterRows = downloads.chapterRows;
         final pending = downloads.pending;
         return Scaffold(
           appBar: AppBar(
@@ -101,98 +101,158 @@ class DownloadsPage extends ConsumerWidget {
                           ? const SizedBox.expand()
                           : comic == null
                           ? Consumer(
-                              builder: (context, ref, _) => ListView.builder(
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 8,
-                                ),
-                                itemCount: comicGroups.length,
-                                itemBuilder: (context, index) {
-                                  final group = comicGroups[index];
-                                  final summary = group.first.comic;
-                                  final failed = group
-                                      .where(
-                                        (c) =>
-                                            pending[c.id]?.state ==
-                                            DownloadState.failed,
-                                      )
-                                      .length;
-                                  // Prefer a downloaded first page, including partial checkpoints.
-                                  final cover =
-                                      group
-                                          .where(
-                                            (c) => pending[c.id]!.completed > 0,
-                                          )
-                                          .firstOrNull ??
-                                      group.first;
-                                  return ComicListItem(
-                                    key: ValueKey(summary.identity.key),
-                                    entry: ref.watch(comicAnnotationsProvider).decorate([
-                                      ComicListEntry(
-                                        id: summary.identity.key,
-                                        identity: summary.identity,
-                                        title: summary.title,
-                                        summary: summary,
-                                        cover: _DownloadThumbnail(
-                                          key: ValueKey(
-                                            '${cover.id}:${pending[cover.id]?.completed != 0}',
-                                          ),
-                                          downloads: downloads.repository,
-                                          content: cover,
-                                        ),
-                                        badge:
-                                            sourceNames[summary.sourceId] ??
-                                            summary.sourceId,
-                                        footer: summary.readingMode == 'gallery'
-                                            ? '整本画廊${failed == 0 ? '' : ' · 下载失败'}'
-                                            : '${group.length} 章待完成${failed == 0 ? '' : ' · $failed 失败'}',
-                                        onOpen: () => Navigator.of(context)
-                                            .push<void>(
-                                              MaterialPageRoute(
-                                                builder: (_) => DownloadsPage(
-                                                  comic: summary,
-                                                ),
+                              builder: (context, ref, _) =>
+                                  ReorderableListView.builder(
+                                    buildDefaultDragHandles: false,
+                                    onReorderItem: (oldIndex, newIndex) => _run(
+                                      context,
+                                      () => downloads.reorderComics(
+                                        oldIndex,
+                                        newIndex,
+                                      ),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 8,
+                                    ),
+                                    itemCount: comicGroups.length,
+                                    itemBuilder: (context, index) {
+                                      final group = comicGroups[index];
+                                      final summary = group.first.comic;
+                                      final progress = downloads.progress(
+                                        group,
+                                      );
+                                      // Prefer a downloaded first page, including partial checkpoints.
+                                      final cover =
+                                          group
+                                              .where(
+                                                (c) =>
+                                                    pending[c.id]!.completed >
+                                                    0,
+                                              )
+                                              .firstOrNull ??
+                                          group.first;
+                                      return Column(
+                                        key: ValueKey(summary.identity.key),
+                                        children: [
+                                          ComicListItem(
+                                            entry: ref
+                                                .watch(comicAnnotationsProvider)
+                                                .decorate([
+                                                  ComicListEntry(
+                                                    id: summary.identity.key,
+                                                    identity: summary.identity,
+                                                    title: summary.title,
+                                                    summary: summary,
+                                                    cover: _DownloadThumbnail(
+                                                      key: ValueKey(
+                                                        '${cover.id}:${pending[cover.id]?.completed != 0}',
+                                                      ),
+                                                      downloads:
+                                                          downloads.repository,
+                                                      content: cover,
+                                                    ),
+                                                    badge:
+                                                        sourceNames[summary
+                                                            .sourceId] ??
+                                                        summary.sourceId,
+                                                    onOpen: () =>
+                                                        Navigator.of(
+                                                          context,
+                                                        ).push<void>(
+                                                          MaterialPageRoute(
+                                                            builder: (_) =>
+                                                                DownloadsPage(
+                                                                  comic:
+                                                                      summary,
+                                                                ),
+                                                          ),
+                                                        ),
+                                                  ),
+                                                ])
+                                                .single,
+                                            trailing: SizedBox(
+                                              height: 128,
+                                              child: Column(
+                                                children: [
+                                                  IconButton(
+                                                    tooltip: progress.runnable
+                                                        ? '暂停漫画'
+                                                        : '开始漫画',
+                                                    onPressed: () => _run(
+                                                      context,
+                                                      () => downloads
+                                                          .controlComic(
+                                                            summary.identity,
+                                                            progress.runnable,
+                                                          ),
+                                                    ),
+                                                    icon: Icon(
+                                                      progress.runnable
+                                                          ? Icons.pause
+                                                          : Icons.play_arrow,
+                                                    ),
+                                                  ),
+                                                  _DownloadDragHandle(
+                                                    index: index,
+                                                  ),
+                                                ],
                                               ),
                                             ),
-                                      ),
-                                    ]).single,
-                                    trailing: const SizedBox(
-                                      height: 128,
-                                      child: Icon(Icons.chevron_right),
-                                    ),
-                                  );
-                                },
-                              ),
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.fromLTRB(
+                                              124,
+                                              0,
+                                              16,
+                                              12,
+                                            ),
+                                            child: DownloadProgressBar(
+                                              progress: progress,
+                                            ),
+                                          ),
+                                        ],
+                                      );
+                                    },
+                                  ),
                             )
-                          : ListView.builder(
-                              itemCount: chapterRows.length,
+                          : ReorderableListView.builder(
+                              buildDefaultDragHandles: false,
+                              onReorderItem: (oldIndex, newIndex) => _run(
+                                context,
+                                () => downloads.reorderChapters(
+                                  oldIndex,
+                                  newIndex,
+                                ),
+                              ),
+                              itemCount: contents.length,
                               itemBuilder: (context, index) {
-                                final row = chapterRows[index];
-                                if (row is String) {
-                                  return ListTile(
-                                    title: Text(
-                                      row,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleSmall,
-                                    ),
-                                    dense: true,
-                                  );
-                                }
-                                final content = row as ChapterDownloadInfo;
+                                final content = contents[index];
                                 final task = pending[content.id]!;
                                 final resumable =
                                     task.state == DownloadState.paused ||
                                     task.state == DownloadState.failed;
                                 return ListTile(
+                                  key: ValueKey(task.id),
+                                  leading: _DownloadDragHandle(index: index),
                                   title: Text(content.chapter.title),
-                                  subtitle: Text(
-                                    '${switch (task.state) {
-                                      DownloadState.queued => downloads.networkAllowed ? '等待下载' : '等待网络',
-                                      DownloadState.downloading => downloads.networkAllowed ? '下载中' : '等待网络',
-                                      DownloadState.paused => '已暂停',
-                                      DownloadState.failed => '失败',
-                                    }} · ${task.completed} / ${content.pageCount == 0 ? '?' : content.pageCount}'
-                                    '${task.error == null ? '' : '\n${task.error}'}',
+                                  subtitle: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${content.chapter.group == null ? '' : '${content.chapter.group} · '}'
+                                        '${switch (task.state) {
+                                          DownloadState.queued => downloads.networkAllowed ? '等待下载' : '等待网络',
+                                          DownloadState.downloading => downloads.networkAllowed ? '下载中' : '等待网络',
+                                          DownloadState.paused => '已暂停',
+                                          DownloadState.failed => '失败',
+                                        }}',
+                                      ),
+                                      DownloadProgressBar(
+                                        progress: DownloadProgress([task]),
+                                      ),
+                                      if (task.error != null) Text(task.error!),
+                                    ],
                                   ),
                                   trailing: Row(
                                     mainAxisSize: MainAxisSize.min,
@@ -232,6 +292,25 @@ class DownloadsPage extends ConsumerWidget {
       },
     );
   }
+}
+
+class _DownloadDragHandle extends StatelessWidget {
+  const _DownloadDragHandle({required this.index});
+
+  final int index;
+
+  @override
+  Widget build(BuildContext context) => ReorderableDragStartListener(
+    index: index,
+    child: const Padding(
+      padding: EdgeInsets.all(12),
+      child: Tooltip(
+        message: '拖动排序',
+        triggerMode: TooltipTriggerMode.manual,
+        child: Icon(Icons.drag_handle),
+      ),
+    ),
+  );
 }
 
 class _DownloadThumbnail extends ConsumerStatefulWidget {

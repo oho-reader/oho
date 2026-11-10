@@ -5,6 +5,7 @@ import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
 import 'package:oho/domain/reader.dart';
 import 'package:oho/ui/downloads/page.dart';
+import 'package:oho/ui/downloads/progress.dart';
 import 'package:oho/ui/navigation.dart';
 import 'package:oho/ui/downloads/view_model.dart';
 import 'package:oho/ui/local/import_button.dart';
@@ -172,16 +173,7 @@ class _LocalCardActions extends ConsumerWidget {
       listenable: downloads ?? const AlwaysStoppedAnimation(0),
       builder: (context, _) {
         final tasks = downloads?.tasks ?? const <DownloadTask>[];
-        final downloading = tasks.any(
-          (task) => task.state == DownloadState.downloading,
-        );
-        final failed = tasks.any((task) => task.state == DownloadState.failed);
-        final paused = tasks.any((task) => task.state == DownloadState.paused);
-        final total = tasks.fold(
-          0,
-          (sum, task) => sum + task.content.pageCount,
-        );
-        final completed = tasks.fold(0, (sum, task) => sum + task.completed);
+        final progress = DownloadProgress(tasks);
         return Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Row(
@@ -193,25 +185,7 @@ class _LocalCardActions extends ConsumerWidget {
                     onPressed: () => Navigator.of(context).push<void>(
                       MaterialPageRoute(builder: (_) => const DownloadsPage()),
                     ),
-                    icon: downloading
-                        ? SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(
-                              value: total > 0
-                                  ? (completed / total).clamp(0.0, 1.0)
-                                  : null,
-                              strokeWidth: 2,
-                              semanticsLabel: '下载进度',
-                            ),
-                          )
-                        : Icon(
-                            failed
-                                ? Icons.error_outline
-                                : paused
-                                ? Icons.pause_circle_outline
-                                : Icons.download_outlined,
-                            size: 18,
-                          ),
+                    icon: DownloadProgressIcon(progress: progress),
                     label: Text(
                       '${tasks.length} 个任务',
                       maxLines: 1,

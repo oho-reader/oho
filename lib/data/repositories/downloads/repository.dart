@@ -277,28 +277,77 @@ class DownloadRepository implements Listenable {
         _pump();
       });
 
-  Future<void> pause([String? id]) => _command(() async {
-    for (final task in _tasks.where((t) => id == null || t.id == id)) {
+  Future<void> pause([String? id]) =>
+      _command(() => _control(true, (task) => id == null || task.id == id));
+
+  Future<void> resume([String? id]) =>
+      _command(() => _control(false, (task) => id == null || task.id == id));
+
+  Future<void> controlComic(ComicIdentity comic, {required bool pause}) =>
+      _command(
+        () => _control(
+          pause,
+          (task) => task.content.comic.identity.key == comic.key,
+        ),
+      );
+
+  Future<void> _control(bool pause, bool Function(DownloadTask) matches) async {
+    if (!pause) _error = null;
+    for (final task in _tasks.where(matches)) {
+      final running =
+          task.state == DownloadState.downloading ||
+          task.state == DownloadState.queued;
+      if (pause != running) continue;
       _invalidate(task);
-      queue.updateTask(task, state: DownloadState.paused);
+      queue.updateTask(
+        task,
+        state: pause ? DownloadState.paused : DownloadState.queued,
+        clearError: !pause,
+      );
       await _save(task);
     }
     _changed();
-  });
-  Future<void> resume([String? id]) => _command(() async {
-    _error = null;
-    for (final task in _tasks.where((t) => id == null || t.id == id)) {
-      if (task.state == DownloadState.downloading ||
-          task.state == DownloadState.queued) {
-        continue;
-      }
-      _invalidate(task);
-      queue.updateTask(task, state: DownloadState.queued, clearError: true);
-      await _save(task);
+    if (!pause) _pump();
+  }
+
+  /// Completed/cancelled entries may disappear during a drag. Ignore them and
+  /// keep newly enqueued entries after the reordered entries in their scope.
+  Future<void> reorderComics(List<String> keys) => _command(() async {
+    final groups = <String, List<DownloadTask>>{};
+    for (final task in _tasks) {
+      (groups[task.content.comic.identity.key] ??= []).add(task);
     }
+    final ordered = <DownloadTask>[];
+    for (final key in keys) {
+      ordered.addAll(groups.remove(key) ?? const []);
+    }
+    ordered.addAll(groups.values.expand((group) => group));
+    await queue.reorder(ordered);
     _changed();
-    _pump();
   });
+
+  Future<void> reorderChapters(ComicIdentity comic, List<String> ids) =>
+      _command(() async {
+        final selected = {
+          for (final task in _tasks)
+            if (task.content.comic.identity.key == comic.key) task.id: task,
+        };
+        final ordered = <DownloadTask>[];
+        for (final id in ids) {
+          final task = selected.remove(id);
+          if (task != null) ordered.add(task);
+        }
+        ordered.addAll(selected.values);
+        final remaining = ordered.iterator;
+        await queue.reorder([
+          for (final task in _tasks)
+            if (task.content.comic.identity.key == comic.key)
+              (remaining..moveNext()).current
+            else
+              task,
+        ]);
+        _changed();
+      });
   Future<void> cancel(String id) => _command(() async {
     final task = _tasks.where((t) => t.id == id).firstOrNull;
     if (task == null) return;
@@ -400,7 +449,11 @@ class DownloadRepository implements Listenable {
         if (_closed ||
             !_tasks.contains(task) ||
             _revision(task) != revision ||
-            task.state != DownloadState.queued) {
+            task.state != DownloadState.queued ||
+            _tasks
+                    .where((item) => item.state == DownloadState.queued)
+                    .firstOrNull !=
+                task) {
           return false;
         }
         queue.updateTask(task, state: DownloadState.downloading);

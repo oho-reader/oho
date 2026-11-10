@@ -15,6 +15,14 @@ class DownloadsStore {
   Future<void> saveTask(DownloadTaskRecord task) =>
       _db.into(_db.downloadTasks).insertOnConflictUpdate(task);
 
+  /// Queue order is insertion order. Replace rows atomically so progress writes
+  /// keep their positions without a separate ordering schema.
+  Future<void> reorderTasks(List<DownloadTaskRecord> tasks) =>
+      _db.transaction(() async {
+        await _db.delete(_db.downloadTasks).go();
+        await _db.batch((batch) => batch.insertAll(_db.downloadTasks, tasks));
+      });
+
   Future<void> publish(DownloadedChapterRecord chapter) =>
       _db.transaction(() async {
         await _db.into(_db.downloadedChapters).insert(chapter);

@@ -41,6 +41,33 @@ class ChapterDownloadInfo {
   }
 }
 
+/// Progress for the pending tasks in a queue or a single comic.
+class DownloadProgress {
+  DownloadProgress(Iterable<DownloadTask> tasks) {
+    for (final task in tasks) {
+      completed += task.completed;
+      total += task.content.pageCount;
+      unknownTotal |= task.content.pageCount == 0;
+      downloading |= task.state == DownloadState.downloading;
+      failed |= task.state == DownloadState.failed;
+      paused |= task.state == DownloadState.paused;
+      runnable |=
+          task.state == DownloadState.queued ||
+          task.state == DownloadState.downloading;
+    }
+  }
+
+  int completed = 0;
+  int total = 0;
+  bool unknownTotal = false;
+  bool downloading = false;
+  bool failed = false;
+  bool paused = false;
+  bool runnable = false;
+  double? get value =>
+      total > 0 && !unknownTotal ? (completed / total).clamp(0.0, 1.0) : null;
+}
+
 enum DownloadState { queued, downloading, paused, failed }
 
 class DownloadTask {

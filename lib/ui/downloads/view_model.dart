@@ -31,9 +31,6 @@ class DownloadsViewModel extends ChangeNotifier {
   late List<ChapterDownloadInfo> contents;
   late Map<String, List<ChapterDownloadInfo>> groups;
   late List<List<ChapterDownloadInfo>> comicGroups;
-  late Map<String?, List<ChapterDownloadInfo>> chapterGroups;
-  late bool hasGroups;
-  late List<Object> chapterRows;
   late Map<String, DownloadTask> pending;
   String? get error => repository.error;
   bool get networkAllowed => repository.networkAllowed;
@@ -51,24 +48,12 @@ class DownloadsViewModel extends ChangeNotifier {
               task.content.comic.identity.key == comic!.identity.key,
         )
         .toList();
-    contents = tasks.map((task) => task.content).toList()
-      ..sort((a, b) => a.chapter.order.compareTo(b.chapter.order));
+    contents = tasks.map((task) => task.content).toList();
     groups = <String, List<ChapterDownloadInfo>>{};
     for (final content in contents) {
       groups.putIfAbsent(content.comic.identity.key, () => []).add(content);
     }
     comicGroups = groups.values.toList();
-    chapterGroups = <String?, List<ChapterDownloadInfo>>{};
-    for (final content in contents) {
-      (chapterGroups[content.chapter.groupId] ??= []).add(content);
-    }
-    hasGroups = chapterGroups.keys.any((id) => id != null);
-    chapterRows = <Object>[
-      for (final group in chapterGroups.values) ...[
-        if (hasGroups) group.first.chapter.group ?? '默认',
-        ...group,
-      ],
-    ];
     pending = {for (final task in tasks) task.id: task};
   }
 
@@ -84,6 +69,26 @@ class DownloadsViewModel extends ChangeNotifier {
         await repository.resume(task.id);
       }
     }
+  }
+
+  DownloadProgress progress(Iterable<ChapterDownloadInfo> contents) =>
+      DownloadProgress(contents.map((content) => pending[content.id]!));
+
+  Future<void> controlComic(ComicIdentity identity, bool pause) =>
+      repository.controlComic(identity, pause: pause);
+
+  Future<void> reorderComics(int oldIndex, int newIndex) {
+    final keys = comicGroups
+        .map((group) => group.first.comic.identity.key)
+        .toList();
+    keys.insert(newIndex, keys.removeAt(oldIndex));
+    return repository.reorderComics(keys);
+  }
+
+  Future<void> reorderChapters(int oldIndex, int newIndex) {
+    final ids = contents.map((content) => content.id).toList();
+    ids.insert(newIndex, ids.removeAt(oldIndex));
+    return repository.reorderChapters(comic!.identity, ids);
   }
 
   Future<void> pause(String id) => repository.pause(id);

@@ -32,7 +32,11 @@ class DownloadQueue extends ChangeNotifier {
     )) {
       throw ArgumentError('重复的下载任务');
     }
-    _queue.add(task);
+    final last = _queue.lastIndexWhere(
+      (item) =>
+          item.content.comic.identity.key == task.content.comic.identity.key,
+    );
+    _queue.insert(last < 0 ? _queue.length : last + 1, task);
   }
 
   void discardChapters(Set<String> ids) =>
@@ -99,7 +103,7 @@ class DownloadQueue extends ChangeNotifier {
       );
     }
     for (final row in await _repository.tasks()) {
-      _queue.add(
+      addTask(
         DownloadTask(
           ChapterDownloadInfo.decode(row.id, row.metadata, row.pageCount),
           DownloadState.paused,
@@ -120,16 +124,28 @@ class DownloadQueue extends ChangeNotifier {
     _concurrency = value;
   }
 
+  db.DownloadTaskRecord _record(DownloadTask task) => db.DownloadTaskRecord(
+    id: task.id,
+    metadata: task.content.metadata,
+    state: task.state.name,
+    pageCount: task.content.pageCount,
+    error: task.error,
+  );
+
+  Future<void> reorder(List<DownloadTask> tasks) async {
+    if (tasks.length != _queue.length ||
+        tasks.toSet().length != tasks.length ||
+        !tasks.every(_queue.contains)) {
+      throw ArgumentError('Invalid download queue order');
+    }
+    await _repository.reorderTasks(tasks.map(_record).toList());
+    _queue
+      ..clear()
+      ..addAll(tasks);
+  }
+
   Future<void> saveTask(DownloadTask task) async {
-    await _repository.saveTask(
-      db.DownloadTaskRecord(
-        id: task.id,
-        metadata: task.content.metadata,
-        state: task.state.name,
-        pageCount: task.content.pageCount,
-        error: task.error,
-      ),
-    );
+    await _repository.saveTask(_record(task));
     if (!_queue.contains(task)) addTask(task);
   }
 
