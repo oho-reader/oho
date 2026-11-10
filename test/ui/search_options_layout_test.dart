@@ -107,6 +107,43 @@ void main() {
     expect(selectedId, 'b');
   });
 
+  testWidgets('source chip surfaces fill rows but leave the last row natural', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        SizedBox(
+          width: 296,
+          child: SearchSources(
+            entries: const [
+              SearchSource('a', 'Picacg', '1'),
+              SearchSource('b', '漫画来源', '1'),
+              SearchSource('c', '漫画选项', '1'),
+              SearchSource('d', 'LANraragi', '1'),
+            ],
+            selectedId: 'a',
+            onSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    Rect surface(String label) => tester.getRect(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text(label),
+          matching: find.byType(ChoiceChip),
+        ),
+        matching: find.byType(Material),
+      ),
+    );
+    final bounds = tester.getRect(find.byType(SearchSources));
+    expect(surface('Picacg').left, bounds.left);
+    expect(surface('漫画选项').right, closeTo(bounds.right, 0.001));
+    expect(surface('LANraragi').left, bounds.left);
+    expect(surface('LANraragi').right, lessThan(bounds.right));
+    expect(surface('LANraragi').top, greaterThan(surface('Picacg').top));
+  });
+
   testWidgets('search settings scroll together while confirm stays visible', (
     tester,
   ) async {

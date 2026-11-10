@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/repositories/search.dart';
 import 'package:oho/domain/source.dart' show SearchSource;
 import 'package:oho/ui/settings/search.dart';
+import 'package:oho/ui/search/justified_choices.dart';
 import 'package:oho/ui/core/comics/filters.dart';
 
 class SearchInput extends StatelessWidget {
@@ -67,16 +68,16 @@ class SearchSources extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 0,
+    return JustifiedChoices(
       children: [
         for (final entry in entries)
-          ChoiceChip(
-            label: Text(entry.name),
-            showCheckmark: false,
-            selected: selectedId == entry.id,
-            onSelected: (_) => onSelected(entry.id),
+          IntrinsicWidth(
+            child: ChoiceChip(
+              label: Center(child: Text(entry.name)),
+              showCheckmark: false,
+              selected: selectedId == entry.id,
+              onSelected: (_) => onSelected(entry.id),
+            ),
           ),
       ],
     );
@@ -109,34 +110,34 @@ class SearchFilterGroups extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 4),
-              Wrap(
-                spacing: 8,
-                runSpacing: 0,
+              JustifiedChoices(
                 children: [
                   for (final option in filter.options.entries)
-                    ChoiceChip(
-                      label: Text(option.value),
-                      showCheckmark: false,
-                      selected: filter.multiple
-                          ? (values[filter.key] as List? ?? []).contains(
-                              option.key,
-                            )
-                          : values[filter.key] == option.key,
-                      onSelected: filter.enabled
-                          ? (_) {
-                              if (filter.multiple) {
-                                final selected = List<String>.from(
-                                  values[filter.key] as List? ?? [],
-                                );
-                                selected.contains(option.key)
-                                    ? selected.remove(option.key)
-                                    : selected.add(option.key);
-                                onChanged(filter.key, selected);
-                              } else {
-                                onChanged(filter.key, option.key);
+                    IntrinsicWidth(
+                      child: ChoiceChip(
+                        label: Center(child: Text(option.value)),
+                        showCheckmark: false,
+                        selected: filter.multiple
+                            ? (values[filter.key] as List? ?? []).contains(
+                                option.key,
+                              )
+                            : values[filter.key] == option.key,
+                        onSelected: filter.enabled
+                            ? (_) {
+                                if (filter.multiple) {
+                                  final selected = List<String>.from(
+                                    values[filter.key] as List? ?? [],
+                                  );
+                                  selected.contains(option.key)
+                                      ? selected.remove(option.key)
+                                      : selected.add(option.key);
+                                  onChanged(filter.key, selected);
+                                } else {
+                                  onChanged(filter.key, option.key);
+                                }
                               }
-                            }
-                          : null,
+                            : null,
+                      ),
                     ),
                 ],
               ),
