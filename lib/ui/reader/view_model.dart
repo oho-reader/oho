@@ -1,7 +1,4 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
-import 'package:oho/data/repositories/reading.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/reader.dart';
@@ -12,14 +9,14 @@ class ReaderViewModel extends ChangeNotifier {
   factory ReaderViewModel({
     required ChapterContent chapter,
     required ReadingPosition initialPosition,
-    ReadingProgress? progress,
+    ValueChanged<ReadingPosition>? onPositionChanged,
     required bool preloadAll,
     required int ahead,
     AppLog? log,
   }) => ReaderViewModel._(
     chapter,
     initialPosition,
-    progress,
+    onPositionChanged,
     preloadAll,
     ahead,
     log,
@@ -27,13 +24,13 @@ class ReaderViewModel extends ChangeNotifier {
   ReaderViewModel._(
     this._chapter,
     ReadingPosition initialPosition,
-    this.progress,
+    this.onPositionChanged,
     this._preloadAll,
     int ahead,
     this.log,
   ) {
     _restore(initialPosition);
-    progress?.report(
+    onPositionChanged?.call(
       ReadingPosition(
         pageIndex: index,
         pageOffset: pageOffset,
@@ -44,7 +41,7 @@ class ReaderViewModel extends ChangeNotifier {
   }
   final AppLog? log;
   ChapterContent _chapter;
-  ReadingProgress? progress;
+  ValueChanged<ReadingPosition>? onPositionChanged;
   bool _preloadAll;
   late ChapterImageCache cache;
   Future<void>? ready;
@@ -88,12 +85,11 @@ class ReaderViewModel extends ChangeNotifier {
   void update({
     required ChapterContent chapter,
     required ReadingPosition initialPosition,
-    required ReadingProgress? progress,
+    required ValueChanged<ReadingPosition>? onPositionChanged,
     required bool preloadAll,
     required int ahead,
   }) {
-    if (_chapter != chapter || this.progress != progress) unawaited(flush());
-    this.progress = progress;
+    this.onPositionChanged = onPositionChanged;
     final previousPreload = _preloadAll;
     _preloadAll = preloadAll;
     if (_chapter != chapter) {
@@ -121,7 +117,7 @@ class ReaderViewModel extends ChangeNotifier {
 
   void reportPosition(ReadingPosition position) {
     pageOffset = position.pageOffset;
-    progress?.report(position);
+    onPositionChanged?.call(position);
   }
 
   void toggleControls() {
@@ -133,15 +129,10 @@ class ReaderViewModel extends ChangeNotifier {
     if (!_preloadAll) cache.setAhead(ahead, from: index);
   }
 
-  Future<void> flush() async {
-    await progress?.flush();
-  }
-
   @override
   void dispose() {
     _disposed = true;
     ++_generation;
-    unawaited(flush());
     cache.dispose();
     super.dispose();
   }

@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/navigation.dart';
 import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/reading.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/reader.dart';
 import 'package:oho/ui/reader/view_model.dart';
@@ -16,7 +15,7 @@ class ReaderPage extends ConsumerStatefulWidget {
     required this.chapter,
     this.preloadAll = false,
     this.initialPosition = const ReadingPosition(),
-    this.progress,
+    this.onPositionChanged,
     this.onPreviousChapter,
     this.onNextChapter,
     this.onChooseChapter,
@@ -31,8 +30,7 @@ class ReaderPage extends ConsumerStatefulWidget {
   final bool preloadAll;
   final ReadingPosition initialPosition;
 
-  /// Optional save protocol belonging to this chapter, not to the viewport.
-  final ReadingProgress? progress;
+  final ValueChanged<ReadingPosition>? onPositionChanged;
   final VoidCallback? onPreviousChapter;
   final VoidCallback? onNextChapter;
   final VoidCallback? onChooseChapter;
@@ -46,19 +44,17 @@ class ReaderPage extends ConsumerStatefulWidget {
   ConsumerState<ReaderPage> createState() => _ReaderPageState();
 }
 
-class _ReaderPageState extends ConsumerState<ReaderPage>
-    with WidgetsBindingObserver {
+class _ReaderPageState extends ConsumerState<ReaderPage> {
   late final ReaderViewModel _viewModel;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
     _viewModel = ReaderViewModel(
       log: ref.read(appLogProvider),
       chapter: widget.chapter,
       initialPosition: widget.initialPosition,
-      progress: widget.progress,
+      onPositionChanged: widget.onPositionChanged,
       preloadAll: widget.preloadAll,
       ahead: ref.read(readerSettingsProvider).preloadPages,
     )..addListener(_changed);
@@ -69,13 +65,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _viewModel.flush();
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
     _viewModel.removeListener(_changed);
     _viewModel.dispose();
     super.dispose();
@@ -87,7 +77,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage>
     _viewModel.update(
       chapter: widget.chapter,
       initialPosition: widget.initialPosition,
-      progress: widget.progress,
+      onPositionChanged: widget.onPositionChanged,
       preloadAll: widget.preloadAll,
       ahead: ref.read(readerSettingsProvider).preloadPages,
     );

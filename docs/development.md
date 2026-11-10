@@ -79,7 +79,13 @@ To run one test file, pass its path:
 
 [tool/test.ps1](../tool/test.ps1) runs `flutter test` from the repository root, forwards its arguments, and returns its exit code. It does not add test setup. On other shells, use `flutter test` directly.
 
-The current test suite does not cover the reader lifecycle. A passing suite does not verify reader image ownership or final progress persistence. For reader changes, also check [Reader lifecycle](reader-lifecycle.md) and verify chapter switching, route exit, and app suspension on a device.
+For reader changes, run the session, navigation and presentation checks:
+
+```powershell
+	./tool/test.ps1 test/ui/reader test/ui/reading_navigation_test.dart
+```
+
+These tests cover progress persistence and lifecycle ordering, but do not establish decoded-image ownership on a device. Also check [Reader lifecycle](reader-lifecycle.md) and verify chapter switching, route exit, and app suspension on a device.
 
 ## Verify app lock on devices
 

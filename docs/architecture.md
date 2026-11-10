@@ -80,6 +80,8 @@ Default providers can own resources they create. For example, the default `appLo
 
 Provider factories remain lazy. Asynchronous factories account for disposal before completion. For example, `searchFilterPreferencesProvider` disposes a late-created model when its provider is no longer mounted.
 
+`ReadingNavigation` creates the route-scoped `ReadingSessionViewModel`. The route borrows its session state and forwards lifecycle events without closing it. Navigation closes the model after the route push result; the model waits for route removal before draining final progress writes and releasing its notification state. Chapter image ownership remains in `ReaderViewModel`.
+
 Reader image ownership and progress writes have additional route-completion requirements, described in [Reader lifecycle](reader-lifecycle.md).
 
 ## App lock

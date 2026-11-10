@@ -1,10 +1,14 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/repositories/comics/chapter_directory.dart';
+import 'package:oho/data/repositories/history.dart';
+import 'package:oho/data/services/database/database.dart';
+import 'package:oho/data/services/database/history.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/reader.dart';
@@ -21,10 +25,11 @@ class _Settings extends ReaderPreferencesNotifier {
 }
 
 class _Chapter implements ChapterContent {
+  _Chapter({this.pageCount = 1});
   @override
   String get title => 'Chapter';
   @override
-  int get pageCount => 1;
+  final int pageCount;
   @override
   Future<Uint8List> readPage(int index) async => throw StateError('No image');
 }
@@ -35,6 +40,8 @@ Future<void> _mount(
   String? chapterId,
   int? pageIndex,
   bool adjacent = false,
+  HistoryRepository? history,
+  void Function(Future<void> opening)? onOpen,
 }) async {
   final directory = ChapterDirectory(
     (_) async => {
@@ -52,15 +59,18 @@ Future<void> _mount(
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
-              onPressed: () => const ReadingNavigation().open(
-                context,
-                comic: const ComicIdentity('test', 'comic'),
-                chapterDirectory: directory,
-                adjacentChapter: adjacent ? directory.adjacent : null,
-                loadChapter: load,
-                explicitChapterId: chapterId,
-                explicitPageIndex: pageIndex,
-              ),
+              onPressed: () {
+                final opening = ReadingNavigation(history: history).open(
+                  context,
+                  comic: const ComicIdentity('test', 'comic'),
+                  chapterDirectory: directory,
+                  adjacentChapter: adjacent ? directory.adjacent : null,
+                  loadChapter: load,
+                  explicitChapterId: chapterId,
+                  explicitPageIndex: pageIndex,
+                );
+                onOpen?.call(opening);
+              },
               child: const Text('Read'),
             ),
           ),
@@ -74,6 +84,58 @@ Future<void> _mount(
 }
 
 void main() {
+  testWidgets(
+    'suspension and route exit persist the latest displayed positions',
+    (tester) async {
+      final database = AppDatabase.withExecutor(NativeDatabase.memory());
+      addTearDown(database.close);
+      final history = HistoryRepository(HistoryStore(database));
+      late Future<void> opening;
+      var finished = false;
+      await _mount(
+        tester,
+        (_) async => _Chapter(pageCount: 10),
+        chapterId: 'one',
+        history: history,
+        onOpen: (future) {
+          opening = future;
+          unawaited(future.then((_) => finished = true));
+        },
+      );
+      await tester.pumpAndSettle();
+      final viewport = tester.widget<ReaderViewport>(
+        find.byType(ReaderViewport),
+      );
+      viewport.onPositionChanged!(
+        const ReadingPosition(pageIndex: 5, pageOffset: 0.4),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+      final suspended = await tester.runAsync(
+        () => history.find(const ComicIdentity('test', 'comic')),
+      );
+      expect(suspended!.position.pageIndex, 5);
+      expect(suspended.position.pageOffset, 0.4);
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      viewport.onPositionChanged!(
+        const ReadingPosition(pageIndex: 9, completed: true),
+      );
+      await tester.pageBack();
+      expect(finished, isFalse);
+      await tester.pumpAndSettle();
+      await tester.runAsync(() => opening);
+      expect(finished, isTrue);
+      final exited = await tester.runAsync(
+        () => history.find(const ComicIdentity('test', 'comic')),
+      );
+      expect(exited!.position.pageIndex, 9);
+      expect(exited.position.completed, isTrue);
+      expect(find.text('Read').hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'boundary gap shows the adjacent directory title and switches once',
     (tester) async {
@@ -102,6 +164,66 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'failed switching reports feedback and leaves the chapter usable',
+    (tester) async {
+      var fail = true;
+      final loaded = <String>[];
+      await _mount(tester, (id) async {
+        loaded.add(id);
+        if (id == 'two' && fail) throw StateError('Unavailable chapter');
+        return _Chapter();
+      }, adjacent: true);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('下一章'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('切换章节失败'), findsOneWidget);
+      expect(find.byType(ReaderPage), findsOneWidget);
+      expect(find.text('Chapter'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      fail = false;
+      await tester.tap(find.byTooltip('下一章'));
+      await tester.pumpAndSettle();
+      expect(loaded, ['one', 'two', 'two']);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final fails in [false, true]) {
+    testWidgets(
+      'exit during switching ignores late ${fails ? 'failure' : 'success'}',
+      (tester) async {
+        final loading = Completer<ChapterContent>();
+        late Future<void> opening;
+        await _mount(
+          tester,
+          (id) async => id == 'one' ? _Chapter() : loading.future,
+          adjacent: true,
+          onOpen: (future) => opening = future,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('下一章'));
+        await tester.pump();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await opening;
+        expect(find.text('Read').hitTestable(), findsOneWidget);
+        if (fails) {
+          loading.completeError(StateError('Late switch failure'));
+        } else {
+          loading.complete(_Chapter());
+        }
+        await tester.pumpAndSettle();
+        expect(find.byType(ReaderPage), findsNothing);
+        expect(find.byType(SnackBar), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final entry in ['resume', 'chapter', 'thumbnail']) {
     testWidgets(
