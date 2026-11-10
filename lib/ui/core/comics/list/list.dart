@@ -69,17 +69,6 @@ class ComicGrid extends StatelessWidget {
                           label: entry.coverLabel,
                         ),
                       ),
-                    if (selectedIds != null)
-                      Positioned(
-                        top: 4,
-                        right: 4,
-                        child: Icon(
-                          selected
-                              ? Icons.check_circle
-                              : Icons.radio_button_unchecked,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -158,13 +147,17 @@ class ComicList extends ConsumerWidget {
             ),
             if (selectedIds != null && expandedIds.contains(entry.id))
               for (final chapter in entry.chapters)
-                CheckboxListTile(
+                ListTile(
                   key: ValueKey(chapter.id),
                   contentPadding: const EdgeInsets.only(left: 40, right: 16),
                   title: Text(chapter.title),
                   subtitle: chapter.group == null ? null : Text(chapter.group!),
-                  value: selectedIds!.contains(chapter.id),
-                  onChanged: (_) => onSelect?.call(chapter.id),
+                  selected: selectedIds!.contains(chapter.id),
+                  selectedColor: Theme.of(context).colorScheme.onSurface,
+                  selectedTileColor: Theme.of(context)
+                      .colorScheme
+                      .secondaryContainer,
+                  onTap: onSelect == null ? null : () => onSelect!(chapter.id),
                 ),
           ],
         );

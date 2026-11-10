@@ -119,12 +119,6 @@ class ComicListItem extends StatelessWidget {
               ),
             ),
             ?trailing,
-            if (selecting) ...[
-              const SizedBox(width: 16),
-              Icon(
-                selected ? Icons.check_circle : Icons.radio_button_unchecked,
-              ),
-            ],
           ],
         ),
       ),
