@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/repositories/comics/thumbnails.dart';
 import 'package:oho/data/services/images/decoder.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/ui/comic_detail/thumbnail_feedback.dart';
 
 class DetailThumbnailTile extends StatefulWidget {
   const DetailThumbnailTile({
@@ -52,7 +53,10 @@ class _DetailThumbnailTileState extends State<DetailThumbnailTile> {
               future: _bytes,
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
-                  return TextButton(onPressed: _retry, child: const Text('重试'));
+                  return ThumbnailFeedback(
+                    error: snapshot.error,
+                    onRetry: _retry,
+                  );
                 }
                 if (!snapshot.hasData) {
                   return const SizedBox.expand();
@@ -70,8 +74,8 @@ class _DetailThumbnailTileState extends State<DetailThumbnailTile> {
                   child: Image(
                     image: _image!,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) =>
-                        TextButton(onPressed: _retry, child: const Text('重试')),
+                    errorBuilder: (_, error, _) =>
+                        ThumbnailFeedback(error: error, onRetry: _retry),
                   ),
                 );
               },

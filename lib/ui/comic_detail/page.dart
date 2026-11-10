@@ -17,6 +17,7 @@ import 'package:oho/ui/comic_detail/view_model.dart';
 import 'package:oho/ui/comic_detail/comments.dart';
 import 'package:oho/ui/comic_detail/cover.dart';
 import 'package:oho/ui/comic_detail/thumbnail_tile.dart';
+import 'package:oho/ui/comic_detail/thumbnail_feedback.dart';
 import 'package:oho/ui/downloads/chapters.dart';
 import 'package:oho/ui/favorites/editing.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
@@ -250,8 +251,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             ),
           );
         }
-        final pageError =
-            controller.chapterError ?? controller.thumbnails?.error;
+        final pageError = controller.chapterError;
         final chapters = controller.isGallery
             ? <ChapterInfo>[]
             : controller.visibleChapters;
@@ -311,21 +311,14 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
               : null,
           body: LoadingOverlay(
             loading: false,
-            error: pageError == null
-                ? null
-                : controller.chapterError != null
-                ? '章节加载失败：$pageError'
-                : '缩略图加载失败：$pageError',
-            onRetry: controller.chapterError != null
-                ? controller.loadChapters
-                : controller.thumbnails?.loadNext,
+            error: pageError == null ? null : '章节加载失败：$pageError',
+            onRetry: controller.loadChapters,
             child: CustomScrollView(
               controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverList.builder(
-                  itemCount:
-                      chapterRows + 2 + (thumbs == null ? 0 : thumbRows + 2),
+                  itemCount: chapterRows + thumbRows + 4,
                   itemBuilder: (context, index) {
                     if (index == 0) {
                       return ComicDetailHeader(
@@ -376,7 +369,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         onRead: () => _open(),
                       );
                     }
-                    if (index > chapterRows + 1 && thumbs != null) {
+                    if (index > chapterRows + 1) {
                       final row = index - chapterRows - 2;
                       if (row == 0) {
                         return Padding(
@@ -391,16 +384,23 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         // Load at the thumbnail boundary, not after recommendations.
                         WidgetsBinding.instance.addPostFrameCallback((_) {
                           if (mounted &&
+                              thumbs != null &&
                               identical(controller.thumbnails, thumbs) &&
                               thumbs.error == null) {
                             thumbs.loadNext();
                           }
                         });
-                        return Column(
-                          children: [
-                            if (thumbs.loading)
-                              const Center(child: CircularProgressIndicator()),
-                          ],
+                        if (thumbRows > 0 &&
+                            controller.thumbnailError == null &&
+                            !(thumbs?.loading ?? false)) {
+                          return const SizedBox.shrink();
+                        }
+                        return ThumbnailFeedback(
+                          error: controller.thumbnailError,
+                          loading:
+                              controller.preparingThumbnails ||
+                              (thumbs?.loading ?? false),
+                          onRetry: controller.retryThumbnails,
                         );
                       }
                       return Padding(
@@ -415,7 +415,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                               Expanded(
                                 child:
                                     (row - 1) * thumbColumns + column >=
-                                        thumbs.items.length
+                                        thumbs!.items.length
                                     ? const SizedBox.shrink()
                                     : DetailThumbnailTile(
                                         key: ValueKey(

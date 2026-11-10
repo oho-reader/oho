@@ -61,6 +61,9 @@ class ComicDetailViewModel extends ChangeNotifier {
   late ChapterDirectory directory;
   bool get isGallery => details.readingMode == 'gallery';
   DetailThumbnails? thumbnails;
+  Object? thumbnailPreparationError;
+  bool preparingThumbnails = false;
+  Object? get thumbnailError => thumbnailPreparationError ?? thumbnails?.error;
   bool loadingDetails = false;
   bool canComment = false;
   bool loadingChapters = false;
@@ -120,6 +123,8 @@ class ComicDetailViewModel extends ChangeNotifier {
     thumbnails?.removeListener(_changed);
     thumbnails?.dispose();
     thumbnails = null;
+    thumbnailPreparationError = null;
+    preparingThumbnails = false;
     _changed();
     try {
       directory = catalog.directory(identity, gallery: isGallery);
@@ -154,6 +159,8 @@ class ComicDetailViewModel extends ChangeNotifier {
       thumbnails?.removeListener(_changed);
       thumbnails?.dispose();
       thumbnails = null;
+      thumbnailPreparationError = null;
+      preparingThumbnails = false;
       final generation = ++_generation;
       _selectedGroup = null;
       _hasSelectedGroup = false;
@@ -171,7 +178,20 @@ class ComicDetailViewModel extends ChangeNotifier {
     }
   }
 
+  Future<void> retryThumbnails() async {
+    if (_disposed || preparingThumbnails) return;
+    final current = thumbnails;
+    if (current != null) {
+      await current.loadNext();
+    } else {
+      await _prepareThumbnails(_generation);
+    }
+  }
+
   Future<void> _prepareThumbnails(int generation) async {
+    preparingThumbnails = true;
+    thumbnailPreparationError = null;
+    _changed();
     try {
       final result = await catalog.thumbnails(details.summary);
       if (_disposed || generation != _generation) {
@@ -182,8 +202,15 @@ class ComicDetailViewModel extends ChangeNotifier {
       result?.addListener(_changed);
       // Metadata pages and image bytes load only as the user approaches them.
       _changed();
-    } catch (_) {
-      // Optional thumbnails must not block the detail page.
+    } catch (error) {
+      if (!_disposed && generation == _generation) {
+        thumbnailPreparationError = error;
+      }
+    } finally {
+      if (!_disposed && generation == _generation) {
+        preparingThumbnails = false;
+        _changed();
+      }
     }
   }
 
