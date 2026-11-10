@@ -529,40 +529,47 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
   }) {
     final colors = Theme.of(context).colorScheme;
     final selected = previous?.chapterId == chapter.id;
-    return TextButton(
+    return Tooltip(
       key: ValueKey(chapter.id),
-      onPressed: _opening ? null : () => _open(chapter.id),
-      style: TextButton.styleFrom(
-        minimumSize: const Size(double.infinity, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        backgroundColor: selected
-            ? colors.primaryContainer
-            : colors.surfaceContainer,
-        foregroundColor: selected
-            ? colors.onPrimaryContainer
-            : colors.onSurface,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          if (downloaded) ...[
-            const DownloadedChapterIcon(),
-            const SizedBox(width: 6),
-          ],
-          if (selected) ...[
-            const Icon(Icons.history, size: 18),
-            const SizedBox(width: 6),
-          ],
-          Flexible(
-            child: Text(
-              chapter.title,
-              textAlign: TextAlign.center,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+      message: chapter.title,
+      triggerMode: TooltipTriggerMode.longPress,
+      showDuration: const Duration(seconds: 3),
+      child: TextButton(
+        onPressed: _opening ? null : () => _open(chapter.id),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(double.infinity, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          backgroundColor: selected
+              ? colors.primaryContainer
+              : colors.surfaceContainer,
+          foregroundColor: selected
+              ? colors.onPrimaryContainer
+              : colors.onSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
           ),
-        ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (downloaded) ...[
+              const DownloadedChapterIcon(),
+              const SizedBox(width: 6),
+            ],
+            if (selected) ...[
+              const Icon(Icons.history, size: 18),
+              const SizedBox(width: 6),
+            ],
+            Flexible(
+              child: Text(
+                chapter.title,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

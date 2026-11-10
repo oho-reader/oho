@@ -1,0 +1,143 @@
+import 'dart:typed_data';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:oho/app/providers.dart';
+import 'package:oho/data/repositories/comics/chapter_directory.dart';
+import 'package:oho/data/repositories/comics/repository.dart';
+import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/chapter.dart';
+import 'package:oho/domain/reader.dart';
+import 'package:oho/ui/comic_detail/page.dart';
+import 'package:oho/ui/reader/page.dart';
+import 'package:oho/ui/reader/preferences.dart';
+
+const _comic = ComicSummary(sourceId: 'site', id: 'comic', title: 'Comic');
+const _longTitle =
+    'Chapter 123: A very long chapter title with enough words to wrap across '
+    'multiple lines so the full name cannot fit inside a chapter button';
+
+class _Chapter implements ChapterContent {
+  @override
+  String get title => 'Opened short chapter';
+  @override
+  int get pageCount => 1;
+  @override
+  Future<Uint8List> readPage(int index) async =>
+      throw StateError('Image unavailable');
+}
+
+class _ReaderSettings extends ReaderPreferencesNotifier {
+  @override
+  ReaderSettings build() => const ReaderSettings();
+}
+
+class _Comics extends ComicRepository {
+  @override
+  Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {
+    if (chapterId != 'short') throw StateError('Unexpected chapter');
+    return _Chapter();
+  }
+
+  @override
+  Future<ComicDetails> details(
+    ComicSummary summary, {
+    ComicDetails? previousDetails,
+  }) async => ComicDetails(summary);
+
+  @override
+  ChapterDirectory directory(ComicIdentity comic, {bool gallery = false}) =>
+      ChapterDirectory(
+        (_) async => {
+          'items': [
+            {'id': 'long', 'title': _longTitle, 'order': 0},
+            {'id': 'short', 'title': 'Short title', 'order': 1},
+          ],
+          'nextCursor': null,
+        },
+      );
+}
+
+Future<void> _mount(WidgetTester tester) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        comicsProvider.overrideWithValue(_Comics()),
+        readerSettingsProvider.overrideWith(_ReaderSettings.new),
+      ],
+      child: const MaterialApp(home: ComicDetailPage(summary: _comic)),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+Finder _titleParagraphs(String title) => find.byWidgetPredicate(
+  (widget) => widget is RichText && widget.text.toPlainText() == title,
+);
+
+void main() {
+  testWidgets('short chapter titles also support long press', (tester) async {
+    await _mount(tester);
+    await tester.longPress(find.byKey(const ValueKey('short')));
+    await tester.pumpAndSettle();
+    expect(_titleParagraphs('Short title'), findsNWidgets(2));
+    expect(find.byType(ReaderPage), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(_titleParagraphs('Short title'), findsOneWidget);
+  });
+
+  testWidgets('a short tap still opens the selected chapter', (tester) async {
+    await _mount(tester);
+    await tester.tap(find.byKey(const ValueKey('short')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReaderPage), findsOneWidget);
+    expect(
+      tester.widget<ReaderPage>(find.byType(ReaderPage)).chapter.title,
+      'Opened short chapter',
+    );
+    expect(_titleParagraphs('Short title'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('long press reveals the full chapter title without navigating', (
+    tester,
+  ) async {
+    await _mount(tester);
+    final button = find.byKey(const ValueKey('long'));
+    final label = tester.renderObject<RenderParagraph>(
+      _titleParagraphs(_longTitle),
+    );
+    expect(label.didExceedMaxLines, isTrue);
+
+    // Press the button padding rather than the text itself.
+    final gesture = await tester.startGesture(
+      tester.getTopLeft(button) + const Offset(4, 4),
+    );
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 200));
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(_titleParagraphs(_longTitle), findsNWidgets(2));
+    final fullTitle = tester.renderObject<RenderParagraph>(
+      _titleParagraphs(_longTitle).last,
+    );
+    expect(fullTitle.didExceedMaxLines, isFalse);
+    expect(fullTitle.size.height, greaterThan(label.size.height));
+    expect(find.byType(ComicDetailPage), findsOneWidget);
+    expect(find.byType(ReaderPage), findsNothing);
+
+    await gesture.up();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(_titleParagraphs(_longTitle), findsNWidgets(2));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(_titleParagraphs(_longTitle), findsOneWidget);
+    expect(find.byType(ComicDetailPage), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
