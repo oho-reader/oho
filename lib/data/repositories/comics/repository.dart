@@ -352,6 +352,7 @@ class ComicRepository {
   /// Missing optional cover metadata is normal, not a source failure.
   Future<Uint8List?> cover(ComicSummary summary) async {
     if (summary.sourceId == 'local') {
+      if (_local != null) return _local.cover(summary.id);
       return (await chapter(
         summary.identity,
         await directory(summary.identity).first(),
@@ -396,7 +397,7 @@ class ComicRepository {
     if (downloads?.forComic(summary.identity).isNotEmpty == true) {
       return downloads!.cachedCover(summary.identity);
     }
-    if (summary.sourceId == 'local') return null;
+    if (summary.sourceId == 'local') return _local?.cachedCover(summary.id);
     return cache?.peekCover(summary, _revision(summary.sourceId));
   }
 

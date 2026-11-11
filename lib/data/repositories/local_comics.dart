@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:oho/data/repositories/history.dart';
 import 'package:oho/data/services/database/database.dart' as db;
@@ -39,6 +40,54 @@ class ImportedComicsRepository {
   final LocalComicFiles _files;
   final Map<String, ChapterContent> _chapters = {};
   Future<void> _mutations = Future.value();
+  static const _maxCoverBytes = 32 * 1024 * 1024;
+  static const _maxCovers = 128;
+  final _covers = <String, Uint8List>{};
+  final _coverRequests = <String, Future<Uint8List>>{};
+  int _coverBytes = 0;
+
+  /// Preserve MemoryImage identity across routes without retaining body pages.
+  Uint8List? cachedCover(String id) => _covers[id];
+
+  Future<Uint8List> cover(String id) {
+    final cached = _covers.remove(id);
+    if (cached != null) {
+      _covers[id] = cached;
+      return Future.value(cached);
+    }
+    return _coverRequests.putIfAbsent(id, () {
+      late final Future<Uint8List> request;
+      request = (() async {
+        try {
+          final comic = (await list())
+              .where((comic) => comic.id == id)
+              .firstOrNull;
+          if (comic == null) throw StateError('漫画内容不可用');
+          final bytes = await chapter(comic).readPage(0);
+          if (identical(_coverRequests[id], request) &&
+              bytes.length <= _maxCoverBytes) {
+            _covers[id] = bytes;
+            _coverBytes += bytes.length;
+            while (_coverBytes > _maxCoverBytes ||
+                _covers.length > _maxCovers) {
+              _coverBytes -= _covers.remove(_covers.keys.first)!.length;
+            }
+          }
+          return bytes;
+        } finally {
+          if (identical(_coverRequests[id], request)) {
+            _coverRequests.remove(id);
+          }
+        }
+      })();
+      return request;
+    });
+  }
+
+  void _forgetCover(String id) {
+    _coverRequests.remove(id);
+    _coverBytes -= _covers.remove(id)?.length ?? 0;
+  }
 
   Future<T> _serialize<T>(Future<T> Function() action) {
     final result = _mutations.then((_) => action());
@@ -210,6 +259,7 @@ class ImportedComicsRepository {
       await _files.publish(staging, id);
       published = true;
       await _insert(comic);
+      _forgetCover(id);
       _chapters.removeWhere((key, _) => key.startsWith('$id/'));
       if (backedUp) {
         // Publication succeeded. Stale backup cleanup must not undo the commit.
@@ -265,6 +315,9 @@ class ImportedComicsRepository {
     // Only IDs from persisted records may become filesystem paths.
     final comics = (await _repository.findAll(ids)).map(_comic).toList();
     await _repository.delete(ids);
+    for (final comic in comics) {
+      _forgetCover(comic.id);
+    }
     for (final comic in comics) {
       await _files.remove(comic.id);
       _chapters.removeWhere((key, _) => key.startsWith('${comic.id}/'));
