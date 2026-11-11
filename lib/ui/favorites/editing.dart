@@ -10,6 +10,7 @@ import 'package:oho/domain/favorites.dart';
 import 'package:oho/ui/favorites/management.dart';
 import 'package:oho/ui/favorites/dialogs.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
+import 'package:oho/ui/core/feedback/page_error.dart';
 
 Future<bool> openAddToFavorites(
   BuildContext context,
@@ -149,19 +150,19 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
         child: Center(child: CircularProgressIndicator()),
       )
     else if (_viewModel.networkError != null)
-      Center(
-        child: IconButton(
-          tooltip: '重试加载网络收藏',
-          onPressed: _viewModel.saving ? null : _viewModel.loadNetwork,
-          icon: const Icon(Icons.refresh),
-        ),
+      PageError(
+        message: _viewModel.networkError!,
+        onRetry: _viewModel.saving ? null : _viewModel.loadNetwork,
       ),
     if (_viewModel.networkReady && !_viewModel.networkLoading)
       for (final folder in _viewModel.folders)
         CheckboxListTile(
           controlAffinity: ListTileControlAffinity.trailing,
           title: Text(folder.name),
-          tristate: true,
+          subtitle: _viewModel.networkAddOnly
+              ? const Text('添加到此书架（当前归属未知）')
+              : null,
+          tristate: !_viewModel.networkAddOnly,
           value: _viewModel.networkSelection(folder.id),
           onChanged: _viewModel.canSelectNetwork(folder)
               ? (_) => _viewModel.selectNetwork(

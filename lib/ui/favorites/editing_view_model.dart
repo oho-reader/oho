@@ -5,6 +5,7 @@ import 'package:oho/data/repositories/favorites.dart';
 import 'package:oho/data/repositories/source_favorites.dart';
 import 'package:oho/data/repositories/sources/repository.dart';
 import 'package:oho/domain/favorites.dart';
+import 'package:oho/domain/source.dart';
 
 class FavoriteEditingViewModel extends ChangeNotifier {
   FavoriteEditingViewModel(this.store, this.items, this.sources, this.editing)
@@ -48,8 +49,16 @@ class FavoriteEditingViewModel extends ChangeNotifier {
   bool changed = false;
   String? error;
 
+  // Unknown folder membership permits explicit additions, never inferred removals.
+  bool get networkAddOnly =>
+      network?.singleMembership == false &&
+      _networkStates.values.any(
+        (state) => state.isFavorited != false && state.folderIds == null,
+      );
+
   bool? networkSelection(String folderId) {
     if (_networkEdits.containsKey(folderId)) return _networkEdits[folderId];
+    if (networkAddOnly) return false;
     final count = _networkStates.values
         .where((state) => state.folderIds?.contains(folderId) == true)
         .length;
@@ -93,16 +102,27 @@ class FavoriteEditingViewModel extends ChangeNotifier {
     return desired;
   }
 
-  bool _canApplyNetwork(Map<String, bool> edits) =>
-      _networkStates.values.every((state) {
-        final desired = _desiredFolders(state, edits);
-        return folders.every((folder) {
-          final before = state.folderIds?.contains(folder.id) == true;
-          final after = desired.contains(folder.id);
-          return before == after ||
-              folder.capabilities.contains(after ? 'add' : 'remove');
-        });
+  bool _canApplyNetwork(Map<String, bool> edits) {
+    if (networkAddOnly) {
+      return edits.entries.every(
+        (edit) =>
+            !edit.value ||
+            folders
+                .firstWhere((folder) => folder.id == edit.key)
+                .capabilities
+                .contains('add'),
+      );
+    }
+    return _networkStates.values.every((state) {
+      final desired = _desiredFolders(state, edits);
+      return folders.every((folder) {
+        final before = state.folderIds?.contains(folder.id) == true;
+        final after = desired.contains(folder.id);
+        return before == after ||
+            folder.capabilities.contains(after ? 'add' : 'remove');
       });
+    });
+  }
 
   void selectNetwork(NetworkFavoriteFolder folder, bool value) {
     if (!networkReady || networkLoading || saving) return;
@@ -115,7 +135,11 @@ class FavoriteEditingViewModel extends ChangeNotifier {
     });
   }
 
-  bool get hasNetworkEdits => networkReady && _networkEdits.isNotEmpty;
+  bool get hasNetworkEdits =>
+      networkReady &&
+      (networkAddOnly
+          ? _networkEdits.values.any((value) => value)
+          : _networkEdits.isNotEmpty);
 
   Future<void> loadNetwork() async {
     if (networkLoading || saving || _disposed) return;
@@ -139,20 +163,26 @@ class FavoriteEditingViewModel extends ChangeNotifier {
         }
       }
       if (_disposed) return;
-      // Unknown membership is not an unchecked checkbox. Keep it retryable.
+      // Single-membership moves require complete state. Explicit multi-folder
+      // additions can use unknown membership without pretending it is empty.
       if (ids.any((id) {
         final state = states[id];
-        return state?.isFavorited == null ||
-            (state!.isFavorited == false &&
-                state.folderIds?.isNotEmpty == true) ||
-            (state.isFavorited! &&
-                (state.folderIds == null ||
-                    state.folderIds!.isEmpty ||
-                    state.folderIds!.any(
-                      (id) => !loadedFolders.any((folder) => folder.id == id),
-                    )));
+        if (state == null) return true;
+        if (state.isFavorited == null) {
+          return service.singleMembership ||
+              state.folderIds?.isNotEmpty == true;
+        }
+        if (state.isFavorited == false) {
+          return state.folderIds?.isNotEmpty == true;
+        }
+        final folderIds = state.folderIds;
+        if (folderIds == null) return service.singleMembership;
+        return folderIds.isEmpty ||
+            folderIds.any(
+              (id) => !loadedFolders.any((folder) => folder.id == id),
+            );
       })) {
-        throw StateError('Incomplete favorite state');
+        throw StateError('源返回的收藏状态不完整或与收藏文件夹不一致');
       }
       _mutate(() {
         network = service;
@@ -165,8 +195,10 @@ class FavoriteEditingViewModel extends ChangeNotifier {
         );
         networkReady = true;
       });
-    } catch (_) {
-      if (!_disposed) _mutate(() => networkError = '无法加载网络收藏');
+    } catch (failure) {
+      if (!_disposed) {
+        _mutate(() => networkError = '无法加载网络收藏：$failure');
+      }
     } finally {
       if (!_disposed) _mutate(() => networkLoading = false);
     }
@@ -180,6 +212,7 @@ class FavoriteEditingViewModel extends ChangeNotifier {
     });
     var localFailed = false;
     var networkFailed = false;
+    var networkUncertain = false;
     if (localIds != null) {
       try {
         if (editing) {
@@ -218,11 +251,14 @@ class FavoriteEditingViewModel extends ChangeNotifier {
         }
       } else {
         for (final edit in _networkEdits.entries) {
+          if (networkAddOnly && !edit.value) continue;
           final folder = folders.firstWhere((f) => f.id == edit.key);
           final ids = _networkStates.values
               .where(
-                (state) =>
-                    (state.folderIds?.contains(edit.key) == true) != edit.value,
+                (state) => networkAddOnly
+                    ? state.folderIds?.contains(edit.key) != true
+                    : (state.folderIds?.contains(edit.key) == true) !=
+                          edit.value,
               )
               .map((state) => state.comicId)
               .toList();
@@ -234,15 +270,26 @@ class FavoriteEditingViewModel extends ChangeNotifier {
             } else {
               await service.remove(folder, ids);
             }
-          } catch (_) {
+          } catch (failure) {
             networkFailed = true;
+            networkUncertain |=
+                failure is SourceException &&
+                {
+                  'outcomeUnknown',
+                  'timeout',
+                  'networkError',
+                  'runtimeClosed',
+                  'cancelled',
+                }.contains(failure.code);
           }
         }
       }
     }
     if (_disposed) return false;
     _mutate(() {
-      error = localFailed && networkFailed
+      error = networkUncertain
+          ? '${localFailed ? '本地收藏保存失败；' : ''}网络收藏结果未知，请到网站核对；未自动重试'
+          : localFailed && networkFailed
           ? '收藏保存失败'
           : localFailed
           ? '本地收藏保存失败'

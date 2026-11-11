@@ -6,6 +6,7 @@ import 'package:oho/data/repositories/source_favorites.dart';
 import 'package:oho/domain/favorites.dart';
 import 'package:oho/ui/favorites/providers.dart';
 import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/core/feedback/page_error.dart';
 
 Future<void> openSingleFavoriteRemoval(
   BuildContext context,
@@ -108,12 +109,9 @@ class _SingleFavoriteRemovalPageState
         body: !_loaded || _session.busy
             ? const Center(child: CircularProgressIndicator())
             : _session.error != null || unknown
-            ? Center(
-                child: IconButton(
-                  tooltip: '重试加载网络收藏',
-                  onPressed: _load,
-                  icon: const Icon(Icons.refresh),
-                ),
+            ? PageError(
+                message: _session.error ?? '无法加载网络收藏：源未返回明确的收藏状态',
+                onRetry: _load,
               )
             : ListView(
                 children: [

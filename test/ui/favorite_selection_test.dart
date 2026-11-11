@@ -69,6 +69,10 @@ class _Instance implements SourceInstance {
   bool readFails = false;
   bool unknown = false;
   bool contradictory = false;
+  bool foldersFail = false;
+  bool emptyFolders = false;
+  bool statesSupported = true;
+  bool unknownFolders = false;
   final capabilities = <String, List<String>>{};
   final failWrites = <String>{};
   final memberships = <String, List<String>>{'one': [], 'two': []};
@@ -89,7 +93,8 @@ class _Instance implements SourceInstance {
   };
 
   @override
-  bool supports(String method) => true;
+  bool supports(String method) =>
+      method != 'getFavoriteStates' || statesSupported;
 
   @override
   Future<Object?> call(
@@ -98,8 +103,14 @@ class _Instance implements SourceInstance {
   ]) async {
     switch (method) {
       case 'getFavoriteFolders':
+        if (foldersFail) {
+          throw const SourceException(
+            'invalidData',
+            'Invalid categories response',
+          );
+        }
         return [
-          for (final id in ['a', 'b'])
+          for (final id in emptyFolders ? <String>[] : ['a', 'b'])
             {
               'id': id,
               'name': 'Network $id',
@@ -117,7 +128,9 @@ class _Instance implements SourceInstance {
               'isFavorited': unknown
                   ? null
                   : !contradictory && memberships[id]!.isNotEmpty,
-              'folderIds': unknown ? null : [...memberships[id]!],
+              'folderIds': unknown || unknownFolders
+                  ? null
+                  : [...memberships[id]!],
             },
         ];
       case 'setFavorite':
@@ -302,24 +315,24 @@ void main() {
     ]);
   });
 
-  testWidgets(
-    'read failure has only a refresh icon and does not block local save',
-    (tester) async {
-      remote.readFails = true;
-      await mount(tester);
-      await tester.pumpAndSettle();
-      expect(find.byTooltip('重试加载网络收藏'), findsOneWidget);
-      expect(find.textContaining('internal'), findsNothing);
-      expect(find.text('Network a'), findsNothing);
-      await tester.tap(find.text('Local list'));
-      await tester.pump();
-      await tester.tap(find.text('保存'));
-      await tester.pumpAndSettle();
-      expect(local.saved, {1});
-      expect(remote.writes, isEmpty);
-      expect(find.byType(FavoriteSelectionPage), findsNothing);
-    },
-  );
+  testWidgets('read failure shows its reason and does not block local save', (
+    tester,
+  ) async {
+    remote.readFails = true;
+    await mount(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('重试'), findsOneWidget);
+    expect(find.textContaining('无法加载网络收藏'), findsOneWidget);
+    expect(find.textContaining('Long internal read error'), findsOneWidget);
+    expect(find.text('Network a'), findsNothing);
+    await tester.tap(find.text('Local list'));
+    await tester.pump();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(local.saved, {1});
+    expect(remote.writes, isEmpty);
+    expect(find.byType(FavoriteSelectionPage), findsNothing);
+  });
 
   testWidgets(
     'unknown state is not rendered as unchecked and can be refreshed',
@@ -328,12 +341,165 @@ void main() {
       await mount(tester);
       await tester.pumpAndSettle();
       expect(find.text('Network a'), findsNothing);
+      expect(find.textContaining('收藏状态不完整'), findsOneWidget);
       remote.unknown = false;
       remote.memberships['one'] = ['b'];
-      await tester.tap(find.byTooltip('重试加载网络收藏'));
+      await tester.tap(find.text('重试'));
       await tester.pumpAndSettle();
       expect(_checkbox(tester, 'Network b').value, true);
       expect(remote.writes, isEmpty);
+    },
+  );
+
+  testWidgets('folder failures show the reason and retry recovers', (
+    tester,
+  ) async {
+    remote.foldersFail = true;
+    await mount(tester);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Invalid categories response'), findsOneWidget);
+    expect(find.text('Network a'), findsNothing);
+    remote.foldersFail = false;
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Invalid categories response'), findsNothing);
+    expect(find.text('Network a'), findsOneWidget);
+    expect(remote.writes, isEmpty);
+  });
+
+  testWidgets('an empty folder list stays blank without an error or retry', (
+    tester,
+  ) async {
+    remote.emptyFolders = true;
+    await mount(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('网络收藏'), findsOneWidget);
+    expect(find.text('Network a'), findsNothing);
+    expect(find.text('错误'), findsNothing);
+    expect(find.text('重试'), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(remote.writes, isEmpty);
+  });
+
+  testWidgets('removal read failures show the reason and can be retried', (
+    tester,
+  ) async {
+    remote.readFails = true;
+    await mount(tester, removal: true);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Long internal read error'), findsOneWidget);
+    remote.readFails = false;
+    remote.memberships['one'] = ['a'];
+    await tester.tap(find.text('重试'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Long internal read error'), findsNothing);
+    expect(find.text('Comic one'), findsOneWidget);
+    expect(remote.writes, isEmpty);
+  });
+
+  testWidgets(
+    'sources without state reads offer explicit bookshelf additions',
+    (tester) async {
+      remote.single = false;
+      remote.statesSupported = false;
+      await mount(tester);
+      await tester.pumpAndSettle();
+      expect(remote.reads, 0);
+      expect(find.text('错误'), findsNothing);
+      expect(find.text('添加到此书架（当前归属未知）'), findsNWidgets(2));
+      expect(_checkbox(tester, 'Network a').tristate, false);
+      await tester.tap(find.text('Network a'));
+      await tester.pump();
+      await tester.tap(find.text('Network a'));
+      await tester.pump();
+      expect(remote.writes, isEmpty);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '保存'))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.text('Network b'));
+      await tester.pump();
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      expect(remote.writes, [
+        [
+          'addFavorite',
+          'b',
+          ['one'],
+        ],
+      ]);
+    },
+  );
+
+  test(
+    'known favorite with unknown bookshelf permits additions but no removals',
+    () async {
+      remote.single = false;
+      remote.unknownFolders = true;
+      remote.memberships['one'] = ['a'];
+      final value = model();
+      await _ready(value);
+      expect(value.networkReady, true);
+      expect(value.networkAddOnly, true);
+      value.selectNetwork(value.folders.first, true);
+      value.selectNetwork(value.folders.first, false);
+      expect(value.hasNetworkEdits, false);
+      value.selectNetwork(value.folders.last, true);
+      await value.save(null);
+      expect(remote.writes, [
+        [
+          'addFavorite',
+          'b',
+          ['one'],
+        ],
+      ]);
+    },
+  );
+
+  test(
+    'unknown bookshelf never enables additions to read-only folders',
+    () async {
+      remote.single = false;
+      remote.statesSupported = false;
+      remote.capabilities['a'] = ['remove'];
+      final value = model();
+      await _ready(value);
+      expect(value.canSelectNetwork(value.folders.first), false);
+      value.selectNetwork(value.folders.first, true);
+      expect(value.hasNetworkEdits, false);
+      expect(remote.writes, isEmpty);
+    },
+  );
+
+  test(
+    'failed state requests are not silently downgraded to add-only mode',
+    () async {
+      remote.single = false;
+      remote.readFails = true;
+      final value = model();
+      await _ready(value);
+      expect(value.networkReady, false);
+      expect(value.networkError, contains('Long internal read error'));
+    },
+  );
+
+  testWidgets(
+    'uncertain explicit additions report an unknown outcome without retry',
+    (tester) async {
+      remote.single = false;
+      remote.statesSupported = false;
+      remote.failWrites.add('one');
+      await mount(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Network a'));
+      await tester.pump();
+      await tester.tap(find.text('保存'));
+      await tester.pumpAndSettle();
+      expect(find.text('网络收藏结果未知，请到网站核对；未自动重试'), findsOneWidget);
+      expect(remote.writes, hasLength(1));
+      expect(remote.reads, 0);
     },
   );
 
@@ -482,7 +648,7 @@ void main() {
       final value = model();
       await _ready(value);
       expect(value.networkReady, false);
-      expect(value.networkError, '无法加载网络收藏');
+      expect(value.networkError, contains('收藏状态不完整'));
       expect(remote.writes, isEmpty);
     },
   );
