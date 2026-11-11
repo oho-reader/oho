@@ -168,6 +168,7 @@ ThemeData buildAppTheme(ColorScheme colors) => ThemeData(
     disabledElevation: 6,
   ),
   appBarTheme: AppBarThemeData(
+    centerTitle: false,
     backgroundColor: colors.surfaceContainer,
     foregroundColor: colors.onSurface,
     surfaceTintColor: Colors.transparent,
