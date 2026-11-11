@@ -38,6 +38,7 @@ class _SourceLoginPageState extends State<SourceLoginPage> {
     widget.sourceId,
   );
   bool _busy = false;
+  final _visibleSecrets = <String>{};
   String? _error;
 
   @override
@@ -118,12 +119,35 @@ class _SourceLoginPageState extends State<SourceLoginPage> {
                         child: TextField(
                           controller: _inputs[item['key']],
                           enabled: !_busy && item['enabled'] != false,
-                          obscureText: item['secret'] == true,
+                          obscureText:
+                              item['secret'] == true &&
+                              !_visibleSecrets.contains(item['key']),
                           autocorrect: false,
                           enableSuggestions: item['secret'] != true,
                           decoration: InputDecoration(
                             labelText: item['label']! as String,
                             border: const OutlineInputBorder(),
+                            suffixIcon: item['secret'] == true
+                                ? IconButton(
+                                    tooltip:
+                                        _visibleSecrets.contains(item['key'])
+                                        ? '隐藏密码'
+                                        : '显示密码',
+                                    onPressed: _busy || item['enabled'] == false
+                                        ? null
+                                        : () => setState(() {
+                                            final key = item['key']! as String;
+                                            if (!_visibleSecrets.add(key)) {
+                                              _visibleSecrets.remove(key);
+                                            }
+                                          }),
+                                    icon: Icon(
+                                      _visibleSecrets.contains(item['key'])
+                                          ? Icons.visibility_off
+                                          : Icons.visibility,
+                                    ),
+                                  )
+                                : null,
                           ),
                           onSubmitted: (_) =>
                               _submit(widget.login['key']! as String),

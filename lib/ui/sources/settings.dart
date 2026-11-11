@@ -330,6 +330,7 @@ class _SettingTextDialogState extends State<_SettingTextDialog> {
   );
 
   String? _error;
+  bool _showSecret = false;
 
   void _submit() {
     try {
@@ -352,12 +353,21 @@ class _SettingTextDialogState extends State<_SettingTextDialog> {
     content: TextField(
       controller: _input,
       autofocus: true,
-      obscureText: widget.secret,
+      obscureText: widget.secret && !_showSecret,
       autocorrect: false,
       enableSuggestions: !widget.secret,
       decoration: InputDecoration(
         border: const OutlineInputBorder(),
         errorText: _error,
+        suffixIcon: widget.secret
+            ? IconButton(
+                tooltip: _showSecret ? '隐藏密码' : '显示密码',
+                onPressed: () => setState(() => _showSecret = !_showSecret),
+                icon: Icon(
+                  _showSecret ? Icons.visibility_off : Icons.visibility,
+                ),
+              )
+            : null,
       ),
       onChanged: (_) {
         if (_error != null) setState(() => _error = null);
