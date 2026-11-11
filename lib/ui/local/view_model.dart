@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/repositories/local_comics.dart';
+import 'package:oho/domain/comic.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/comic_transfer.dart';
 import 'package:oho/data/services/export_files.dart';
@@ -180,9 +181,35 @@ class LocalViewModel extends Notifier<String?> {
     }
   });
 
+  Future<bool> deleteChapters(
+    ComicIdentity comic,
+    Set<String> chapterIds,
+  ) async {
+    if (comic.source == 'local') {
+      final catalog = ref.read(localCatalogProvider);
+      if (catalog == null) throw StateError('本地漫画尚未初始化');
+      await catalog.deleteChapters(comic.id, chapterIds);
+      return !(await catalog.list()).any((item) => item.id == comic.id);
+    }
+    final downloads = ref.read(downloadsProvider);
+    if (downloads == null) throw StateError('下载尚未初始化');
+    await downloads.deleteChapters({
+      for (final content in downloads.forComic(comic))
+        if (chapterIds.contains(content.chapter.id)) content.id,
+    });
+    return downloads.forComic(comic).isEmpty;
+  }
+
   Future<void> delete(Set<String> ids) async {
     try {
-      await ref.read(downloadsProvider)?.deleteChapters(ids);
+      final downloads = ref.read(downloadsProvider);
+      final chapterIds = <String>{
+        for (final content in downloads?.chapters ?? [])
+          if (ids.contains(content.id) ||
+              ids.contains(content.comic.identity.key))
+            content.id,
+      };
+      await downloads?.deleteChapters(chapterIds);
       await ref.read(localCatalogProvider)?.delete(ids);
     } catch (error) {
       throw StateError('删除或文件清理失败，残留文件将在下次启动时重试清理：$error');

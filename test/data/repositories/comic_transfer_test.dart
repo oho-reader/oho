@@ -102,6 +102,12 @@ void main() {
     await temporary.delete(recursive: true);
   });
 
+  test('comic selection exports all downloaded chapters in order', () async {
+    final items = await repository.selected({_comic.identity.key});
+    expect(items, hasLength(1));
+    expect(items.single.chapterIds, ['1', '2', '3']);
+  });
+
   for (final failure in ['none', 'save', 'package']) {
     testWidgets(
       'export picks first and notifies without result dialogs ($failure)',

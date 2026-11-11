@@ -55,7 +55,8 @@ class ComicTransferRepository {
     }
     final keys = {
       for (final c in downloads?.chapters ?? [])
-        if (ids.contains(c.id)) c.comic.identity.key,
+        if (ids.contains(c.id) || ids.contains(c.comic.identity.key))
+          c.comic.identity.key,
     };
     for (final key in keys) {
       final chapter = downloads!.chapters.firstWhere(
@@ -64,7 +65,8 @@ class ComicTransferRepository {
       result.add(
         ComicExportItem(key, chapter.comic.title, [
           for (final content in downloads!.forComic(chapter.comic.identity))
-            if (ids.contains(content.id)) content.chapter.id,
+            if (ids.contains(key) || ids.contains(content.id))
+              content.chapter.id,
         ]),
       );
     }

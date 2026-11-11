@@ -34,6 +34,9 @@ class ComicListPage extends StatefulWidget {
     this.onRefresh,
     this.onBack,
     this.bottomNavigationBar,
+    this.showSelectionAction = false,
+    this.onEntryLongPress,
+    this.entryBuilder,
   });
 
   final String title;
@@ -60,6 +63,15 @@ class ComicListPage extends StatefulWidget {
   final Future<void> Function()? onRefresh;
   final VoidCallback? onBack;
   final Widget? bottomNavigationBar;
+  final bool showSelectionAction;
+  final void Function(String id, Offset position)? onEntryLongPress;
+  final Widget Function(
+    ComicListEntry entry,
+    bool selected,
+    VoidCallback onTap,
+    VoidCallback onLongPress,
+  )?
+  entryBuilder;
 
   @override
   State<ComicListPage> createState() => _ComicListPageState();
@@ -68,6 +80,7 @@ class ComicListPage extends StatefulWidget {
 class _ComicListPageState extends State<ComicListPage> {
   final _selected = <String>{};
   final _expanded = <String>{};
+  Offset _pressPosition = Offset.zero;
   bool _selecting = false;
   bool _deleting = false;
   bool _adding = false;
@@ -299,6 +312,21 @@ class _ComicListPageState extends State<ComicListPage> {
       return PageError(message: widget.error!, onRetry: widget.onRetry);
     }
     if (widget.entries.isEmpty) return const SizedBox.expand();
+    if (widget.entryBuilder != null) {
+      return ListView.builder(
+        itemCount: widget.entries.length,
+        itemBuilder: (context, index) {
+          final entry = widget.entries[index];
+          return widget.entryBuilder!(entry, _selected.contains(entry.id), () {
+            if (_selecting) {
+              _toggle(entry.id);
+            } else {
+              entry.onOpen?.call();
+            }
+          }, () => _longPress(entry.id));
+        },
+      );
+    }
     if (widget.grid) {
       return ComicGrid(
         entries: widget.entries,
@@ -322,6 +350,10 @@ class _ComicListPageState extends State<ComicListPage> {
   void _longPress(String id) {
     if (_selecting) {
       _toggle(id);
+      return;
+    }
+    if (widget.onEntryLongPress != null) {
+      widget.onEntryLongPress!(id, _pressPosition);
       return;
     }
     setState(() {
@@ -376,7 +408,15 @@ class _ComicListPageState extends State<ComicListPage> {
                 ),
                 actions: selectionInAppBar
                     ? _selectionActions()
-                    : widget.actions,
+                    : [
+                        ...widget.actions,
+                        if (widget.showSelectionAction)
+                          IconButton(
+                            tooltip: '多选',
+                            onPressed: () => setState(() => _selecting = true),
+                            icon: const Icon(Icons.checklist),
+                          ),
+                      ],
               ),
               body: Column(
                 children: [
@@ -398,12 +438,15 @@ class _ComicListPageState extends State<ComicListPage> {
                   else if (!_selecting && widget.header != null)
                     widget.header!,
                   Expanded(
-                    child: widget.onRefresh == null
-                        ? _body()
-                        : RefreshIndicator(
-                            onRefresh: widget.onRefresh!,
-                            child: _body(),
-                          ),
+                    child: Listener(
+                      onPointerDown: (event) => _pressPosition = event.position,
+                      child: widget.onRefresh == null
+                          ? _body()
+                          : RefreshIndicator(
+                              onRefresh: widget.onRefresh!,
+                              child: _body(),
+                            ),
+                    ),
                   ),
                 ],
               ),

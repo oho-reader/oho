@@ -1,0 +1,143 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:oho/app/providers.dart';
+import 'package:oho/data/repositories/comic_transfer.dart';
+import 'package:oho/data/repositories/comics/chapter_directory.dart';
+import 'package:oho/domain/chapter.dart';
+import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/imported_comic.dart';
+import 'package:oho/ui/core/comics/list/item.dart';
+import 'package:oho/ui/core/comics/list/selection.dart';
+import 'package:oho/ui/core/comics/state.dart';
+import 'package:oho/ui/local/export.dart';
+import 'package:oho/ui/local/view_model.dart';
+import 'package:oho/ui/navigation.dart';
+
+class LocalChaptersPage extends ConsumerStatefulWidget {
+  const LocalChaptersPage({super.key, required this.comic});
+  final ComicSummary comic;
+
+  @override
+  ConsumerState<LocalChaptersPage> createState() => _LocalChaptersPageState();
+}
+
+class _LocalChaptersPageState extends ConsumerState<LocalChaptersPage> {
+  bool _opening = false;
+
+  Future<void> _open(
+    String id,
+    List<ChapterInfo> chapters,
+    ImportedComic? imported,
+  ) async {
+    if (_opening) return;
+    _opening = true;
+    try {
+      final downloads = ref.read(downloadsProvider);
+      final catalog = ref.read(localCatalogProvider);
+      final directory = ChapterDirectory(
+        (_) async => {
+          'items': [for (final chapter in chapters) chapter.toJson()],
+          'nextCursor': null,
+        },
+      );
+      await ReadingNavigation(
+        history: ref.read(historyProvider),
+        readLater: ref.read(readLaterProvider),
+      ).open(
+        context,
+        comic: widget.comic.identity,
+        summary: widget.comic,
+        explicitChapterId: id,
+        chapterDirectory: directory,
+        adjacentChapter: directory.adjacent,
+        loadChapter: (id) => imported == null
+            ? downloads!.chapter(widget.comic.identity, id)
+            : catalog!.chapter(imported, id),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('打开失败：$error')));
+      }
+    } finally {
+      _opening = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final comic = widget.comic;
+    final local = ref.watch(localComicsProvider);
+    final downloaded = ref.watch(downloadedChaptersProvider);
+    final downloads = ref.watch(downloadsProvider);
+    final imported = local.asData?.value
+        .where((item) => item.id == comic.id)
+        .firstOrNull;
+    final chapters =
+        comic.sourceId == 'local'
+              ? <ChapterInfo>[
+                  for (var i = 0; i < (imported?.chapters.length ?? 0); i++)
+                    ChapterInfo(
+                      id: imported!.chapters[i].id,
+                      title: imported.chapters[i].title,
+                      order: i,
+                    ),
+                ]
+              : <ChapterInfo>[
+                  for (final content
+                      in downloaded.asData?.value ?? downloads?.chapters ?? [])
+                    if (content.comic.identity.key == comic.identity.key)
+                      content.chapter,
+                ]
+          ..sort((a, b) => a.order.compareTo(b.order));
+    final error = comic.sourceId == 'local' ? local.error : downloaded.error;
+    return ComicListPage(
+      title: comic.title,
+      loading: comic.sourceId == 'local' && local.isLoading,
+      error: error == null ? null : '无法加载本地章节',
+      onRetry: () {
+        ref.invalidate(localComicsProvider);
+        ref.invalidate(downloadedChaptersProvider);
+      },
+      busyMessage: ref.watch(localViewModelProvider),
+      entries: [
+        for (final chapter in chapters)
+          ComicListEntry(
+            id: chapter.id,
+            title: chapter.title,
+            cover: const SizedBox.shrink(),
+            onOpen: () => _open(chapter.id, chapters, imported),
+          ),
+      ],
+      entryBuilder: (entry, selected, onTap, onLongPress) => ListTile(
+        key: ValueKey(entry.id),
+        title: Text(entry.title),
+        selected: selected,
+        selectedTileColor: Theme.of(context).colorScheme.secondaryContainer,
+        onTap: onTap,
+        onLongPress: onLongPress,
+      ),
+      onExport: (ids) => exportSelectedComics(
+        context,
+        ref,
+        {},
+        selection: [
+          ComicExportItem(comic.identity.key, comic.title, [
+            for (final chapter in chapters)
+              if (ids.contains(chapter.id)) chapter.id,
+          ]),
+        ],
+      ),
+      deleteTitle: (count) => count == chapters.length
+          ? '删除全部 $count 个章节并移除本地漫画？'
+          : '删除 $count 个章节？',
+      deleteMessage: '仅删除本地内容，不影响收藏或线上作品。',
+      onDelete: (ids) async {
+        final removed = await ref
+            .read(localViewModelProvider.notifier)
+            .deleteChapters(comic.identity, ids);
+        if (removed && context.mounted) Navigator.of(context).pop();
+      },
+    );
+  }
+}

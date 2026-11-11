@@ -220,6 +220,7 @@ class ImportedComicsRepository {
     String? stableId,
     bool replacing = false,
     ImportCancellation? cancellation,
+    DateTime? importedAt,
   }) async {
     final operation = log?.newOperation();
     final watch = Stopwatch()..start();
@@ -241,7 +242,7 @@ class ImportedComicsRepository {
         id: id,
         title: title,
         pageCount: chapters.fold(0, (sum, chapter) => sum + chapter.pageCount),
-        importedAt: DateTime.now(),
+        importedAt: importedAt ?? DateTime.now(),
         chapters: List.unmodifiable(chapters),
         metadata: metadata,
       );
@@ -310,7 +311,31 @@ class ImportedComicsRepository {
     }
   }
 
-  Future<void> delete(Set<String> ids) => _serialize(() async {
+  Future<void> deleteChapters(String comicId, Set<String> chapterIds) =>
+      _serialize(() async {
+        final comic = (await list()).where((c) => c.id == comicId).firstOrNull;
+        if (comic == null) return;
+        final remaining = comic.chapters
+            .where((chapter) => !chapterIds.contains(chapter.id))
+            .toList();
+        if (remaining.length == comic.chapters.length) return;
+        if (remaining.isEmpty) {
+          await _delete({comicId});
+          return;
+        }
+        await _publish(
+          comic.title,
+          (staging) => _files.prepareChapters(comic, remaining, staging),
+          metadata: comic.metadata,
+          stableId: comic.id,
+          replacing: true,
+          importedAt: comic.importedAt,
+        );
+      });
+
+  Future<void> delete(Set<String> ids) => _serialize(() => _delete(ids));
+
+  Future<void> _delete(Set<String> ids) async {
     if (ids.isEmpty) return;
     // Only IDs from persisted records may become filesystem paths.
     final comics = (await _repository.findAll(ids)).map(_comic).toList();
@@ -322,5 +347,5 @@ class ImportedComicsRepository {
       await _files.remove(comic.id);
       _chapters.removeWhere((key, _) => key.startsWith('${comic.id}/'));
     }
-  });
+  }
 }

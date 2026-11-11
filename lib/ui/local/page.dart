@@ -15,7 +15,9 @@ import 'package:oho/domain/imported_comic.dart';
 import 'package:oho/domain/reader.dart';
 import 'package:oho/ui/downloads/page.dart';
 import 'package:oho/ui/local/view_model.dart';
-import 'package:oho/ui/local/import_button.dart';
+import 'package:oho/ui/local/chapters.dart';
+import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
+import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
 import 'package:oho/ui/local/export.dart';
 import 'package:oho/ui/comic_detail/page.dart';
 import 'package:oho/ui/core/comics/cover.dart';
@@ -89,6 +91,66 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
     }
   }
 
+  Future<void> _showMenu(
+    ComicListEntry entry,
+    List<ComicListEntry> entries,
+    Offset position,
+  ) async {
+    final comic = entry.summary!;
+    final size = MediaQuery.sizeOf(context);
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(position & Size.zero, Offset.zero & size),
+      items: [
+        const PopupMenuItem(value: 'chapters', child: Text('查看章节')),
+        if (comic.sourceId != 'local')
+          const PopupMenuItem(value: 'detail', child: Text('跳转详情')),
+        const PopupMenuItem(value: 'favorite', child: Text('添加收藏')),
+        const PopupMenuItem(value: 'export', child: Text('导出漫画')),
+        const PopupMenuItem(
+          value: 'delete',
+          child: DestructiveMenuLabel('删除漫画'),
+        ),
+      ],
+    );
+    if (!mounted || action == null) return;
+    try {
+      switch (action) {
+        case 'chapters':
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => LocalChaptersPage(comic: comic)),
+          );
+        case 'detail':
+          await openComicDetail(context, comic);
+        case 'favorite':
+          final added = await favoriteAddAction(
+            context,
+            ref,
+            entries,
+          )?.call({entry.id});
+          if (added == true && mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(const SnackBar(content: Text('已更新收藏')));
+          }
+        case 'export':
+          await exportSelectedComics(context, ref, {entry.id});
+        case 'delete':
+          final confirmed = await showConfirmationDialog(
+            context,
+            title: '删除《${entry.title}》？',
+            message: '仅删除本地内容，不影响收藏或线上作品。',
+            confirmLabel: '删除',
+            destructive: true,
+          );
+          if (confirmed == true && mounted) {
+            await ref.read(localViewModelProvider.notifier).delete({entry.id});
+          }
+      }
+    } catch (error) {
+      _showError('操作失败', error);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final downloaded = ref.watch(downloadedChaptersProvider);
@@ -126,14 +188,6 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
                 badge:
                     sourceNames[group.first.comic.sourceId] ??
                     group.first.comic.sourceId,
-                chapters: [
-                  for (final content in group)
-                    ComicChapterSelection(
-                      content.id,
-                      content.chapter.title,
-                      group: content.chapter.group,
-                    ),
-                ],
               ),
           for (final comic in comics.asData?.value ?? <ImportedComic>[])
             ComicListEntry(
@@ -156,6 +210,12 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
             ref.watch(comicAnnotationsProvider).error;
         return ComicListPage(
           title: '本地',
+          showSelectionAction: true,
+          onEntryLongPress: (id, position) => _showMenu(
+            visibleEntries.firstWhere((entry) => entry.id == id),
+            visibleEntries,
+            position,
+          ),
           entries: ref.watch(comicAnnotationsProvider).decorate(visibleEntries),
           onAddToFavorites: favoriteAddAction(context, ref, visibleEntries),
           onExport: (ids) => exportSelectedComics(context, ref, ids),
@@ -187,9 +247,8 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
           onDelete: (ids) async {
             await ref.read(localViewModelProvider.notifier).delete(ids);
           },
-          deleteTitle: (count) =>
-              groups.isEmpty ? '删除 $count 本漫画？' : '删除 $count 项本地内容？',
-          deleteMessage: '',
+          deleteTitle: (count) => '删除 $count 本漫画？',
+          deleteMessage: '仅删除本地内容，不影响收藏或线上作品。',
           actions: [
             IconButton(
               tooltip: '搜索本地漫画',
@@ -206,7 +265,6 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
               ),
               icon: const Icon(Icons.download_outlined),
             ),
-            const ImportComicsButton(compact: true),
           ],
         );
       },

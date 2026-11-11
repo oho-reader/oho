@@ -9,8 +9,9 @@ import 'package:oho/ui/local/view_model.dart';
 Future<void> exportSelectedComics(
   BuildContext context,
   WidgetRef ref,
-  Set<String> ids,
-) async {
+  Set<String> ids, {
+  List<ComicExportItem>? selection,
+}) async {
   final model = ref.read(localViewModelProvider.notifier);
   final log = ref.read(appLogProvider);
   final subscription = ref.listenManual(localViewModelProvider, (_, _) {});
@@ -24,7 +25,7 @@ Future<void> exportSelectedComics(
   }
 
   try {
-    items = await model.exportSelection(ids);
+    items = selection ?? await model.exportSelection(ids);
     if (!context.mounted || items.isEmpty) return;
     final confirmed = await showDialog<bool>(
       context: context,

@@ -145,6 +145,23 @@ class LocalComicFiles {
     return chapters;
   }
 
+  Future<List<ImportedChapterInfo>> prepareChapters(
+    ImportedComic comic,
+    List<ImportedChapterInfo> chapters,
+    Directory staging,
+  ) async {
+    for (final chapter in chapters) {
+      final fileId = chapter.fileId ?? chapter.id;
+      final destination = await Directory(p.join(staging.path, fileId))
+          .create();
+      for (var page = 0; page < chapter.pageCount; page++) {
+        await File(p.join(directory.path, comic.id, fileId, '$page.page'))
+            .copy(p.join(destination.path, '$page.page'));
+      }
+    }
+    return chapters;
+  }
+
   static Future<void> _copyImage(
     ImportEntry source,
     File destination,
