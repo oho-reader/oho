@@ -77,7 +77,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         );
       },
       deleteTitle: (count) => '删除 $count 条历史？',
-      deleteMessage: '将同时清除所选漫画的阅读进度，此操作不可撤销。漫画文件不受影响。',
+      deleteMessage: '',
     );
   }
 }

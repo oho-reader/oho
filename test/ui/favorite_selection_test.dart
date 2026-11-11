@@ -406,7 +406,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(remote.reads, 0);
       expect(find.text('错误'), findsNothing);
-      expect(find.text('添加到此书架（当前归属未知）'), findsNWidgets(2));
+      expect(find.text('添加到此书架（当前归属未知）'), findsNothing);
       expect(_checkbox(tester, 'Network a').tristate, false);
       await tester.tap(find.text('Network a'));
       await tester.pump();

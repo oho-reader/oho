@@ -62,7 +62,6 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
     final confirmed = await showConfirmationDialog(
       context,
       title: '清空日志？',
-      message: '将清空全部日志，不限于当前筛选结果。不影响漫画、下载或阅读记录。',
       confirmLabel: '清空',
       destructive: true,
     );
@@ -126,8 +125,6 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                   child: ListView(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     children: [
-                      const Text('每项可多选，未选择表示全部。不同维度同时生效。'),
-                      const SizedBox(height: 16),
                       const Text('级别'),
                       const SizedBox(height: 4),
                       Wrap(

@@ -47,7 +47,7 @@ class ReadLaterPage extends ConsumerWidget {
         );
       },
       deleteTitle: (count) => '移除 $count 部作品？',
-      deleteMessage: '仅从稍后再看中移除，不影响收藏、下载和阅读历史。',
+      deleteMessage: '',
     );
   }
 }

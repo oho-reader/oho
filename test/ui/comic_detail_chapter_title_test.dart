@@ -105,12 +105,12 @@ Finder _titleParagraphs(String title) => find.byWidgetPredicate(
 );
 
 void main() {
-  testWidgets('offline details show concise status with a retry action', (
+  testWidgets('offline details retain a retry action without status copy', (
     tester,
   ) async {
     await _mount(tester, offline: true);
-    expect(find.text('当前为离线内容'), findsOneWidget);
-    expect(find.text('仅显示已下载内容'), findsOneWidget);
+    expect(find.text('当前为离线内容'), findsNothing);
+    expect(find.text('仅显示已下载内容'), findsNothing);
     expect(find.textContaining('internal'), findsNothing);
     expect(find.byTooltip('重试在线加载'), findsOneWidget);
   });

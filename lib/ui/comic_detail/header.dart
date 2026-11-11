@@ -227,8 +227,6 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
           if (details.offline)
             ListTile(
               leading: const Icon(Icons.offline_pin_outlined),
-              title: const Text('当前为离线内容'),
-              subtitle: const Text('仅显示已下载内容'),
               trailing: IconButton(
                 tooltip: '重试在线加载',
                 onPressed: widget.controller.refresh,

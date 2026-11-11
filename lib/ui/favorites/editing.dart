@@ -159,9 +159,6 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
         CheckboxListTile(
           controlAffinity: ListTileControlAffinity.trailing,
           title: Text(folder.name),
-          subtitle: _viewModel.networkAddOnly
-              ? const Text('添加到此书架（当前归属未知）')
-              : null,
           tristate: !_viewModel.networkAddOnly,
           value: _viewModel.networkSelection(folder.id),
           onChanged: _viewModel.canSelectNetwork(folder)

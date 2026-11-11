@@ -14,7 +14,6 @@ Future<bool?> confirmFavoriteDeletion(
 }) => showConfirmationDialog(
   context,
   title: remote ? '删除“$name”？' : '是否删除文件夹“$name”？',
-  message: remote ? '将删除网站上的收藏文件夹，不会删除漫画内容。' : null,
   confirmLabel: '删除',
   destructive: true,
 );
