@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/ui/theme.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/preferences/search_filters.dart';
 import 'package:oho/domain/search.dart';
@@ -59,7 +58,6 @@ class SearchFilterSettingsPage extends ConsumerWidget {
                         onTap: () => _edit(context, settings, i),
                         trailing: IconButton(
                           tooltip: '删除规则',
-                          style: destructiveButtonStyle(context),
                           icon: const Icon(Icons.delete_outline),
                           onPressed: () => settings.remove(i),
                         ),

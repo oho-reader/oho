@@ -42,7 +42,6 @@ class DownloadsPage extends ConsumerWidget {
       context,
       title: '取消漫画下载？',
       confirmLabel: '取消下载',
-      destructive: true,
     );
     if (confirmed == true && context.mounted) {
       await _run(context, () => downloads.cancelComic(summary.identity));
@@ -318,7 +317,7 @@ class _DownloadControls extends StatelessWidget {
       ),
       IconButton(
         tooltip: cancelTooltip,
-        style: compactIconButtonStyle().merge(destructiveButtonStyle(context)),
+        style: compactIconButtonStyle(),
         onPressed: onCancel,
         icon: const Icon(Icons.close),
       ),

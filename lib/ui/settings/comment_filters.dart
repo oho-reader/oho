@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
-import 'package:oho/ui/theme.dart';
 
 class CommentFilterSettingsPage extends ConsumerWidget {
   const CommentFilterSettingsPage({super.key});
@@ -31,7 +30,6 @@ class CommentFilterSettingsPage extends ConsumerWidget {
                   title: Text(settings.keywords[i]),
                   trailing: IconButton(
                     tooltip: '删除关键词',
-                    style: destructiveButtonStyle(context),
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () => settings.remove(i),
                   ),

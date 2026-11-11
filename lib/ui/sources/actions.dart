@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/ui/theme.dart';
 
 /// Source-declared actions share one row style; authentication has fixed labels.
 class SourceAction extends StatelessWidget {
@@ -33,33 +32,14 @@ class SourceAction extends StatelessWidget {
       },
     };
     final actionLabel = setting['actionLabel'] as String?;
-    final destructive = role == 'logout';
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16),
       enabled: onPressed != null,
       onTap: onPressed,
-      title: Text(
-        label,
-        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-          color: destructive && onPressed != null
-              ? Theme.of(context).colorScheme.error
-              : null,
-        ),
-      ),
+      title: Text(label, style: Theme.of(context).textTheme.bodyLarge),
       trailing: actionLabel != null
-          ? FilledButton.tonal(
-              style: destructive
-                  ? destructiveButtonStyle(context, filled: true)
-                  : null,
-              onPressed: onPressed,
-              child: Text(actionLabel),
-            )
-          : IconButton(
-              style: destructive ? destructiveButtonStyle(context) : null,
-              tooltip: label,
-              onPressed: onPressed,
-              icon: Icon(icon),
-            ),
+          ? FilledButton.tonal(onPressed: onPressed, child: Text(actionLabel))
+          : IconButton(tooltip: label, onPressed: onPressed, icon: Icon(icon)),
     );
   }
 }

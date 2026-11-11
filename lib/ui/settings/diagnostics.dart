@@ -296,10 +296,7 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                   PopupMenuItem(value: 'filtered', child: Text('导出当前筛选结果')),
                   PopupMenuItem(
                     value: 'clear',
-                    child: DestructiveMenuLabel(
-                      '清空全部日志',
-                      icon: Icons.delete_sweep_outlined,
-                    ),
+                    child: DestructiveMenuLabel('清空全部日志'),
                   ),
                 ],
               ),

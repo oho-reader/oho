@@ -124,8 +124,8 @@ class _BackupContentState extends ConsumerState<BackupContent> {
               onPressed: () => Navigator.pop(context, false),
               child: const Text('合并导入'),
             ),
-            TextButton(
-              style: destructiveButtonStyle(context),
+            FilledButton(
+              style: destructiveButtonStyle(context, filled: true),
               onPressed: () => Navigator.pop(context, true),
               child: const Text('覆盖恢复…'),
             ),

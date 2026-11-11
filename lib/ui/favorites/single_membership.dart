@@ -135,7 +135,7 @@ class _SingleFavoriteRemovalPageState
                 const SizedBox(width: 16),
                 Expanded(
                   child: FilledButton(
-                    style: destructiveButtonStyle(context),
+                    style: destructiveButtonStyle(context, filled: true),
                     onPressed: _loaded && !unknown && _session.canWrite(null)
                         ? _remove
                         : null,

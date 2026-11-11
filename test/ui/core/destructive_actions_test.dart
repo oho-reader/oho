@@ -155,9 +155,7 @@ void main() {
       );
     }
 
-    testWidgets('logout is emphasized without changing login ($brightness)', (
-      tester,
-    ) async {
+    testWidgets('logout uses ordinary styling ($brightness)', (tester) async {
       final colors = ColorScheme.fromSeed(
         seedColor: Colors.pink,
         brightness: brightness,
@@ -183,8 +181,8 @@ void main() {
       );
       final logout = find.byTooltip('注销');
       final icon = find.descendant(of: logout, matching: find.byType(Icon));
-      expect(IconTheme.of(tester.element(icon)).color, colors.error);
-      expect(textColor(tester, '注销'), colors.error);
+      expect(IconTheme.of(tester.element(icon)).color, isNot(colors.error));
+      expect(textColor(tester, '注销'), isNot(colors.error));
       expect(textColor(tester, '登录'), isNot(colors.error));
     });
   }
