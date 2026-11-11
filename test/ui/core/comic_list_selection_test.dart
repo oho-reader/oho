@@ -5,6 +5,7 @@ import 'package:oho/domain/favorites.dart';
 import 'package:oho/ui/core/comics/annotations.dart';
 import 'package:oho/ui/core/comics/list/item.dart';
 import 'package:oho/ui/core/comics/list/list.dart';
+import 'package:oho/ui/core/comics/list/selection.dart';
 
 const _entry = ComicListEntry(
   id: 'comic',
@@ -39,6 +40,77 @@ void _expectNoSelectionControls() {
 }
 
 void main() {
+  for (final hasHeader in [true, false]) {
+    testWidgets(
+      'selection replaces ${hasHeader ? 'folder header' : 'app bar'} without shifting the list',
+      (tester) async {
+        Widget header(Widget toolbar) => Column(
+          children: [
+            toolbar,
+            const SizedBox(height: 48, child: Text('Search field')),
+          ],
+        );
+        await _mount(
+          tester,
+          ComicListPage(
+            title: '收藏',
+            entries: const [
+              ComicListEntry(
+                id: 'one',
+                title: 'First comic',
+                cover: SizedBox(),
+                onOpen: null,
+              ),
+            ],
+            header: hasHeader
+                ? header(
+                    const SizedBox(
+                      height: 48,
+                      child: Row(children: [Text('Folder name')]),
+                    ),
+                  )
+                : null,
+            selectionHeaderBuilder: hasHeader ? header : null,
+            actions: [
+              IconButton(
+                tooltip: 'Settings',
+                onPressed: () {},
+                icon: const Icon(Icons.settings),
+              ),
+            ],
+            onDelete: (_) async {},
+            deleteTitle: (_) => 'Delete',
+            deleteMessage: '',
+          ),
+        );
+        final originalRect = tester.getRect(find.byType(ComicListItem));
+        final titleRect = tester.getRect(find.text('收藏'));
+        await tester.longPress(find.text('First comic'));
+        await tester.pumpAndSettle();
+        expect(find.text('已选 1'), findsOneWidget);
+        expect(find.text('Folder name'), findsNothing);
+        expect(tester.getRect(find.byType(ComicListItem)), originalRect);
+        if (hasHeader) {
+          expect(tester.getRect(find.text('收藏')), titleRect);
+          expect(find.byTooltip('Settings'), findsOneWidget);
+          expect(find.text('Search field'), findsOneWidget);
+          expect(
+            tester.getTopLeft(find.text('已选 1')).dy,
+            greaterThan(tester.getBottomLeft(find.byType(AppBar)).dy),
+          );
+        } else {
+          expect(find.text('收藏'), findsNothing);
+          expect(find.byTooltip('Settings'), findsNothing);
+        }
+        await tester.tap(find.byTooltip('取消选择'));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(find.text('收藏')), titleRect);
+        expect(tester.getRect(find.byType(ComicListItem)), originalRect);
+        if (hasHeader) expect(find.text('Folder name'), findsOneWidget);
+      },
+    );
+  }
+
   testWidgets('row selection only changes its background, not content layout', (
     tester,
   ) async {

@@ -28,6 +28,7 @@ class ComicListPage extends StatefulWidget {
     this.confirmDelete = true,
     this.drawer,
     this.header,
+    this.selectionHeaderBuilder,
     this.grid = false,
     this.canDelete = true,
     this.onRefresh,
@@ -51,6 +52,9 @@ class ComicListPage extends StatefulWidget {
   final bool confirmDelete;
   final Widget? drawer;
   final Widget? header;
+
+  /// Replaces the header with selection controls while preserving the app bar.
+  final Widget Function(Widget selectionToolbar)? selectionHeaderBuilder;
   final bool grid;
   final bool canDelete;
   final Future<void> Function()? onRefresh;
@@ -335,6 +339,13 @@ class _ComicListPageState extends State<ComicListPage> {
   Widget build(BuildContext context) {
     final busy = _refreshProgress ?? (_deleting ? '正在删除…' : widget.busyMessage);
     final active = TickerMode.valuesOf(context).enabled;
+    final selectionInAppBar =
+        _selecting && widget.selectionHeaderBuilder == null;
+    final selectionClose = IconButton(
+      tooltip: '取消选择',
+      onPressed: _exitSelection,
+      icon: const Icon(Icons.close),
+    );
     return PopScope(
       canPop:
           !active ||
@@ -359,21 +370,33 @@ class _ComicListPageState extends State<ComicListPage> {
                   : widget.bottomNavigationBar,
               appBar: AppBar(
                 automaticallyImplyLeading: widget.header == null,
-                leading: _selecting
-                    ? IconButton(
-                        tooltip: '取消选择',
-                        onPressed: _exitSelection,
-                        icon: const Icon(Icons.close),
-                      )
-                    : null,
+                leading: selectionInAppBar ? selectionClose : null,
                 title: Text(
-                  _selecting ? '已选 ${_selected.length}' : widget.title,
+                  selectionInAppBar ? '已选 ${_selected.length}' : widget.title,
                 ),
-                actions: _selecting ? _selectionActions() : widget.actions,
+                actions: selectionInAppBar
+                    ? _selectionActions()
+                    : widget.actions,
               ),
               body: Column(
                 children: [
-                  if (!_selecting && widget.header != null) widget.header!,
+                  if (_selecting && widget.selectionHeaderBuilder != null)
+                    widget.selectionHeaderBuilder!(
+                      Row(
+                        children: [
+                          selectionClose,
+                          Expanded(
+                            child: Text(
+                              '已选 ${_selected.length}',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                          ..._selectionActions(),
+                        ],
+                      ),
+                    )
+                  else if (!_selecting && widget.header != null)
+                    widget.header!,
                   Expanded(
                     child: widget.onRefresh == null
                         ? _body()

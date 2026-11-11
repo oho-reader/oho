@@ -200,129 +200,150 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     SourceFavoritesRepository? service,
     NetworkFavoriteFolder? folder,
     bool foldersOnly = false,
+    Widget? selectionToolbar,
   }) => Column(
     children: [
-      Builder(
-        builder: (context) => IconTheme(
-          data: IconThemeData(color: Theme.of(context).colorScheme.primary),
-          child: Row(
-            children: [
-              if (service?.hasFolders == true && folder != null)
-                IconButton(
-                  tooltip: '返回文件夹',
-                  icon: const Icon(Icons.arrow_back),
-                  onPressed: _showNetworkFolders,
-                )
-              else
-                IconButton(
-                  tooltip: '打开文件夹',
-                  icon: const Icon(Icons.menu),
-                  onPressed: () => Scaffold.of(context).openDrawer(),
-                ),
-              Expanded(
-                child: Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-              ),
-              if (_sourceId == null) ...[
-                IconButton(
-                  tooltip: '筛选与排序',
-                  icon: const Icon(Icons.filter_list),
-                  onPressed: () => _perform(() async {
-                    final value = await showFavoriteFilters(context, settings);
-                    if (value == null || !mounted) return;
-                    await _saveView(viewKey, value);
-                  }),
-                ),
-                IconButton(
-                  tooltip: '搜索当前文件夹',
-                  icon: const Icon(Icons.search),
-                  onPressed: () => setState(() {
-                    _searching = !_searching;
-                    if (!_searching) _query.clear();
-                  }),
-                ),
-              ],
-              if (!foldersOnly &&
-                  (selectedId != null && _sourceId == null || folder != null))
-                PopupMenuButton<String>(
-                  tooltip: '文件夹菜单',
-                  icon: const Icon(Icons.more_horiz),
-                  onSelected: (action) => _perform(() async {
-                    final store = ref.read(favoritesProvider);
-                    if (action == 'rename') {
-                      if (service != null) {
-                        await editNetworkFolderName(
+      selectionToolbar ??
+          Builder(
+            builder: (context) => IconTheme(
+              data: IconThemeData(color: Theme.of(context).colorScheme.primary),
+              child: Row(
+                children: [
+                  if (service?.hasFolders == true && folder != null)
+                    IconButton(
+                      tooltip: '返回文件夹',
+                      icon: const Icon(Icons.arrow_back),
+                      onPressed: _showNetworkFolders,
+                    )
+                  else
+                    IconButton(
+                      tooltip: '打开文件夹',
+                      icon: const Icon(Icons.menu),
+                      onPressed: () => Scaffold.of(context).openDrawer(),
+                    ),
+                  Expanded(
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  if (_sourceId == null) ...[
+                    IconButton(
+                      tooltip: '筛选与排序',
+                      icon: const Icon(Icons.filter_list),
+                      onPressed: () => _perform(() async {
+                        final value = await showFavoriteFilters(
                           context,
-                          service,
-                          folder: folder,
+                          settings,
                         );
-                        _refreshNetwork();
-                      } else if (store != null) {
-                        await showFavoriteListEditor(
-                          context,
-                          store,
-                          list: snapshot.lists.firstWhere(
-                            (l) => l.id == selectedId,
-                          ),
-                        );
-                      }
-                    }
-                    if (!context.mounted) return;
-                    if (action == 'delete') {
-                      if (service != null) {
-                        await _deleteNetworkFolder(service, folder!);
-                      } else if (await confirmFavoriteDeletion(context, name) ==
-                          true) {
-                        await ref
-                            .read(favoritesViewModelProvider.notifier)
-                            .deleteList(selectedId!);
-                      }
-                    }
-                    if (action == 'order' && _sourceId == null) {
-                      await _orderComics(
-                        snapshot,
-                        selectedId,
-                        settings,
-                        viewKey,
-                      );
-                    }
-                    if (action == 'copy' && store != null && context.mounted) {
-                      final copied = await showDialog<bool>(
-                        context: context,
-                        barrierDismissible: false,
-                        builder: (_) => CopyNetworkFavoritesDialog(
-                          service: service!,
-                          folder: folder!,
-                          store: store,
-                        ),
-                      );
-                      if (copied == true) _message('已复制为本地收藏');
-                    }
-                  }),
-                  itemBuilder: (context) => [
-                    if (service != null && ref.read(favoritesProvider) != null)
-                      const PopupMenuItem(value: 'copy', child: Text('转换为本地')),
-                    if (service == null ||
-                        folder!.capabilities.contains('rename'))
-                      const PopupMenuItem(value: 'rename', child: Text('重命名')),
-                    if (service == null)
-                      const PopupMenuItem(value: 'order', child: Text('自定义排序')),
-                    if (service == null ||
-                        folder!.capabilities.contains('delete'))
-                      const PopupMenuItem(
-                        value: 'delete',
-                        child: DestructiveMenuLabel('删除文件夹'),
-                      ),
+                        if (value == null || !mounted) return;
+                        await _saveView(viewKey, value);
+                      }),
+                    ),
+                    IconButton(
+                      tooltip: '搜索当前文件夹',
+                      icon: const Icon(Icons.search),
+                      onPressed: () => setState(() {
+                        _searching = !_searching;
+                        if (!_searching) _query.clear();
+                      }),
+                    ),
                   ],
-                ),
-            ],
+                  if (!foldersOnly &&
+                      (selectedId != null && _sourceId == null ||
+                          folder != null))
+                    PopupMenuButton<String>(
+                      tooltip: '文件夹菜单',
+                      icon: const Icon(Icons.more_horiz),
+                      onSelected: (action) => _perform(() async {
+                        final store = ref.read(favoritesProvider);
+                        if (action == 'rename') {
+                          if (service != null) {
+                            await editNetworkFolderName(
+                              context,
+                              service,
+                              folder: folder,
+                            );
+                            _refreshNetwork();
+                          } else if (store != null) {
+                            await showFavoriteListEditor(
+                              context,
+                              store,
+                              list: snapshot.lists.firstWhere(
+                                (l) => l.id == selectedId,
+                              ),
+                            );
+                          }
+                        }
+                        if (!context.mounted) return;
+                        if (action == 'delete') {
+                          if (service != null) {
+                            await _deleteNetworkFolder(service, folder!);
+                          } else if (await confirmFavoriteDeletion(
+                                context,
+                                name,
+                              ) ==
+                              true) {
+                            await ref
+                                .read(favoritesViewModelProvider.notifier)
+                                .deleteList(selectedId!);
+                          }
+                        }
+                        if (action == 'order' && _sourceId == null) {
+                          await _orderComics(
+                            snapshot,
+                            selectedId,
+                            settings,
+                            viewKey,
+                          );
+                        }
+                        if (action == 'copy' &&
+                            store != null &&
+                            context.mounted) {
+                          final copied = await showDialog<bool>(
+                            context: context,
+                            barrierDismissible: false,
+                            builder: (_) => CopyNetworkFavoritesDialog(
+                              service: service!,
+                              folder: folder!,
+                              store: store,
+                            ),
+                          );
+                          if (copied == true) _message('已复制为本地收藏');
+                        }
+                      }),
+                      itemBuilder: (context) => [
+                        if (service != null &&
+                            ref.read(favoritesProvider) != null)
+                          const PopupMenuItem(
+                            value: 'copy',
+                            child: Text('转换为本地'),
+                          ),
+                        if (service == null ||
+                            folder!.capabilities.contains('rename'))
+                          const PopupMenuItem(
+                            value: 'rename',
+                            child: Text('重命名'),
+                          ),
+                        if (service == null)
+                          const PopupMenuItem(
+                            value: 'order',
+                            child: Text('自定义排序'),
+                          ),
+                        if (service == null ||
+                            folder!.capabilities.contains('delete'))
+                          const PopupMenuItem(
+                            value: 'delete',
+                            child: DestructiveMenuLabel('删除文件夹'),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
           ),
-        ),
-      ),
       if (_searching)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -489,7 +510,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             _resetSearch();
           }),
         );
-        final header = _toolbar(
+        Widget header([Widget? selectionToolbar]) => _toolbar(
           name,
           viewKey,
           settings,
@@ -498,6 +519,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
           service: networkData?.service,
           folder: folder,
           foldersOnly: foldersOnly,
+          selectionToolbar: selectionToolbar,
         );
         final actions = [
           if (_sourceId == null)
@@ -529,7 +551,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               ),
               body: Column(
                 children: [
-                  header,
+                  header(),
                   Expanded(
                     child: _networkFolderList(
                       networkData?.service,
@@ -554,7 +576,8 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             title: '收藏',
             entries: ref.watch(comicAnnotationsProvider).decorate(entries),
             drawer: drawer,
-            header: header,
+            header: header(),
+            selectionHeaderBuilder: (toolbar) => header(toolbar),
             onBack: networkData?.service.hasFolders == true && folder != null
                 ? _showNetworkFolders
                 : null,
