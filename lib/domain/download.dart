@@ -41,7 +41,7 @@ class ChapterDownloadInfo {
   }
 }
 
-/// Progress for the pending tasks in a queue or a single comic.
+/// Page progress for a queue, including retained completed chapters.
 class DownloadProgress {
   DownloadProgress(Iterable<DownloadTask> tasks) {
     for (final task in tasks) {
@@ -68,7 +68,7 @@ class DownloadProgress {
       total > 0 && !unknownTotal ? (completed / total).clamp(0.0, 1.0) : null;
 }
 
-enum DownloadState { queued, downloading, paused, failed }
+enum DownloadState { queued, downloading, paused, failed, completed }
 
 class DownloadTask {
   DownloadTask(this._content, this._state, [this._error]);

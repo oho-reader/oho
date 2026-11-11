@@ -114,6 +114,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('删除'));
     await tester.pumpAndSettle();
+    expect(
+      tester.widget<AlertDialog>(find.byType(AlertDialog)).content,
+      isNull,
+    );
   }
 
   testWidgets('long press opens text-only context menu with download detail', (

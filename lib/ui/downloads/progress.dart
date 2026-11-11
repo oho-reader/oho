@@ -27,29 +27,32 @@ class DownloadProgressIcon extends StatelessWidget {
 }
 
 class DownloadProgressBar extends StatelessWidget {
-  const DownloadProgressBar({super.key, required this.progress});
+  const DownloadProgressBar({super.key, required this.progress, this.status});
 
   final DownloadProgress progress;
+  final String? status;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      Text(
+        '${progress.completed} / ${progress.unknownTotal ? '?' : progress.total}'
+        '${progress.unknownTotal ? ' · 正在获取下载信息' : ''}'
+        ' · ${status ?? (progress.failed
+                ? '下载失败'
+                : !progress.runnable && progress.paused
+                ? '已暂停'
+                : progress.downloading
+                ? '下载中'
+                : '等待下载')}',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      const SizedBox(height: 6),
       LinearProgressIndicator(
         // Unknown totals animate only while work is actually running.
         value: progress.value ?? (progress.downloading ? null : 0),
         semanticsLabel: '下载进度',
-      ),
-      const SizedBox(height: 4),
-      Text(
-        '${progress.completed} / ${progress.unknownTotal ? '?' : progress.total}'
-        '${progress.unknownTotal ? ' · 正在获取下载信息' : ''}'
-        '${progress.failed
-            ? ' · 下载失败'
-            : !progress.runnable && progress.paused
-            ? ' · 已暂停'
-            : ''}',
-        style: Theme.of(context).textTheme.bodySmall,
       ),
     ],
   );

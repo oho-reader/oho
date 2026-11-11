@@ -70,6 +70,15 @@ ButtonStyle destructiveButtonStyle(
   );
 }
 
+/// Tight icon actions for dense rows, without the ordinary button padding.
+ButtonStyle compactIconButtonStyle() => IconButton.styleFrom(
+  minimumSize: const Size(36, 36),
+  maximumSize: const Size(36, 36),
+  padding: EdgeInsets.zero,
+  iconSize: 20,
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+);
+
 ThemeData buildAppTheme(ColorScheme colors) => ThemeData(
   colorScheme: colors,
   materialTapTargetSize: MaterialTapTargetSize.padded,

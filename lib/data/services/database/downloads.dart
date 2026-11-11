@@ -31,19 +31,28 @@ class DownloadsStore {
         await _db.batch((batch) => batch.insertAll(_db.downloadTasks, tasks));
       });
 
-  Future<void> publish(DownloadedChapterRecord chapter) =>
-      _db.transaction(() async {
-        await _db.into(_db.downloadedChapters).insert(chapter);
-        await removeTask(chapter.id);
-      });
+  /// Publish files to the library and commit the batch transition together.
+  Future<void> publish(
+    DownloadedChapterRecord chapter, {
+    required DownloadTaskRecord completedTask,
+    required Set<String> removeTaskIds,
+  }) => _db.transaction(() async {
+    await _db.into(_db.downloadedChapters).insert(chapter);
+    if (removeTaskIds.isEmpty) {
+      await saveTask(completedTask);
+    } else {
+      await removeTasks(removeTaskIds);
+    }
+  });
 
-  Future<void> removeTask(String id) async {
-    await (_db.delete(_db.downloadTasks)..where((t) => t.id.equals(id))).go();
+  Future<void> removeTasks(Set<String> ids) async {
+    await (_db.delete(_db.downloadTasks)..where((t) => t.id.isIn(ids))).go();
   }
 
-  Future<void> removeChapters(Set<String> ids) async {
+  Future<void> removeChapters(Set<String> ids) => _db.transaction(() async {
     await (_db.delete(
       _db.downloadedChapters,
     )..where((t) => t.id.isIn(ids))).go();
-  }
+    await removeTasks(ids);
+  });
 }

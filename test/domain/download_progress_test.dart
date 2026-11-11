@@ -50,6 +50,32 @@ void main() {
     expect(progress.failed, isTrue);
   });
 
+  test(
+    'completed tasks contribute to totals without changing pending states',
+    () {
+      final progress = DownloadProgress([
+        _task(20, 5, DownloadState.paused),
+        _task(10, 10, DownloadState.completed),
+      ]);
+      expect(progress.completed, 15);
+      expect(progress.total, 30);
+      expect(progress.value, 0.5);
+      expect(progress.paused, isTrue);
+      expect(progress.downloading, isFalse);
+      expect(progress.runnable, isFalse);
+    },
+  );
+
+  test('completed tasks do not hide unknown pending totals', () {
+    final progress = DownloadProgress([
+      _task(0, 0, DownloadState.queued),
+      _task(10, 10, DownloadState.completed),
+    ]);
+    expect(progress.completed, 10);
+    expect(progress.unknownTotal, isTrue);
+    expect(progress.value, isNull);
+  });
+
   test('empty progress has no percentage', () {
     final progress = DownloadProgress([]);
     expect(progress.value, isNull);

@@ -131,7 +131,7 @@ class _LocalChaptersPageState extends ConsumerState<LocalChaptersPage> {
       deleteTitle: (count) => count == chapters.length
           ? '删除全部 $count 个章节并移除本地漫画？'
           : '删除 $count 个章节？',
-      deleteMessage: '仅删除本地内容，不影响收藏或线上作品。',
+      deleteMessage: '',
       onDelete: (ids) async {
         final removed = await ref
             .read(localViewModelProvider.notifier)

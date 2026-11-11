@@ -116,6 +116,7 @@ class DownloadQueue extends ChangeNotifier {
   );
   bool pending(ComicIdentity comic, String chapterId) => _queue.any(
     (t) =>
+        t.state != DownloadState.completed &&
         t.content.comic.identity.key == comic.key &&
         t.content.chapter.id == chapterId,
   );
@@ -144,8 +145,14 @@ class DownloadQueue extends ChangeNotifier {
       for (final row in await _repository.tasks())
         DownloadTask(
           ChapterDownloadInfo.decode(row.id, row.metadata, row.pageCount),
-          DownloadState.paused,
+          row.state == DownloadState.completed.name
+              ? DownloadState.completed
+              : DownloadState.paused,
           row.error,
+        )..update(
+          completed: row.state == DownloadState.completed.name
+              ? row.pageCount
+              : 0,
         ),
     ];
     await _persist(() => _repository.saveTasks(tasks.map(_record).toList()));
@@ -192,7 +199,9 @@ class DownloadQueue extends ChangeNotifier {
       final running =
           task.state == DownloadState.downloading ||
           task.state == DownloadState.queued;
-      return matches(task) && (pause == running || (!pause && error != null));
+      return task.state != DownloadState.completed &&
+          matches(task) &&
+          (pause == running || (!pause && error != null));
     }).toList();
     if (tasks.isEmpty) return tasks;
     final state = pause ? DownloadState.paused : DownloadState.queued;
@@ -229,17 +238,41 @@ class DownloadQueue extends ChangeNotifier {
   }
 
   Future<void> removeTask(String id) async {
-    await _repository.removeTask(id);
-    _queue.removeWhere((task) => task.id == id);
+    final task = _queue.where((task) => task.id == id).firstOrNull;
+    if (task == null || task.state == DownloadState.completed) return;
+    final group = _queue.where(
+      (item) =>
+          item.content.comic.identity.key == task.content.comic.identity.key,
+    );
+    final lastPending = !group.any(
+      (item) => item.id != id && item.state != DownloadState.completed,
+    );
+    final ids = {id, if (lastPending) ...group.map((item) => item.id)};
+    await _persist(() => _repository.removeTasks(ids));
+    _queue.removeWhere((task) => ids.contains(task.id));
   }
 
   Future<void> removeChapters(Set<String> ids) async {
     await _repository.removeChapters(ids);
     _discardChapters(ids);
+    _queue.removeWhere((task) => ids.contains(task.id));
   }
 
   Future<void> publish(ChapterDownloadInfo content) async {
     if (content.pageCount <= 0) throw ArgumentError('章节没有图片');
+    final task = _queue.singleWhere((task) => task.id == content.id);
+    final group = _queue
+        .where(
+          (item) =>
+              item.content.comic.identity.key == content.comic.identity.key,
+        )
+        .toList();
+    final finished = !group.any(
+      (item) => item != task && item.state != DownloadState.completed,
+    );
+    final removeIds = finished
+        ? group.map((item) => item.id).toSet()
+        : <String>{};
     await _persist(
       () => _repository.publish(
         db.DownloadedChapterRecord(
@@ -247,9 +280,20 @@ class DownloadQueue extends ChangeNotifier {
           metadata: content.metadata,
           pageCount: content.pageCount,
         ),
+        completedTask: _record(
+          task,
+          state: DownloadState.completed,
+          clearError: true,
+        ),
+        removeTaskIds: removeIds,
       ),
     );
     _published.add(content);
-    _queue.removeWhere((task) => task.id == content.id);
+    task.update(
+      state: DownloadState.completed,
+      completed: content.pageCount,
+      clearError: true,
+    );
+    _queue.removeWhere((task) => removeIds.contains(task.id));
   }
 }

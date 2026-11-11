@@ -96,6 +96,112 @@ void main() {
       ChapterInfo(id: ids[i], title: ids[i], order: i),
   ]);
 
+  test(
+    'completed chapters stay in their batch across restart and controls',
+    () async {
+      await enqueue(['one', 'two']);
+      sources.read = (id) async {
+        if (id == 'two') throw StateError('Retry later');
+        return Uint8List.fromList([1]);
+      };
+      repository.updateNetwork(connected: true, wifi: true);
+      await repository.idle;
+      expect(repository.tasks.map((task) => task.state), [
+        DownloadState.completed,
+        DownloadState.failed,
+      ]);
+      final completed = repository.tasks.first;
+      expect(completed.completed, 1);
+      expect(repository.chapters.single.chapter.id, 'one');
+      expect(repository.pending(_comic.identity, 'one'), isFalse);
+      await repository.cancel(completed.id);
+      expect(repository.tasks.length, 2);
+      expect(await repository.thumbnail(completed.content, 0), [1]);
+      await repository.pause();
+      expect(completed.state, DownloadState.completed);
+      await repository.close();
+      repository = createRepository();
+      await repository.initialize(monitorNetwork: false);
+      expect(repository.tasks.map((task) => task.state), [
+        DownloadState.completed,
+        DownloadState.paused,
+      ]);
+      expect(repository.tasks.first.completed, 1);
+      await enqueue(['one']);
+      expect(repository.tasks.length, 2);
+      sources.read = (_) async => Uint8List.fromList([1]);
+      sources.requested.clear();
+      sources.pageReads.clear();
+      await repository.resume();
+      repository.updateNetwork(connected: true, wifi: true);
+      await repository.idle;
+      expect(sources.requested, ['two']);
+      expect(sources.pageReads, ['two']);
+      expect(repository.tasks, isEmpty);
+      expect(await DownloadsStore(database).tasks(), isEmpty);
+      expect(repository.chapters.length, 2);
+    },
+  );
+
+  test('cancelling the remaining chapter clears batch rows but keeps completed files', () async {
+    await enqueue(['one', 'two']);
+    sources.read = (id) async {
+      if (id == 'two') throw StateError('Retry later');
+      return Uint8List.fromList([1]);
+    };
+    repository.updateNetwork(connected: true, wifi: true);
+    await repository.idle;
+    final completed = repository.tasks.first;
+    await repository.cancel(repository.tasks.last.id);
+    expect(repository.tasks, isEmpty);
+    expect(await DownloadsStore(database).tasks(), isEmpty);
+    expect(repository.chapters.single.id, completed.id);
+    expect(await repository.thumbnail(completed.content, 0), [1]);
+    await repository.close();
+    repository = createRepository();
+    await repository.initialize(monitorNetwork: false);
+    expect(repository.tasks, isEmpty);
+    expect(repository.chapters.single.id, completed.id);
+  });
+
+  for (final phase in ['retain', 'clear batch']) {
+    test(
+      'rejected $phase rolls publication and queue state back together',
+      () async {
+        await enqueue(['one', 'two']);
+        await database.customStatement(
+          phase == 'retain'
+              ? "CREATE TRIGGER reject_completion BEFORE UPDATE ON download_tasks "
+                    "WHEN NEW.state = 'completed' "
+                    "BEGIN SELECT RAISE(ABORT, 'Rejected completion'); END"
+              : "CREATE TRIGGER reject_completion BEFORE DELETE ON download_tasks "
+                    "BEGIN SELECT RAISE(ABORT, 'Rejected batch removal'); END",
+        );
+        repository.updateNetwork(connected: true, wifi: true);
+        await repository.idle;
+        expect(repository.error, isNotNull);
+        expect(repository.tasks.length, 2);
+        expect(repository.chapters.length, phase == 'retain' ? 0 : 1);
+        expect(
+          (await DownloadsStore(database).chapters()).length,
+          phase == 'retain' ? 0 : 1,
+        );
+        expect(
+          repository.tasks.first.state,
+          phase == 'retain'
+              ? DownloadState.downloading
+              : DownloadState.completed,
+        );
+        expect((await DownloadsStore(database).tasks()).length, 2);
+        await database.customStatement('DROP TRIGGER reject_completion');
+        await repository.resume();
+        await repository.idle;
+        expect(repository.tasks, isEmpty);
+        expect(repository.chapters.length, 2);
+      },
+    );
+  }
+
   test('a rejected pause does not invalidate active work', () async {
     await enqueue(['one']);
     final page = Completer<Uint8List>();

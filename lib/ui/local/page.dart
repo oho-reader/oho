@@ -138,7 +138,6 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
           final confirmed = await showConfirmationDialog(
             context,
             title: '删除《${entry.title}》？',
-            message: '仅删除本地内容，不影响收藏或线上作品。',
             confirmLabel: '删除',
             destructive: true,
           );
@@ -248,7 +247,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
             await ref.read(localViewModelProvider.notifier).delete(ids);
           },
           deleteTitle: (count) => '删除 $count 本漫画？',
-          deleteMessage: '仅删除本地内容，不影响收藏或线上作品。',
+          deleteMessage: '',
           actions: [
             IconButton(
               tooltip: '搜索本地漫画',

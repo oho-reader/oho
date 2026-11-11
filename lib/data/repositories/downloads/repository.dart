@@ -202,7 +202,9 @@ class DownloadRepository implements Listenable {
     await _files.create();
     await queue.restore();
     for (final task in _tasks) {
-      queue.updateProgress(task, await _count(task.content));
+      if (task.state != DownloadState.completed) {
+        queue.updateProgress(task, await _count(task.content));
+      }
     }
     final ids = {
       'covers',
@@ -354,7 +356,7 @@ class DownloadRepository implements Listenable {
       });
   Future<void> cancel(String id) => _command(() async {
     final task = _tasks.where((t) => t.id == id).firstOrNull;
-    if (task == null) return;
+    if (task == null || task.state == DownloadState.completed) return;
     await queue.removeTask(id);
     log?.record(
       LogLevel.info,
