@@ -43,6 +43,8 @@ The application uses one shared database connection. `AppDependencies.load` in `
 
 `DownloadRepository` retains network work, checkpoint files, worker revisions, scheduling, and final cleanup. Ordinary pause/resume invalidates affected work only after the queue commit succeeds. A failed command reports an error without changing committed task state or stopping unrelated work.
 
+The worker resolves and persists metadata for all runnable chapters before downloading images. Resolved chapter content stays in memory for the current task revision; pause, retry, network invalidation, and restart require fresh source resolution. Image work still follows queue order without preempting the active chapter. Metadata failures affect only their chapter, while persistence failures stop dispatch.
+
 Page progress is backed by committed checkpoint files, not a database write per page. Chapter metadata and its matching checkpoint count are published together. A background queue write failure stops dispatch until a successful manual resume; network changes and newly enqueued tasks do not release that stop. An interrupted task can retain its last committed downloading state and becomes runnable again after manual recovery.
 
 Disk exhaustion stops work even if saving paused states also fails. The queue retains the storage warning and last committed task states rather than publishing an uncommitted pause. The downloads page keeps manual resume available while the queue is stopped.

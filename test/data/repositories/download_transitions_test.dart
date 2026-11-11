@@ -38,14 +38,15 @@ class _Chapter implements ChapterContent {
 
 class _Sources implements SourceRepository {
   final requested = <String>[];
+  final pageReads = <String>[];
   Future<Uint8List> Function(String)? read;
   @override
   Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {
     requested.add(chapterId);
-    return _Chapter(
-      () async =>
-          read == null ? Uint8List.fromList([1]) : await read!(chapterId),
-    );
+    return _Chapter(() async {
+      pageReads.add(chapterId);
+      return read == null ? Uint8List.fromList([1]) : await read!(chapterId);
+    });
   }
 
   @override
@@ -197,11 +198,13 @@ void main() {
         DownloadState.downloading,
         DownloadState.queued,
       ]);
-      expect(sources.requested, ['one']);
+      expect(sources.requested, ['one', 'two']);
+      expect(sources.pageReads, ['one']);
       await database.customStatement('DROP TRIGGER reject_disk_pause');
       repository.updateNetwork(connected: true, wifi: true);
       await repository.idle;
-      expect(sources.requested, ['one']);
+      expect(sources.requested, ['one', 'two']);
+      expect(sources.pageReads, ['one']);
       sources.read = (_) async => Uint8List.fromList([1]);
       await repository.resume();
       await repository.idle;
@@ -237,12 +240,14 @@ void main() {
         expect(task.completed, phase == 'metadata' ? 0 : 1);
         expect(repository.error, isNotNull);
         expect(repository.chapters, isEmpty);
-        expect(sources.requested, ['one']);
+        final expectedRequests = phase == 'metadata' ? ['one'] : ['one', 'two'];
+        expect(sources.requested, expectedRequests);
         expect(pageReads, phase == 'metadata' ? 0 : 1);
         await database.customStatement('DROP TRIGGER reject_write');
         repository.updateNetwork(connected: true, wifi: true);
         await repository.idle;
-        expect(sources.requested, ['one']);
+        expect(sources.requested, expectedRequests);
+        expect(pageReads, phase == 'metadata' ? 0 : 1);
 
         await repository.resume();
         await repository.idle;
@@ -342,7 +347,8 @@ void main() {
       expect(task.state, DownloadState.downloading);
       expect(task.error, isNull);
       expect(repository.error, isNotNull);
-      expect(sources.requested, ['one']);
+      expect(sources.requested, ['one', 'two']);
+      expect(sources.pageReads, ['one']);
     },
   );
 

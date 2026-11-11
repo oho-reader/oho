@@ -53,10 +53,14 @@ class DownloadRepository implements Listenable {
   List<DownloadTask> get _tasks => queue.tasks;
   List<ChapterDownloadInfo> get _chapters => queue.chapters;
   final _revisions = Expando<int>();
+  // Keep resolved page descriptors only for the current task revision.
+  // URLs are not persisted and are resolved again after pause or restart.
+  final _prepared = Expando<ChapterContent>();
   final _throttledTasks = Expando<bool>();
   int _revision(DownloadTask task) => _revisions[task] ?? 0;
   void _invalidate(DownloadTask task) {
     _revisions[task] = _revision(task) + 1;
+    _prepared[task] = null;
     _wakePages?.call();
   }
 
@@ -412,9 +416,14 @@ class DownloadRepository implements Listenable {
     _worker =
         Future<void>(() async {
               while (!_closed && networkAllowed && _error == null) {
-                final task = _tasks.where(_runnable).firstOrNull;
+                // Resolve every runnable chapter before starting image work.
+                // Recheck after each chapter so newly queued work is prepared too.
+                final unprepared = _tasks
+                    .where((task) => _runnable(task) && _prepared[task] == null)
+                    .firstOrNull;
+                final task = unprepared ?? _tasks.where(_runnable).firstOrNull;
                 if (task == null) break;
-                await _download(task);
+                await _download(task, prepareOnly: unprepared != null);
               }
             })
             .catchError((Object error, StackTrace stack) {
@@ -439,14 +448,18 @@ class DownloadRepository implements Listenable {
             });
   }
 
-  Future<void> _download(DownloadTask task) {
+  Future<void> _download(DownloadTask task, {required bool prepareOnly}) {
     final logger = log;
+    Future<void> run() => _runDownload(task, prepareOnly: prepareOnly);
     return logger == null
-        ? _runDownload(task)
-        : logger.inOperation(logger.newOperation(), () => _runDownload(task));
+        ? run()
+        : logger.inOperation(logger.newOperation(), run);
   }
 
-  Future<void> _runDownload(DownloadTask task) async {
+  Future<void> _runDownload(
+    DownloadTask task, {
+    required bool prepareOnly,
+  }) async {
     final watch = Stopwatch()..start();
     final revision = _revision(task);
     var persistenceFailed = false;
@@ -456,7 +469,7 @@ class DownloadRepository implements Listenable {
             !_tasks.contains(task) ||
             _revision(task) != revision ||
             !_runnable(task) ||
-            _tasks.where(_runnable).firstOrNull != task) {
+            (!prepareOnly && _tasks.where(_runnable).firstOrNull != task)) {
           return false;
         }
         await queue.updateTask(task, state: DownloadState.downloading);
@@ -464,31 +477,37 @@ class DownloadRepository implements Listenable {
         return true;
       });
       if (!started || !_valid(task, revision)) return;
-      final chapter = await sources.chapter(
-        task.content.comic.identity,
-        task.content.chapter.id,
-      );
-      if (chapter.pageCount <= 0) throw StateError('章节没有图片');
-      await _serialize(() async {
-        if (!_valid(task, revision)) return;
-        if (task.content.pageCount != 0 &&
-            task.content.pageCount != chapter.pageCount) {
-          await _removeFiles(task.id);
-        }
-        await _files.createChapter(task.id);
-        final content = ChapterDownloadInfo(
-          task.id,
-          task.content.comic,
-          task.content.chapter,
-          chapter.pageCount,
+      var prepared = _prepared[task];
+      if (prepared == null) {
+        final resolved = await sources.chapter(
+          task.content.comic.identity,
+          task.content.chapter.id,
         );
-        await queue.updateTask(
-          task,
-          content: content,
-          completed: await _count(content),
-        );
-      });
-      if (!_valid(task, revision)) return;
+        if (resolved.pageCount <= 0) throw StateError('章节没有图片');
+        await _serialize(() async {
+          if (!_valid(task, revision)) return;
+          if (task.content.pageCount != 0 &&
+              task.content.pageCount != resolved.pageCount) {
+            await _removeFiles(task.id);
+          }
+          await _files.createChapter(task.id);
+          final content = ChapterDownloadInfo(
+            task.id,
+            task.content.comic,
+            task.content.chapter,
+            resolved.pageCount,
+          );
+          await queue.updateTask(
+            task,
+            content: content,
+            completed: await _count(content),
+          );
+          _prepared[task] = resolved;
+        });
+        prepared = resolved;
+      }
+      final chapter = prepared;
+      if (prepareOnly || !_valid(task, revision)) return;
       if (!await _covers.contains(task.content.comic.identity)) {
         final cover = await sources.cover(task.content.comic);
         if (!_valid(task, revision)) return;
@@ -522,6 +541,7 @@ class DownloadRepository implements Listenable {
           throw StateError('章节图片不完整');
         }
         await queue.publish(task.content);
+        _prepared[task] = null;
         log?.record(
           LogLevel.info,
           'download',

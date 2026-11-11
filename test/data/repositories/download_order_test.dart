@@ -40,14 +40,17 @@ class _Chapter implements ChapterContent {
 
 class _Sources implements SourceRepository {
   final requested = <String>[];
+  final pageReads = <String>[];
+  Future<void> Function(String)? resolve;
   Future<Uint8List> Function(String)? read;
   @override
   Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {
     requested.add(chapterId);
-    return _Chapter(
-      () async =>
-          read == null ? Uint8List.fromList([1]) : await read!(chapterId),
-    );
+    await resolve?.call(chapterId);
+    return _Chapter(() async {
+      pageReads.add(chapterId);
+      return read == null ? Uint8List.fromList([1]) : await read!(chapterId);
+    });
   }
 
   @override
@@ -107,6 +110,81 @@ void main() {
   List<String> order() =>
       repository.tasks.map((task) => task.content.chapter.id).toList();
 
+  test('resolves all chapter metadata before downloading any pages', () async {
+    await enqueue(_a, ['a1', 'a2', 'a3']);
+    final metadata = Completer<void>();
+    final page = Completer<Uint8List>();
+    sources.resolve = (id) async {
+      if (id == 'a3') await metadata.future;
+    };
+    sources.read = (_) => page.future;
+    repository.updateNetwork(connected: true, wifi: true);
+    await _until(() => sources.requested.length == 3);
+    expect(sources.pageReads, isEmpty);
+    expect(task('a1').content.pageCount, 1);
+    expect(task('a2').content.pageCount, 1);
+    expect(task('a3').content.pageCount, 0);
+    metadata.complete();
+    await _until(() => sources.pageReads.isNotEmpty);
+    expect(
+      repository.tasks.every((task) => task.content.pageCount == 1),
+      isTrue,
+    );
+    expect(sources.pageReads, ['a1']);
+    final progress = DownloadProgress(repository.tasks);
+    expect(progress.unknownTotal, isFalse);
+    expect(progress.total, 3);
+    expect(progress.value, 0);
+    expect((await store.tasks()).every((task) => task.pageCount == 1), isTrue);
+    page.complete(Uint8List.fromList([1]));
+    await repository.idle;
+    expect(sources.requested, ['a1', 'a2', 'a3']);
+    expect(sources.pageReads, ['a1', 'a2', 'a3']);
+    expect(repository.chapters.length, 3);
+  });
+
+  test('metadata failure does not prevent preparing later chapters', () async {
+    await enqueue(_a, ['a1', 'a2', 'a3']);
+    sources.resolve = (id) async {
+      if (id == 'a2') throw StateError('Metadata failure');
+    };
+    repository.updateNetwork(connected: true, wifi: true);
+    await repository.idle;
+    expect(sources.requested, ['a1', 'a2', 'a3']);
+    expect(sources.pageReads, ['a1', 'a3']);
+    expect(task('a2').state, DownloadState.failed);
+    expect(repository.chapters.length, 2);
+  });
+
+  for (final cancel in [false, true]) {
+    test('${cancel ? 'cancel' : 'pause'} discards late metadata', () async {
+      await enqueue(_a, ['a1', 'a2']);
+      final metadata = Completer<void>();
+      sources.resolve = (id) async {
+        if (id == 'a1') await metadata.future;
+      };
+      repository.updateNetwork(connected: true, wifi: true);
+      await _until(() => sources.requested.isNotEmpty);
+      final first = task('a1');
+      if (cancel) {
+        await repository.cancel(first.id);
+      } else {
+        await repository.pause(first.id);
+      }
+      metadata.complete();
+      await repository.idle;
+      expect(first.content.pageCount, 0);
+      expect(sources.pageReads, ['a2']);
+      if (!cancel) {
+        expect(first.state, DownloadState.paused);
+        await repository.resume(first.id);
+        await repository.idle;
+        expect(sources.requested, ['a1', 'a2', 'a1']);
+        expect(sources.pageReads, ['a2', 'a1']);
+      }
+    });
+  }
+
   test('both ordering levels survive updates, enqueue and restart', () async {
     await enqueue(_a, ['a1', 'a2']);
     await enqueue(_b, ['b1', 'b2']);
@@ -146,7 +224,7 @@ void main() {
       sources.read = (id) async =>
           id == 'a1' ? await first.future : Uint8List.fromList([1]);
       repository.updateNetwork(connected: true, wifi: true);
-      await _until(() => sources.requested.isNotEmpty);
+      await _until(() => sources.pageReads.isNotEmpty);
       await repository.reorderComics([_b.identity.key, _a.identity.key]);
       await repository.reorderChapters(_a.identity, [
         task('a3').id,
@@ -154,11 +232,12 @@ void main() {
         task('a1').id,
       ]);
       await repository.pause(task('b1').id);
-      expect(sources.requested, ['a1']);
+      expect(sources.requested, ['a1', 'a2', 'a3', 'b1', 'b2']);
+      expect(sources.pageReads, ['a1']);
       expect(task('a1').state, DownloadState.downloading);
       first.complete(Uint8List.fromList([1]));
       await repository.idle;
-      expect(sources.requested, ['a1', 'b2', 'a3', 'a2']);
+      expect(sources.pageReads, ['a1', 'b2', 'a3', 'a2']);
       expect(task('b1').state, DownloadState.paused);
     },
   );
@@ -171,7 +250,7 @@ void main() {
     sources.read = (id) async =>
         id == 'a1' ? await first.future : Uint8List.fromList([1]);
     repository.updateNetwork(connected: true, wifi: true);
-    await _until(() => sources.requested.isNotEmpty);
+    await _until(() => sources.pageReads.isNotEmpty);
     await repository.controlComic(_b.identity, pause: false);
     expect(task('b1').state, DownloadState.queued);
     expect(sources.requested, ['a1']);
