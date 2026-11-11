@@ -96,6 +96,16 @@ Provider factories remain lazy. Asynchronous factories account for disposal befo
 
 Reader image ownership and progress writes have additional route-completion requirements, described in [Reader lifecycle](reader-lifecycle.md).
 
+## Portable backups
+
+`lib/app/backup.dart` owns live-setting coordination for backup export and restore: drain pending saves, call `BackupRepository`, and refresh settings after an app replacement restore. It borrows existing models through providers without taking ownership. Unused catalog and filter providers stay lazy; provider factories retain disposal and late-result cleanup. Replacement loading is not awaited, and its later errors remain provider errors rather than restore warnings.
+
+`BackupViewModel` owns operation state, feedback text, and favorite-view invalidation. The coordinator returns a refresh result without presentation text. `BackupRepository` retains the portable-key allowlist, archive validation, storage replacement, and rollback. Merge imports and favorites backups do not replace app preferences.
+
+The allowlist includes user-configured comment keywords. It deliberately excludes translation attempt and Wi-Fi probe timestamps, source configuration and credentials, caches, and local content files. App lock and task-switcher protection remain native, device-local settings: restoring data must not change the target device's protection state.
+
+When adding a persisted setting, explicitly decide whether it is portable. For portable settings, update the allowlist and value validation, save draining, restore refresh, and backup round-trip coverage. For exclusions, record the reason. `test/ui/backup_settings_test.dart` exercises the current portable settings and known probe-state exclusions; it does not automatically discover future unregistered keys. Save draining is not a global write lock.
+
 ## App lock
 
 `AppLockRepository` owns the lock state and uses `local_auth` for system device authentication, including device credentials. `AppLockGate` covers the entire navigator without disposing its routes. It obscures content on temporary inactivity and locks on background entry; authentication is single-flight and cancellation never grants access.

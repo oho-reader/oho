@@ -36,6 +36,7 @@ class BackupRepository {
     'theme.settings',
     'home.settings',
     'comic_cards.settings',
+    'comments.keywords',
     'reader.settings',
     'search.settings',
     'search.preferences',
@@ -51,6 +52,7 @@ class BackupRepository {
     'tagTranslation.enabled',
   };
   static const _listKeys = {
+    'comments.keywords',
     'explore.order',
     'explore.disabled',
     'category.order',

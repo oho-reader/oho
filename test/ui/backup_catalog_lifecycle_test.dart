@@ -20,6 +20,7 @@ import 'package:oho/ui/core/comics/filters.dart';
 import 'package:oho/ui/explore/view_model.dart';
 import 'package:oho/ui/search/view_model.dart';
 import 'package:oho/ui/settings/categories.dart';
+import 'package:oho/ui/settings/comment_filters.dart';
 import 'package:oho/ui/settings/explore.dart';
 import 'package:oho/ui/settings/search_sources.dart';
 import 'package:oho/ui/settings/search_filters.dart';
@@ -86,7 +87,13 @@ void main() {
     ]);
   });
 
-  for (final screen in ['explore', 'category', 'search', 'searchEntry']) {
+  for (final screen in [
+    'explore',
+    'category',
+    'search',
+    'searchEntry',
+    'comments',
+  ]) {
     test(
       'replacement restore rebuilds active $screen without reusing disposed preferences',
       () async {
@@ -94,6 +101,7 @@ void main() {
           'explore' => exploreViewModelProvider,
           'category' => categoryViewModelProvider,
           'search' => searchViewModelProvider(''),
+          'comments' => commentFilterPreferencesProvider,
           _ => searchEntryViewModelProvider,
         };
         final subscription = container.listen(provider, (_, _) {});
@@ -118,11 +126,19 @@ void main() {
         if (screen == 'searchEntry') {
           expect(container.read(searchEntryViewModelProvider).catalog, isNull);
         }
+        if (screen == 'comments') {
+          expect(
+            container.read(commentFilterPreferencesProvider).isLoading,
+            isTrue,
+          );
+        }
         gate.complete();
         await Future.wait([
           container.read(exploreCatalogProvider.future),
           container.read(categoryCatalogProvider.future),
           container.read(searchCatalogProvider.future),
+          if (screen == 'comments')
+            container.read(commentFilterPreferencesProvider.future),
         ]);
         await container.pump();
         expect(container.read(provider), isNotNull);
@@ -136,6 +152,7 @@ void main() {
     'search',
     'filters',
     'comicFilters',
+    'comments',
   ]) {
     testWidgets('$screen settings wait for replacement preferences', (
       tester,
@@ -145,6 +162,7 @@ void main() {
         'category' => const CategorySettingsPage(),
         'search' => const SearchSourceOrderPage(),
         'filters' => const SearchFilterSettingsPage(),
+        'comments' => const CommentFilterSettingsPage(),
         _ => ComicFilterBuilder(builder: (_, _) => const Text('Ready')),
       };
       await tester.pumpWidget(
@@ -166,6 +184,8 @@ void main() {
           container.invalidate(categoryCatalogProvider);
         case 'search':
           container.invalidate(searchCatalogProvider);
+        case 'comments':
+          container.invalidate(commentFilterPreferencesProvider);
         default:
           container.invalidate(searchFilterPreferencesProvider);
       }
