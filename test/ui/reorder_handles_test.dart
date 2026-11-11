@@ -145,6 +145,19 @@ void main() {
     expect(find.text('One').hitTestable(), findsOneWidget);
     expect(find.text('Two').hitTestable(), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Two')).dy,
+      lessThan(tester.getTopLeft(find.text('One')).dy),
+    );
+    expect(sources.installed.first.manifest.id, 'One');
+
+    // Registry notifications during persistence must not restore the old order.
+    sources.registry.notifyListeners();
+    await tester.pump();
+    expect(
+      tester.getTopLeft(find.text('Two')).dy,
+      lessThan(tester.getTopLeft(find.text('One')).dy),
+    );
 
     sources.reorderGate!.complete();
     await tester.pumpAndSettle();
@@ -171,6 +184,10 @@ void main() {
     );
 
     await holdAndDrag(tester, 140, settleAfterDrop: false);
+    expect(
+      tester.getTopLeft(find.text('Two')).dy,
+      lessThan(tester.getTopLeft(find.text('One')).dy),
+    );
     sources.reorderGate!.completeError(StateError('Could not save order'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Could not save order'), findsOneWidget);

@@ -18,6 +18,7 @@ class SourcesPage extends ConsumerStatefulWidget {
 class _SourcesPageState extends ConsumerState<SourcesPage> {
   bool _busy = false;
   bool _loading = false;
+  List<String>? _pendingOrder;
   final _expanded = <String>{};
   final _settingsBusy = <String>{};
   bool get _locked => _busy || _settingsBusy.isNotEmpty;
@@ -47,6 +48,15 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
       }
     }
   }
+
+  Future<void> _reorder(List<String> ids) => _run(() async {
+    setState(() => _pendingOrder = ids);
+    try {
+      await ref.read(sourcesViewModelProvider).reorder(ids);
+    } finally {
+      if (mounted) setState(() => _pendingOrder = null);
+    }
+  }, showLoading: false);
 
   Future<void> _import(SourceRepository catalog) => _run(() async {
     final file = await FilePicker.pickFile(
@@ -165,7 +175,19 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
             : ListenableBuilder(
                 listenable: catalog.registry,
                 builder: (context, _) {
-                  final sources = catalog.installed;
+                  final sources = catalog.installed.toList();
+                  final pendingOrder = _pendingOrder;
+                  if (pendingOrder != null) {
+                    final positions = {
+                      for (final (index, id) in pendingOrder.indexed) id: index,
+                    };
+                    sources.sort(
+                      (a, b) => (positions[a.manifest.id] ?? positions.length)
+                          .compareTo(
+                            positions[b.manifest.id] ?? positions.length,
+                          ),
+                    );
+                  }
                   return LoadingOverlay(
                     loading: _loading,
                     child: Column(
@@ -190,12 +212,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                                       newIndex,
                                       ids.removeAt(oldIndex),
                                     );
-                                    _run(
-                                      () => ref
-                                          .read(sourcesViewModelProvider)
-                                          .reorder(ids),
-                                      showLoading: false,
-                                    );
+                                    _reorder(ids);
                                   },
                                   children: [
                                     for (final (index, source)
