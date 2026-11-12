@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/ui/comic_detail/comments_view_model.dart';
+import 'package:oho/ui/core/comics/filters.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
 import 'package:oho/ui/core/source_avatar.dart';
+import 'package:oho/ui/settings/comment_filters.dart';
 
 class CommentsPage extends ConsumerStatefulWidget {
   const CommentsPage({super.key, required this.comic, this.parent});
@@ -44,6 +46,46 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
     await pending;
   }
 
+  Future<void> _openSettings() => showDialog<void>(
+    context: context,
+    builder: (context) {
+      final controller = ref.read(_provider);
+      return AlertDialog(
+        title: const Text('评论设置'),
+        content: ListenableBuilder(
+          listenable: controller,
+          builder: (context, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ComicFilterOptions(
+                enabled: controller.filterEnabled,
+                matchCount: controller.filteredCount,
+                onChanged: controller.setFilterEnabled,
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('过滤规则'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const CommentFilterSettingsPage(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('关闭'),
+          ),
+        ],
+      );
+    },
+  );
+
   @override
   void dispose() {
     _scroll.dispose();
@@ -69,6 +111,11 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
                 tooltip: '刷新',
                 onPressed: controller.loading ? null : _refresh,
                 icon: const Icon(Icons.refresh),
+              ),
+              IconButton(
+                tooltip: '设置',
+                onPressed: _openSettings,
+                icon: const Icon(Icons.settings),
               ),
             ],
           ),

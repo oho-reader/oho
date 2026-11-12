@@ -113,6 +113,57 @@ void _expectAligned(WidgetTester tester) {
 }
 
 void main() {
+  for (final replies in [false, true]) {
+    testWidgets(
+      'opens settings and toggles filtering on ${replies ? 'replies' : 'comments'}',
+      (tester) async {
+        final filters = CommentFilterPreferences(store: MemoryPreferences());
+        addTearDown(filters.dispose);
+        await filters.add('body');
+        await _mount(
+          tester,
+          _CommentRepository(),
+          filters: filters,
+          parent: replies
+              ? ComicComment({
+                  'id': 'parent',
+                  'author': 'Parent author',
+                  'content': 'Parent body',
+                })
+              : null,
+        );
+        expect(find.text('First body'), findsNothing);
+        await tester.tap(find.byTooltip('设置'));
+        await tester.pumpAndSettle();
+        expect(find.text('评论设置'), findsOneWidget);
+        await tester.tap(find.text('启用'));
+        await tester.pumpAndSettle();
+        expect(find.text('未启用过滤'), findsOneWidget);
+        await tester.tap(find.text('关闭'));
+        await tester.pumpAndSettle();
+        expect(find.text('First body'), findsOneWidget);
+        if (replies) expect(find.text('Parent body'), findsOneWidget);
+
+        await tester.tap(find.byTooltip('设置'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('过滤规则'));
+        await tester.pumpAndSettle();
+        expect(find.text('评论过滤'), findsOneWidget);
+        expect(find.text('body'), findsOneWidget);
+        await tester.tap(find.byTooltip('删除关键词'));
+        await tester.pumpAndSettle();
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('启用'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('关闭'));
+        await tester.pumpAndSettle();
+        expect(find.text('First body'), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
   testWidgets('immediately filters loaded replies and their parent body', (
     tester,
   ) async {

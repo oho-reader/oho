@@ -10,6 +10,7 @@ import '../helpers/memory_preferences.dart';
 
 class _Comments extends ComicRepository {
   int? failingPage;
+  int requests = 0;
   Completer<void>? gate;
 
   @override
@@ -18,6 +19,7 @@ class _Comments extends ComicRepository {
     int page, {
     String? commentId,
   }) async {
+    requests++;
     await gate?.future;
     if (page == failingPage) throw StateError('Unavailable');
     return ComicCommentPage({
@@ -36,6 +38,43 @@ class _Comments extends ComicRepository {
 }
 
 void main() {
+  for (final commentId in [null, 'parent']) {
+    test(
+      'toggles filtering of loaded ${commentId ?? 'comments'} locally',
+      () async {
+        final filters = CommentFilterPreferences(store: MemoryPreferences());
+        await filters.add('spoiler');
+        final catalog = _Comments();
+        final model = CommentsViewModel(
+          catalog,
+          const ComicIdentity('site', 'comic'),
+          filters: Future.value(filters),
+          commentId: commentId,
+        );
+        await model.loadNext();
+        expect(model.filterEnabled, isTrue);
+        expect(model.filteredCount, 2);
+        expect(model.items, hasLength(1));
+        final requests = catalog.requests;
+
+        model.setFilterEnabled(false);
+        expect(model.filteredCount, 0);
+        expect(model.items, hasLength(3));
+        expect(model.hides(model.items!.first), isFalse);
+        await filters.add('safe');
+        expect(model.items, hasLength(3));
+
+        model.setFilterEnabled(true);
+        expect(model.items, isEmpty);
+        expect(model.filteredCount, 3);
+        expect(catalog.requests, requests);
+        expect(filters.keywords, ['spoiler', 'safe']);
+        model.dispose();
+        filters.dispose();
+      },
+    );
+  }
+
   test(
     'refiltering an empty list advances pages and can exhaust all results',
     () async {

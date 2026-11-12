@@ -52,11 +52,22 @@ class CommentsViewModel extends ChangeNotifier {
   bool loading = false;
   Object? error;
   bool _disposed = false;
+  bool _filterEnabled = true;
+
+  bool get filterEnabled => _filterEnabled;
+  int get filteredCount => _items?.where(hides).length ?? 0;
+
+  void setFilterEnabled(bool enabled) {
+    if (_disposed || _filterEnabled == enabled) return;
+    _filterEnabled = enabled;
+    _filtersChanged();
+  }
 
   List<ComicComment>? get items =>
       _items?.where((item) => !hides(item)).toList();
 
-  bool hides(ComicComment comment) => _filters?.hides(comment.content) ?? false;
+  bool hides(ComicComment comment) =>
+      _filterEnabled && (_filters?.hides(comment.content) ?? false);
   bool get hasMore => totalPages == null || page < totalPages!;
 
   void _filtersChanged() {
