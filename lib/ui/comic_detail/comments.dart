@@ -50,6 +50,7 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
     context: context,
     builder: (context) {
       final controller = ref.read(_provider);
+      final initialFilterEnabled = controller.filterEnabled;
       return AlertDialog(
         title: const Text('评论设置'),
         content: ListenableBuilder(
@@ -58,11 +59,6 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ComicFilterOptions(
-                enabled: controller.filterEnabled,
-                matchCount: controller.filteredCount,
-                onChanged: controller.setFilterEnabled,
-              ),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('过滤规则'),
@@ -72,6 +68,13 @@ class _CommentsPageState extends ConsumerState<CommentsPage> {
                     builder: (_) => const CommentFilterSettingsPage(),
                   ),
                 ),
+              ),
+              ComicFilterOptions(
+                enabled: controller.filterEnabled,
+                matchCount: controller.filterEnabled == initialFilterEnabled
+                    ? controller.filteredCount
+                    : null,
+                onChanged: controller.setFilterEnabled,
               ),
             ],
           ),

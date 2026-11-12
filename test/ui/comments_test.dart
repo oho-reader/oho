@@ -136,9 +136,20 @@ void main() {
         await tester.tap(find.byTooltip('设置'));
         await tester.pumpAndSettle();
         expect(find.text('评论设置'), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.text('过滤规则')).dy,
+          lessThan(tester.getTopLeft(find.text('过滤')).dy),
+        );
+        expect(find.text('已过滤 3 项'), findsOneWidget);
         await tester.tap(find.text('启用'));
         await tester.pumpAndSettle();
-        expect(find.text('未启用过滤'), findsOneWidget);
+        expect(find.text('未启用过滤'), findsNothing);
+        expect(find.text('已过滤 3 项'), findsNothing);
+        await tester.tap(find.text('启用'));
+        await tester.pumpAndSettle();
+        expect(find.text('已过滤 3 项'), findsOneWidget);
+        await tester.tap(find.text('启用'));
+        await tester.pumpAndSettle();
         await tester.tap(find.text('关闭'));
         await tester.pumpAndSettle();
         expect(find.text('First body'), findsOneWidget);
