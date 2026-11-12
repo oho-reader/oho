@@ -91,7 +91,6 @@ Widget _header(_Detail controller, VoidCallback onRead) => Scaffold(
       historyLoading: false,
       editingReadLater: false,
       editingFavorite: false,
-      opening: false,
       coverKey: 'cover',
       informationKey: 'information',
       loadCover: () async => null,
@@ -101,6 +100,7 @@ Widget _header(_Detail controller, VoidCallback onRead) => Scaffold(
       onComments: _noop,
       onDownload: _noop,
       onRead: onRead,
+      onReadFromBeginning: _noop,
     ),
   ),
 );

@@ -31,6 +31,7 @@ class ComicDetailHeader extends StatefulWidget {
     required this.onComments,
     required this.onDownload,
     required this.onRead,
+    required this.onReadFromBeginning,
   });
   final ComicDetailViewModel controller;
   final HistoryEntry? previous;
@@ -51,6 +52,7 @@ class ComicDetailHeader extends StatefulWidget {
   final VoidCallback onComments;
   final VoidCallback onDownload;
   final VoidCallback onRead;
+  final VoidCallback onReadFromBeginning;
   @override
   State<ComicDetailHeader> createState() => _ComicDetailHeaderState();
 }
@@ -127,6 +129,18 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
             spacing: 8,
             runSpacing: 4,
             children: [
+              if (widget.previous != null)
+                OutlinedButton.icon(
+                  style: _secondaryActionStyle,
+                  onPressed:
+                      widget.historyLoading ||
+                          widget.controller.loadingDetails ||
+                          widget.controller.detailError != null
+                      ? null
+                      : widget.onReadFromBeginning,
+                  icon: const Icon(Icons.restart_alt),
+                  label: const Text('从头开始'),
+                ),
               OutlinedButton.icon(
                 style: _secondaryActionStyle,
                 onPressed: !widget.queueReady || widget.editingReadLater

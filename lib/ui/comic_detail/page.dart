@@ -65,11 +65,20 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     super.dispose();
   }
 
-  Future<void> _open([String? chapterId, int? pageIndex]) async {
+  Future<void> _open({
+    String? chapterId,
+    int? pageIndex,
+    bool fromBeginning = false,
+  }) async {
     final controller = _controller;
     try {
       final catalog = controller.catalog;
       final directory = controller.directory;
+      if (fromBeginning) {
+        chapterId = await directory.first();
+        pageIndex = 0;
+        if (!mounted) return;
+      }
       final history = ref.read(historyProvider);
       await ReadingNavigation(
         history: history,
@@ -366,6 +375,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         ),
                         onDownload: _download,
                         onRead: () => _open(),
+                        onReadFromBeginning: () => _open(fromBeginning: true),
                       );
                     }
                     if (index > chapterRows + 1) {
@@ -426,8 +436,8 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                                                     thumbColumns +
                                                 column],
                                         onOpen: (item) => _open(
-                                          item.chapterId,
-                                          item.pageIndex,
+                                          chapterId: item.chapterId,
+                                          pageIndex: item.pageIndex,
                                         ),
                                       ),
                               ),
@@ -534,7 +544,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       triggerMode: TooltipTriggerMode.longPress,
       showDuration: const Duration(seconds: 3),
       child: TextButton(
-        onPressed: () => _open(chapter.id),
+        onPressed: () => _open(chapterId: chapter.id),
         style: TextButton.styleFrom(
           minimumSize: const Size(double.infinity, 48),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
