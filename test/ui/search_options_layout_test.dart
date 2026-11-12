@@ -198,6 +198,54 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('search dialog cancels draft changes with a footer text button', (
+    tester,
+  ) async {
+    final catalog = _Catalog();
+    addTearDown(catalog.dispose);
+    SearchSelection? result;
+    var dismissed = false;
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              result = await showDialog<SearchSelection>(
+                context: context,
+                builder: (_) => SearchConditionsDialog(
+                  catalog: catalog,
+                  canSubmit: () => false,
+                  filterEnabled: true,
+                  matchCount: 6,
+                ),
+              );
+              dismissed = true;
+            },
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('关闭'), findsNothing);
+    expect(find.byIcon(Icons.close), findsNothing);
+    final cancel = find.widgetWithText(TextButton, '取消');
+    final confirm = find.widgetWithText(FilledButton, '确认');
+    expect(cancel, findsOneWidget);
+    expect(tester.getCenter(cancel).dx, lessThan(tester.getCenter(confirm).dx));
+    expect(tester.getCenter(cancel).dy, tester.getCenter(confirm).dy);
+
+    await tester.ensureVisible(find.text('启用'));
+    await tester.tap(find.text('启用'));
+    await tester.pumpAndSettle();
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(dismissed, isTrue);
+    expect(result, isNull);
+    expect(find.byType(SearchConditionsDialog), findsNothing);
+  });
+
   for (final initiallyEnabled in [true, false]) {
     for (final useDialog in [true, false]) {
       testWidgets('filter status hides for unapplied changes '

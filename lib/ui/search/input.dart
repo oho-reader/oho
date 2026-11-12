@@ -207,12 +207,6 @@ class SearchConditionsDialogState extends State<SearchConditionsDialog> {
               children: [
                 Row(
                   children: [
-                    IconButton(
-                      tooltip: '关闭',
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close),
-                    ),
-                    const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         '搜索选项',
@@ -281,26 +275,34 @@ class SearchConditionsDialogState extends State<SearchConditionsDialog> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Center(
-                  child: FilledButton(
-                    onPressed: source == null
-                        ? null
-                        : () {
-                            if (!widget.canSubmit()) {
-                              setState(() => _error = '请输入搜索关键词');
-                              return;
-                            }
-                            Navigator.pop(
-                              context,
-                              SearchSelection(
-                                source.id,
-                                Map.of(_values(source.id)),
-                                _filterEnabled,
-                              ),
-                            );
-                          },
-                    child: const Text('确认'),
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('取消'),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: source == null
+                          ? null
+                          : () {
+                              if (!widget.canSubmit()) {
+                                setState(() => _error = '请输入搜索关键词');
+                                return;
+                              }
+                              Navigator.pop(
+                                context,
+                                SearchSelection(
+                                  source.id,
+                                  Map.of(_values(source.id)),
+                                  _filterEnabled,
+                                ),
+                              );
+                            },
+                      child: const Text('确认'),
+                    ),
+                  ],
                 ),
               ],
             ),
