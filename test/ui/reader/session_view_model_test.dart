@@ -76,6 +76,32 @@ void main() {
   });
 
   test(
+    'history saves the directory chapter title instead of the comic title',
+    () async {
+      await model.close();
+      model = ReadingSessionViewModel(
+        comic: _comic,
+        summary: const ComicSummary(
+          sourceId: 'test',
+          id: 'comic',
+          title: 'Comic title',
+        ),
+        directory: _directory(),
+        loadChapter: (_) => _Chapter('Comic title'),
+        history: history,
+      );
+      await model.loadInitial();
+      model.reportPosition(model.session!, const ReadingPosition(pageIndex: 2));
+      await model.flush();
+
+      final entry = (await history.find(_comic))!;
+      expect(entry.title, 'First chapter');
+      expect(entry.comicTitle, 'Comic title');
+      expect(entry.pageIndex, 2);
+    },
+  );
+
+  test(
     'adjacent navigation shares the switch protocol and exposes chapter hints',
     () async {
       await model.close();

@@ -171,7 +171,7 @@ class _CommentTile extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               const SizedBox(height: 8),
-              Text(comment.content),
+              SelectableText(comment.content),
               if (onReplies != null)
                 TextButton(
                   onPressed: onReplies,

@@ -22,7 +22,6 @@ class ComicDetailHeader extends StatefulWidget {
     required this.historyLoading,
     required this.editingReadLater,
     required this.editingFavorite,
-    required this.opening,
     required this.coverKey,
     required this.informationKey,
     required this.loadCover,
@@ -43,7 +42,6 @@ class ComicDetailHeader extends StatefulWidget {
   final bool historyLoading;
   final bool editingReadLater;
   final bool editingFavorite;
-  final bool opening;
   final Object coverKey;
   final Object informationKey;
   final Future<Uint8List?> Function() loadCover;
@@ -182,20 +180,13 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
               Expanded(
                 child: FilledButton.icon(
                   onPressed:
-                      widget.opening ||
-                          widget.historyLoading ||
+                      widget.historyLoading ||
                           widget.controller.loadingDetails ||
                           widget.controller.detailError != null
                       ? null
                       : widget.onRead,
                   icon: const Icon(Icons.play_circle_outline),
-                  label: Text(
-                    widget.opening
-                        ? '打开中…'
-                        : widget.previous == null
-                        ? '开始阅读'
-                        : '继续阅读',
-                  ),
+                  label: Text(widget.previous == null ? '开始阅读' : '继续阅读'),
                 ),
               ),
             ],

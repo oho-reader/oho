@@ -40,7 +40,6 @@ class ComicDetailPage extends ConsumerStatefulWidget {
 
 class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
   final _scroll = ScrollController();
-  bool _opening = false;
   bool _editingFavorite = false;
   bool _editingReadLater = false;
   bool _scrolled = false;
@@ -67,8 +66,6 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
   }
 
   Future<void> _open([String? chapterId, int? pageIndex]) async {
-    if (_opening) return;
-    setState(() => _opening = true);
     final controller = _controller;
     try {
       final catalog = controller.catalog;
@@ -97,8 +94,6 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('打开失败：$error')));
       }
-    } finally {
-      if (mounted) setState(() => _opening = false);
     }
   }
 
@@ -256,6 +251,10 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             ? <ChapterInfo>[]
             : controller.visibleChapters;
         final thumbs = controller.thumbnails;
+        final showPreviews =
+            thumbs != null ||
+            controller.preparingThumbnails ||
+            controller.thumbnailError != null;
         final chapterRows = (chapters.length + 1) ~/ 2;
         const thumbColumns = 2;
         final thumbRows =
@@ -318,7 +317,8 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
               physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 SliverList.builder(
-                  itemCount: chapterRows + thumbRows + 4,
+                  itemCount:
+                      chapterRows + 2 + (showPreviews ? thumbRows + 2 : 0),
                   itemBuilder: (context, index) {
                     if (index == 0) {
                       return ComicDetailHeader(
@@ -337,7 +337,6 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         historyLoading: historyLoading,
                         editingReadLater: _editingReadLater,
                         editingFavorite: _editingFavorite,
-                        opening: _opening,
                         informationKey: controller.details,
                         coverKey: (
                           controller.catalog,
@@ -535,7 +534,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       triggerMode: TooltipTriggerMode.longPress,
       showDuration: const Duration(seconds: 3),
       child: TextButton(
-        onPressed: _opening ? null : () => _open(chapter.id),
+        onPressed: () => _open(chapter.id),
         style: TextButton.styleFrom(
           minimumSize: const Size(double.infinity, 48),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

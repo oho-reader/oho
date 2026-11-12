@@ -19,6 +19,7 @@ const _comic = ComicSummary(
 );
 
 class _Comics extends ComicRepository {
+  bool hasPreviews = true;
   bool failPreparation = false;
   bool failBatch = true;
   int detailCalls = 0;
@@ -39,6 +40,7 @@ class _Comics extends ComicRepository {
   @override
   Future<DetailThumbnails?> thumbnails(ComicSummary summary) async {
     thumbnailCalls++;
+    if (!hasPreviews) return null;
     if (failPreparation) throw StateError('Preparation failed');
     return DetailThumbnails(
       gallery: true,
@@ -52,6 +54,22 @@ class _Comics extends ComicRepository {
 }
 
 void main() {
+  testWidgets('unsupported previews hide the entire section', (tester) async {
+    final catalog = _Comics()..hasPreviews = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [comicsProvider.overrideWithValue(catalog)],
+        child: const MaterialApp(home: ComicDetailPage(summary: _comic)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Test gallery'), findsOneWidget);
+    expect(find.text('预览'), findsNothing);
+    expect(find.byType(ThumbnailFeedback), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'preparation errors preserve ready details and retry independently',
     () async {

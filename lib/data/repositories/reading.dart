@@ -137,7 +137,11 @@ class ReadingSession {
             chapterId: chapterId,
             chapterNumber: chapterPosition.number,
             hasMultipleChapters: chapterPosition.hasMultipleChapters,
-            title: chapter.title,
+            title: chapterId == ComicRepository.galleryUnitId
+                ? chapter.title
+                : directory.items
+                      .firstWhere((item) => item.id == chapterId)
+                      .title,
             summary: summary,
             pageCount: chapter.pageCount,
             position: position,

@@ -138,6 +138,23 @@ void main() {
     expect(_titleParagraphs('Short title'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.tap(find.byType(BackButton));
+    await tester.pump();
+    expect(find.text('打开中…'), findsNothing);
+    final readButton = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '开始阅读'),
+    );
+    expect(readButton.onPressed, isNotNull);
+    expect(
+      tester
+          .widget<TextButton>(
+            find.descendant(
+              of: find.byKey(const ValueKey('short')),
+              matching: find.byType(TextButton),
+            ),
+          )
+          .onPressed,
+      isNotNull,
+    );
     await tester.pumpAndSettle();
   });
 
