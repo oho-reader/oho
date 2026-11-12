@@ -32,17 +32,19 @@ class ComicCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const unavailable = SizedBox(
+    final background = Theme.of(context).colorScheme.surfaceContainerHighest;
+    final unavailable = SizedBox(
       width: 96,
       height: 128,
-      child: Icon(Icons.broken_image_outlined),
+      child: ColoredBox(
+        color: background,
+        child: const Center(child: Icon(Icons.broken_image_outlined)),
+      ),
     );
     final skeleton = SizedBox(
       width: 96,
       height: 128,
-      child: ColoredBox(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      ),
+      child: ColoredBox(color: background),
     );
     if (loading) return skeleton;
     if (image == null) return unavailable;

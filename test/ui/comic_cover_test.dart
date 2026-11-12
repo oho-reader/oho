@@ -78,6 +78,57 @@ class _Chapter implements ChapterContent {
 }
 
 void main() {
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'cover fallbacks retain the loading background in $brightness',
+      (tester) async {
+        final colors = ColorScheme.fromSeed(
+          seedColor: Colors.blue,
+          brightness: brightness,
+        );
+        Future<void> pumpCover(ComicCover cover) async {
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: ThemeData(colorScheme: colors),
+              home: Scaffold(body: Center(child: cover)),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
+
+        Finder background() => find.descendant(
+          of: find.byType(ComicCover),
+          matching: find.byType(ColoredBox),
+        );
+
+        await pumpCover(const ComicCover(loading: true));
+        final loadingSize = tester.getSize(background());
+        final loadingColor = tester.widget<ColoredBox>(background()).color;
+        expect(loadingColor, colors.surfaceContainerHighest);
+        expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
+
+        for (final cover in [
+          const ComicCover(),
+          ComicCover.snapshot(
+            AsyncSnapshot<Uint8List?>.withError(
+              ConnectionState.done,
+              StateError('Cover request failed'),
+            ),
+          ),
+          ComicCover(image: MemoryImage(Uint8List.fromList([0, 1, 2]))),
+        ]) {
+          await pumpCover(cover);
+          expect(tester.widget<ColoredBox>(background()).color, loadingColor);
+          expect(tester.getSize(background()), loadingSize);
+          final icon = find.byIcon(Icons.broken_image_outlined);
+          expect(icon, findsOneWidget);
+          expect(tester.getCenter(icon), tester.getCenter(background()));
+          expect(tester.takeException(), isNull);
+        }
+      },
+    );
+  }
+
   test('imported covers share requests and preserve byte identity', () async {
     final imports = _Imports();
     final content = ComicRepository(local: imports);
