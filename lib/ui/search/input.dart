@@ -260,7 +260,9 @@ class SearchConditionsDialogState extends State<SearchConditionsDialog> {
                         const SizedBox(height: 16),
                         ComicFilterOptions(
                           enabled: _filterEnabled,
-                          matchCount: widget.matchCount,
+                          matchCount: _filterEnabled == widget.filterEnabled
+                              ? widget.matchCount
+                              : null,
                           onChanged: (value) =>
                               setState(() => _filterEnabled = value),
                         ),

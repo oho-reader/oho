@@ -108,7 +108,9 @@ class _SourceFilterSheetState extends State<_SourceFilterSheet> {
                     ],
                     ComicFilterOptions(
                       enabled: _filterEnabled,
-                      matchCount: widget.matchCount,
+                      matchCount: _filterEnabled == widget.filterEnabled
+                          ? widget.matchCount
+                          : null,
                       onChanged: (value) =>
                           setState(() => _filterEnabled = value),
                     ),

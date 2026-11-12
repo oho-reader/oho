@@ -37,7 +37,9 @@ class ComicFilterOptions extends StatelessWidget {
   });
 
   final bool enabled;
-  final int matchCount;
+
+  /// Null while the draft no longer matches the applied filtering state.
+  final int? matchCount;
   final ValueChanged<bool> onChanged;
 
   @override
@@ -55,10 +57,11 @@ class ComicFilterOptions extends StatelessWidget {
         value: enabled,
         onChanged: (value) => onChanged(value ?? false),
       ),
-      Text(
-        enabled ? '已过滤 $matchCount 项' : '未启用过滤',
-        style: Theme.of(context).textTheme.bodyMedium,
-      ),
+      if (matchCount != null)
+        Text(
+          enabled ? '已过滤 $matchCount 项' : '未启用过滤',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
     ],
   );
 }

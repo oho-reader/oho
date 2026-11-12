@@ -185,9 +185,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('启用').hitTestable(), findsOneWidget);
     expect(tester.getTopLeft(find.text('确认')).dy, confirmY);
+    expect(find.text('已过滤 6 项'), findsOneWidget);
     await tester.tap(find.text('启用'));
     await tester.pumpAndSettle();
-    expect(find.text('未启用过滤'), findsOneWidget);
+    expect(find.text('未启用过滤'), findsNothing);
+    expect(find.text('已过滤 6 项'), findsNothing);
     await tester.tap(find.text('确认'));
     await tester.pumpAndSettle();
     expect(result?.sourceId, 'source');
@@ -195,6 +197,73 @@ void main() {
     expect(result?.filters, {'sort': '0'});
     expect(tester.takeException(), isNull);
   });
+
+  for (final initiallyEnabled in [true, false]) {
+    for (final useDialog in [true, false]) {
+      testWidgets('filter status hides for unapplied changes '
+          '(enabled: $initiallyEnabled, dialog: $useDialog)', (tester) async {
+        final catalog = _Catalog();
+        addTearDown(catalog.dispose);
+        bool? applied;
+        await tester.pumpWidget(
+          _app(
+            Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  if (useDialog) {
+                    final result = await showDialog<SearchSelection>(
+                      context: context,
+                      builder: (_) => SearchConditionsDialog(
+                        catalog: catalog,
+                        canSubmit: () => true,
+                        filterEnabled: initiallyEnabled,
+                        matchCount: 6,
+                      ),
+                    );
+                    applied = result?.filterEnabled;
+                  } else {
+                    final result = await showSourceFilters(
+                      context,
+                      groups: const [],
+                      values: const {},
+                      filterEnabled: initiallyEnabled,
+                      matchCount: 6,
+                    );
+                    applied = result?.filterEnabled;
+                  }
+                },
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        final scroll = find.byType(SingleChildScrollView).first;
+        await tester.ensureVisible(find.text('启用'));
+        await tester.drag(scroll, const Offset(0, -1000));
+        await tester.pumpAndSettle();
+        final status = initiallyEnabled ? '已过滤 6 项' : '未启用过滤';
+        expect(find.text(status), findsOneWidget);
+
+        await tester.tap(find.text('启用'));
+        await tester.pumpAndSettle();
+        expect(find.text('已过滤 6 项'), findsNothing);
+        expect(find.text('未启用过滤'), findsNothing);
+        expect(applied, isNull);
+
+        // Restoring the applied state makes its status accurate again.
+        await tester.tap(find.text('启用'));
+        await tester.pumpAndSettle();
+        expect(find.text(status), findsOneWidget);
+        await tester.tap(find.text('启用'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(useDialog ? '确认' : '应用'));
+        await tester.pumpAndSettle();
+        expect(applied, !initiallyEnabled);
+      });
+    }
+  }
 
   testWidgets(
     'source filter sheet keeps compact choices and applies selection',
