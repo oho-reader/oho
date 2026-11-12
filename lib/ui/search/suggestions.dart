@@ -121,9 +121,19 @@ class _SearchSuggestionsState extends ConsumerState<SearchSuggestions> {
   @override
   Widget build(BuildContext context) {
     final translations = ref.watch(tagTranslationProvider);
-    return ListenableBuilder(
-      listenable: translations ?? const AlwaysStoppedAnimation(0),
-      builder: (context, _) => _buildSuggestions(context, translations),
+    return NotificationListener<ScrollStartNotification>(
+      onNotification: (notification) {
+        if (notification.dragDetails != null) widget.focusNode.unfocus();
+        return false;
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.focusNode.unfocus,
+        child: ListenableBuilder(
+          listenable: translations ?? const AlwaysStoppedAnimation(0),
+          builder: (context, _) => _buildSuggestions(context, translations),
+        ),
+      ),
     );
   }
 

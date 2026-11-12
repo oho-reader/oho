@@ -32,6 +32,7 @@ class SearchInput extends StatelessWidget {
       enabled: enabled,
       textInputAction: TextInputAction.search,
       onSubmitted: onSubmit,
+      onTapOutside: (_) => focusNode.unfocus(),
       decoration: InputDecoration(
         hintText: '搜索漫画',
         border: InputBorder.none,
