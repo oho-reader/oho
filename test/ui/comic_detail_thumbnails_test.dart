@@ -70,6 +70,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('completed empty previews hide the entire section', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final catalog = _Comics()..failBatch = false;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [comicsProvider.overrideWithValue(catalog)],
+        child: const MaterialApp(home: ComicDetailPage(summary: _comic)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(catalog.thumbnailCalls, 1);
+    expect(find.text('Test gallery'), findsOneWidget);
+    expect(find.text('预览'), findsNothing);
+    expect(find.byType(ThumbnailFeedback), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   test(
     'preparation errors preserve ready details and retry independently',
     () async {
@@ -91,7 +114,7 @@ void main() {
   );
 
   testWidgets(
-    'batch failure stays local, notifies via Snackbar, and retries to empty icon',
+    'batch failure stays local, notifies via Snackbar, and hides empty previews after retry',
     (tester) async {
       tester.view.physicalSize = const Size(800, 2400);
       tester.view.devicePixelRatio = 1;
@@ -112,7 +135,8 @@ void main() {
       catalog.failBatch = false;
       await tester.tap(find.byTooltip('重试缩略图'));
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.image_not_supported_outlined), findsOneWidget);
+      expect(find.text('预览'), findsNothing);
+      expect(find.byType(ThumbnailFeedback), findsNothing);
       expect(find.byTooltip('重试缩略图'), findsNothing);
       expect(find.text('Test gallery'), findsOneWidget);
       expect(catalog.detailCalls, 1);

@@ -257,7 +257,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             : controller.visibleChapters;
         final thumbs = controller.thumbnails;
         final showPreviews =
-            thumbs != null ||
+            (thumbs != null && (thumbs.items.isNotEmpty || !thumbs.complete)) ||
             controller.preparingThumbnails ||
             controller.thumbnailError != null;
         final chapterRows = (chapters.length + 1) ~/ 2;
