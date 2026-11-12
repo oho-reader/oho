@@ -96,23 +96,30 @@ class DownloadsViewModel extends ChangeNotifier {
 }
 
 class ChapterDownloadsViewModel extends ChangeNotifier {
-  ChapterDownloadsViewModel(this.comic, this.directory, this.downloads) {
+  ChapterDownloadsViewModel(
+    this.comic,
+    this.directory,
+    this.downloads, {
+    this.cover,
+  }) {
     downloads.queue.addListener(_changed);
     unawaited(load());
   }
   static Future<void> enqueueGallery(
     DownloadRepository downloads,
-    ComicSummary comic,
-  ) => downloads.enqueue(comic, [
+    ComicSummary comic, {
+    Uint8List? cover,
+  }) => downloads.enqueue(comic, [
     ChapterInfo(
       id: ComicRepository.galleryUnitId,
       title: comic.title,
       order: 0,
     ),
-  ]);
+  ], cover: cover);
   final ComicSummary comic;
   final ChapterDirectory directory;
   final DownloadRepository downloads;
+  final Uint8List? cover;
   bool _disposed = false;
   void _changed() {
     if (!_disposed) notifyListeners();
@@ -164,7 +171,7 @@ class ChapterDownloadsViewModel extends ChangeNotifier {
     saving = true;
     _changed();
     try {
-      await downloads.enqueue(comic, selectedChapters);
+      await downloads.enqueue(comic, selectedChapters, cover: cover);
       return true;
     } catch (failure) {
       if (!_disposed) {

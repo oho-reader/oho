@@ -268,30 +268,39 @@ class DownloadRepository implements Listenable {
     _wakePages?.call();
   });
 
-  Future<void> enqueue(ComicSummary comic, Iterable<ChapterInfo> chapters) =>
-      _command(() async {
-        final ordered = chapters.toList()
-          ..sort((a, b) => a.order.compareTo(b.order));
-        for (final chapter in ordered) {
-          if (contains(comic.identity, chapter.id) ||
-              pending(comic.identity, chapter.id)) {
-            continue;
-          }
-          final random = Random.secure();
-          final id = List.generate(
-            16,
-            (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-          ).join();
-          final task = DownloadTask(
-            ChapterDownloadInfo(id, comic, chapter, 0),
-            DownloadState.queued,
-          );
-          await queue.addTask(task);
-          _logState(task);
-        }
-        _changed();
-        _pump();
-      });
+  Future<void> enqueue(
+    ComicSummary comic,
+    Iterable<ChapterInfo> chapters, {
+    Uint8List? cover,
+  }) => _command(() async {
+    final ordered = chapters.toList()
+      ..sort((a, b) => a.order.compareTo(b.order));
+    if (ordered.isNotEmpty &&
+        cover != null &&
+        !await _covers.contains(comic.identity)) {
+      await _validateImage(cover);
+      await _covers.save(comic.identity, cover);
+    }
+    for (final chapter in ordered) {
+      if (contains(comic.identity, chapter.id) ||
+          pending(comic.identity, chapter.id)) {
+        continue;
+      }
+      final random = Random.secure();
+      final id = List.generate(
+        16,
+        (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+      ).join();
+      final task = DownloadTask(
+        ChapterDownloadInfo(id, comic, chapter, 0),
+        DownloadState.queued,
+      );
+      await queue.addTask(task);
+      _logState(task);
+    }
+    _changed();
+    _pump();
+  });
 
   Future<void> pause([String? id]) =>
       _command(() => _control(true, (task) => id == null || task.id == id));

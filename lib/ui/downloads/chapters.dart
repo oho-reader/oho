@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:oho/ui/downloads/view_model.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/repositories/comics/chapter_directory.dart';
@@ -11,9 +13,14 @@ Future<void> openChapterDownloadPage(
   required ComicSummary comic,
   required ChapterDirectory directory,
   required DownloadRepository downloads,
+  Uint8List? cover,
 }) async {
   if (comic.readingMode == 'gallery') {
-    await ChapterDownloadsViewModel.enqueueGallery(downloads, comic);
+    await ChapterDownloadsViewModel.enqueueGallery(
+      downloads,
+      comic,
+      cover: cover,
+    );
     return;
   }
   if (!context.mounted) return;
@@ -23,6 +30,7 @@ Future<void> openChapterDownloadPage(
         comic: comic,
         directory: directory,
         downloads: downloads,
+        cover: cover,
       ),
     ),
   );
@@ -34,11 +42,13 @@ class ChapterDownloadPage extends StatefulWidget {
     required this.comic,
     required this.directory,
     required this.downloads,
+    this.cover,
   });
 
   final ComicSummary comic;
   final ChapterDirectory directory;
   final DownloadRepository downloads;
+  final Uint8List? cover;
 
   @override
   State<ChapterDownloadPage> createState() => _ChapterDownloadPageState();
@@ -49,6 +59,7 @@ class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
     widget.comic,
     widget.directory,
     widget.downloads,
+    cover: widget.cover,
   );
   @override
   void initState() {

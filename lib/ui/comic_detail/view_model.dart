@@ -44,7 +44,7 @@ class ComicDetailViewModel extends ChangeNotifier {
         title: details.summary.title,
         order: 0,
       ),
-    ]);
+    ], cover: catalog.cachedThumbnail(details.summary));
   }
 
   Future<void> toggleReadLater(bool included) async {

@@ -130,6 +130,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         comic: controller.details.summary,
         directory: controller.catalog.directory(controller.identity),
         downloads: ref.read(downloadsProvider)!,
+        cover: controller.catalog.cachedThumbnail(controller.details.summary),
       );
       return;
     }

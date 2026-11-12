@@ -43,6 +43,7 @@ class _Chapter implements ChapterContent {
 class _Sources implements SourceRepository {
   late ChapterContent content;
   final requested = <String>[];
+  int coverRequests = 0;
   @override
   Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {
     requested.add(chapterId);
@@ -50,7 +51,11 @@ class _Sources implements SourceRepository {
   }
 
   @override
-  Future<Uint8List?> cover(ComicSummary comic) async => null;
+  Future<Uint8List?> cover(ComicSummary comic) async {
+    coverRequests++;
+    return null;
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -111,6 +116,36 @@ void main() {
     });
     await repository.enqueue(_comic, [_chapter]);
   }
+
+  test('reuses the supplied cover without requesting it again', () async {
+    final cover = Uint8List.fromList([7, 8, 9]);
+    sources.content = _Chapter(1, (_) async => Uint8List.fromList([1]));
+
+    await repository.enqueue(_comic, [_chapter], cover: cover);
+    await repository.idle;
+
+    expect(repository.chapters, hasLength(1));
+    expect(sources.coverRequests, 0);
+    expect(await repository.cover(repository.chapters.single), cover);
+
+    await repository.close();
+    repository = DownloadRepository(
+      DownloadQueue(DownloadsStore(database), preferences: _Preferences()),
+      directory,
+      sources: sources,
+    );
+    await repository.initialize(monitorNetwork: false);
+    expect(await repository.cover(repository.chapters.single), cover);
+    expect(sources.coverRequests, 0);
+  });
+
+  test('fetches the cover when none was supplied', () async {
+    await start(1, (_) async => Uint8List.fromList([1]));
+    await repository.idle;
+
+    expect(repository.chapters, hasLength(1));
+    expect(sources.coverRequests, 1);
+  });
 
   test(
     'changed chapter metadata publishes matching checkpoint progress',
