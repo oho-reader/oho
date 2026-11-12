@@ -81,6 +81,7 @@ Application-wide colors, shapes, sizes, and elevation belong in `lib/ui/theme.da
 | --- | --- |
 | Icon-only floating actions with required tooltips and explicit Hero identities | `lib/ui/core/app_floating_action_button.dart` |
 | Reorderable settings rows with an enabled switch | `lib/ui/core/settings/reorderable_toggle_list.dart` |
+| Immediate whole-item press feedback, non-interactive drag regions, and reorder haptics | `lib/ui/core/reorderable_item.dart` |
 | Ordinary cancel and confirm dialogs, including destructive action colors | `lib/ui/core/feedback/confirmation_dialog.dart` |
 | Installed source names and the Local label | `sourceNamesProvider` in `lib/ui/core/comics/state.dart` |
 | Loading and error feedback that preserves the content subtree | `lib/ui/core/feedback/loading_overlay.dart` |

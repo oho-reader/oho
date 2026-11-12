@@ -32,12 +32,33 @@ class DownloadsViewModel extends ChangeNotifier {
   late Map<String, List<ChapterDownloadInfo>> groups;
   late List<List<ChapterDownloadInfo>> comicGroups;
   late Map<String, DownloadTask> tasksById;
+  List<String>? _pendingOrder;
+  bool _disposed = false;
+  bool get reordering => _pendingOrder != null;
   String? get error => repository.error;
   bool get networkAllowed => repository.networkAllowed;
   bool get wifiOnly => repository.wifiOnly;
   void _changed() {
+    if (_disposed) return;
     _rebuild();
     notifyListeners();
+  }
+
+  Future<void> reorder(List<String> ids) async {
+    if (reordering) return;
+    _pendingOrder = List.of(ids);
+    _changed();
+    try {
+      final scope = comic;
+      if (scope == null) {
+        await repository.reorderComics(ids);
+      } else {
+        await repository.reorderChapters(scope.identity, ids);
+      }
+    } finally {
+      _pendingOrder = null;
+      _changed();
+    }
   }
 
   void _rebuild() {
@@ -48,12 +69,28 @@ class DownloadsViewModel extends ChangeNotifier {
               task.content.comic.identity.key == comic!.identity.key,
         )
         .toList();
+    final pending = _pendingOrder;
+    if (comic != null && pending != null) {
+      final remaining = {for (final task in tasks) task.id: task};
+      tasks = [
+        for (final id in pending) ?remaining.remove(id),
+        ...remaining.values,
+      ];
+    }
     contents = tasks.map((task) => task.content).toList();
     groups = <String, List<ChapterDownloadInfo>>{};
     for (final content in contents) {
       groups.putIfAbsent(content.comic.identity.key, () => []).add(content);
     }
-    comicGroups = groups.values.toList();
+    if (comic == null && pending != null) {
+      final remaining = Map.of(groups);
+      comicGroups = [
+        for (final key in pending) ?remaining.remove(key),
+        ...remaining.values,
+      ];
+    } else {
+      comicGroups = groups.values.toList();
+    }
     tasksById = {for (final task in tasks) task.id: task};
   }
 
@@ -90,6 +127,7 @@ class DownloadsViewModel extends ChangeNotifier {
   Future<void> cancel(String id) => repository.cancel(id);
   @override
   void dispose() {
+    _disposed = true;
     repository.queue.removeListener(_changed);
     super.dispose();
   }

@@ -161,22 +161,35 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     FavoriteViewSettings settings,
     String viewKey,
   ) async {
-    final items = <String, String>{};
-    if (id != null) {
-      final comics = {
-        for (final c in snapshot.inList(id)) c.identity.key: c.title,
-      };
-      for (final key in snapshot.customOrders[id] ?? comics.keys.toList()) {
-        if (comics.containsKey(key)) items[key] = comics[key]!;
-      }
-    } else {
-      return;
-    }
+    if (id == null) return;
+    final comics = {
+      for (final c in snapshot.inList(id)) c.identity.key: snapshot.summary(c),
+    };
+    final items = {
+      for (final key in snapshot.customOrders[id] ?? comics.keys.toList())
+        if (comics.containsKey(key)) key: comics[key]!.title,
+    };
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => FavoriteOrderPage(
           title: '漫画自定义排序',
           items: items,
+          itemBuilder: (key, handle) => Consumer(
+            builder: (context, ref, _) => ComicListItem(
+              entry: ComicListEntry(
+                id: key,
+                title: items[key]!,
+                cover: ComicThumbnail(
+                  content: ref.watch(comicsProvider),
+                  summary: comics[key]!,
+                ),
+                onOpen: null,
+                showSubtitle: false,
+                showTags: false,
+              ),
+              trailing: handle,
+            ),
+          ),
           onSave: (keys) async {
             await ref
                 .read(favoritesViewModelProvider.notifier)

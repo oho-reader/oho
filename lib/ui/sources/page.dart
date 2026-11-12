@@ -1,4 +1,6 @@
 import 'package:oho/ui/sources/view_model.dart';
+import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/core/reorderable_item.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -107,48 +109,50 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
   ) {
     final id = source.manifest.id;
     final expanded = source.enabled && _expanded.contains(id);
-    return Column(
+    return ReorderablePressFeedback(
       key: ValueKey(id),
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _SourceHeader(
-          source: source,
-          expanded: expanded,
-          locked: _locked,
-          index: index,
-          onExpand: () => setState(() {
-            if (!_expanded.add(id)) _expanded.remove(id);
-          }),
-          onToggleEnabled: () => _run(() async {
-            await ref
-                .read(sourcesViewModelProvider)
-                .setEnabled(id, !source.enabled);
-            if (mounted && source.enabled) {
-              setState(() => _expanded.remove(id));
-            }
-          }),
-          onRemove: () => _remove(catalog, source),
-        ),
-        if (expanded) ...[
-          const Divider(height: 1),
-          SourceSettings(
-            catalog: catalog,
-            sourceId: id,
-            enabled: !_locked,
-            onBusyChanged: (busy) {
-              if (!mounted) return;
-              setState(() {
-                if (busy) {
-                  _settingsBusy.add(id);
-                } else {
-                  _settingsBusy.remove(id);
-                }
-              });
-            },
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _SourceHeader(
+            source: source,
+            expanded: expanded,
+            locked: _locked,
+            index: index,
+            onExpand: () => setState(() {
+              if (!_expanded.add(id)) _expanded.remove(id);
+            }),
+            onToggleEnabled: () => _run(() async {
+              await ref
+                  .read(sourcesViewModelProvider)
+                  .setEnabled(id, !source.enabled);
+              if (mounted && source.enabled) {
+                setState(() => _expanded.remove(id));
+              }
+            }),
+            onRemove: () => _remove(catalog, source),
           ),
+          if (expanded) ...[
+            const Divider(height: 1),
+            SourceSettings(
+              catalog: catalog,
+              sourceId: id,
+              enabled: !_locked,
+              onBusyChanged: (busy) {
+                if (!mounted) return;
+                setState(() {
+                  if (busy) {
+                    _settingsBusy.add(id);
+                  } else {
+                    _settingsBusy.remove(id);
+                  }
+                });
+              },
+            ),
+          ],
+          const Divider(height: 1),
         ],
-        const Divider(height: 1),
-      ],
+      ),
     );
   }
 
@@ -203,6 +207,8 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                                     MediaQuery.paddingOf(context).bottom + 16,
                                   ),
                                   buildDefaultDragHandles: false,
+                                  proxyDecorator: buildReorderProxy,
+                                  onReorderStart: reorderStarted,
                                   onReorderItem: (oldIndex, newIndex) {
                                     if (_locked) return;
                                     final ids = sources
@@ -254,95 +260,101 @@ class _SourceHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final color = source.enabled ? null : theme.disabledColor;
-    return Row(
-      children: [
-        Expanded(
-          child: Semantics(
-            button: true,
-            expanded: expanded,
-            child: InkWell(
-              onTap: locked || !source.enabled ? null : onExpand,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 20,
-                  horizontal: 4,
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      expanded
-                          ? Icons.keyboard_arrow_up
-                          : Icons.keyboard_arrow_down,
-                      color: color,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            source.manifest.name,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              color: color,
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              source.manifest.version,
-                              style: theme.textTheme.labelLarge?.copyWith(
+    return Semantics(
+      expanded: expanded,
+      child: InkWell(
+        onTap: locked || !source.enabled ? null : onExpand,
+        highlightColor: Colors.transparent,
+        splashColor: Colors.transparent,
+        child: Row(
+          children: [
+            Expanded(
+              child: ReorderablePressRegion(
+                index: index,
+                enabled: !locked,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 20,
+                    horizontal: 4,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        expanded
+                            ? Icons.keyboard_arrow_up
+                            : Icons.keyboard_arrow_down,
+                        color: color,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Wrap(
+                          spacing: 8,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              source.manifest.name,
+                              style: theme.textTheme.titleLarge?.copyWith(
                                 color: color,
                               ),
                             ),
-                          ),
-                        ],
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    theme.colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                source.manifest.version,
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: color,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
-        ReorderableDragStartListener(
-          index: index,
-          enabled: !locked,
-          child: const SizedBox(
-            width: 40,
-            height: 48,
-            child: Tooltip(
-              message: '拖动排序',
-              triggerMode: TooltipTriggerMode.manual,
-              child: Icon(Icons.drag_handle),
+            ReorderablePressRegion(
+              index: index,
+              enabled: !locked,
+              child: const SizedBox(
+                width: 40,
+                height: 48,
+                child: Tooltip(
+                  message: '拖动排序',
+                  triggerMode: TooltipTriggerMode.manual,
+                  child: Icon(Icons.drag_handle),
+                ),
+              ),
             ),
-          ),
+            IconButton(
+              tooltip: source.enabled ? '禁用' : '启用',
+              constraints: const BoxConstraints.tightFor(width: 40, height: 48),
+              onPressed: locked ? null : onToggleEnabled,
+              icon: Icon(
+                source.enabled
+                    ? Icons.power_settings_new
+                    : Icons.power_off_outlined,
+              ),
+            ),
+            IconButton(
+              tooltip: '移除',
+              constraints: const BoxConstraints.tightFor(width: 40, height: 48),
+              onPressed: locked ? null : onRemove,
+              icon: const Icon(Icons.delete_outline),
+            ),
+          ],
         ),
-        IconButton(
-          tooltip: source.enabled ? '禁用' : '启用',
-          constraints: const BoxConstraints.tightFor(width: 40, height: 48),
-          onPressed: locked ? null : onToggleEnabled,
-          icon: Icon(
-            source.enabled
-                ? Icons.power_settings_new
-                : Icons.power_off_outlined,
-          ),
-        ),
-        IconButton(
-          tooltip: '移除',
-          constraints: const BoxConstraints.tightFor(width: 40, height: 48),
-          onPressed: locked ? null : onRemove,
-          icon: const Icon(Icons.delete_outline),
-        ),
-      ],
+      ),
     );
   }
 }

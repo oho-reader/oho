@@ -52,6 +52,11 @@ class SearchFilterPreferences extends ChangeNotifier {
     return _save();
   }
 
+  Future<void> reorder(int oldIndex, int newIndex) {
+    _rules.insert(newIndex, _rules.removeAt(oldIndex));
+    return _save();
+  }
+
   Future<void> remove(int index) {
     _rules.removeAt(index);
     return _save();

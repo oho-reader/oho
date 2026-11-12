@@ -1,0 +1,110 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/theme.dart';
+
+/// Highlights the entire item when one of its drag regions is pressed.
+/// Interactive controls stay outside those regions and keep their own feedback.
+class ReorderablePressFeedback extends StatefulWidget {
+  const ReorderablePressFeedback({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<ReorderablePressFeedback> createState() =>
+      _ReorderablePressFeedbackState();
+}
+
+class _ReorderablePressFeedbackState extends State<ReorderablePressFeedback> {
+  final _pointers = <int>{};
+
+  void press(int pointer) {
+    if (_pointers.contains(pointer)) return;
+    setState(() => _pointers.add(pointer));
+  }
+
+  void release(int pointer) {
+    if (!_pointers.contains(pointer)) return;
+    setState(() => _pointers.remove(pointer));
+  }
+
+  @override
+  Widget build(BuildContext context) => _PressScope(
+    feedback: this,
+    child: Stack(
+      fit: StackFit.passthrough,
+      children: [
+        widget.child,
+        if (_pointers.isNotEmpty)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: ColoredBox(color: reorderPressColor(context)),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _PressScope extends InheritedWidget {
+  const _PressScope({required this.feedback, required super.child});
+
+  final _ReorderablePressFeedbackState feedback;
+
+  @override
+  bool updateShouldNotify(_PressScope oldWidget) => false;
+}
+
+/// Adds immediate press feedback without claiming taps or scroll gestures.
+class ReorderablePressRegion extends StatefulWidget {
+  const ReorderablePressRegion({
+    super.key,
+    required this.index,
+    required this.child,
+    this.enabled = true,
+  });
+
+  final int index;
+  final Widget child;
+  final bool enabled;
+
+  @override
+  State<ReorderablePressRegion> createState() => _ReorderablePressRegionState();
+}
+
+class _ReorderablePressRegionState extends State<ReorderablePressRegion> {
+  final _starts = <int, Offset>{};
+
+  _ReorderablePressFeedbackState get _feedback =>
+      context.getInheritedWidgetOfExactType<_PressScope>()!.feedback;
+
+  void _release(int pointer) {
+    if (_starts.remove(pointer) != null) _feedback.release(pointer);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    behavior: HitTestBehavior.opaque,
+    onPointerDown: (event) {
+      if (!widget.enabled || event.buttons != kPrimaryButton) return;
+      _starts[event.pointer] = event.position;
+      _feedback.press(event.pointer);
+    },
+    onPointerMove: (event) {
+      final start = _starts[event.pointer];
+      if (start != null && (event.position - start).distance > kTouchSlop) {
+        _release(event.pointer);
+      }
+    },
+    onPointerUp: (event) => _release(event.pointer),
+    onPointerCancel: (event) => _release(event.pointer),
+    child: ReorderableDelayedDragStartListener(
+      index: widget.index,
+      enabled: widget.enabled,
+      child: widget.child,
+    ),
+  );
+}
+
+/// List-level callback: only a recognized reorder produces tactile feedback.
+void reorderStarted(int index) => HapticFeedback.selectionClick();

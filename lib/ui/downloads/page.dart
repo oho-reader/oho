@@ -12,6 +12,7 @@ import 'package:oho/ui/core/feedback/page_error.dart';
 import 'package:oho/ui/downloads/progress.dart';
 import 'package:oho/ui/downloads/view_model.dart';
 import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/core/reorderable_item.dart';
 
 class DownloadsPage extends ConsumerWidget {
   const DownloadsPage({super.key, this.comic});
@@ -61,6 +62,10 @@ class DownloadsPage extends ConsumerWidget {
       listenable: downloads,
       builder: (context, _) {
         final tasks = downloads.tasks;
+        final groups = downloads.comicGroups;
+        final ids = comic == null
+            ? groups.map((group) => group.first.comic.identity.key).toList()
+            : tasks.map((task) => task.id).toList();
         // A stopped queue must offer recovery even with committed runnable states.
         final pauseAll =
             downloads.error == null &&
@@ -98,11 +103,17 @@ class DownloadsPage extends ConsumerWidget {
                     Expanded(
                       child: tasks.isEmpty
                           ? const Center(child: Text('暂无下载任务'))
-                          : ListView.builder(
+                          : ReorderableListView.builder(
                               padding: const EdgeInsets.symmetric(vertical: 8),
-                              itemCount: comic == null
-                                  ? downloads.comicGroups.length
-                                  : tasks.length,
+                              buildDefaultDragHandles: false,
+                              proxyDecorator: buildReorderProxy,
+                              onReorderStart: reorderStarted,
+                              onReorderItem: (from, to) {
+                                final order = List.of(ids);
+                                order.insert(to, order.removeAt(from));
+                                _run(context, () => downloads.reorder(order));
+                              },
+                              itemCount: ids.length,
                               itemBuilder: (context, index) {
                                 if (comic != null) {
                                   final task = tasks[index];
@@ -111,6 +122,8 @@ class DownloadsPage extends ConsumerWidget {
                                       task.state == DownloadState.failed;
                                   return _DownloadItem(
                                     key: ValueKey(task.id),
+                                    index: index,
+                                    reorderEnabled: !downloads.reordering,
                                     title: task.content.chapter.title,
                                     progress: DownloadProgress([task]),
                                     status: switch (task.state) {
@@ -129,7 +142,7 @@ class DownloadsPage extends ConsumerWidget {
                                     error: task.error,
                                     controls:
                                         task.state == DownloadState.completed
-                                        ? const SizedBox.shrink()
+                                        ? null
                                         : _DownloadControls(
                                             pause: !resumable,
                                             controlTooltip: resumable
@@ -149,12 +162,14 @@ class DownloadsPage extends ConsumerWidget {
                                           ),
                                   );
                                 }
-                                final group = downloads.comicGroups[index];
+                                final group = groups[index];
                                 final summary = group.first.comic;
                                 final progress = downloads.progress(group);
                                 final cover = group.first;
                                 return _DownloadItem(
                                   key: ValueKey(summary.identity.key),
+                                  index: index,
+                                  reorderEnabled: !downloads.reordering,
                                   title: summary.title,
                                   progress: progress,
                                   // Chapter preparation briefly returns each task to queued.
@@ -214,6 +229,8 @@ class _DownloadItem extends StatelessWidget {
     required this.title,
     required this.progress,
     required this.controls,
+    required this.index,
+    required this.reorderEnabled,
     this.cover,
     this.status,
     this.error,
@@ -222,7 +239,9 @@ class _DownloadItem extends StatelessWidget {
 
   final String title;
   final DownloadProgress progress;
-  final Widget controls;
+  final Widget? controls;
+  final int index;
+  final bool reorderEnabled;
   final Widget? cover;
   final String? status;
   final String? error;
@@ -248,7 +267,7 @@ class _DownloadItem extends StatelessWidget {
                 ),
               ),
             ),
-            controls,
+            if (controls != null) const SizedBox(width: 72, height: 36),
           ],
         ),
         const SizedBox(height: 16),
@@ -263,28 +282,43 @@ class _DownloadItem extends StatelessWidget {
         DownloadProgressBar(progress: progress, status: status),
       ],
     );
-    return InkWell(
-      onTap: onOpen,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-        child: cover == null
-            ? content
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: cover,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 128),
-                      child: content,
-                    ),
-                  ),
-                ],
+    return ReorderablePressFeedback(
+      child: InkWell(
+        onTap: onOpen,
+        highlightColor: Colors.transparent,
+        splashColor: Colors.transparent,
+        // Overlay controls so their hit targets never reach the drag listener.
+        child: Stack(
+          children: [
+            ReorderablePressRegion(
+              index: index,
+              enabled: reorderEnabled,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+                child: cover == null
+                    ? content
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: cover,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 128),
+                              child: content,
+                            ),
+                          ),
+                        ],
+                      ),
               ),
+            ),
+            if (controls != null)
+              PositionedDirectional(top: 8, end: 12, child: controls!),
+          ],
+        ),
       ),
     );
   }

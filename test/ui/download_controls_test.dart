@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,6 +13,8 @@ import 'package:oho/ui/core/comics/cover.dart';
 import 'package:oho/ui/downloads/page.dart';
 import 'package:oho/ui/downloads/progress.dart';
 import 'package:oho/ui/downloads/view_model.dart';
+
+import '../helpers/reorder.dart';
 
 const _comic = ComicSummary(sourceId: 'site', id: 'one', title: 'Comic');
 const _other = ComicSummary(sourceId: 'site', id: 'two', title: 'Other');
@@ -39,6 +42,51 @@ class _Downloads implements DownloadRepository {
   bool online = true;
 
   int coverReads = 0;
+  Completer<void>? reorderGate;
+  final comicOrders = <List<String>>[];
+  final chapterOrders = <(String, List<String>)>[];
+
+  @override
+  Future<void> reorderComics(List<String> keys) async {
+    comicOrders.add(List.of(keys));
+    await reorderGate?.future;
+    final remaining = <String, List<DownloadTask>>{};
+    for (final task in tasks) {
+      remaining
+          .putIfAbsent(task.content.comic.identity.key, () => [])
+          .add(task);
+    }
+    final ordered = [
+      for (final key in keys) ...?remaining.remove(key),
+      ...remaining.values.expand((group) => group),
+    ];
+    tasks
+      ..clear()
+      ..addAll(ordered);
+    queue.notifyListeners();
+  }
+
+  @override
+  Future<void> reorderChapters(ComicIdentity comic, List<String> ids) async {
+    chapterOrders.add((comic.key, List.of(ids)));
+    await reorderGate?.future;
+    final selected = {
+      for (final task in tasks)
+        if (task.content.comic.identity.key == comic.key) task.id: task,
+    };
+    final ordered = [
+      for (final id in ids) ?selected.remove(id),
+      ...selected.values,
+    ].iterator;
+    for (var i = 0; i < tasks.length; i++) {
+      if (tasks[i].content.comic.identity.key == comic.key) {
+        ordered.moveNext();
+        tasks[i] = ordered.current;
+      }
+    }
+    queue.notifyListeners();
+  }
+
   @override
   Uint8List? cachedCover(ComicIdentity comic) => null;
   @override
@@ -124,12 +172,160 @@ void _expectFullWidthProgress(WidgetTester tester, {required double left}) {
     final label = tester.getRect(find.byType(DownloadProgressBar).at(i));
     expect(rect.bottom, label.bottom);
   }
-  expect(find.byType(ReorderableListView), findsNothing);
+  expect(find.byType(ReorderableListView), findsOneWidget);
   expect(find.byType(ReorderableDragStartListener), findsNothing);
   expect(tester.takeException(), isNull);
 }
 
 void main() {
+  for (final chapterScope in [false, true]) {
+    test(
+      'pending ${chapterScope ? 'chapter' : 'comic'} order tolerates queue changes and disposal',
+      () async {
+        final repository = _Downloads()..reorderGate = Completer<void>();
+        final first = _task(DownloadState.paused);
+        final second = _task(
+          DownloadState.failed,
+          comic: chapterScope ? _comic : _other,
+        );
+        repository.tasks.addAll([first, second]);
+        final model = DownloadsViewModel(
+          repository,
+          chapterScope ? _comic : null,
+        );
+        final ids = chapterScope
+            ? [second.id, first.id]
+            : [_other.identity.key, _comic.identity.key];
+        final pending = model.reorder(ids);
+        expect(model.reordering, isTrue);
+        final added = _task(DownloadState.queued);
+        repository.tasks
+          ..remove(first)
+          ..add(added);
+        repository.queue.notifyListeners();
+        if (chapterScope) {
+          expect(model.tasks.map((task) => task.id), [second.id, added.id]);
+        } else {
+          expect(
+            model.comicGroups.map((group) => group.first.comic.identity.key),
+            ids,
+          );
+        }
+        // A second gesture cannot start another persistence operation.
+        await model.reorder(ids.reversed.toList());
+        expect(
+          repository.comicOrders.length + repository.chapterOrders.length,
+          1,
+        );
+        model.dispose();
+        repository.reorderGate!.complete();
+        await pending;
+        repository.queue.dispose();
+      },
+    );
+  }
+
+  testWidgets('comic rows reorder on long press without opening chapters', (
+    tester,
+  ) async {
+    final repository = _Downloads()..reorderGate = Completer<void>();
+    repository.tasks.addAll([
+      _task(DownloadState.downloading),
+      _task(DownloadState.paused, comic: _other),
+    ]);
+    await _mount(tester, repository);
+    await holdAndDragRow(tester, find.text('Comic'), 180);
+    expect(repository.comicOrders.single, [
+      _other.identity.key,
+      _comic.identity.key,
+    ]);
+    expect(find.byType(DownloadsPage), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Other')).dy,
+      lessThan(tester.getTopLeft(find.text('Comic')).dy),
+    );
+    // Progress updates while persistence is pending must retain the preview order.
+    repository.queue.notifyListeners();
+    await tester.pump();
+    expect(
+      tester.getTopLeft(find.text('Other')).dy,
+      lessThan(tester.getTopLeft(find.text('Comic')).dy),
+    );
+    repository.reorderGate!.complete();
+    await tester.pumpAndSettle();
+    expect(repository.tasks.first.content.comic, _other);
+    expect(repository.tasks.last.state, DownloadState.downloading);
+    expect(repository.coverReads, 2);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('completed chapters can reorder without affecting other comics', (
+    tester,
+  ) async {
+    final repository = _Downloads();
+    repository.tasks.addAll([
+      _task(DownloadState.completed),
+      _task(DownloadState.paused, comic: _other),
+      _task(DownloadState.paused),
+    ]);
+    await _mount(tester, repository, comic: _comic);
+    await holdAndDragRow(tester, find.text('completed'), 160);
+    expect(repository.chapterOrders.single.$1, _comic.identity.key);
+    expect(repository.chapterOrders.single.$2, ['one-paused', 'one-completed']);
+    expect(repository.tasks.map((task) => task.id), [
+      'one-paused',
+      'two-paused',
+      'one-completed',
+    ]);
+    expect(repository.tasks.last.state, DownloadState.completed);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('failed reorders restore the order and permit retry', (
+    tester,
+  ) async {
+    final repository = _Downloads()..reorderGate = Completer<void>();
+    repository.tasks.addAll([
+      _task(DownloadState.paused),
+      _task(DownloadState.paused, comic: _other),
+    ]);
+    await _mount(tester, repository);
+    await holdAndDragRow(tester, find.text('Comic'), 180);
+    repository.reorderGate!.completeError(StateError('Save failed'));
+    await tester.pumpAndSettle();
+    expect(find.text('操作失败，请重试'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Comic')).dy,
+      lessThan(tester.getTopLeft(find.text('Other')).dy),
+    );
+    repository.reorderGate = null;
+    await holdAndDragRow(tester, find.text('Comic'), 180);
+    expect(repository.tasks.first.content.comic, _other);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('holding download controls never starts a reorder', (
+    tester,
+  ) async {
+    final repository = _Downloads();
+    repository.tasks.addAll([
+      _task(DownloadState.paused),
+      _task(DownloadState.paused, comic: _other),
+    ]);
+    await _mount(tester, repository);
+    for (final tooltip in ['继续漫画', '取消漫画下载']) {
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byTooltip(tooltip).first),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      await gesture.moveBy(const Offset(0, 180));
+      await tester.pumpAndSettle();
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(repository.comicOrders, isEmpty);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
   for (final state in [DownloadState.queued, DownloadState.downloading]) {
     testWidgets('stopped queue offers one recovery action for $state', (
       tester,

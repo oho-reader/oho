@@ -2,6 +2,15 @@ import 'package:oho/data/services/preferences.dart';
 
 class MemoryPreferences implements PreferencesStore {
   final values = <String, List<String>>{};
+  final strings = <String, String>{};
+
+  @override
+  Future<String?> getString(String key) async => strings[key];
+
+  @override
+  Future<void> setString(String key, String value) async {
+    strings[key] = value;
+  }
 
   @override
   Future<List<String>?> getStringList(String key) async => values[key];

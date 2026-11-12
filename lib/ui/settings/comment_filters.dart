@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
+import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/core/reorderable_item.dart';
 
 class CommentFilterSettingsPage extends ConsumerWidget {
   const CommentFilterSettingsPage({super.key});
@@ -21,31 +23,54 @@ class CommentFilterSettingsPage extends ConsumerWidget {
         ),
         data: (settings) => ListenableBuilder(
           listenable: settings,
-          builder: (context, _) => ListView(
-            children: [
-              if (settings.errorMessage != null)
-                ListTile(title: Text(settings.errorMessage!)),
-              for (var i = 0; i < settings.keywords.length; i++)
-                ListTile(
-                  title: Text(settings.keywords[i]),
-                  trailing: IconButton(
-                    tooltip: '删除关键词',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => settings.remove(i),
+          builder: (context, _) => ReorderableListView.builder(
+            buildDefaultDragHandles: false,
+            proxyDecorator: buildReorderProxy,
+            onReorderStart: reorderStarted,
+            onReorderItem: settings.reorder,
+            itemCount: settings.keywords.length,
+            header: settings.errorMessage == null
+                ? null
+                : ListTile(title: Text(settings.errorMessage!)),
+            itemBuilder: (context, i) => ReorderablePressFeedback(
+              key: ValueKey(settings.keywords[i]),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: ReorderablePressRegion(
+                      index: i,
+                      child: ListTile(
+                        leading: const Tooltip(
+                          message: '拖动排序',
+                          triggerMode: TooltipTriggerMode.manual,
+                          child: Icon(Icons.drag_handle),
+                        ),
+                        title: Text(settings.keywords[i]),
+                      ),
+                    ),
                   ),
-                ),
-              ListTile(
-                leading: const Icon(Icons.add),
-                title: const Text('添加关键词'),
-                onTap: () async {
-                  final keyword = await showDialog<String>(
-                    context: context,
-                    builder: (_) => const _KeywordDialog(),
-                  );
-                  if (keyword != null) await settings.add(keyword);
-                },
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(end: 16),
+                    child: IconButton(
+                      tooltip: '删除关键词',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => settings.remove(i),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
+            footer: ListTile(
+              leading: const Icon(Icons.add),
+              title: const Text('添加关键词'),
+              onTap: () async {
+                final keyword = await showDialog<String>(
+                  context: context,
+                  builder: (_) => const _KeywordDialog(),
+                );
+                if (keyword != null) await settings.add(keyword);
+              },
+            ),
           ),
         ),
       ),

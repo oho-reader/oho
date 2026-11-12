@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +19,8 @@ import 'package:oho/ui/core/comics/state.dart';
 import 'package:oho/ui/favorites/page.dart';
 import 'package:oho/ui/favorites/providers.dart';
 
+import '../helpers/reorder.dart';
+
 ComicSummary _comic(String source) => ComicSummary(
   sourceId: source,
   id: 'one',
@@ -30,6 +35,16 @@ ComicSummary _comic(String source) => ComicSummary(
     ComicTag(kind: 'metadata', group: 'Pages', name: '230'),
   ],
 );
+
+class _Comics extends ComicRepository {
+  @override
+  Future<Uint8List?> thumbnail(ComicSummary summary) async =>
+      summary.id == 'one'
+      ? base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB1cAAAAASUVORK5CYII=',
+        )
+      : null;
+}
 
 class _NetworkFavorites implements SourceFavoritesRepository {
   _NetworkFavorites(this.sourceId);
@@ -64,6 +79,59 @@ class _NetworkFavorites implements SourceFavoritesRepository {
 }
 
 void main() {
+  testWidgets('custom comic ordering shows covers and supports dragging them', (
+    tester,
+  ) async {
+    await _mount(tester, 'picacg', folder: true);
+    await tester.tap(find.byTooltip('文件夹菜单'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('自定义排序'));
+    await tester.pumpAndSettle();
+    expect(find.text('漫画自定义排序'), findsOneWidget);
+    final thumbnails = find.byType(ComicThumbnail);
+    expect(thumbnails, findsNWidgets(2));
+    expect(tester.widget<ComicThumbnail>(thumbnails.first).summary.id, 'one');
+    expect(
+      tester.widget<ComicThumbnail>(thumbnails.first).summary.coverUrl,
+      'https://example.com/cover.jpg',
+    );
+    expect(tester.getSize(thumbnails.first), const Size(96, 128));
+    expect(
+      tester
+          .widget<ComicCover>(
+            find.descendant(
+              of: thumbnails.first,
+              matching: find.byType(ComicCover),
+            ),
+          )
+          .image,
+      isNotNull,
+    );
+    expect(
+      tester
+          .widget<ComicCover>(
+            find.descendant(
+              of: thumbnails.last,
+              matching: find.byType(ComicCover),
+            ),
+          )
+          .image,
+      isNull,
+    );
+    await holdAndDragRow(tester, thumbnails.first, 160);
+    expect(
+      tester.getTopLeft(find.text('Second comic')).dy,
+      lessThan(tester.getTopLeft(find.text('Fixture comic')).dy),
+    );
+    expect(
+      tester
+          .widget<ComicThumbnail>(find.byType(ComicThumbnail).first)
+          .summary
+          .id,
+      'two',
+    );
+    expect(tester.takeException(), isNull);
+  });
   for (final source in ['picacg', 'ehentai', 'wnacg', 'custom']) {
     testWidgets('$source network favorites use source browsing metadata', (
       tester,
@@ -117,10 +185,36 @@ void main() {
   });
 }
 
-Future<void> _mount(WidgetTester tester, String source) async {
-  final comic = _comic(source);
+Future<void> _mount(
+  WidgetTester tester,
+  String source, {
+  bool folder = false,
+}) async {
+  final comic = folder
+      ? ComicSummary(
+          sourceId: source,
+          id: 'one',
+          title: 'Fixture comic',
+          coverUrl: 'https://example.com/cover.jpg',
+        )
+      : _comic(source);
+  final second = ComicSummary(
+    sourceId: source,
+    id: 'two',
+    title: 'Second comic',
+  );
   final snapshot = FavoritesSnapshot(
+    lists: folder ? const [(id: 1, name: 'Folder')] : const [],
+    lastVisitedListId: folder ? 1 : null,
+    memberships: folder
+        ? [
+            (listId: 1, source: source, comicId: 'one', addedAt: 2),
+            (listId: 1, source: source, comicId: 'two', addedAt: 1),
+          ]
+        : const [],
     comics: [
+      if (folder)
+        (source: source, comicId: 'two', title: second.title, addedAt: 1),
       (
         source: source,
         comicId: comic.id,
@@ -128,12 +222,17 @@ Future<void> _mount(WidgetTester tester, String source) async {
         addedAt: DateTime(2026, 1, 2).microsecondsSinceEpoch,
       ),
     ],
-    summaries: {comic.identity.key: comic},
+    summaries: {
+      comic.identity.key: comic,
+      if (folder) second.identity.key: second,
+    },
   );
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        comicsProvider.overrideWithValue(ComicRepository()),
+        comicsProvider.overrideWithValue(
+          folder ? _Comics() : ComicRepository(),
+        ),
         readingContentProvider.overrideWith((ref) async => ComicRepository()),
         sourceNamesProvider.overrideWithValue({source: 'Fixture source'}),
         favoritesSnapshotProvider.overrideWith((ref) => Stream.value(snapshot)),

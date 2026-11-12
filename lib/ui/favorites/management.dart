@@ -1,4 +1,6 @@
 import 'package:oho/ui/favorites/view_model.dart';
+import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/core/reorderable_item.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/repositories/favorites.dart';
 import 'package:oho/data/repositories/source_favorites.dart';
@@ -37,10 +39,12 @@ class FavoriteOrderPage extends StatefulWidget {
     required this.title,
     required this.items,
     required this.onSave,
+    this.itemBuilder,
   });
   final String title;
   final Map<String, String> items;
   final Future<void> Function(List<String>) onSave;
+  final Widget Function(String id, Widget dragHandle)? itemBuilder;
   @override
   State<FavoriteOrderPage> createState() => _FavoriteOrderPageState();
 }
@@ -86,26 +90,36 @@ class _FavoriteOrderPageState extends State<FavoriteOrderPage> {
                 child: ReorderableListView.builder(
                   padding: EdgeInsets.zero,
                   buildDefaultDragHandles: false,
+                  proxyDecorator: buildReorderProxy,
+                  onReorderStart: reorderStarted,
                   itemCount: order.length,
                   onReorderItem: (oldIndex, newIndex) => setState(() {
                     final item = order.removeAt(oldIndex);
                     order.insert(newIndex, item);
                   }),
-                  itemBuilder: (_, index) => ListTile(
-                    key: ValueKey(order[index]),
-                    leading: ReorderableDragStartListener(
-                      index: index,
-                      child: const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 12),
-                        child: Tooltip(
-                          message: '拖动排序',
-                          triggerMode: TooltipTriggerMode.manual,
-                          child: Icon(Icons.drag_handle),
-                        ),
+                  itemBuilder: (_, index) {
+                    final id = order[index];
+                    const handle = Padding(
+                      padding: EdgeInsets.symmetric(vertical: 12),
+                      child: Tooltip(
+                        message: '拖动排序',
+                        triggerMode: TooltipTriggerMode.manual,
+                        child: Icon(Icons.drag_handle),
                       ),
-                    ),
-                    title: Text(widget.items[order[index]]!),
-                  ),
+                    );
+                    return ReorderablePressFeedback(
+                      key: ValueKey(id),
+                      child: ReorderablePressRegion(
+                        index: index,
+                        child:
+                            widget.itemBuilder?.call(id, handle) ??
+                            ListTile(
+                              leading: handle,
+                              title: Text(widget.items[id]!),
+                            ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),

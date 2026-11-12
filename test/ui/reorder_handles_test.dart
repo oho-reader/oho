@@ -12,6 +12,8 @@ import 'package:oho/domain/source.dart';
 import 'package:oho/ui/favorites/management.dart';
 import 'package:oho/ui/settings/home.dart';
 import 'package:oho/ui/sources/page.dart';
+import 'package:oho/ui/sources/settings.dart';
+import 'package:oho/ui/theme.dart';
 
 class _Preferences implements PreferencesStore {
   @override
@@ -65,9 +67,27 @@ Future<void> holdAndDrag(
   WidgetTester tester,
   double distance, {
   bool settleAfterDrop = true,
+  Finder? target,
+  bool pressable = true,
 }) async {
+  expect(
+    tester
+        .widget<ReorderableListView>(find.byType(ReorderableListView))
+        .proxyDecorator,
+    buildReorderProxy,
+  );
+  final pressedColor = reorderPressColor(
+    tester.element(target ?? find.text('One')),
+  );
   final gesture = await tester.startGesture(
-    tester.getCenter(find.byIcon(Icons.drag_handle).first),
+    tester.getCenter(target ?? find.text('One')),
+  );
+  await tester.pump();
+  expect(
+    find.byWidgetPredicate(
+      (widget) => widget is ColoredBox && widget.color == pressedColor,
+    ),
+    pressable ? findsOneWidget : findsNothing,
   );
   await tester.pump(const Duration(seconds: 1));
   expect(find.text('拖动排序'), findsNothing);
@@ -89,7 +109,7 @@ Future<void> holdAndDrag(
 }
 
 void main() {
-  testWidgets('favorite folders can be reordered after holding the handle', (
+  testWidgets('favorite folders can be reordered after holding the title', (
     tester,
   ) async {
     List<String>? saved;
@@ -112,7 +132,7 @@ void main() {
     expect(saved, ['two', 'one']);
   });
 
-  testWidgets('home columns can be reordered after holding the handle', (
+  testWidgets('home columns can be reordered after holding the title', (
     tester,
   ) async {
     final settings = HomePreferences(store: _Preferences());
@@ -124,9 +144,91 @@ void main() {
         child: const MaterialApp(home: HomeSettingsPage()),
       ),
     );
-    await holdAndDrag(tester, 200);
+    await holdAndDrag(tester, 200, target: find.text(original.first.label));
     expect(settings.order.take(2), [original[1], original[0]]);
     await settings.saved;
+  });
+
+  testWidgets('home switches do not start reordering when held', (
+    tester,
+  ) async {
+    final settings = HomePreferences(store: _Preferences());
+    addTearDown(settings.dispose);
+    final original = settings.order.toList();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [homePreferencesProvider.overrideWithValue(settings)],
+        child: const MaterialApp(home: HomeSettingsPage()),
+      ),
+    );
+    await holdAndDrag(
+      tester,
+      200,
+      target: find.text('显示此栏目').first,
+      pressable: false,
+    );
+    expect(settings.order, original);
+    final visible = settings.isVisible(original.first);
+    await tester.tap(find.text('显示此栏目').first);
+    await tester.pumpAndSettle();
+    expect(settings.isVisible(original.first), !visible);
+    await settings.saved;
+  });
+
+  testWidgets('source titles still expand on tap and buttons do not reorder', (
+    tester,
+  ) async {
+    final sources = _Sources();
+    addTearDown(sources.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [sourceCatalogProvider.overrideWithValue(sources)],
+        child: const MaterialApp(home: SourcesPage()),
+      ),
+    );
+    final rowInk = find.ancestor(
+      of: find.text('One'),
+      matching: find.byType(InkWell),
+    );
+    expect(rowInk, findsOneWidget);
+    // The press feedback covers the header, including its trailing actions.
+    expect(
+      find.descendant(of: rowInk, matching: find.byIcon(Icons.delete_outline)),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .getRect(rowInk)
+          .contains(tester.getCenter(find.byIcon(Icons.drag_handle).first)),
+      isTrue,
+    );
+    await tester.tap(find.text('One'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SourceSettings), findsOneWidget);
+    await tester.tap(find.text('One'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SourceSettings), findsNothing);
+
+    for (final icon in [Icons.power_settings_new, Icons.delete_outline]) {
+      await holdAndDrag(
+        tester,
+        140,
+        target: find.byIcon(icon).first,
+        pressable: false,
+      );
+      expect(sources.installed.map((source) => source.manifest.id), [
+        'One',
+        'Two',
+      ]);
+      expect(find.byType(SourceSettings), findsNothing);
+    }
+    await tester.tap(find.byIcon(Icons.delete_outline).first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('移除漫画源？'), findsOneWidget);
+    expect(find.byType(SourceSettings), findsNothing);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('sources stay visible while their order is being saved', (
@@ -150,6 +252,7 @@ void main() {
       lessThan(tester.getTopLeft(find.text('One')).dy),
     );
     expect(sources.installed.first.manifest.id, 'One');
+    expect(find.byType(SourceSettings), findsNothing);
 
     // Registry notifications during persistence must not restore the old order.
     sources.registry.notifyListeners();
@@ -215,7 +318,11 @@ void main() {
         child: const MaterialApp(home: SourcesPage()),
       ),
     );
-    await holdAndDrag(tester, 140);
+    await holdAndDrag(
+      tester,
+      140,
+      target: find.byIcon(Icons.drag_handle).first,
+    );
     expect(
       tester.getTopLeft(find.text('Two')).dy,
       lessThan(tester.getTopLeft(find.text('One')).dy),

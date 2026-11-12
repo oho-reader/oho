@@ -45,6 +45,11 @@ class CommentFilterPreferences extends ChangeNotifier {
 
   Future<void> add(String keyword) => _add(keyword) ? _save() : saved;
 
+  Future<void> reorder(int oldIndex, int newIndex) {
+    _keywords.insert(newIndex, _keywords.removeAt(oldIndex));
+    return _save();
+  }
+
   Future<void> remove(int index) {
     _keywords.removeAt(index);
     return _save();

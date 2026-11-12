@@ -4,6 +4,8 @@ import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/preferences/search_filters.dart';
 import 'package:oho/domain/search.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
+import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/core/reorderable_item.dart';
 
 class SearchFilterSettingsPage extends ConsumerWidget {
   const SearchFilterSettingsPage({super.key});
@@ -47,27 +49,58 @@ class SearchFilterSettingsPage extends ConsumerWidget {
                   onRetry: () =>
                       ref.invalidate(searchFilterPreferencesProvider),
                 )
-              : ListView(
-                  children: [
-                    for (var i = 0; i < settings.rules.length; i++)
-                      ListTile(
-                        title: Text(settings.rules[i].keyword),
-                        subtitle: Text(
-                          '${settings.rules[i].scope.label} · ${settings.rules[i].match.label}',
-                        ),
+              : ReorderableListView.builder(
+                  buildDefaultDragHandles: false,
+                  proxyDecorator: buildReorderProxy,
+                  onReorderStart: reorderStarted,
+                  onReorderItem: settings.reorder,
+                  itemCount: settings.rules.length,
+                  footer: ListTile(
+                    leading: const Icon(Icons.add),
+                    title: const Text('添加规则'),
+                    onTap: () => _edit(context, settings),
+                  ),
+                  itemBuilder: (context, i) {
+                    final rule = settings.rules[i];
+                    return ReorderablePressFeedback(
+                      key: ObjectKey(rule),
+                      child: InkWell(
                         onTap: () => _edit(context, settings, i),
-                        trailing: IconButton(
-                          tooltip: '删除规则',
-                          icon: const Icon(Icons.delete_outline),
-                          onPressed: () => settings.remove(i),
+                        highlightColor: Colors.transparent,
+                        splashColor: Colors.transparent,
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: ReorderablePressRegion(
+                                index: i,
+                                child: ListTile(
+                                  leading: const Tooltip(
+                                    message: '拖动排序',
+                                    triggerMode: TooltipTriggerMode.manual,
+                                    child: Icon(Icons.drag_handle),
+                                  ),
+                                  title: Text(rule.keyword),
+                                  subtitle: Text(
+                                    '${rule.scope.label} · ${rule.match.label}',
+                                  ),
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                end: 16,
+                              ),
+                              child: IconButton(
+                                tooltip: '删除规则',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () => settings.remove(i),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ListTile(
-                      leading: const Icon(Icons.add),
-                      title: const Text('添加规则'),
-                      onTap: () => _edit(context, settings),
-                    ),
-                  ],
+                    );
+                  },
                 ),
         ),
       ),

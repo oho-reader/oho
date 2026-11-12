@@ -51,6 +51,32 @@ class AppColorSchemes extends InheritedWidget {
       darkDynamic != oldWidget.darkDynamic;
 }
 
+/// Subtle immediate feedback, distinct from the stronger lifted-item state.
+Color reorderPressColor(BuildContext context) =>
+    Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.04);
+
+/// Highlights the entire lifted item as soon as a reorder starts.
+Widget buildReorderProxy(
+  Widget child,
+  int index,
+  Animation<double> animation,
+) => AnimatedBuilder(
+  animation: animation,
+  child: child,
+  builder: (context, child) {
+    final colors = Theme.of(context).colorScheme;
+    final progress = Curves.easeInOut.transform(animation.value);
+    return Material(
+      color: Color.alphaBlend(
+        colors.onSurface.withValues(alpha: 0.12 * progress),
+        colors.surface,
+      ),
+      elevation: 6 * progress,
+      child: child,
+    );
+  },
+);
+
 /// Keeps disabled actions muted while emphasizing enabled destructive actions.
 ButtonStyle destructiveButtonStyle(
   BuildContext context, {
