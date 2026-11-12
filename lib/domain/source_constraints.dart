@@ -250,6 +250,9 @@ void validateNonnegative(Object? value, String label) {
 }
 
 void validateComicMetadata(Map data) {
+  if (data['commentCount'] != null) {
+    validateNonnegative(data['commentCount'], 'commentCount');
+  }
   for (final field in ['subtitle', 'footer']) {
     if (data[field] != null && data[field] is! String) {
       throw SourceException('invalidData', '$field must be a string or null');

@@ -104,6 +104,7 @@ class ComicSummary {
     this.listSubtitleTagGroups,
     this.footer,
     this.badge,
+    this.commentCount,
     this.rating,
     this.readingMode = 'chapters',
     this.tags = const [],
@@ -120,6 +121,7 @@ class ComicSummary {
       listSubtitleTagGroups: (data['listSubtitleTagGroups'] as List?)
           ?.cast<String>(),
       footer: data['footer'] as String?,
+      commentCount: data['commentCount'] as int?,
       badge: data['badge'] == null
           ? null
           : ComicBadge.fromJson(data['badge'] as Map),
@@ -157,6 +159,7 @@ class ComicSummary {
 
   final String? footer;
   final ComicBadge? badge;
+  final int? commentCount;
   final ComicRating? rating;
   final String readingMode;
   final List<ComicTag> tags;
@@ -167,6 +170,7 @@ class ComicSummary {
     'subtitle': subtitle,
     'listSubtitleTagGroups': listSubtitleTagGroups,
     'footer': footer,
+    'commentCount': commentCount,
     'badge': badge?.toJson(),
     'rating': rating?.toJson(),
     'readingMode': readingMode,

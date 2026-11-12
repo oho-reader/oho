@@ -155,7 +155,7 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
                   style: _secondaryActionStyle,
                   onPressed: widget.onComments,
                   icon: const Icon(Icons.chat_bubble_outline),
-                  label: const Text('评论'),
+                  label: Text(summary.commentCount?.toString() ?? '评论'),
                 ),
             ],
           ),
