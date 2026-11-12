@@ -1,7 +1,6 @@
 import 'package:oho/ui/comic_detail/header.dart';
 import 'package:oho/ui/favorites/providers.dart';
 import 'package:oho/ui/core/comics/state.dart';
-import 'package:oho/ui/core/comics/downloaded_chapter_icon.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +10,6 @@ import 'package:oho/data/repositories/comics/repository.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/favorites.dart';
-import 'package:oho/domain/history.dart';
 import 'package:oho/domain/reader.dart';
 import 'package:oho/ui/comic_detail/view_model.dart';
 import 'package:oho/ui/comic_detail/comments.dart';
@@ -231,9 +229,6 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     final isFavorite =
         favorites.asData?.value.contains(controller.identity) ?? false;
     final store = ref.watch(favoritesProvider);
-    final downloadedChapterIds = ref.watch(
-      downloadedChapterIdsProvider(controller.identity.key),
-    );
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
@@ -472,25 +467,11 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: _chapterButton(
-                              chapters[first],
-                              previous,
-                              downloaded: downloadedChapterIds.contains(
-                                chapters[first].id,
-                              ),
-                            ),
-                          ),
+                          Expanded(child: _chapterButton(chapters[first])),
                           const SizedBox(width: 8),
                           Expanded(
                             child: first + 1 < chapters.length
-                                ? _chapterButton(
-                                    chapters[first + 1],
-                                    previous,
-                                    downloaded: downloadedChapterIds.contains(
-                                      chapters[first + 1].id,
-                                    ),
-                                  )
+                                ? _chapterButton(chapters[first + 1])
                                 : const SizedBox.shrink(),
                           ),
                         ],
@@ -532,13 +513,8 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     label: Text(label),
   );
 
-  Widget _chapterButton(
-    ChapterInfo chapter,
-    HistoryEntry? previous, {
-    required bool downloaded,
-  }) {
+  Widget _chapterButton(ChapterInfo chapter) {
     final colors = Theme.of(context).colorScheme;
-    final selected = previous?.chapterId == chapter.id;
     return Tooltip(
       key: ValueKey(chapter.id),
       message: chapter.title,
@@ -549,36 +525,17 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         style: TextButton.styleFrom(
           minimumSize: const Size(double.infinity, 48),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          backgroundColor: selected
-              ? colors.primaryContainer
-              : colors.surfaceContainer,
-          foregroundColor: selected
-              ? colors.onPrimaryContainer
-              : colors.onSurface,
+          backgroundColor: colors.surfaceContainer,
+          foregroundColor: colors.onSurface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (downloaded) ...[
-              const DownloadedChapterIcon(),
-              const SizedBox(width: 6),
-            ],
-            if (selected) ...[
-              const Icon(Icons.history, size: 18),
-              const SizedBox(width: 6),
-            ],
-            Flexible(
-              child: Text(
-                chapter.title,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+        child: Text(
+          chapter.title,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
     );

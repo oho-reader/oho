@@ -13,6 +13,8 @@ import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/reader.dart';
+import 'package:oho/domain/history.dart';
+import 'package:oho/ui/core/comics/state.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/ui/comic_detail/page.dart';
 import 'package:oho/ui/reader/page.dart';
@@ -87,12 +89,34 @@ class _Comics extends ComicRepository {
       );
 }
 
-Future<void> _mount(WidgetTester tester, {bool offline = false}) async {
+Future<void> _mount(
+  WidgetTester tester, {
+  bool offline = false,
+  bool annotated = false,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         comicsProvider.overrideWithValue(_Comics(offline: offline)),
         readerSettingsProvider.overrideWith(_ReaderSettings.new),
+        if (annotated) ...[
+          downloadedChapterIdsProvider(_comic.identity.key)
+              .overrideWith((ref) => {'short'}),
+          historyEntriesProvider.overrideWith(
+            (ref) => Stream.value([
+              HistoryEntry(
+                identity: _comic.identity,
+                chapterId: 'short',
+                chapterNumber: 2,
+                hasMultipleChapters: true,
+                title: 'Short title',
+                pageCount: 1,
+                position: const ReadingPosition(pageIndex: 0),
+                lastReadAt: DateTime(2026),
+              ),
+            ]),
+          ),
+        ],
       ],
       child: const MaterialApp(home: ComicDetailPage(summary: _comic)),
     ),
@@ -105,6 +129,38 @@ Finder _titleParagraphs(String title) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('chapter buttons do not highlight downloads or reading history', (
+    tester,
+  ) async {
+    await _mount(tester, annotated: true);
+    final buttons = [
+      for (final id in ['long', 'short'])
+        tester.widget<TextButton>(
+          find.descendant(
+            of: find.byKey(ValueKey(id)),
+            matching: find.byType(TextButton),
+          ),
+        ),
+    ];
+    for (final id in ['long', 'short']) {
+      expect(
+        find.descendant(
+          of: find.byKey(ValueKey(id)),
+          matching: find.byType(Icon),
+        ),
+        findsNothing,
+      );
+    }
+    expect(
+      buttons[0].style!.backgroundColor!.resolve({}),
+      buttons[1].style!.backgroundColor!.resolve({}),
+    );
+    expect(
+      buttons[0].style!.foregroundColor!.resolve({}),
+      buttons[1].style!.foregroundColor!.resolve({}),
+    );
+  });
+
   testWidgets('offline details retain a retry action without status copy', (
     tester,
   ) async {
