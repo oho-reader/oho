@@ -79,6 +79,19 @@ To run one test file, pass its path:
 
 [tool/test.ps1](../tool/test.ps1) runs `flutter test` from the repository root, forwards its arguments, and returns its exit code. It does not add test setup. On other shells, use `flutter test` directly.
 
+Source runtime tests use the real JSF native library. On Windows, point JSF at the DLL shipped with the locked dependency before running tests:
+
+```powershell
+$configUri = [Uri](Join-Path (Get-Location) '.dart_tool/package_config.json')
+$config = Get-Content $configUri.LocalPath -Raw | ConvertFrom-Json
+$jsf = $config.packages | Where-Object name -eq 'jsf'
+$jsfRoot = [Uri]::new($configUri, $jsf.rootUri)
+$env:JSF_LIBRARY_PATH = [Uri]::new([Uri]($jsfRoot.AbsoluteUri.TrimEnd('/') + '/'), 'windows/jsf.dll').LocalPath
+./tool/test.ps1
+```
+
+On other desktop hosts, set `JSF_LIBRARY_PATH` to a matching JSF native library built for the host. These bridge tests do not replace iOS device verification.
+
 For reader changes, run the session, navigation and presentation checks:
 
 ```powershell

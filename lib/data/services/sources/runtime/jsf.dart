@@ -27,6 +27,8 @@ class JsfSourceRuntime implements SourceRuntime {
   SendPort? _send;
   int _nextId = 0;
   bool _closed = false;
+  Future<void> _imageWork = Future.value();
+  int _queuedImages = 0;
   @override
   Map<String, Object?> description = const {};
 
@@ -160,6 +162,27 @@ class JsfSourceRuntime implements SourceRuntime {
 
   @override
   Future<Object?> invoke(String method, Map<String, Object?> args) async {
+    if (method != 'transformImage' || _closed) return _invoke(method, args);
+    if (_queuedImages >= 32) {
+      throw const SourceException('busy', 'Too many queued image transforms');
+    }
+    // Encoded input and output coexist during composition. Admit one transform
+    // per source, rather than multiplying that working set by reader/download
+    // concurrency. Other hooks and host calls remain asynchronous.
+    _queuedImages++;
+    final result = _imageWork.then((_) => _invoke(method, args));
+    _imageWork = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    try {
+      return await result;
+    } finally {
+      _queuedImages--;
+    }
+  }
+
+  Future<Object?> _invoke(String method, Map<String, Object?> args) async {
     if (_closed) {
       throw const SourceException('runtimeClosed', 'Plugin runtime is closed');
     }
@@ -195,19 +218,128 @@ class JsfSourceRuntime implements SourceRuntime {
   }
 }
 
-Object? _engineValue(Object? value) {
-  if (value is Uint8List) return JsTypedArray('Uint8Array', value.toList());
-  if (value is List) return value.map(_engineValue).toList();
-  if (value is Map) {
-    return value.map((key, value) => MapEntry(key, _engineValue(value)));
+// Build containers through handles so nested bytes never pass through JSF's
+// transfer JSON (one JS number per byte, followed by another typed-array copy).
+JsValue _engineValue(JsRuntime runtime, JsValue uint8Array, Object? value) {
+  if (value is Uint8List) {
+    return runtime.callValue(uint8Array, [value]);
   }
-  return value;
+  if (value is! List && value is! Map) return runtime.newValue(value);
+  final result = runtime.newValue(value is List ? [] : <String, Object?>{});
+  try {
+    void set(Object key, Object? item) {
+      final child = _engineValue(runtime, uint8Array, item);
+      try {
+        if (key is int) {
+          result.setIndexValue(key, child);
+        } else {
+          result.setPropertyValue(key as String, child);
+        }
+      } finally {
+        child.dispose();
+      }
+    }
+
+    if (value is List) {
+      for (var i = 0; i < value.length; i++) {
+        set(i, value[i]);
+      }
+    } else {
+      (value as Map).forEach((key, item) => set(key as String, item));
+    }
+    return result;
+  } catch (_) {
+    result.dispose();
+    rethrow;
+  }
+}
+
+// Separate binary buffers before JSF snapshots the JSON tree. Paths, rather
+// than magic object keys, keep source-defined JSON unambiguous.
+const _snapshotScript = r'''
+(value => {
+  let paths = [], buffers = [], active = new Set();
+  function visit(value, path) {
+    if (value instanceof Uint8Array) {
+      paths.push(path);
+      buffers.push(value.byteOffset === 0 && value.byteLength === value.buffer.byteLength
+        ? value.buffer : value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
+      return null;
+    }
+    if (value === null || typeof value === 'string' || typeof value === 'boolean' ||
+        (typeof value === 'number' && Number.isFinite(value))) return value;
+    if (typeof value !== 'object' ||
+        (!Array.isArray(value) && Object.getPrototypeOf(value) !== Object.prototype &&
+         Object.getPrototypeOf(value) !== null)) throw new Error('Expected JSON or Uint8Array');
+    if (active.has(value) || path.length > 64) throw new Error('Cyclic or excessively nested value');
+    active.add(value);
+    const result = Array.isArray(value) ? new Array(value.length) : Object.create(null);
+    for (const key of Object.keys(value)) result[key] = visit(value[key], [...path, key]);
+    active.delete(value);
+    return result;
+  }
+  try {
+    return [visit(value, []), paths, buffers];
+  } finally {
+    // The recursive closure can form a GC cycle. Do not let that cycle retain
+    // large buffers until QuickJS happens to run its cycle collector.
+    value = paths = buffers = active = null;
+  }
+})
+''';
+
+Object? _portableValue(JsRuntime runtime, JsValue snapshot, JsValue value) {
+  final packed = runtime.callValue(snapshot, [value]);
+  try {
+    Object? field(int index) {
+      final item = packed.getIndexValue(index);
+      try {
+        return _portable(item.toDart());
+      } finally {
+        item.dispose();
+      }
+    }
+
+    var result = field(0);
+    final paths = field(1) as List;
+    final buffers = packed.getIndexValue(2);
+    try {
+      for (var i = 0; i < paths.length; i++) {
+        final buffer = buffers.getIndexValue(i);
+        late Uint8List bytes;
+        try {
+          bytes = buffer.toBytes();
+        } finally {
+          buffer.dispose();
+        }
+        final path = paths[i] as List;
+        if (path.isEmpty) {
+          result = bytes;
+          continue;
+        }
+        Object? parent = result;
+        for (final key in path.take(path.length - 1)) {
+          parent = parent is List
+              ? parent[int.parse(key as String)]
+              : (parent as Map)[key];
+        }
+        final key = path.last;
+        if (parent is List) {
+          parent[int.parse(key as String)] = bytes;
+        } else {
+          (parent as Map)[key] = bytes;
+        }
+      }
+    } finally {
+      buffers.dispose();
+    }
+    return result;
+  } finally {
+    packed.dispose();
+  }
 }
 
 Object? _portable(Object? value) {
-  if (value is JsTypedArray && value.name == 'Uint8Array') {
-    return Uint8List.fromList(value.values.cast<int>());
-  }
   if (value == null || value is String || value is bool || value is Uint8List) {
     return value;
   }
@@ -238,59 +370,105 @@ Future<void> _sourceWorker((SendPort, String) arguments) async {
         maxPendingFutures: 128,
       ),
     );
-    runtime.registerFunction('__ohoHost', (args) {
+    final uint8Array = runtime.evalValue('(buffer => new Uint8Array(buffer))');
+    final snapshot = runtime.evalValue(_snapshotScript);
+    final engine = runtime;
+    runtime.registerHandleFunction('__ohoHost', (args) {
       if (hostCalls.length >= 128) {
         throw const SourceException('busy', 'Too many host calls');
       }
+      final method = args[0].toDart();
+      final arguments = _portableValue(engine, snapshot, args[1]);
       final id = ++nextHostId;
       final result = Completer<Object?>();
       hostCalls[id] = result;
       parent.send({
         'type': 'host',
         'id': id,
-        'method': args[0],
-        'args': _portable(args[1]),
+        'method': method,
+        'args': arguments,
       });
       return result.future;
     });
     runtime.eval(sourceBootstrap, filename: 'oho-api-v1.js');
     runtime.eval(script, filename: 'source.js');
     final description = _portable(runtime.eval('__ohoLoad()'));
-    final invoke = runtime.evalValue('__ohoInvoke');
+    // awaitValue snapshots its resolved value through transfer JSON. Keep the
+    // actual result in an owned holder and await only the completion signal.
+    final invoke = runtime.evalValue('''
+      (async (method, args, holder) => {
+        holder.value = await __ohoInvoke(method, args);
+        return null;
+      })
+    ''');
     parent.send({
       'type': 'ready',
       'port': inbox.sendPort,
       'description': description,
     });
-    final engine = runtime;
     inbox.listen((dynamic message) {
       if (message['type'] == 'close') {
         invoke.dispose();
+        uint8Array.dispose();
+        snapshot.dispose();
         engine.dispose();
         inbox.close();
         Isolate.exit(parent, {'type': 'closed'});
       } else if (message['type'] == 'hostResult') {
         // Pass a structured envelope, not an engine-specific exception.
-        hostCalls.remove(message['id'])?.complete({
-          'ok': message['ok'],
-          'value': _engineValue(message['value']),
-          'error': message['error'],
-        });
+        final pending = hostCalls.remove(message['id']);
+        if (pending != null) {
+          try {
+            // JSF consumes this owned handle when resolving the host Future.
+            pending.complete(
+              _engineValue(engine, uint8Array, {
+                'ok': message['ok'],
+                'value': message['value'],
+                'error': message['error'],
+              }),
+            );
+          } catch (error, stack) {
+            pending.completeError(error, stack);
+          }
+        }
       } else if (message['type'] == 'invoke') {
         unawaited(() async {
           try {
-            final promise = engine.callValue(invoke, [
-              message['method'],
-              _engineValue(message['args']),
-            ]);
-            Object? result;
+            final holder = engine.newValue(<String, Object?>{});
             try {
-              result = await engine.awaitValue(promise);
+              final args = _engineValue(engine, uint8Array, message['args']);
+              late JsValue promise;
+              try {
+                promise = engine.callValue(invoke, [
+                  message['method'],
+                  args,
+                  holder,
+                ]);
+              } finally {
+                args.dispose();
+              }
+              try {
+                await engine.awaitValue(promise);
+              } finally {
+                promise.dispose();
+              }
+              final result = holder.getPropertyValue('value');
+              try {
+                final envelope = sourceObject(
+                  _portableValue(engine, snapshot, result),
+                  'plugin result',
+                );
+                parent.send({
+                  'type': 'result',
+                  'id': message['id'],
+                  ...envelope,
+                });
+              } finally {
+                result.dispose();
+              }
             } finally {
-              promise.dispose();
+              holder.dispose();
             }
-            final envelope = sourceObject(_portable(result), 'plugin result');
-            parent.send({'type': 'result', 'id': message['id'], ...envelope});
           } catch (error, stack) {
             parent.send({
               'type': 'result',

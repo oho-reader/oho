@@ -37,6 +37,12 @@ A store groups a complete database operation and can access several tables. Rela
 
 The application uses one shared database connection. `AppDependencies.load` in `lib/app/dependencies.dart` creates the database and assembles repositories with stores backed by that connection.
 
+## Source runtime memory
+
+`JsfSourceRuntime` owns each source worker and all temporary JS handles. Binary values cross both directions as ArrayBuffers/Uint8Arrays, including nested host arguments and hook results; JSF's JSON snapshots are used only after binary buffers have been separated. Byte views transfer only their visible range. Temporary recursive JS closures explicitly release captured buffer references rather than waiting for cycle collection.
+
+Image transforms are admitted one at a time per source, with a bounded waiting queue, so reader and download concurrency do not multiply the JS image working set. Other hooks remain asynchronous. Per-source caches and collection budgets live in the source repository. Heap and image-size limits do not guarantee device-wide memory availability.
+
 ## Downloads
 
 `DownloadQueue` owns durable task transitions and their observable state. It stages changes, persists them through `DownloadsStore`, and then updates the existing task objects and notifies listeners. Queue-wide and comic-scoped pause/resume operations commit in one transaction. Startup also commits paused task states before exposing the restored queue. Clearing a task error writes an explicit database null.
