@@ -11,6 +11,7 @@ import 'package:oho/data/repositories/comics/repository.dart';
 import 'package:oho/data/repositories/comics/thumbnails.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/download.dart';
 
 final comicDetailViewModelProvider = Provider.autoDispose
     .family<ComicDetailViewModel, ComicSummary>((ref, summary) {
@@ -37,8 +38,10 @@ class ComicDetailViewModel extends ChangeNotifier {
   }
   final DownloadRepository? downloads;
   final ReadLaterRepository? readLater;
-  Future<void> downloadGallery() async {
-    await downloads?.enqueue(details.summary, [
+  Future<DownloadEnqueueResult> downloadGallery() async {
+    final repository = downloads;
+    if (repository == null) throw StateError('下载服务尚未就绪');
+    return repository.enqueue(details.summary, [
       ChapterInfo(
         id: ComicRepository.galleryUnitId,
         title: details.summary.title,

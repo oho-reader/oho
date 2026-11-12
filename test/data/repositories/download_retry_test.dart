@@ -117,6 +117,82 @@ void main() {
     await repository.enqueue(_comic, [_chapter]);
   }
 
+  test(
+    'Hitomi gallery enqueue persists a visible task and reports duplicates',
+    () async {
+      const comic = ComicSummary(
+        sourceId: 'hitomi',
+        id: '1877711',
+        title: 'Test gallery',
+        readingMode: 'gallery',
+      );
+      const chapter = ChapterInfo(
+        id: '__gallery__',
+        title: 'Gallery',
+        order: 0,
+      );
+      repository.updateNetwork(connected: false, wifi: false);
+
+      final added = await repository.enqueue(comic, [chapter]);
+      expect(added.added, 1);
+      expect(added.alreadyQueued, 0);
+      expect(added.alreadyDownloaded, 0);
+      expect(
+        repository.tasks.single.content.comic.identity.key,
+        comic.identity.key,
+      );
+      expect(await DownloadsStore(database).tasks(), hasLength(1));
+
+      final duplicate = await repository.enqueue(comic, [chapter]);
+      expect(duplicate.added, 0);
+      expect(duplicate.alreadyQueued, 1);
+      expect(duplicate.alreadyDownloaded, 0);
+      expect(repository.tasks, hasLength(1));
+    },
+  );
+
+  test(
+    'completed gallery enqueue reports downloaded instead of queue success',
+    () async {
+      const comic = ComicSummary(
+        sourceId: 'hitomi',
+        id: '1877711',
+        title: 'Test gallery',
+        readingMode: 'gallery',
+      );
+      const chapter = ChapterInfo(
+        id: '__gallery__',
+        title: 'Gallery',
+        order: 0,
+      );
+      sources.content = _Chapter(312, (_) async => Uint8List.fromList([1]));
+      await repository.enqueue(comic, [chapter]);
+      await repository.idle;
+      expect(repository.tasks, isEmpty);
+      expect(repository.chapters.single.pageCount, 312);
+
+      final result = await repository.enqueue(comic, [chapter]);
+      expect(result.added, 0);
+      expect(result.alreadyQueued, 0);
+      expect(result.alreadyDownloaded, 1);
+      expect(repository.tasks, isEmpty);
+      expect(await DownloadsStore(database).tasks(), isEmpty);
+    },
+  );
+
+  test('gallery metadata failures remain visible in the queue', () async {
+    sources.content = _Chapter(0, (_) async => Uint8List(0));
+    final result = await repository.enqueue(_comic, [_chapter]);
+    await repository.idle;
+    expect(result.added, 1);
+    expect(repository.tasks.single.state, DownloadState.failed);
+    expect(repository.tasks.single.error, contains('章节没有图片'));
+    final duplicate = await repository.enqueue(_comic, [_chapter]);
+    expect(duplicate.added, 0);
+    expect(duplicate.alreadyQueued, 1);
+    expect(repository.tasks.single.state, DownloadState.failed);
+  });
+
   test('reuses the supplied cover without requesting it again', () async {
     final cover = Uint8List.fromList([7, 8, 9]);
     sources.content = _Chapter(1, (_) async => Uint8List.fromList([1]));

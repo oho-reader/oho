@@ -3,6 +3,19 @@ import 'dart:convert';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 
+/// Committed enqueue outcomes, including chapters skipped without a new task.
+class DownloadEnqueueResult {
+  const DownloadEnqueueResult({
+    required this.added,
+    required this.alreadyQueued,
+    required this.alreadyDownloaded,
+  });
+
+  final int added;
+  final int alreadyQueued;
+  final int alreadyDownloaded;
+}
+
 // Body image URLs are not persisted: sources resolve them again on resume.
 class ChapterDownloadInfo {
   ChapterDownloadInfo(this.id, this.comic, this.chapter, this.pageCount);

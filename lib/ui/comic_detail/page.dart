@@ -133,10 +133,17 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       return;
     }
     try {
-      await controller.downloadGallery();
+      final result = await controller.downloadGallery();
       if (mounted) {
+        final message = result.added > 0
+            ? '已加入下载队列'
+            : result.alreadyQueued > 0
+            ? '已在下载队列中，请查看队列状态'
+            : result.alreadyDownloaded > 0
+            ? '已下载完成，请在本地查看'
+            : '没有可加入队列的内容';
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('已加入下载队列')));
+            .showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (error) {
       if (mounted) {

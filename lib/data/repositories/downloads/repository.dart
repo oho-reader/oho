@@ -268,13 +268,16 @@ class DownloadRepository implements Listenable {
     _wakePages?.call();
   });
 
-  Future<void> enqueue(
+  Future<DownloadEnqueueResult> enqueue(
     ComicSummary comic,
     Iterable<ChapterInfo> chapters, {
     Uint8List? cover,
   }) => _command(() async {
     final ordered = chapters.toList()
       ..sort((a, b) => a.order.compareTo(b.order));
+    var added = 0;
+    var alreadyQueued = 0;
+    var alreadyDownloaded = 0;
     if (ordered.isNotEmpty &&
         cover != null &&
         !await _covers.contains(comic.identity)) {
@@ -282,8 +285,12 @@ class DownloadRepository implements Listenable {
       await _covers.save(comic.identity, cover);
     }
     for (final chapter in ordered) {
-      if (contains(comic.identity, chapter.id) ||
-          pending(comic.identity, chapter.id)) {
+      if (contains(comic.identity, chapter.id)) {
+        alreadyDownloaded++;
+        continue;
+      }
+      if (pending(comic.identity, chapter.id)) {
+        alreadyQueued++;
         continue;
       }
       final random = Random.secure();
@@ -296,10 +303,28 @@ class DownloadRepository implements Listenable {
         DownloadState.queued,
       );
       await queue.addTask(task);
+      added++;
       _logState(task);
     }
+    log?.record(
+      LogLevel.info,
+      'download',
+      'enqueue_finished',
+      sourceId: comic.sourceId,
+      reference: log?.reference(comic.identity.key),
+      fields: {
+        'added': added,
+        'alreadyQueued': alreadyQueued,
+        'alreadyDownloaded': alreadyDownloaded,
+      },
+    );
     _changed();
     _pump();
+    return DownloadEnqueueResult(
+      added: added,
+      alreadyQueued: alreadyQueued,
+      alreadyDownloaded: alreadyDownloaded,
+    );
   });
 
   Future<void> pause([String? id]) =>
