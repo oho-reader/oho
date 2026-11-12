@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/repositories/search.dart';
 import 'package:oho/domain/source.dart';
-import 'package:oho/ui/core/comics/filter_sheet.dart';
+import 'package:oho/ui/core/comics/filter_dialog.dart';
 import 'package:oho/ui/search/input.dart';
 import 'package:oho/ui/theme.dart';
 
@@ -306,15 +306,81 @@ void main() {
         expect(find.text(status), findsOneWidget);
         await tester.tap(find.text('启用'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text(useDialog ? '确认' : '应用'));
+        await tester.tap(find.text('确认'));
         await tester.pumpAndSettle();
         expect(applied, !initiallyEnabled);
       });
     }
   }
 
+  testWidgets('source filters use a scrollable dialog with fixed actions', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final values = <String, Object?>{'sort': '0'};
+    SourceFilterSelection? result;
+    var dismissed = false;
+    await tester.pumpWidget(
+      _app(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () async {
+              result = await showSourceFilters(
+                context,
+                groups: [_sort],
+                values: values,
+                filterEnabled: true,
+                matchCount: 6,
+              );
+              dismissed = true;
+            },
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    final surface = find.descendant(
+      of: find.byType(Dialog),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Material && widget.type == MaterialType.card,
+      ),
+    );
+    final bounds = tester.getRect(surface);
+    expect(bounds.center, const Offset(195, 320));
+    expect(bounds.left, greaterThanOrEqualTo(16));
+    expect(bounds.top, greaterThan(0));
+    expect(bounds.bottom, lessThan(640));
+    final cancel = find.widgetWithText(TextButton, '取消');
+    final confirm = find.widgetWithText(FilledButton, '确认');
+    final footerY = tester.getCenter(confirm).dy;
+    expect(tester.getCenter(cancel).dx, lessThan(tester.getCenter(confirm).dx));
+    await tester.tap(find.text('Sorting option 1'));
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -2000),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('启用').hitTestable(), findsOneWidget);
+    expect(tester.getCenter(confirm).dy, footerY);
+    await tester.tap(find.text('启用'));
+    await tester.pumpAndSettle();
+    await tester.tap(cancel);
+    await tester.pumpAndSettle();
+    expect(dismissed, isTrue);
+    expect(result, isNull);
+    expect(values, {'sort': '0'});
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
-    'source filter sheet keeps compact choices and applies selection',
+    'source filter dialog keeps compact choices and applies selection',
     (tester) async {
       SourceFilterSelection? result;
       await tester.pumpWidget(
@@ -344,7 +410,7 @@ void main() {
       );
       expect(tester.getSize(surface).height, lessThanOrEqualTo(36));
       await tester.tap(find.text('Sorting option 1'));
-      await tester.tap(find.text('应用'));
+      await tester.tap(find.text('确认'));
       await tester.pumpAndSettle();
       expect(result?.values, {'sort': '1'});
     },

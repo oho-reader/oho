@@ -15,12 +15,9 @@ Future<SourceFilterSelection?> showSourceFilters(
   required Map<String, Object?> values,
   required bool filterEnabled,
   required int matchCount,
-}) => showModalBottomSheet<SourceFilterSelection>(
+}) => showDialog<SourceFilterSelection>(
   context: context,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  builder: (_) => _SourceFilterSheet(
+  builder: (_) => _SourceFilterDialog(
     groups: groups,
     values: values,
     filterEnabled: filterEnabled,
@@ -28,8 +25,8 @@ Future<SourceFilterSelection?> showSourceFilters(
   ),
 );
 
-class _SourceFilterSheet extends StatefulWidget {
-  const _SourceFilterSheet({
+class _SourceFilterDialog extends StatefulWidget {
+  const _SourceFilterDialog({
     required this.groups,
     required this.values,
     required this.filterEnabled,
@@ -41,22 +38,20 @@ class _SourceFilterSheet extends StatefulWidget {
   final int matchCount;
 
   @override
-  State<_SourceFilterSheet> createState() => _SourceFilterSheetState();
+  State<_SourceFilterDialog> createState() => _SourceFilterDialogState();
 }
 
-class _SourceFilterSheetState extends State<_SourceFilterSheet> {
+class _SourceFilterDialogState extends State<_SourceFilterDialog> {
   late final _values = Map<String, Object?>.of(widget.values);
   late bool _filterEnabled = widget.filterEnabled;
 
   @override
-  Widget build(BuildContext context) => ConstrainedBox(
-    constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height * .8,
-    ),
-    child: SafeArea(
-      top: false,
+  Widget build(BuildContext context) => Dialog(
+    insetPadding: const EdgeInsets.all(16),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 560),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+        padding: const EdgeInsets.all(16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -135,12 +130,17 @@ class _SourceFilterSheetState extends State<_SourceFilterSheet> {
                   child: const Text('重置'),
                 ),
                 const Spacer(),
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('取消'),
+                ),
+                const SizedBox(width: 8),
                 FilledButton(
                   onPressed: () => Navigator.pop(
                     context,
                     SourceFilterSelection(Map.of(_values), _filterEnabled),
                   ),
-                  child: const Text('应用'),
+                  child: const Text('确认'),
                 ),
               ],
             ),

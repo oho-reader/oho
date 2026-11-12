@@ -16,7 +16,7 @@ import 'package:oho/ui/core/comics/pagination.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
 import 'package:oho/ui/navigation.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
-import 'package:oho/ui/core/comics/filter_sheet.dart';
+import 'package:oho/ui/core/comics/filter_dialog.dart';
 
 class ExplorePage extends ConsumerStatefulWidget {
   const ExplorePage({super.key, required this.onOpenSettings});
