@@ -37,8 +37,8 @@ class ComicListEntry {
   final String? footer;
   final String? badge;
 
-  /// Source browsing uses the source's rating, footer and optional corner label.
-  /// Library pages instead provide contextual footer/badge text.
+  /// Source browsing and network favorites use the source's rating, footer and
+  /// optional corner label. Local library pages provide contextual footer/badge text.
   final bool useSourceMetadata;
   final ComicIdentity? identity;
   final bool isFavorite;

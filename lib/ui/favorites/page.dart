@@ -464,8 +464,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                   content: ref.watch(comicsProvider),
                   summary: comic.summary,
                 ),
-                footer: _dateText(comic.addedAt),
-                badge: source?.name ?? _sourceId!,
+                useSourceMetadata: true,
                 onOpen: () => _presentation.open(
                   context,
                   ref,
