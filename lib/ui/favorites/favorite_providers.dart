@@ -40,6 +40,13 @@ final networkFavoriteSourcesProvider =
     });
 
 typedef NetworkFolderKey = ({String source, String revision});
+final networkFavoriteServiceProvider = FutureProvider.autoDispose
+    .family<SourceFavoritesRepository, NetworkFolderKey>((ref, key) async {
+      final catalog = ref.watch(sourceRepositoryProvider);
+      if (catalog == null) throw StateError('漫画源不可用');
+      return SourceFavoritesRepository.load(catalog, key.source);
+    });
+
 final networkFavoriteFoldersProvider = FutureProvider.autoDispose
     .family<
       ({
@@ -48,9 +55,9 @@ final networkFavoriteFoldersProvider = FutureProvider.autoDispose
       }),
       NetworkFolderKey
     >((ref, key) async {
-      final catalog = ref.watch(sourceRepositoryProvider);
-      if (catalog == null) throw StateError('漫画源不可用');
-      final service = await SourceFavoritesRepository.load(catalog, key.source);
+      final service = await ref.watch(
+        networkFavoriteServiceProvider(key).future,
+      );
       return (service: service, folders: await service.folders());
     });
 
@@ -93,18 +100,18 @@ class NetworkFavoriteBrowser extends Notifier<NetworkBrowserState> {
   ComicPaginationViewModel? _pagination;
   @override
   NetworkBrowserState build() {
-    final folders = ref.watch(
-      networkFavoriteFoldersProvider((
+    final serviceState = ref.watch(
+      networkFavoriteServiceProvider((
         source: key.source,
         revision: key.revision,
       )),
     );
-    final service = folders.asData?.value.service;
+    final service = serviceState.asData?.value;
     if (service == null) {
       return NetworkBrowserState(
         pagination: ComicPaginationState(
-          loading: !folders.hasError,
-          error: folders.hasError ? '${folders.error}' : null,
+          loading: !serviceState.hasError,
+          error: serviceState.hasError ? '${serviceState.error}' : null,
         ),
       );
     }
@@ -121,6 +128,7 @@ class NetworkFavoriteBrowser extends Notifier<NetworkBrowserState> {
 
     final pagination = ComicPaginationViewModel(
       (page) => fetch(page),
+      retainOnRefresh: true,
       cursorCache: ref.watch(sharedComicCacheProvider).cursorList([
         key.source,
         key.revision,

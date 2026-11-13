@@ -39,6 +39,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   int _networkPage = 1;
   bool _searching = false;
   bool _busy = false;
+  bool _refreshingNetwork = false;
 
   @override
   void dispose() {
@@ -76,15 +77,46 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     if (mounted) ref.invalidate(favoriteViewProvider(key));
   }
 
-  void _refreshNetwork() {
-    if (_sourceId != null) {
+  Future<void> _refreshNetwork() async {
+    final sourceId = _sourceId;
+    if (sourceId == null || _refreshingNetwork) return;
+    final sources =
+        ref.read(networkFavoriteSourcesProvider).asData?.value ?? [];
+    final source = sources.where((s) => s.id == sourceId).firstOrNull;
+    if (source == null) return;
+    final folderKey = (source: source.id, revision: source.revision);
+    final foldersProvider = networkFavoriteFoldersProvider(folderKey);
+    final data = ref.read(foldersProvider).value;
+    final folder = data?.service.hasFolders == false
+        ? data?.folders.single
+        : data?.folders.where((f) => f.id == _folderId).firstOrNull;
+    final browserKey = folder == null
+        ? null
+        : (source: source.id, revision: source.revision, folder: folder.id);
+    setState(() => _refreshingNetwork = true);
+    try {
       ref
           .read(sharedComicCacheProvider)
-          .refreshCursorHeads(_sourceId!, kind: 'favorites');
+          .refreshCursorHeads(sourceId, kind: 'favorites');
+      final refreshComics = browserKey == null
+          ? Future<void>.value()
+          : ref
+                .read(networkFavoriteBrowserProvider(browserKey).notifier)
+                .refresh();
+      await Future.wait([refreshComics, ref.refresh(foldersProvider.future)]);
+      if (!mounted) return;
+      final error = browserKey == null
+          ? null
+          : ref
+                .read(networkFavoriteBrowserProvider(browserKey))
+                .pagination
+                .error;
+      if (error != null) _message('刷新失败：$error');
+    } catch (error) {
+      _message('刷新失败：$error');
+    } finally {
+      if (mounted) setState(() => _refreshingNetwork = false);
     }
-    ref.invalidate(networkFavoriteFoldersProvider);
-    ref.invalidate(networkFavoriteComicsProvider);
-    ref.invalidate(networkFavoriteBrowserProvider);
   }
 
   void _showNetworkFolders() => setState(() {
@@ -121,9 +153,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
       return const Center(child: CircularProgressIndicator());
     }
     return RefreshIndicator(
-      onRefresh: () async {
-        _refreshNetwork();
-      },
+      onRefresh: _refreshNetwork,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
@@ -389,7 +419,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               revision: source.revision,
             )),
           );
-    final networkData = network?.asData?.value;
+    final networkData = network?.value;
     final folder = networkData?.service.hasFolders == false
         ? networkData?.folders.single
         : networkData?.folders.where((f) => f.id == _folderId).firstOrNull;
@@ -410,12 +440,12 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
         : ref.watch(networkFavoriteBrowserProvider(browserKey));
     final remoteContent = browser == null
         ? null
-        : browser.pagination.error != null
+        : browser.pagination.error != null && browser.pagination.current == null
         ? AsyncValue<NetworkBrowserState>.error(
             browser.pagination.error!,
             StackTrace.current,
           )
-        : browser.pagination.loading
+        : browser.pagination.loading && browser.pagination.current == null
         ? const AsyncValue<NetworkBrowserState>.loading()
         : AsyncValue<NetworkBrowserState>.data(browser);
     final remote = browser?.items ?? <NetworkFavoriteComic>[];
@@ -481,7 +511,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             ? null
             : source == null
             ? '漫画源已禁用或不可用'
-            : network?.error ??
+            : (networkData == null ? network?.error : null) ??
                   remoteContent?.error ??
                   (networkData != null && !foldersOnly && folder == null
                       ? '网络收藏文件夹已不存在'
@@ -523,6 +553,12 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
           selectionToolbar: selectionToolbar,
         );
         final actions = [
+          if (_sourceId != null)
+            IconButton(
+              tooltip: '刷新',
+              icon: const Icon(Icons.refresh),
+              onPressed: _refreshingNetwork ? null : _refreshNetwork,
+            ),
           if (_sourceId == null)
             IconButton(
               tooltip: '收藏导入导出',
@@ -572,7 +608,12 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             key: ValueKey(
               _sourceId == null
                   ? viewKey
-                  : (source: _sourceId, folder: folder?.id, page: _networkPage),
+                  : (
+                      source: _sourceId,
+                      folder: folder?.id,
+                      page: _networkPage,
+                      generation: browser?.pagination.generation ?? 0,
+                    ),
             ),
             title: '收藏',
             showSelectionAction: true,
@@ -626,7 +667,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                     ref.watch(comicAnnotationsProvider).loading ||
                     (_sourceId == null
                         ? content.isLoading
-                        : network?.isLoading == true ||
+                        : (networkData == null && network?.isLoading == true) ||
                               remoteContent?.isLoading == true)),
             error: error == null ? null : '无法加载收藏：$error',
             onRetry: () {
@@ -645,8 +686,11 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               }
             },
             onRefresh: () async {
-              ref.invalidate(favoritesSnapshotProvider);
-              _refreshNetwork();
+              if (_sourceId == null) {
+                ref.invalidate(favoritesSnapshotProvider);
+              } else {
+                await _refreshNetwork();
+              }
             },
             onAddToFavorites: favoriteAddAction(context, ref, entries),
             onExport: _sourceId != null

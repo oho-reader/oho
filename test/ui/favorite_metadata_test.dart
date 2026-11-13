@@ -352,6 +352,9 @@ Future<void> _mount(
           (ref) =>
               Stream.value([CategorySource(source, 'Fixture source', 'test')]),
         ),
+        networkFavoriteServiceProvider.overrideWith(
+          (ref, key) async => _NetworkFavorites(key.source),
+        ),
         networkFavoriteFoldersProvider.overrideWith(
           (ref, key) async => (
             service: _NetworkFavorites(key.source),
