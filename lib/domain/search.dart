@@ -1,4 +1,5 @@
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/source_display.dart';
 
 enum SearchFilterScope {
   both('标题和标签'),
@@ -30,15 +31,27 @@ class SearchFilterRule {
   final SearchFilterScope scope;
   final SearchFilterMatch match;
 
-  bool matches(ComicSummary comic) {
+  bool matches(ComicSummary comic, {SourceDisplay? display}) {
     final needle = keyword.toLowerCase();
     bool matchesText(String text) => switch (match) {
       SearchFilterMatch.contains => text.toLowerCase().contains(needle),
       SearchFilterMatch.exact => text.toLowerCase() == needle,
     };
+    final contentIds = display == null
+        ? const <String>{}
+        : {
+            ...display.list.tags,
+            for (final field in display.fields.entries)
+              if (field.value.role == 'author') field.key,
+          };
+    final contentText = [
+      for (final id in contentIds)
+        if (comic.fields[id]?.state == 'value')
+          for (final item in comic.fields[id]!.items)
+            if (item.text != null) item.text!,
+    ];
     return (scope != SearchFilterScope.tags && matchesText(comic.title)) ||
-        (scope != SearchFilterScope.title &&
-            comic.tags.any((tag) => !tag.isMetadata && matchesText(tag.name)));
+        (scope != SearchFilterScope.title && contentText.any(matchesText));
   }
 
   Map<String, Object?> toJson() => {

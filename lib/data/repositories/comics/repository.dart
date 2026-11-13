@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:oho/data/repositories/comics/chapter_directory.dart';
@@ -7,7 +6,6 @@ import 'package:oho/data/repositories/downloads/repository.dart';
 import 'package:oho/data/repositories/local_comics.dart';
 import 'package:oho/data/repositories/sources/repository.dart';
 import 'package:oho/data/services/comic_cache.dart';
-import 'package:oho/data/services/database/comic_snapshots.dart';
 import 'package:oho/data/services/sources/instance.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
@@ -23,7 +21,6 @@ class ComicRepository {
     this._sources,
     this.downloads,
     this.cache,
-    this.snapshots,
     Iterable<ImportedComic> localRecords = const [],
   }) : _localRecords = {for (final comic in localRecords) comic.id: comic};
 
@@ -31,7 +28,6 @@ class ComicRepository {
   final SourceRepository? _sources;
   final DownloadRepository? downloads;
   final ComicCache? cache;
-  final ComicSnapshotsStore? snapshots;
   final _refreshes =
       <String, Future<({ComicDetails details, ChapterDirectory directory})>>{};
   final _refreshEpochs = <String, int>{};
@@ -82,18 +78,11 @@ class ComicRepository {
         cache?.sourceEpoch(summary.sourceId) != sourceEpoch) {
       throw const SourceException('invalidData', '漫画源已变化，请重新刷新');
     }
-    Future<void> commit() async => snapshots?.replace(
-      source: fresh.sourceId,
-      id: fresh.id,
-      title: fresh.title,
-      coverUrl: fresh.coverUrl,
-      json: jsonEncode(fresh.toJson()),
-    );
+    // Fresh source observations own canonical ingestion. Cover publication must
+    // not overwrite that shared content with this staged response.
     final downloadService = downloads;
-    if (downloadService == null) {
-      await commit();
-    } else {
-      await downloadService.replaceCover(fresh.identity, bytes, commit);
+    if (downloadService != null) {
+      await downloadService.replaceCover(fresh.identity, bytes, () async {});
     }
     await cache?.replaceDetails(details, revision, bytes);
     _refreshEpochs[fresh.identity.key] =
@@ -154,33 +143,23 @@ class ComicRepository {
         ],
       );
     }
-    previousDetails = previousDetails ?? cache?.details(summary.identity);
     final epoch = cache?.comicEpoch(summary.identity);
-    try {
-      final plugin = await _plugin(summary.identity);
-      final data =
-          await plugin.call('getComic', {'comicId': summary.id}) as Map;
-      if (cache?.comicEpoch(summary.identity) != epoch) {
-        return cache!.details(summary.identity)!;
-      }
-      final result = ComicDetails.merge(
-        summary,
-        data,
-        previousDetails: previousDetails,
-      );
-      cache?.rememberDetails(summary.sourceId, {
-        ...result.summary.toJson(),
-        ...data,
-      });
-      return result;
-    } on SourceException catch (error) {
-      if (downloads?.forComic(summary.identity).isNotEmpty == true) {
-        // Only published downloads make a snapshot readable. Preserve the exact
-        // source failure (including invalidData) for a non-blocking UI warning.
-        return (previousDetails ?? ComicDetails(summary)).asOffline(error);
-      }
-      rethrow;
+    final plugin = await _plugin(summary.identity);
+    final data = await plugin.call('getComic', {'comicId': summary.id}) as Map;
+    final fresh = ComicSummary.fromJson(summary.sourceId, {
+      'readingMode': plugin.readingMode,
+      ...data,
+    });
+    if (fresh.id != summary.id) {
+      throw const SourceException('invalidData', '漫画详情 ID 不匹配');
     }
+    final result = ComicDetails.merge(fresh, data);
+    // Cache invalidation may suppress a cache write, never replace this request's
+    // successful response with a different request's display snapshot.
+    if (cache?.comicEpoch(summary.identity) == epoch) {
+      cache?.rememberDetails(summary.sourceId, result.summary.toJson());
+    }
+    return result;
   }
 
   Future<DetailThumbnails?> thumbnails(ComicSummary summary) async {
@@ -329,20 +308,17 @@ class ComicRepository {
     final epoch = cache?.comicEpoch(comic);
     final plugin = await _plugin(comic);
     final data = await plugin.call('getComic', {'comicId': comic.id}) as Map;
-    if (cache?.comicEpoch(comic) != epoch) {
-      return cache!.details(comic)!;
+    final fresh = ComicSummary.fromJson(comic.source, {
+      'readingMode': plugin.readingMode,
+      ...data,
+    });
+    if (fresh.id != comic.id) {
+      throw const SourceException('invalidData', '漫画详情 ID 不匹配');
     }
-    final result = ComicDetails.merge(
-      ComicSummary(
-        sourceId: comic.source,
-        id: comic.id,
-        title: comic.id,
-        readingMode: plugin.readingMode,
-      ),
-      data,
-      previousDetails: cache?.details(comic),
-    );
-    cache?.rememberDetails(comic.source, {...result.summary.toJson(), ...data});
+    final result = ComicDetails.merge(fresh, data);
+    if (cache?.comicEpoch(comic) == epoch) {
+      cache?.rememberDetails(comic.source, result.summary.toJson());
+    }
     return result;
   }
 

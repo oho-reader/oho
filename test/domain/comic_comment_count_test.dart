@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/data/services/sources/contract/results.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/source.dart';
+import 'package:oho/domain/source_display.dart';
 
 void main() {
   const previous = ComicSummary(
@@ -15,8 +16,13 @@ void main() {
 
   for (final count in [null, 0, 42]) {
     test('comment count $count survives serialized snapshots', () {
-      final data = {'id': 'comic', 'title': 'Comic', 'commentCount': count};
-      validateSourceResult('getComic', data);
+      final data = {
+        'id': 'comic',
+        'title': 'Comic',
+        'commentCount': count,
+        'fields': <String, Object?>{},
+      };
+      validateSourceResult('getComic', data, display: SourceDisplay.empty);
       final comic = ComicSummary.fromJson('site', data);
       final restored = ComicSummary.fromJson(
         'site',
@@ -57,7 +63,10 @@ void main() {
         throwsA(isA<SourceException>()),
       );
       expect(
-        () => validateSourceResult('getComic', data),
+        () => validateSourceResult('getComic', {
+          ...data,
+          'fields': <String, Object?>{},
+        }, display: SourceDisplay.empty),
         throwsA(isA<SourceException>()),
       );
     });

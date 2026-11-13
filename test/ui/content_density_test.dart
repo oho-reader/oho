@@ -2,23 +2,75 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/source.dart';
+import 'package:oho/domain/source_display.dart';
+import 'package:oho/app/providers.dart';
+import 'package:oho/data/repositories/sources/registry.dart';
+import 'package:oho/data/repositories/sources/repository.dart';
 import 'package:oho/ui/comic_detail/header.dart';
 import 'package:oho/ui/comic_detail/view_model.dart';
 import 'package:oho/ui/core/comics/list/item.dart';
 import 'package:oho/ui/settings/page.dart';
 import 'package:oho/ui/theme.dart';
 
-const _summary = ComicSummary(
-  sourceId: 'site',
-  id: 'comic',
-  title: 'A comic title',
-  subtitle: 'Author name',
-  tags: [
-    ComicTag(kind: 'author', name: 'Author name', group: 'Author'),
-    ComicTag(kind: 'metadata', name: '2026-11-09', group: 'Updated'),
-    ComicTag(kind: 'genre', name: 'Comedy', group: 'Genre'),
-  ],
-);
+final _summary = ComicSummary.fromJson('site', {
+  'id': 'comic',
+  'title': 'A comic title',
+  'fields': {
+    for (final entry in {
+      'author': 'Author name',
+      'updated': '2026-11-09',
+      'genre': 'Comedy',
+    }.entries)
+      entry.key: {
+        'state': 'value',
+        'items': [
+          {'text': entry.value},
+        ],
+      },
+  },
+});
+final _display = SourceDisplay.fromJson({
+  'fields': {
+    for (final entry in {
+      'author': 'Author',
+      'updated': 'Updated',
+      'genre': 'Genre',
+    }.entries)
+      entry.key: {'label': entry.value, 'type': 'text', 'action': 'none'},
+  },
+  'list': {
+    'subtitle': ['author'],
+    'tags': ['genre'],
+  },
+  'detail': ['author', 'updated', 'genre'],
+  'capabilities': {},
+});
+
+class _Registry extends ChangeNotifier implements SourceRegistry {
+  @override
+  SourceDisplay? display(String id) => _display;
+  @override
+  String? tagSystem(String id) => null;
+  @override
+  List<SearchSource> get searchable => const [];
+  @override
+  List<CategorySource> get categorySources => const [];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Sources extends ChangeNotifier implements SourceRepository {
+  @override
+  final SourceRegistry registry = _Registry();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  @override
+  void dispose() {
+    registry.dispose();
+    super.dispose();
+  }
+}
 
 class _Detail extends ChangeNotifier implements ComicDetailViewModel {
   @override
@@ -60,8 +112,11 @@ Future<void> _mount(
   tester.view.physicalSize = Size(width, 844);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
+  final sources = _Sources();
+  addTearDown(sources.dispose);
   await tester.pumpWidget(
     ProviderScope(
+      overrides: [sourceCatalogProvider.overrideWithValue(sources)],
       child: MaterialApp(
         theme: buildAppTheme(
           ColorScheme.fromSeed(seedColor: Colors.pink, brightness: brightness),

@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
+import 'package:oho/domain/comic.dart';
 import 'package:oho/data/repositories/preferences/search_filters.dart';
 import 'package:oho/ui/comic_detail/page.dart';
 import 'package:oho/ui/explore/view_model.dart';
@@ -51,6 +52,13 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
   Widget build(BuildContext context) => ComicFilterBuilder(builder: _buildPage);
 
   Widget _buildPage(BuildContext context, SearchFilterPreferences settings) {
+    bool hides(ComicSummary comic) => settings.hides(
+      comic,
+      display: ref
+          .read(sourceCatalogProvider)
+          ?.registry
+          .display(comic.sourceId),
+    );
     final catalog = ref.watch(exploreCatalogProvider).unwrapPrevious();
     final view = ref.watch(exploreViewModelProvider);
     final controller = ref.read(exploreViewModelProvider.notifier);
@@ -83,12 +91,9 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                         matchCount: hasHome
                             ? (catalog.value?.cachedHome(entry) ?? [])
                                   .expand((section) => section.comics)
-                                  .where(settings.hides)
+                                  .where(hides)
                                   .length
-                            : tab?.current?.items
-                                      .where(settings.hides)
-                                      .length ??
-                                  0,
+                            : tab?.current?.items.where(hides).length ?? 0,
                       );
                       if (mounted &&
                           values != null &&
@@ -182,7 +187,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                   catalog: catalog,
                   entry: entry,
                   refreshRevision: _homeRefreshRevision,
-                  hides: (comic) => _filterEnabled && settings.hides(comic),
+                  hides: (comic) => _filterEnabled && hides(comic),
                 );
               }
               final page = tab?.current;
@@ -206,7 +211,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                               ),
                               entries: [
                                 for (final comic in page.items)
-                                  if (!_filterEnabled || !settings.hides(comic))
+                                  if (!_filterEnabled || !hides(comic))
                                     ComicListEntry(
                                       id: comic.id,
                                       identity: comic.identity,
@@ -218,7 +223,7 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                                       ),
                                       onOpen: () =>
                                           openComicDetail(context, comic),
-                                      useSourceMetadata: true,
+                                      scene: ComicListScene.source,
                                     ),
                               ],
                             ),

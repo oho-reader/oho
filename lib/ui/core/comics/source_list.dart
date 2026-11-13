@@ -31,7 +31,7 @@ class SourceComicSliver extends ConsumerWidget {
             summary: comic,
           ),
           onOpen: () => onOpen(comic),
-          useSourceMetadata: true,
+          scene: ComicListScene.source,
         ),
     ]);
     return SliverList.builder(

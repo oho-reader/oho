@@ -32,7 +32,6 @@ import 'package:oho/data/repositories/sources/repository.dart';
 import 'package:oho/data/repositories/tag_translation.dart';
 import 'package:oho/data/services/comic_cache.dart';
 import 'package:oho/data/services/logging/log.dart';
-import 'package:oho/data/services/database/comic_snapshots.dart';
 import 'package:oho/data/services/database/database.dart';
 import 'package:oho/data/services/preferences.dart';
 import 'package:oho/domain/source.dart';
@@ -235,8 +234,13 @@ final comicTransferRepositoryProvider = Provider<ComicTransferRepository>(
     ref.watch(localCatalogProvider),
     ref.watch(downloadsProvider),
     log: ref.watch(appLogProvider),
+    sources: ref.watch(sourceCatalogProvider)?.registry,
   ),
-  dependencies: [localCatalogProvider, downloadsProvider],
+  dependencies: [
+    localCatalogProvider,
+    downloadsProvider,
+    sourceCatalogProvider,
+  ],
 );
 
 final localCatalogProvider = Provider<ImportedComicsRepository?>((ref) => null);
@@ -249,14 +253,12 @@ final comicsProvider = Provider<ComicRepository>(
     sources: ref.watch(sourceCatalogProvider),
     downloads: ref.watch(downloadsProvider),
     cache: ref.watch(sharedComicCacheProvider),
-    snapshots: ComicSnapshotsStore(ref.read(databaseProvider)),
   ),
   dependencies: [
     localCatalogProvider,
     sourceCatalogProvider,
     downloadsProvider,
     sharedComicCacheProvider,
-    databaseProvider,
   ],
 );
 

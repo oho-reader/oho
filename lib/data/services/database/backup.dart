@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:oho/data/services/database/database.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/source_display.dart';
 import 'package:oho/domain/favorites.dart' show FavoriteViewSettings;
 
 /// Validated database-only snapshot. No source tables or local file catalogs.
@@ -15,6 +16,8 @@ class BackupRecords {
     required this.settings,
     required this.history,
     required this.readLater,
+    this.snapshots = const [],
+    this.displays = const [],
   });
   final List<FavoriteList> lists;
   final List<FavoriteComic> comics;
@@ -23,6 +26,8 @@ class BackupRecords {
   final List<FavoriteSetting> settings;
   final List<HistoryEntry> history;
   final List<ReadLaterEntry> readLater;
+  final List<ComicSnapshotRecord> snapshots;
+  final List<SourceDisplayRecord> displays;
 
   Map<String, Object?> toJson() => {
     'lists': lists.map((r) => r.toJson()).toList(),
@@ -32,6 +37,10 @@ class BackupRecords {
     'settings': settings.map((r) => r.toJson()).toList(),
     'history': history.map((r) => r.toJson()).toList(),
     'readLater': readLater.map((r) => r.toJson()).toList(),
+    'snapshots': snapshots
+        .map((r) => r.copyWith(sequencesJson: '{}').toJson())
+        .toList(),
+    'displays': displays.map((r) => r.toJson()).toList(),
   };
 
   factory BackupRecords.decode(Map data, {required bool favoritesOnly}) {
@@ -53,6 +62,8 @@ class BackupRecords {
       settings: rows('settings', FavoriteSetting.fromJson),
       history: rows('history', HistoryEntry.fromJson),
       readLater: rows('readLater', ReadLaterEntry.fromJson),
+      snapshots: rows('snapshots', ComicSnapshotRecord.fromJson),
+      displays: rows('displays', SourceDisplayRecord.fromJson),
     );
     void unique(Iterable<Object> values) {
       final list = values.toList();
@@ -61,6 +72,32 @@ class BackupRecords {
       }
     }
 
+    unique(result.snapshots.map((r) => ComicIdentity(r.source, r.comicId).key));
+    unique(result.displays.map((r) => r.source));
+    for (final row in result.displays) {
+      if (row.source.isEmpty || row.source.length > 1024) {
+        throw const FormatException('无效的展示声明身份');
+      }
+      SourceDisplay.fromJson(jsonDecode(row.declarationJson) as Map);
+    }
+    for (final row in result.snapshots) {
+      final value = ComicSummary.fromJson(
+        row.source,
+        jsonDecode(row.contentJson) as Map,
+      );
+      if (value.id != row.comicId ||
+          value.id.isEmpty ||
+          value.title.isEmpty ||
+          row.source.isEmpty ||
+          row.source.length > 1024 ||
+          row.comicId.length > 4096 ||
+          row.sequencesJson != '{}') {
+        throw const FormatException('无效的共享漫画快照');
+      }
+      // A retained plan can have changed since a field was observed. Intrinsic
+      // states/items are validated above; projection hides incompatible values
+      // until a new request supplies them under the current declaration.
+    }
     unique(result.lists.map((r) => r.id));
     unique(result.lists.map((r) => r.name));
     final lists = result.lists.map((r) => r.id).toSet();
@@ -215,9 +252,29 @@ class BackupStore {
         .toList();
     final selected = lists.map((l) => l.id).toSet();
     final settings = await _database.select(_database.favoriteSettings).get();
+    final history = favoritesOnly
+        ? <HistoryEntry>[]
+        : await _database.select(_database.readingHistory).get();
+    final readLater = favoritesOnly
+        ? <ReadLaterEntry>[]
+        : await _database.select(_database.readLaterComics).get();
+    final retained = {
+      ...keys,
+      for (final row in history) ComicIdentity(row.source, row.comicId).key,
+      for (final row in readLater) ComicIdentity(row.source, row.comicId).key,
+    };
+    final snapshots = (await _database.select(_database.comicSnapshots).get())
+        .where(
+          (row) =>
+              retained.contains(ComicIdentity(row.source, row.comicId).key),
+        )
+        .toList();
+    final sources = snapshots.map((row) => row.source).toSet();
     return BackupRecords(
       lists: lists,
-      comics: comics,
+      comics: [
+        for (final row in comics) row.copyWith(metadata: const Value(null)),
+      ],
       memberships: members,
       views: (await _database.select(_database.favoriteViews).get())
           .where(
@@ -238,12 +295,25 @@ class BackupStore {
             ),
           )
           .toList(),
-      history: favoritesOnly
-          ? []
-          : await _database.select(_database.readingHistory).get(),
-      readLater: favoritesOnly
-          ? []
-          : await _database.select(_database.readLaterComics).get(),
+      history: [
+        for (final row in history)
+          row.copyWith(
+            summaryJson: const Value(null),
+            comicTitle: const Value(null),
+            coverUrl: const Value(null),
+          ),
+      ],
+      readLater: [
+        for (final row in readLater)
+          row.copyWith(
+            summaryJson: const Value(null),
+            coverUrl: const Value(null),
+          ),
+      ],
+      snapshots: snapshots,
+      displays: (await _database.select(_database.sourceDisplays).get())
+          .where((row) => sources.contains(row.source))
+          .toList(),
     );
   });
 
@@ -264,6 +334,26 @@ class BackupStore {
         await _database.delete(_database.readingHistory).go();
         await _database.delete(_database.readLaterComics).go();
       }
+    }
+    // Saved declarations and content are inert; importing a backup never
+    // installs a source or restores source credentials. Existing newer content
+    // wins during merges. Replacement may replace only included identities.
+    for (final row in data.snapshots) {
+      final snapshot = row.copyWith(sequencesJson: '{}');
+      if (replace) {
+        await _database
+            .into(_database.comicSnapshots)
+            .insertOnConflictUpdate(snapshot);
+      } else {
+        await _database
+            .into(_database.comicSnapshots)
+            .insert(snapshot, mode: InsertMode.insertOrIgnore);
+      }
+    }
+    for (final row in data.displays) {
+      await _database
+          .into(_database.sourceDisplays)
+          .insert(row, mode: InsertMode.insertOrIgnore);
     }
     final existingLists = await _database.select(_database.favoriteLists).get();
     final mapping = <int, int>{};

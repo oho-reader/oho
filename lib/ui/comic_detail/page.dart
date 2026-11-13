@@ -89,9 +89,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             ? (pageIndex == null ? null : ComicRepository.galleryUnitId)
             : chapterId,
         explicitPageIndex: pageIndex,
-        resumePolicy: controller.details.offline
-            ? ReadingResumePolicy.firstAvailableChapter
-            : ReadingResumePolicy.requireSavedChapter,
+        resumePolicy: ReadingResumePolicy.requireSavedChapter,
         loadChapter: (id) => catalog.chapter(controller.identity, id),
         adjacentChapter: directory.adjacent,
         chapterDirectory: directory,

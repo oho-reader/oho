@@ -1,5 +1,35 @@
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/comic_metadata.dart';
+import 'package:oho/domain/source_display.dart';
+
+/// Imported metadata is inert and cannot navigate an installed source.
+final importedComicDisplay = SourceDisplay.fromJson({
+  'fields': {
+    'authors': {
+      'label': '作者',
+      'type': 'text',
+      'action': 'none',
+      'role': 'author',
+    },
+    'tags': {'label': '标签', 'type': 'text', 'action': 'none'},
+  },
+  'list': {
+    'subtitle': ['authors'],
+    'tags': ['tags'],
+  },
+  'detail': ['authors', 'tags'],
+  'capabilities': {},
+});
+
+ComicField _localField(List<String> values) {
+  final items = [
+    for (final value in values)
+      if (value.trim().isNotEmpty) ComicDisplayItem(text: value),
+  ];
+  return items.isEmpty
+      ? const ComicField(state: 'empty')
+      : ComicField(state: 'value', items: items);
+}
 
 class ImportedChapterInfo {
   const ImportedChapterInfo({
@@ -50,20 +80,9 @@ class ImportedComic {
     sourceId: 'local',
     id: id,
     title: title,
-    subtitle: metadata.authors.isEmpty
-        ? metadata.summary?.subtitle
-        : metadata.authors.join('、'),
-    listSubtitleTagGroups:
-        metadata.summary?.listSubtitleTagGroups ??
-        (metadata.summary == null && metadata.authors.isNotEmpty
-            ? const ['作者']
-            : null),
-    tags:
-        metadata.summary?.tags ??
-        [
-          for (final author in metadata.authors)
-            ComicTag(kind: 'author', name: author, group: '作者'),
-          for (final tag in metadata.tags) ComicTag(kind: 'tag', name: tag),
-        ],
+    fields: {
+      'authors': _localField(metadata.authors),
+      'tags': _localField(metadata.tags),
+    },
   );
 }

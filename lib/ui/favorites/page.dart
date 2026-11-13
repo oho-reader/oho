@@ -477,7 +477,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                   content: ref.watch(comicsProvider),
                   summary: comic.summary,
                 ),
-                useSourceMetadata: true,
+                scene: ComicListScene.source,
                 onOpen: () => _presentation.open(
                   context,
                   ref,

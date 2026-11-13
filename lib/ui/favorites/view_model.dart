@@ -11,11 +11,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/data/repositories/favorites.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/imported_comic.dart';
 
 final favoritesViewModelProvider =
     NotifierProvider.autoDispose<FavoritesViewModel, int?>(
       FavoritesViewModel.new,
-      dependencies: [favoritesProvider, favoritesSnapshotProvider],
+      dependencies: [
+        favoritesProvider,
+        favoritesSnapshotProvider,
+        sourceCatalogProvider,
+      ],
     );
 
 class FavoritesViewModel extends Notifier<int?> {
@@ -78,13 +83,18 @@ class FavoritesViewModel extends Notifier<int?> {
       return settings.includes(progress[summary.identity.key]) &&
           (query.isEmpty || summary.title.toLowerCase().contains(query));
     }).toList();
+    List<String> authorNames(FavoriteComic comic) {
+      final display = comic.source == 'local'
+          ? importedComicDisplay
+          : ref.read(sourceCatalogProvider)?.registry.display(comic.source);
+      return display?.authorNames(snapshot.summary(comic)) ?? const [];
+    }
+
     if (sort) {
       final authors = settings.sort == FavoriteSort.author
           ? {
               for (final comic in comics)
-                comic.identity.key: snapshot
-                    .summary(comic)
-                    .authors
+                comic.identity.key: authorNames(comic)
                     .map((name) => name.trim().toLowerCase())
                     .where((name) => name.isNotEmpty)
                     .join('、'),

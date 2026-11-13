@@ -70,6 +70,7 @@ const sourceBootstrap = r'''
     const methods = [...new Set([...required, ...optional])].filter(name => typeof plugin[name] === 'function');
     const description = JSON.parse(JSON.stringify({
       methods,
+      display: plugin.display,
       readingMode,
       ...(plugin.pagination !== undefined ? {pagination: plugin.pagination} : {}),
       ...(plugin.tagSystem !== undefined ? {tagSystem: plugin.tagSystem} : {}),

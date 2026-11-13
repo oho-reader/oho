@@ -9,6 +9,7 @@ import 'package:oho/data/services/sources/host.dart';
 import 'package:oho/data/services/sources/host_storage.dart';
 import 'package:oho/data/services/sources/secrets.dart';
 import 'package:oho/domain/source.dart';
+import 'package:oho/domain/source_display.dart';
 import 'package:oho/domain/source_constraints.dart';
 
 /// A loaded source; all consumers call through this interface, never the engine.
@@ -21,6 +22,8 @@ class SourceInstance {
     this.log,
     this._sourceReference,
     this._activeOperations,
+    this._onResult,
+    this._nextRequestSequence,
   );
   static Future<SourceInstance> create(
     SourceManifest manifest,
@@ -32,6 +35,9 @@ class SourceInstance {
     SourceInteraction? interact,
     SourceHostCall? composeImage,
     AppLog? log,
+    Future<void> Function(String method, Object? result, int requestSequence)?
+    onResult,
+    int Function()? nextRequestSequence,
   }) async {
     final id = manifest.id;
     final storage = SourceHostStorage(id, store, secrets);
@@ -102,6 +108,8 @@ class SourceInstance {
         log,
         sourceReference,
         activeOperations,
+        onResult,
+        nextRequestSequence,
       );
     } catch (_) {
       try {
@@ -120,6 +128,16 @@ class SourceInstance {
   final SourceRuntime _runtime;
   final SourceHost _host;
   final SourceHostStorage _storage;
+  final Future<void> Function(
+    String method,
+    Object? result,
+    int requestSequence,
+  )?
+  _onResult;
+  final int Function()? _nextRequestSequence;
+  int _requestSequence = 0;
+  SourceDisplay get display =>
+      SourceDisplay.fromJson(description['display'] as Map);
 
   void configureSettings(List<Map<String, Object?>> settings) =>
       _storage.declarations = {
@@ -218,6 +236,19 @@ class SourceInstance {
   }
 
   Future<Object?> _invoke(String method, Map<String, Object?> args) async {
+    final sequence = _nextRequestSequence?.call() ?? ++_requestSequence;
+    final result = await _invokeValidated(method, args);
+    if (_closed) {
+      throw const SourceException('runtimeClosed', 'Source is closed');
+    }
+    await _onResult?.call(method, result, sequence);
+    return result;
+  }
+
+  Future<Object?> _invokeValidated(
+    String method,
+    Map<String, Object?> args,
+  ) async {
     if (_closed) {
       throw const SourceException('runtimeClosed', 'Source is closed');
     }
@@ -227,7 +258,12 @@ class SourceInstance {
     try {
       validateSourceListRequest(method, args, pagination: pagination(method));
       final value = await _runtime.invoke(method, args);
-      validateSourceResult(method, value, pagination: pagination(method));
+      validateSourceResult(
+        method,
+        value,
+        pagination: pagination(method),
+        display: display,
+      );
       if ({
             'search',
             'getList',
@@ -246,8 +282,8 @@ class SourceInstance {
           'transformImage must return Uint8Array',
         );
       }
-      // Apply the source default only to new summaries. Detail omission must
-      // preserve the list's per-comic override during ComicDetails.merge.
+      // Each online response owns its display snapshot. Never enrich it from
+      // canonical content or an earlier detail response.
       Map<String, Object?> summary(Object? raw) {
         final data = sourceObject(raw, 'comic');
         _checkReadingMode(data['readingMode'] as String? ?? readingMode);
@@ -283,13 +319,20 @@ class SourceInstance {
       }
       if (method == 'getComic') {
         final data = sourceObject(value, 'comic');
-        if (data.containsKey('readingMode')) {
-          _checkReadingMode(data['readingMode'] as String? ?? readingMode);
+        if (data['observed'] == false) {
+          throw const SourceException(
+            'invalidData',
+            'Comic details require a fresh source observation',
+          );
+        }
+        if (data['id'] != args['comicId']) {
+          throw const SourceException(
+            'invalidData',
+            'Comic detail ID does not match request',
+          );
         }
         return {
-          ...data,
-          if (data.containsKey('readingMode') && data['readingMode'] == null)
-            'readingMode': readingMode,
+          ...summary(data),
           if (data['related'] != null)
             'related': [
               for (final item in data['related'] as List) summary(item),

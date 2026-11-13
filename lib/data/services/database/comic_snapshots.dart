@@ -1,40 +1,149 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:oho/data/services/database/database.dart';
+import 'package:oho/domain/comic.dart';
 
-/// Updates existing snapshots only, preserving membership, order and progress.
+/// Shared content storage. Relationship stores only seed missing identities.
 class ComicSnapshotsStore {
-  ComicSnapshotsStore(this._database);
-  final AppDatabase _database;
+  ComicSnapshotsStore(this.database);
+  final AppDatabase database;
 
-  Future<void> replace({
-    required String source,
-    required String id,
-    required String title,
-    required String? coverUrl,
-    required String json,
-  }) => _database.transaction(() async {
-    await (_database.update(
-      _database.readingHistory,
-    )..where((t) => t.source.equals(source) & t.comicId.equals(id))).write(
-      ReadingHistoryCompanion(
-        comicTitle: Value(title),
-        coverUrl: Value(coverUrl),
-        summaryJson: Value(json),
-      ),
-    );
-    await (_database.update(
-      _database.readLaterComics,
-    )..where((t) => t.source.equals(source) & t.comicId.equals(id))).write(
-      ReadLaterComicsCompanion(
-        title: Value(title),
-        coverUrl: Value(coverUrl),
-        summaryJson: Value(json),
-      ),
-    );
-    await (_database.update(
-      _database.favoriteComics,
-    )..where((t) => t.source.equals(source) & t.comicId.equals(id))).write(
-      FavoriteComicsCompanion(title: Value(title), metadata: Value(json)),
-    );
+  Future<Map<String, Object?>?> load(String source, String id) async {
+    final row =
+        await (database.select(database.comicSnapshots)
+              ..where((t) => t.source.equals(source) & t.comicId.equals(id)))
+            .getSingleOrNull();
+    return row == null
+        ? null
+        : Map<String, Object?>.from(jsonDecode(row.contentJson) as Map);
+  }
+
+  Future<Map<String, Map<String, Object?>>> loadMany(
+    Iterable<ComicIdentity> identities,
+  ) async {
+    final unique = {for (final identity in identities) identity.key: identity};
+    final values = unique.values.toList();
+    final result = <String, Map<String, Object?>>{};
+    // Stay below SQLite's conservative parameter and expression limits.
+    for (var start = 0; start < values.length; start += 400) {
+      final batch = values.skip(start).take(400).toList();
+      final rows =
+          await (database.select(database.comicSnapshots)..where(
+                (t) => batch
+                    .map(
+                      (identity) =>
+                          t.source.equals(identity.source) &
+                          t.comicId.equals(identity.id),
+                    )
+                    .reduce((a, b) => a | b),
+              ))
+              .get();
+      for (final row in rows) {
+        result[ComicIdentity(row.source, row.comicId).key] =
+            Map<String, Object?>.from(jsonDecode(row.contentJson) as Map);
+      }
+    }
+    return result;
+  }
+
+  Future<int> latestSequence() async {
+    var latest = 0;
+    for (final row in await database.select(database.comicSnapshots).get()) {
+      for (final value in (jsonDecode(row.sequencesJson) as Map).values) {
+        if (value is int && value > latest) latest = value;
+      }
+    }
+    return latest;
+  }
+
+  Future<void> seed(String source, String id, Map<String, Object?> comic) =>
+      database
+          .into(database.comicSnapshots)
+          .insert(
+            ComicSnapshotsCompanion.insert(
+              source: source,
+              comicId: id,
+              contentJson: jsonEncode(comic),
+              sequencesJson: '{}',
+            ),
+            mode: InsertMode.insertOrIgnore,
+          );
+
+  Future<void> observe(
+    String source,
+    Map<String, Object?> comic,
+    int sequence,
+  ) => database.transaction(() async {
+    final id = comic['id'] as String;
+    final row =
+        await (database.select(database.comicSnapshots)
+              ..where((t) => t.source.equals(source) & t.comicId.equals(id)))
+            .getSingleOrNull();
+    final content = row == null
+        ? <String, Object?>{'id': id}
+        : Map<String, Object?>.from(jsonDecode(row.contentJson) as Map);
+    final sequences = row == null
+        ? <String, dynamic>{}
+        : Map<String, dynamic>.from(jsonDecode(row.sequencesJson) as Map);
+    final fields = Map<String, Object?>.from(content['fields'] as Map? ?? {});
+    var changed = false;
+    void accept(String key, Object? value, void Function() apply) {
+      if (sequence < (sequences[key] as int? ?? -1)) return;
+      sequences[key] = sequence;
+      apply();
+      changed = true;
+    }
+
+    for (final entry in comic.entries) {
+      if (entry.key == 'fields' ||
+          entry.key == 'observed' ||
+          entry.key == 'related') {
+        continue;
+      }
+      accept(
+        'base:${entry.key}',
+        entry.value,
+        () => content[entry.key] = entry.value,
+      );
+    }
+    for (final entry in (comic['fields'] as Map? ?? {}).entries) {
+      final value = entry.value as Map;
+      if (value['state'] == 'unavailable') continue;
+      accept(
+        'field:${entry.key}',
+        value,
+        () => fields[entry.key as String] = value,
+      );
+    }
+    if (!changed) return;
+    content['fields'] = fields;
+    await database
+        .into(database.comicSnapshots)
+        .insertOnConflictUpdate(
+          ComicSnapshotRecord(
+            source: source,
+            comicId: id,
+            contentJson: jsonEncode(content),
+            sequencesJson: jsonEncode(sequences),
+          ),
+        );
   });
+
+  Future<void> saveDisplay(String source, Map<String, Object?> display) =>
+      database
+          .into(database.sourceDisplays)
+          .insertOnConflictUpdate(
+            SourceDisplayRecord(
+              source: source,
+              declarationJson: jsonEncode(display),
+            ),
+          );
+
+  Future<Map<String, Map<String, Object?>>> displays() async => {
+    for (final row in await database.select(database.sourceDisplays).get())
+      row.source: Map<String, Object?>.from(
+        jsonDecode(row.declarationJson) as Map,
+      ),
+  };
 }

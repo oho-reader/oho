@@ -11,6 +11,9 @@ import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/favorites.dart';
 import 'package:oho/domain/pagination.dart';
 import 'package:oho/domain/source.dart';
+import 'package:oho/domain/source_display.dart';
+import 'package:oho/data/repositories/sources/registry.dart';
+import 'package:oho/data/repositories/sources/repository.dart';
 import 'package:oho/ui/core/comics/annotations.dart';
 import 'package:oho/ui/core/comics/cover.dart';
 import 'package:oho/ui/core/comics/list/item.dart';
@@ -21,20 +24,73 @@ import 'package:oho/ui/favorites/providers.dart';
 
 import '../helpers/reorder.dart';
 
-ComicSummary _comic(String source) => ComicSummary(
-  sourceId: source,
-  id: 'one',
-  title: 'Fixture comic',
-  subtitle: source == 'wnacg' ? '2026-02-03 04:05' : 'Fixture author',
-  footer: '230P | 936 likes',
-  badge: const ComicBadge(text: 'English', tagGroup: 'language'),
-  rating: const ComicRating(value: 4, max: 5),
-  tags: const [
-    ComicTag(kind: 'genre', group: 'language', name: 'english'),
-    ComicTag(kind: 'genre', name: 'Adventure'),
-    ComicTag(kind: 'metadata', group: 'Pages', name: '230'),
-  ],
-);
+final _display = SourceDisplay.fromJson({
+  'fields': {
+    for (final id in ['subtitle', 'pages', 'likes', 'language', 'genre'])
+      id: {'label': id, 'type': 'text', 'action': 'none'},
+    'rating': {'label': 'Rating', 'type': 'rating', 'action': 'none'},
+  },
+  'list': {
+    'subtitle': ['subtitle'],
+    'tags': ['genre'],
+    'stats': ['pages', 'likes'],
+    'badge': ['language'],
+    'rating': ['rating'],
+  },
+  'detail': ['pages', 'likes', 'language', 'genre', 'rating'],
+  'capabilities': {},
+});
+
+ComicSummary _comic(String source) => ComicSummary.fromJson(source, {
+  'id': 'one',
+  'title': 'Fixture comic',
+  'fields': {
+    for (final entry in {
+      'subtitle': source == 'wnacg' ? '2026-02-03 04:05' : 'Fixture author',
+      'pages': '230P',
+      'likes': '936 likes',
+      'language': 'English',
+      'genre': 'Adventure',
+    }.entries)
+      entry.key: {
+        'state': 'value',
+        'items': [
+          {'text': entry.value},
+        ],
+      },
+    'rating': {
+      'state': 'value',
+      'items': [
+        {'value': 4, 'max': 5},
+      ],
+    },
+  },
+});
+
+class _DisplayRegistry extends ChangeNotifier implements SourceRegistry {
+  @override
+  SourceDisplay? display(String id) => _display;
+  @override
+  String? tagSystem(String id) => null;
+  @override
+  List<SearchSource> get searchable => const [];
+  @override
+  List<CategorySource> get categorySources => const [];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _DisplaySources extends ChangeNotifier implements SourceRepository {
+  @override
+  final SourceRegistry registry = _DisplayRegistry();
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  @override
+  void dispose() {
+    registry.dispose();
+    super.dispose();
+  }
+}
 
 class _Comics extends ComicRepository {
   @override
@@ -150,12 +206,12 @@ void main() {
       final entry = tester
           .widget<ComicListItem>(find.byType(ComicListItem))
           .entry;
-      expect(entry.useSourceMetadata, isTrue);
+      expect(entry.scene, ComicListScene.source);
       expect(
         find.text(source == 'wnacg' ? '2026-02-03 04:05' : 'Fixture author'),
         findsOneWidget,
       );
-      expect(find.text('230P | 936 likes'), findsOneWidget);
+      expect(find.text('230P · 936 likes'), findsOneWidget);
       expect(find.text('English'), findsOneWidget);
       expect(find.text('english'), findsNothing);
       expect(find.text('Adventure'), findsOneWidget);
@@ -174,13 +230,13 @@ void main() {
     final entry = tester
         .widget<ComicListItem>(find.byType(ComicListItem))
         .entry;
-    expect(entry.useSourceMetadata, isFalse);
+    expect(entry.scene, ComicListScene.library);
     expect(find.text('2026-01-02'), findsOneWidget);
     expect(find.text('Fixture source'), findsOneWidget);
-    expect(find.text('230P | 936 likes'), findsNothing);
+    expect(find.text('230P · 936 likes'), findsNothing);
     expect(find.text('English'), findsNothing);
-    expect(find.text('english'), findsOneWidget);
-    expect(find.byType(ComicRatingStars), findsNothing);
+    expect(find.text('english'), findsNothing);
+    expect(find.byType(ComicRatingStars), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
@@ -227,9 +283,12 @@ Future<void> _mount(
       if (folder) second.identity.key: second,
     },
   );
+  final sources = _DisplaySources();
+  addTearDown(sources.dispose);
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        sourceCatalogProvider.overrideWithValue(sources),
         comicsProvider.overrideWithValue(
           folder ? _Comics() : ComicRepository(),
         ),

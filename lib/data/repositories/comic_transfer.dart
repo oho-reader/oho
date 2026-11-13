@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:oho/data/repositories/downloads/repository.dart';
 import 'package:oho/data/repositories/local_comics.dart';
+import 'package:oho/data/repositories/sources/registry.dart';
+import 'package:oho/domain/source_display.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/local/export.dart';
 import 'package:oho/data/services/local/import.dart';
@@ -37,8 +39,9 @@ class ComicExportBatch {
 }
 
 class ComicTransferRepository {
-  ComicTransferRepository(this.local, this.downloads, {this.log});
+  ComicTransferRepository(this.local, this.downloads, {this.log, this.sources});
   final AppLog? log;
+  final SourceRegistry? sources;
   final ImportedComicsRepository? local;
   final DownloadRepository? downloads;
 
@@ -162,10 +165,14 @@ class ComicTransferRepository {
             throw StateError('所选章节已发生变化，请重新选择');
           }
           final summary = chapters.first.comic;
+          final display = sources?.display(source) ?? SourceDisplay.empty;
           final metadata = ComicMetadata(
             title: summary.title,
-            authors: summary.authors,
-            tags: summary.tagNames,
+            authors: display.authorNames(summary),
+            tags: [
+              for (final item in ComicProjection.from(summary, display).tags)
+                if (item.text != null) item.text!,
+            ],
             originalSource: source,
             originalComicId: id,
             stableId: sha256

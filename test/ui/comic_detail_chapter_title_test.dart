@@ -17,6 +17,7 @@ import 'package:oho/domain/history.dart';
 import 'package:oho/ui/core/comics/state.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/ui/comic_detail/page.dart';
+import 'package:oho/ui/comic_detail/view_model.dart';
 import 'package:oho/ui/reader/page.dart';
 import 'package:oho/ui/reader/preferences.dart';
 
@@ -45,7 +46,14 @@ class _OfflineDownloads implements DownloadRepository {
   ChapterDirectory directory(ComicIdentity comic) => _Comics().directory(comic);
 
   @override
-  List<ChapterDownloadInfo> forComic(ComicIdentity comic) => [];
+  List<ChapterDownloadInfo> forComic(ComicIdentity comic) => [
+    ChapterDownloadInfo(
+      'download',
+      _comic,
+      const ChapterInfo(id: 'short', title: 'Short title', order: 1),
+      1,
+    ),
+  ];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -53,7 +61,7 @@ class _OfflineDownloads implements DownloadRepository {
 
 class _Comics extends ComicRepository {
   _Comics({this.offline = false});
-  final bool offline;
+  bool offline;
 
   @override
   DownloadRepository? get downloads => offline ? _OfflineDownloads() : null;
@@ -68,13 +76,12 @@ class _Comics extends ComicRepository {
   Future<ComicDetails> details(
     ComicSummary summary, {
     ComicDetails? previousDetails,
-  }) async => ComicDetails(
-    summary,
-    offline: offline,
-    sourceError: offline
-        ? const SourceException('networkError', 'Long internal error')
-        : null,
-  );
+  }) async {
+    if (offline) {
+      throw const SourceException('requestFailed', 'Source unavailable');
+    }
+    return ComicDetails(summary);
+  }
 
   @override
   ChapterDirectory directory(ComicIdentity comic, {bool gallery = false}) =>
@@ -161,14 +168,35 @@ void main() {
     );
   });
 
-  testWidgets('offline details retain a retry action without status copy', (
+  testWidgets('detail failure shows an error, not downloaded content', (
     tester,
   ) async {
     await _mount(tester, offline: true);
-    expect(find.text('当前为离线内容'), findsNothing);
-    expect(find.text('仅显示已下载内容'), findsNothing);
-    expect(find.textContaining('internal'), findsNothing);
-    expect(find.byTooltip('重试在线加载'), findsOneWidget);
+    expect(find.textContaining('信息加载失败'), findsOneWidget);
+    expect(find.text('开始阅读'), findsNothing);
+    expect(find.byKey(const ValueKey('short')), findsNothing);
+    expect(find.text('相关推荐'), findsNothing);
+    expect(find.byTooltip('重试在线加载'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('failed reload hides previously successful details', (
+    tester,
+  ) async {
+    await _mount(tester);
+    expect(find.text('开始阅读'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ComicDetailPage)),
+    );
+    final controller = container.read(comicDetailViewModelProvider(_comic));
+    (controller.catalog as _Comics).offline = true;
+    await controller.refresh();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('信息加载失败'), findsOneWidget);
+    expect(find.text('开始阅读'), findsNothing);
+    expect(find.byKey(const ValueKey('short')), findsNothing);
+    expect(controller.ready, isFalse);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('short chapter titles also support long press', (tester) async {

@@ -253,54 +253,53 @@ void validateComicMetadata(Map data) {
   if (data['commentCount'] != null) {
     validateNonnegative(data['commentCount'], 'commentCount');
   }
-  for (final field in ['subtitle', 'footer']) {
-    if (data[field] != null && data[field] is! String) {
-      throw SourceException('invalidData', '$field must be a string or null');
-    }
-  }
-  if (data['listSubtitleTagGroups'] != null) {
-    final groups = sourceList(
-      data['listSubtitleTagGroups'],
-      'listSubtitleTagGroups',
-    );
-    final seen = <String>{};
-    for (final group in groups) {
-      if (!seen.add(sourceString(group, 'listSubtitleTagGroups item'))) {
-        throw const SourceException(
-          'invalidData',
-          'Duplicate list subtitle tag group',
-        );
-      }
-    }
-  }
-  if (data['badge'] != null) {
-    final badge = sourceObject(data['badge'], 'badge');
-    sourceString(badge['text'], 'badge.text');
-    if (badge['tagGroup'] != null) {
-      sourceString(badge['tagGroup'], 'badge.tagGroup');
-    }
+  if (data['observed'] != null && data['observed'] is! bool) {
+    throw const SourceException('invalidData', 'observed must be a boolean');
   }
   if (data['readingMode'] != null &&
       !{'gallery', 'chapters'}.contains(data['readingMode'])) {
     throw const SourceException('invalidData', 'Invalid comic readingMode');
   }
-  if (data['rating'] != null) {
-    final rating = sourceObject(data['rating'], 'rating');
-    final value = rating['value'];
-    final max = rating['max'];
-    if (value is! num ||
-        max is! num ||
-        !value.isFinite ||
-        !max.isFinite ||
-        max <= 0 ||
-        value < 0 ||
-        value > max) {
-      throw const SourceException('invalidData', 'Invalid rating range');
-    }
-    if (rating.containsKey('count')) {
-      validateNonnegative(rating['count'], 'rating.count');
-    }
+}
+
+void validateComicRating(Map rating) {
+  final value = rating['value'];
+  final max = rating['max'];
+  if (value is! num ||
+      max is! num ||
+      !value.isFinite ||
+      !max.isFinite ||
+      max <= 0 ||
+      value < 0 ||
+      value > max) {
+    throw const SourceException('invalidData', 'Invalid rating range');
   }
+  if (rating.containsKey('count')) {
+    validateNonnegative(rating['count'], 'rating.count');
+  }
+}
+
+/// Validates opaque source-owned JSON without interpreting target keys.
+void validateSourceJson(Object? value) {
+  if (value == null ||
+      value is String ||
+      value is bool ||
+      (value is num && value.isFinite)) {
+    return;
+  }
+  if (value is List) {
+    for (final item in value) {
+      validateSourceJson(item);
+    }
+    return;
+  }
+  if (value is Map && value.keys.every((key) => key is String)) {
+    for (final item in value.values) {
+      validateSourceJson(item);
+    }
+    return;
+  }
+  throw const SourceException('invalidData', 'Expected finite JSON value');
 }
 
 List<Object?> sourceList(Object? value, String label) {

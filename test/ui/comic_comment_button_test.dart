@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/repositories/comics/chapter_directory.dart';
 import 'package:oho/data/repositories/comics/repository.dart';
@@ -32,30 +33,32 @@ void main() {
         addTearDown(controller.dispose);
         var opened = false;
         await tester.pumpWidget(
-          MaterialApp(
-            home: Scaffold(
-              body: SingleChildScrollView(
-                child: ComicDetailHeader(
-                  controller: controller,
-                  previous: null,
-                  isFavorite: false,
-                  queued: false,
-                  queueReady: true,
-                  favoritesReady: true,
-                  canDownload: false,
-                  historyLoading: false,
-                  editingReadLater: false,
-                  editingFavorite: false,
-                  coverKey: 'cover',
-                  informationKey: 'information',
-                  loadCover: () async => null,
-                  onCover: () {},
-                  onReadLater: () {},
-                  onFavorite: () {},
-                  onComments: () => opened = true,
-                  onDownload: () {},
-                  onRead: () {},
-                  onReadFromBeginning: () {},
+          ProviderScope(
+            child: MaterialApp(
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: ComicDetailHeader(
+                    controller: controller,
+                    previous: null,
+                    isFavorite: false,
+                    queued: false,
+                    queueReady: true,
+                    favoritesReady: true,
+                    canDownload: false,
+                    historyLoading: false,
+                    editingReadLater: false,
+                    editingFavorite: false,
+                    coverKey: 'cover',
+                    informationKey: 'information',
+                    loadCover: () async => null,
+                    onCover: () {},
+                    onReadLater: () {},
+                    onFavorite: () {},
+                    onComments: () => opened = true,
+                    onDownload: () {},
+                    onRead: () {},
+                    onReadFromBeginning: () {},
+                  ),
                 ),
               ),
             ),

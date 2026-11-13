@@ -1,4 +1,7 @@
 import 'dart:async';
+
+import 'package:oho/data/repositories/comic_content.dart';
+
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -52,8 +55,11 @@ class SourceRepository implements Listenable {
     this.interact,
     this.composeImage,
     this.log,
+    this.comicContent,
     Future<void> Function(Directory)? removeDirectory,
-  }) : _removeDirectory = removeDirectory ?? _deleteDirectory;
+  }) : _removeDirectory = removeDirectory ?? _deleteDirectory {
+    if (comicContent != null) registry.attachContent(comicContent!);
+  }
 
   /// Owned by this service; runtime handles are closed before registry disposal.
   final SourceRegistry registry;
@@ -70,6 +76,8 @@ class SourceRepository implements Listenable {
   }
 
   final AppLog? log;
+  final ComicContentRepository? comicContent;
+  final _generations = <String, int>{};
   final SourceRuntimeFactory runtimeFactory;
   final SourceInteraction? interact;
   final SourceHostCall? composeImage;
@@ -117,6 +125,7 @@ class SourceRepository implements Listenable {
 
   Future<void> initialize() => _serialize(() async {
     await Directory(p.join(_directory.path, 'scripts')).create(recursive: true);
+    await registry.restoreDisplays();
     for (final record in await registry.list()) {
       registry.remember(record);
       if (record.enabled) {
@@ -171,6 +180,10 @@ class SourceRepository implements Listenable {
         );
       }
       final plugin = await _create(manifest, script);
+      await registry.retainDisplay(
+        record.id,
+        Map<String, Object?>.from(plugin.description['display'] as Map),
+      );
       registry.describe(record.id, plugin.description);
       return _plugins[record.id] = plugin;
     } catch (error, stack) {
@@ -188,23 +201,42 @@ class SourceRepository implements Listenable {
     }
   }
 
-  Future<SourceInstance> _create(
-    SourceManifest manifest,
-    String script,
-  ) => SourceInstance.create(
-    manifest,
-    script,
-    store: registry.store,
-    secrets: registry.secrets,
-    cookies: PersistCookieJar(storage: FileStorage(_cookies(manifest.id).path)),
-    runtimeFactory: runtimeFactory,
-    interact: interact == null
-        ? null
-        : (id, args, cancelled) =>
-              interact!(id, args, Future.any([cancelled, _cancelled.future])),
-    composeImage: composeImage,
-    log: log,
-  );
+  Future<SourceInstance> _create(SourceManifest manifest, String script) {
+    final generation = _generations.update(
+      manifest.id,
+      (value) => value + 1,
+      ifAbsent: () => 1,
+    );
+    final snapshots = comicContent ?? registry.content;
+    return SourceInstance.create(
+      manifest,
+      script,
+      store: registry.store,
+      secrets: registry.secrets,
+      cookies: PersistCookieJar(
+        storage: FileStorage(_cookies(manifest.id).path),
+      ),
+      runtimeFactory: runtimeFactory,
+      interact: interact == null
+          ? null
+          : (id, args, cancelled) =>
+                interact!(id, args, Future.any([cancelled, _cancelled.future])),
+      composeImage: composeImage,
+      log: log,
+      nextRequestSequence: snapshots?.beginRequest,
+      onResult: snapshots == null
+          ? null
+          : (method, result, sequence) async {
+              if (_closed || _generations[manifest.id] != generation) return;
+              await snapshots.observeResult(
+                manifest.id,
+                method,
+                result,
+                sequence,
+              );
+            },
+    );
+  }
 
   Future<List<Map<String, Object?>>> settings(String id) =>
       _serialize(() async {
@@ -256,8 +288,12 @@ class SourceRepository implements Listenable {
         'Host calls are unavailable during validation',
       );
     });
+    late final Map<String, Object?> displayDeclaration;
     try {
       validateSourceDescription(probe.description);
+      displayDeclaration = Map<String, Object?>.from(
+        probe.description['display'] as Map,
+      );
     } finally {
       await probe.close();
     }
@@ -284,9 +320,11 @@ class SourceRepository implements Listenable {
       await file.delete();
       rethrow;
     }
+    _generations.update(id, (value) => value + 1, ifAbsent: () => 1);
     await _plugins.remove(id)?.close();
     registry.clearDescription(id);
     registry.remember(record);
+    await registry.retainDisplay(id, displayDeclaration);
     registry.setError(id, null);
     if (previous != null) {
       try {
@@ -312,6 +350,7 @@ class SourceRepository implements Listenable {
     }
     await registry.setEnabled(id, enabled);
     registry.remember(record.copyWith(enabled: enabled));
+    _generations.update(id, (value) => value + 1, ifAbsent: () => 1);
     await _plugins.remove(id)?.close();
     registry.clearDescription(id);
     registry.setError(id, null);
@@ -328,6 +367,7 @@ class SourceRepository implements Listenable {
   Future<void> remove(String id) => _serialize(() async {
     final record = _records[id];
     if (record == null) return;
+    _generations.update(id, (value) => value + 1, ifAbsent: () => 1);
     await _plugins.remove(id)?.close();
     registry.clearDescription(id);
     // Keep credentials and the registry intact if cookie cleanup fails.

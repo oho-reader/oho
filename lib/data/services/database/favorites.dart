@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:oho/data/services/database/database.dart';
+import 'package:oho/data/services/database/comic_snapshots.dart';
+import 'package:oho/domain/comic.dart';
 
 typedef FavoritesRecords = ({
   List<FavoriteList> lists,
@@ -30,6 +32,7 @@ class FavoritesStore {
           _database.favoriteComics,
           _database.favoriteMemberships,
           _database.favoriteSettings,
+          _database.comicSnapshots,
         },
       )
       .watch()
@@ -55,13 +58,26 @@ class FavoritesStore {
     final settings = await _database
         .select(_database.favoriteSettings)
         .getSingleOrNull();
+    final content = await ComicSnapshotsStore(_database)
+        .loadMany(comics.map((row) => ComicIdentity(row.source, row.comicId)));
     return (
       lists: lists,
-      comics: comics,
+      comics: [for (final row in comics) _canonical(row, content)],
       memberships: memberships,
       lastVisitedListId: settings?.lastVisitedListId,
     );
   });
+
+  FavoriteComic _canonical(
+    FavoriteComic row,
+    Map<String, Map<String, Object?>> content,
+  ) {
+    final json = content[ComicIdentity(row.source, row.comicId).key];
+    return row.copyWith(
+      title: json?['title'] as String? ?? row.title,
+      metadata: Value(json == null ? null : jsonEncode(json)),
+    );
+  }
 
   Future<int> createList(String name) => _database.transaction(() async {
     final lists = await _database.select(_database.favoriteLists).get();
@@ -173,6 +189,14 @@ class FavoritesStore {
       if (value > (next[member.listId] ?? 0)) next[member.listId] = value;
     }
     for (final item in items) {
+      final raw = metadata[_key(item.source, item.id)];
+      await ComicSnapshotsStore(_database).seed(
+        item.source,
+        item.id,
+        raw == null
+            ? {'id': item.id, 'title': item.title, 'fields': {}}
+            : Map<String, Object?>.from(jsonDecode(raw) as Map),
+      );
       await _database
           .into(_database.favoriteComics)
           .insert(
@@ -180,7 +204,7 @@ class FavoritesStore {
               source: item.source,
               comicId: item.id,
               title: item.title,
-              metadata: metadata[_key(item.source, item.id)],
+              metadata: null,
               addedAt: _timestamp(),
             ),
             mode: InsertMode.insertOrIgnore,

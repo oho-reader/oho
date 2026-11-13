@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/providers.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/source_display.dart';
 import 'package:oho/ui/core/comics/list/item.dart';
 
 class TagPill extends StatelessWidget {
@@ -98,23 +99,21 @@ class ComicTags extends ConsumerWidget {
   const ComicTags({
     super.key,
     required this.comic,
+    required this.items,
     this.compact = true,
     this.colorIndex,
     this.groupLabel,
     this.dense = false,
     this.maxLines = 2,
-    this.excludedGroups = const {},
-    this.includeMetadata = false,
   }) : assert(groupLabel == null || !compact),
        assert(maxLines > 0);
   final ComicSummary comic;
+  final List<ComicDisplayEntry> items;
   final bool compact;
   final int? colorIndex;
   final String? groupLabel;
   final bool dense;
   final int maxLines;
-  final Set<String> excludedGroups;
-  final bool includeMetadata;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -130,43 +129,40 @@ class ComicTags extends ConsumerWidget {
     final sources = ref.watch(sourceCatalogProvider)?.registry;
     final translation = ref.watch(tagTranslationProvider);
     final tagSystem = sources?.tagSystem(comic.sourceId);
-    final tags = [
-      for (final tag in comic.tags)
-        if ((includeMetadata || !tag.isMetadata) &&
-            !excludedGroups.contains(tag.group))
-          tag,
-    ];
+    final tags = items;
     final labels = [
-      for (final tag in tags)
-        translation?.label(tag, tagSystem: tagSystem) ?? tag.name,
+      for (final item in tags)
+        translation?.label(item.toComicTag(), tagSystem: tagSystem) ??
+            item.text!,
     ];
     final translatedGroup = groupLabel == null
         ? null
-        : translation?.groupLabel(groupLabel!, tags, tagSystem: tagSystem) ??
+        : translation?.groupLabel(groupLabel!, [
+                for (final item in tags) item.toComicTag(),
+              ], tagSystem: tagSystem) ??
               groupLabel;
     final canSearch =
         sources?.searchable.any((s) => s.id == comic.sourceId) == true;
     final canList =
         sources?.categorySources.any((source) => source.id == comic.sourceId) ==
         true;
-    final groups = comic.tagGroups.keys.toList();
+    final groups = tags.map((item) => item.fieldId).toSet().toList();
     final pills = <Widget>[
       for (final (tagIndex, tag) in tags.indexed)
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 180),
           child: TagPill(
             text: labels[tagIndex],
-            originalText: tag.name,
-            index: colorIndex ?? groups.indexOf(tag.group ?? '标签'),
+            originalText: tag.text,
+            index: colorIndex ?? groups.indexOf(tag.fieldId),
             compact: groupLabel == null,
             dense: dense,
             neutral: groupLabel != null,
             onPressed:
-                !tag.isMetadata &&
-                    ((canList && tag.listTarget != null) ||
-                        (canSearch &&
-                            tag.searchQuery?.trim().isNotEmpty == true))
-                ? () => ref.read(openComicTagProvider)(context, ref, comic, tag)
+                ((tag.action == 'list' && canList && tag.target != null) ||
+                    (tag.action == 'search' && canSearch && tag.query != null))
+                ? () =>
+                      ref.read(openComicItemProvider)(context, ref, comic, tag)
                 : null,
           ),
         ),

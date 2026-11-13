@@ -10,6 +10,7 @@ import 'package:oho/data/repositories/history.dart';
 import 'package:oho/data/repositories/read_later.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/source_display.dart';
 import 'package:oho/domain/reader.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
 import 'package:oho/ui/reader/chapters.dart';
@@ -275,16 +276,16 @@ class MainPageActions extends StatelessWidget {
   );
 }
 
-Future<void> openComicTag(
+Future<void> openComicItem(
   BuildContext context,
   WidgetRef ref,
   ComicSummary comic,
-  ComicTag tag,
+  ComicDisplayEntry item,
 ) async {
-  if (tag.isMetadata) return;
+  if (item.action == 'none') return;
   try {
-    final target = tag.listTarget;
-    if (target != null) {
+    final target = item.target;
+    if (item.action == 'list' && target != null) {
       final catalog = await ref.read(categoryCatalogProvider.future);
       final source = catalog?.entries
           .where((entry) => entry.id == comic.sourceId)
@@ -292,14 +293,17 @@ Future<void> openComicTag(
       if (source == null || !context.mounted) return;
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              CategoryListPage(entry: CategoryEntry(source, tag.name, target)),
+          builder: (_) => CategoryListPage(
+            entry: CategoryEntry(source, item.text!, target),
+          ),
         ),
       );
       return;
     }
-    final query = tag.searchQuery;
-    if (query == null || query.trim().isEmpty) return;
+    final query = item.query;
+    if (item.action != 'search' || query == null || query.trim().isEmpty) {
+      return;
+    }
     final search = await ref.read(searchCatalogProvider.future);
     if (search?.entries.any((s) => s.id == comic.sourceId) != true ||
         !context.mounted) {

@@ -100,7 +100,7 @@ class ComicAnnotations {
           onOpen: entry.onOpen,
           footer: _footer(entry),
           badge: entry.badge,
-          useSourceMetadata: entry.useSourceMetadata,
+          scene: entry.scene,
           showSubtitle: entry.showSubtitle,
           showTags: entry.showTags,
           chapters: entry.chapters,

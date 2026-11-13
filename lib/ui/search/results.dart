@@ -62,6 +62,13 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
   }
 
   Widget _buildResults(BuildContext context, SearchFilterPreferences settings) {
+    bool hides(ComicSummary comic) => settings.hides(
+      comic,
+      display: ref
+          .read(sourceCatalogProvider)
+          ?.registry
+          .display(comic.sourceId),
+    );
     final provider = searchViewModelProvider(widget.initialQuery);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
@@ -70,10 +77,10 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
     final page = pagination.current;
     final items =
         page?.items
-            .where((comic) => !_filterEnabled || !settings.hides(comic))
+            .where((comic) => !_filterEnabled || !hides(comic))
             .toList() ??
         <ComicSummary>[];
-    final matchCount = page?.items.where(settings.hides).length ?? 0;
+    final matchCount = page?.items.where(hides).length ?? 0;
     return Scaffold(
       appBar: AppBar(
         title: SearchInput(
@@ -172,7 +179,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                                     ),
                                     onOpen: () =>
                                         openComicDetail(context, comic),
-                                    useSourceMetadata: true,
+                                    scene: ComicListScene.source,
                                   ),
                               ],
                             ),

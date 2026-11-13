@@ -133,9 +133,7 @@ class ComicDetailViewModel extends ChangeNotifier {
       directory = catalog.directory(identity, gallery: isGallery);
       await loadDetails();
       if (detailError != null || _disposed) return;
-      directory = details.offline
-          ? catalog.downloads!.directory(identity)
-          : catalog.directory(identity, gallery: isGallery);
+      directory = catalog.directory(identity, gallery: isGallery);
       if (!isGallery) await loadChapters();
       if (chapterError != null || _disposed) return;
       ready = true;
@@ -227,8 +225,7 @@ class ComicDetailViewModel extends ChangeNotifier {
         details.summary,
         previousDetails: details,
       );
-      final supported =
-          !result.offline && await catalog.supportsComments(identity);
+      final supported = await catalog.supportsComments(identity);
       if (!_disposed) {
         details = result;
         canComment = supported;

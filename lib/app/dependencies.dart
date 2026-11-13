@@ -1,4 +1,8 @@
 import 'dart:async';
+
+import 'package:oho/data/repositories/comic_content.dart';
+import 'package:oho/data/services/database/comic_snapshots.dart';
+
 import 'dart:io';
 
 import 'package:local_auth/local_auth.dart';
@@ -92,9 +96,15 @@ class AppDependencies {
       );
       await local.initialize();
       final sourceWebView = SourceWebViewNavigation();
+      final content = ComicContentRepository(ComicSnapshotsStore(database));
       sources = SourceRepository(
-        SourceRegistry(SourcesStore(database), secrets: SecureSourceSecrets()),
+        SourceRegistry(
+          SourcesStore(database),
+          secrets: SecureSourceSecrets(),
+          content: content,
+        ),
         Directory(p.join(support.path, 'sources')),
+        comicContent: content,
         runtimeFactory: JsfSourceRuntime.start,
         interact: sourceWebView.open,
         composeImage: SourceImageHost().call,

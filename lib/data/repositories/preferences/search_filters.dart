@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:oho/data/services/preferences.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/search.dart';
+import 'package:oho/domain/source_display.dart';
 
 /// Application-wide search presentation preferences, independent of sources.
 class SearchFilterPreferences extends ChangeNotifier {
@@ -21,7 +22,8 @@ class SearchFilterPreferences extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   Future<void> get saved => _pendingWrite;
 
-  bool hides(ComicSummary comic) => _rules.any((rule) => rule.matches(comic));
+  bool hides(ComicSummary comic, {SourceDisplay? display}) =>
+      _rules.any((rule) => rule.matches(comic, display: display));
 
   static Future<SearchFilterPreferences> load([PreferencesStore? store]) async {
     final model = SearchFilterPreferences(store: store);

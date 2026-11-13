@@ -2,48 +2,21 @@ import 'dart:convert';
 
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_constraints.dart';
+import 'package:oho/domain/source_display.dart';
 
-/// Source-defined tags. The metadata kind is detail-only; groups are labels.
+/// Translation DTO for the host-managed tag dictionary.
 class ComicTag {
   const ComicTag({
     required this.kind,
     required this.name,
     this.group,
-    this.searchQuery,
-    this.listTarget,
     this.translation,
   });
-
-  ComicTag.fromJson(Map data)
-    : kind = data['kind'] as String,
-      name = data['name'] as String,
-      group = data['group'] as String?,
-      searchQuery = data['searchQuery'] as String?,
-      listTarget = data['listTarget'] == null
-          ? null
-          : Map<String, Object?>.unmodifiable(data['listTarget'] as Map),
-      translation = data['translation'] == null
-          ? null
-          : TagTranslationIdentity.fromJson(data['translation'] as Map);
 
   final String kind;
   final String name;
   final String? group;
-  final String? searchQuery;
-  final Map<String, Object?>? listTarget;
   final TagTranslationIdentity? translation;
-
-  /// Detail-only display information, never a navigation or classification tag.
-  bool get isMetadata => kind == 'metadata';
-
-  Map<String, Object?> toJson() => {
-    'kind': kind,
-    'name': name,
-    if (group != null) 'group': group,
-    if (searchQuery != null) 'searchQuery': searchQuery,
-    if (listTarget != null) 'listTarget': listTarget,
-    if (translation != null) 'translation': translation!.toJson(),
-  };
 }
 
 class TagTranslationIdentity {
@@ -59,7 +32,7 @@ class TagTranslationIdentity {
 class ComicRating {
   const ComicRating({required this.value, required this.max, this.count});
   factory ComicRating.fromJson(Map data) {
-    validateComicMetadata({'rating': data});
+    validateComicRating(data);
     return ComicRating(
       value: data['value'] as num,
       max: data['max'] as num,
@@ -76,23 +49,6 @@ class ComicRating {
   };
 }
 
-/// Optional source-defined corner label. [tagGroup] suppresses duplicate list tags.
-class ComicBadge {
-  const ComicBadge({required this.text, this.tagGroup});
-
-  ComicBadge.fromJson(Map data)
-    : text = data['text'] as String,
-      tagGroup = data['tagGroup'] as String?;
-
-  final String text;
-  final String? tagGroup;
-
-  Map<String, Object?> toJson() => {
-    'text': text,
-    if (tagGroup != null) 'tagGroup': tagGroup,
-  };
-}
-
 /// List metadata shared by imported comics and source-provided comics.
 class ComicSummary {
   const ComicSummary({
@@ -100,14 +56,10 @@ class ComicSummary {
     required this.id,
     required this.title,
     this.coverUrl,
-    this.subtitle,
-    this.listSubtitleTagGroups,
-    this.footer,
-    this.badge,
     this.commentCount,
-    this.rating,
     this.readingMode = 'chapters',
-    this.tags = const [],
+    this.fields = const {},
+    this.observed = true,
   });
 
   factory ComicSummary.fromJson(String sourceId, Map data) {
@@ -116,23 +68,19 @@ class ComicSummary {
       sourceId: sourceId,
       id: data['id'] as String,
       title: data['title'] as String,
+      fields: Map.unmodifiable({
+        for (final entry in sourceObject(
+          data.containsKey('fields')
+              ? data['fields']
+              : const <String, Object?>{},
+          'fields',
+        ).entries)
+          entry.key: ComicField.fromJson(sourceObject(entry.value, 'field')),
+      }),
+      observed: data['observed'] as bool? ?? true,
       coverUrl: data['coverUrl'] as String?,
-      subtitle: data['subtitle'] as String?,
-      listSubtitleTagGroups: (data['listSubtitleTagGroups'] as List?)
-          ?.cast<String>(),
-      footer: data['footer'] as String?,
       commentCount: data['commentCount'] as int?,
-      badge: data['badge'] == null
-          ? null
-          : ComicBadge.fromJson(data['badge'] as Map),
-      rating: data['rating'] == null
-          ? null
-          : ComicRating.fromJson(data['rating'] as Map),
       readingMode: data['readingMode'] as String? ?? 'chapters',
-      tags: [
-        for (final tag in data['tags'] as List? ?? const [])
-          ComicTag.fromJson(tag as Map),
-      ],
     );
   }
 
@@ -140,57 +88,21 @@ class ComicSummary {
   final String id;
   final String title;
   final String? coverUrl;
-  final String? subtitle;
-
-  /// Lists use these groups' translated labels in order instead of [subtitle].
-  final List<String>? listSubtitleTagGroups;
-  String? listSubtitle({String Function(ComicTag)? label}) {
-    final groups = listSubtitleTagGroups;
-    if (groups == null) return subtitle;
-    final parts = <String>[];
-    for (final group in groups) {
-      final labels = tags
-          .where((tag) => !tag.isMetadata && tag.group == group)
-          .map((tag) => label?.call(tag) ?? tag.name);
-      if (labels.isNotEmpty) parts.add(labels.join('、'));
-    }
-    return parts.isEmpty ? null : parts.join(' / ');
-  }
-
-  final String? footer;
-  final ComicBadge? badge;
   final int? commentCount;
-  final ComicRating? rating;
   final String readingMode;
-  final List<ComicTag> tags;
+  final Map<String, ComicField> fields;
+  final bool observed;
   Map<String, Object?> toJson() => {
     'id': id,
     'title': title,
+    'fields': {
+      for (final entry in fields.entries) entry.key: entry.value.toJson(),
+    },
+    'observed': observed,
     'coverUrl': coverUrl,
-    'subtitle': subtitle,
-    'listSubtitleTagGroups': listSubtitleTagGroups,
-    'footer': footer,
     'commentCount': commentCount,
-    'badge': badge?.toJson(),
-    'rating': rating?.toJson(),
     'readingMode': readingMode,
-    'tags': [for (final tag in tags) tag.toJson()],
   };
-  List<String> get authors => [
-    for (final tag in tags)
-      if (tag.kind == 'author') tag.name,
-  ];
-  List<String> get tagNames => [
-    for (final tag in tags)
-      if (tag.kind != 'author' && !tag.isMetadata) tag.name,
-  ];
-  Map<String, List<ComicTag>> get tagGroups {
-    final groups = <String, List<ComicTag>>{};
-    for (final tag in tags) {
-      (groups[tag.group ?? '标签'] ??= []).add(tag);
-    }
-    return groups;
-  }
 
   ComicIdentity get identity => ComicIdentity(sourceId, id);
 }
@@ -202,26 +114,9 @@ class ComicDetails {
     this.description,
     this.status,
     this.related = const [],
-    this.offline = false,
-    this.sourceError,
   });
 
-  /// App-only state: this metadata is a snapshot, not a fresh source response.
-  final bool offline;
-  final SourceException? sourceError;
-
-  ComicDetails asOffline(SourceException error) => ComicDetails(
-    summary,
-    description: description,
-    status: status,
-    related: related,
-    offline: true,
-    sourceError: error,
-  );
-
   final ComicSummary summary;
-  String? get subtitle => summary.subtitle;
-  ComicRating? get rating => summary.rating;
   String get readingMode => summary.readingMode;
   final String? description;
   final String? status;

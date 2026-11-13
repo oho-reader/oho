@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import 'package:oho/data/repositories/comic_content.dart';
+import 'package:oho/domain/source_display.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:oho/data/models/source.dart';
 import 'package:oho/data/services/database/database.dart' as db;
@@ -11,9 +14,43 @@ import 'package:oho/domain/source_constraints.dart';
 
 /// Registry and source-owned persistent values, independent of runtime handles.
 class SourceRegistry extends ChangeNotifier {
-  SourceRegistry(this._repository, {SourceSecrets? secrets})
-    : _secrets = secrets ?? SecureSourceSecrets();
+  SourceRegistry(
+    this._repository, {
+    SourceSecrets? secrets,
+    ComicContentRepository? content,
+    // The public named parameter intentionally differs from the private field.
+    // ignore: prefer_initializing_formals
+  }) : _content = content,
+       _secrets = secrets ?? SecureSourceSecrets();
   final SourcesStore _repository;
+  ComicContentRepository? _content;
+  ComicContentRepository? get content => _content;
+  void attachContent(ComicContentRepository repository) =>
+      _content = repository;
+  final Map<String, SourceDisplay> _retainedDisplays = {};
+
+  SourceDisplay? display(String id) => _retainedDisplays[id];
+
+  Future<void> restoreDisplays() async {
+    final declarations = await content?.loadDisplays() ?? {};
+    for (final entry in declarations.entries) {
+      // Installed active declarations take precedence over inert backup data.
+      if (!_descriptions.containsKey(entry.key)) {
+        _retainedDisplays[entry.key] = SourceDisplay.fromJson(entry.value);
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> retainDisplay(
+    String id,
+    Map<String, Object?> declaration,
+  ) async {
+    final parsed = SourceDisplay.fromJson(declaration);
+    await content?.saveDisplay(id, declaration);
+    _retainedDisplays[id] = parsed;
+  }
+
   final SourceSecrets _secrets;
   SourcesStore get store => _repository;
   SourceSecrets get secrets => _secrets;
@@ -108,8 +145,14 @@ class SourceRegistry extends ChangeNotifier {
     }
   }
 
-  void describe(String id, Map<String, Object?> description) =>
-      _descriptions[id] = Map.unmodifiable(description);
+  void describe(String id, Map<String, Object?> description) {
+    _descriptions[id] = Map.unmodifiable(description);
+    final declaration = description['display'];
+    if (declaration is Map) {
+      _retainedDisplays[id] = SourceDisplay.fromJson(declaration);
+    }
+  }
+
   void clearDescription(String id) => _descriptions.remove(id);
 
   /// Only explicit, currently available source declarations enable translation.

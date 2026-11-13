@@ -6,7 +6,7 @@ import 'package:oho/data/repositories/backup.dart';
 
 final backupCoordinatorProvider = Provider<BackupCoordinator>(
   (ref) => BackupCoordinator(ref.watch(backupRepositoryProvider), ref),
-  dependencies: [backupRepositoryProvider],
+  dependencies: [backupRepositoryProvider, sourceCatalogProvider],
 );
 
 class BackupRestoreResult {
@@ -37,6 +37,7 @@ class BackupCoordinator {
   }) async {
     await _drainSaves();
     await _repository.restore(backup, replace: replace);
+    await _ref.read(sourceCatalogProvider)?.registry.restoreDisplays();
     if (!replace || backup.kind != BackupKind.app) {
       return const BackupRestoreResult();
     }

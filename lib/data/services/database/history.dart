@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
+import 'package:oho/data/services/database/comic_snapshots.dart';
 import 'package:oho/data/services/database/database.dart';
+import 'package:oho/domain/comic.dart';
 
 class HistoryStore {
   HistoryStore(this._database);
@@ -7,17 +11,52 @@ class HistoryStore {
   final AppDatabase _database;
   int _lastReadAtMicros = 0;
 
-  Stream<List<HistoryEntry>> watch() =>
-      (_database.select(_database.readingHistory)..orderBy([
-            (t) => OrderingTerm.desc(t.lastReadAtMicros),
-            (t) => OrderingTerm.desc(t.rowId),
-          ]))
-          .watch();
+  Stream<List<HistoryEntry>> watch() => _database
+      .customSelect(
+        'SELECT 1',
+        readsFrom: {_database.readingHistory, _database.comicSnapshots},
+      )
+      .watch()
+      .asyncMap((_) async {
+        final rows =
+            await (_database.select(_database.readingHistory)..orderBy([
+                  (t) => OrderingTerm.desc(t.lastReadAtMicros),
+                  (t) => OrderingTerm.desc(t.rowId),
+                ]))
+                .get();
+        final content = await ComicSnapshotsStore(
+          _database,
+        ).loadMany(rows.map((row) => ComicIdentity(row.source, row.comicId)));
+        return [
+          for (final row in rows)
+            _withContent(
+              row,
+              content[ComicIdentity(row.source, row.comicId).key],
+            ),
+        ];
+      });
 
-  Future<HistoryEntry?> find(String source, String id) =>
-      (_database.select(_database.readingHistory)
-            ..where((t) => t.source.equals(source) & t.comicId.equals(id)))
-          .getSingleOrNull();
+  Future<HistoryEntry> _canonical(HistoryEntry row) async {
+    final json = await ComicSnapshotsStore(_database)
+        .load(row.source, row.comicId);
+    return _withContent(row, json);
+  }
+
+  HistoryEntry _withContent(HistoryEntry row, Map<String, Object?>? json) {
+    return row.copyWith(
+      comicTitle: Value(json?['title'] as String?),
+      coverUrl: Value(json?['coverUrl'] as String?),
+      summaryJson: Value(json == null ? null : jsonEncode(json)),
+    );
+  }
+
+  Future<HistoryEntry?> find(String source, String id) async {
+    final row =
+        await (_database.select(_database.readingHistory)
+              ..where((t) => t.source.equals(source) & t.comicId.equals(id)))
+            .getSingleOrNull();
+    return row == null ? null : _canonical(row);
+  }
 
   Future<void> save({
     required String source,
@@ -33,7 +72,19 @@ class HistoryStore {
     required int pageIndex,
     required double pageOffset,
     required bool completed,
-  }) async {
+  }) => _database.transaction(() async {
+    await ComicSnapshotsStore(_database).seed(
+      source,
+      comicId,
+      summaryJson == null
+          ? {
+              'id': comicId,
+              'title': comicTitle ?? title,
+              'coverUrl': coverUrl,
+              'fields': {},
+            }
+          : Map<String, Object?>.from(jsonDecode(summaryJson) as Map),
+    );
     final now = DateTime.now().microsecondsSinceEpoch;
     // Keep rapid reads ordered even when the platform clock has low resolution.
     _lastReadAtMicros = now > _lastReadAtMicros ? now : _lastReadAtMicros + 1;
@@ -47,9 +98,9 @@ class HistoryStore {
             chapterNumber: chapterNumber,
             hasMultipleChapters: hasMultipleChapters,
             title: title,
-            comicTitle: comicTitle,
-            coverUrl: coverUrl,
-            summaryJson: summaryJson,
+            comicTitle: null,
+            coverUrl: null,
+            summaryJson: null,
             pageCount: pageCount,
             pageIndex: pageIndex,
             pageOffset: pageOffset,
@@ -57,7 +108,7 @@ class HistoryStore {
             lastReadAtMicros: _lastReadAtMicros,
           ),
         );
-  }
+  });
 
   Future<void> delete(Iterable<({String source, String id})> comics) =>
       _database.transaction(() async {

@@ -7,6 +7,8 @@ part 'database.g.dart';
 /// Shared SQLite connection; schema and stores live in this directory.
 @DriftDatabase(
   tables: [
+    ComicSnapshots,
+    SourceDisplays,
     LocalComics,
     ReadingHistory,
     ReadLaterComics,
@@ -28,16 +30,14 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(super.executor);
 
   @override
-  int get schemaVersion => 15;
+  int get schemaVersion => 16;
 
-  // Development policy: reset old schemas instead of maintaining migrations.
+  // Shared content is additive: never reset relationship or progress tables.
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (migrator, from, to) async {
-      for (final entity in allSchemaEntities.toList().reversed) {
-        await migrator.drop(entity);
-      }
-      await migrator.createAll();
+      await migrator.createTable(comicSnapshots);
+      await migrator.createTable(sourceDisplays);
     },
   );
 

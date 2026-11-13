@@ -1,5 +1,23 @@
 import 'package:drift/drift.dart';
 
+@DataClassName('ComicSnapshotRecord')
+class ComicSnapshots extends Table {
+  TextColumn get source => text()();
+  TextColumn get comicId => text()();
+  TextColumn get contentJson => text()();
+  TextColumn get sequencesJson => text()();
+  @override
+  Set<Column> get primaryKey => {source, comicId};
+}
+
+@DataClassName('SourceDisplayRecord')
+class SourceDisplays extends Table {
+  TextColumn get source => text()();
+  TextColumn get declarationJson => text()();
+  @override
+  Set<Column> get primaryKey => {source};
+}
+
 @DataClassName('DownloadTaskRecord')
 class DownloadTasks extends Table {
   TextColumn get id => text()();

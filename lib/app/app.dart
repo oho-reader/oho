@@ -119,7 +119,7 @@ class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
     return ProviderScope(
       overrides: [
         if (widget.log case final log?) appLogProvider.overrideWithValue(log),
-        openComicTagProvider.overrideWithValue(openComicTag),
+        openComicItemProvider.overrideWithValue(openComicItem),
         appLockProvider.overrideWithValue(widget.appLock),
         if (widget.comicCache case final cache?)
           comicCacheProvider.overrideWithValue(cache),

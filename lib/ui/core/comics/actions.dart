@@ -1,13 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/source_display.dart';
 
-typedef OpenComicTag = Future<void> Function(
+typedef OpenComicItem = Future<void> Function(
   BuildContext context,
   WidgetRef ref,
   ComicSummary comic,
-  ComicTag tag,
+  ComicDisplayEntry item,
 );
-final openComicTagProvider = Provider<OpenComicTag>(
-  (ref) => throw StateError('Tag navigation has not been supplied'),
+final openComicItemProvider = Provider<OpenComicItem>(
+  (ref) => throw StateError('Comic item navigation has not been supplied'),
 );

@@ -91,6 +91,8 @@ Uint8List _backupBytes(bool favorites) => BackupArchive.encode({
       'settings',
       'history',
       'readLater',
+      'snapshots',
+      'displays',
     ])
       key: <Object>[],
   },

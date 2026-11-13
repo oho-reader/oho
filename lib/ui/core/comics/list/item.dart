@@ -8,6 +8,9 @@ import 'package:oho/ui/core/comics/cover.dart';
 import 'package:oho/ui/core/comics/rating.dart';
 import 'package:oho/ui/core/comics/source_badge.dart';
 import 'package:oho/ui/core/comics/tags.dart';
+import 'package:oho/ui/core/comics/projection.dart';
+
+enum ComicListScene { source, library }
 
 /// Page-supplied content and actions. Library state is resolved by callers.
 class ComicListEntry {
@@ -20,7 +23,7 @@ class ComicListEntry {
     this.summary,
     this.footer,
     this.badge,
-    this.useSourceMetadata = false,
+    this.scene = ComicListScene.library,
     this.identity,
     this.isFavorite = false,
     this.showSubtitle = true,
@@ -37,9 +40,9 @@ class ComicListEntry {
   final String? footer;
   final String? badge;
 
-  /// Source browsing and network favorites use the source's rating, footer and
-  /// optional corner label. Local library pages provide contextual footer/badge text.
-  final bool useSourceMetadata;
+  /// Scene composition never changes the source response or shared content.
+  /// Library rows replace source stats/badge with app-owned contextual values.
+  final ComicListScene scene;
   final ComicIdentity? identity;
   final bool isFavorite;
   final bool showSubtitle;
@@ -170,38 +173,26 @@ class ComicListItemContent extends ConsumerWidget {
       final summary = entry.summary;
       final sources = ref.watch(sourceCatalogProvider)?.registry;
       final translation = ref.watch(tagTranslationProvider);
+      final projection = summary == null
+          ? null
+          : projectComic(
+              summary,
+              sources,
+              label: (item) =>
+                  translation?.label(
+                    item.toComicTag(),
+                    tagSystem: sources?.tagSystem(summary.sourceId),
+                  ) ??
+                  item.text!,
+            );
+      final sourceScene = entry.scene == ComicListScene.source;
       final subtitle = entry.showSubtitle
-          ? _nonempty(
-              summary?.listSubtitle(
-                label: (tag) =>
-                    translation?.label(
-                      tag,
-                      tagSystem: sources?.tagSystem(summary.sourceId),
-                    ) ??
-                    tag.name,
-              ),
-            )
+          ? _nonempty(projection?.subtitle)
           : null;
-      final footer = _nonempty(
-        entry.useSourceMetadata ? summary?.footer : entry.footer,
-      );
-      final badge = _nonempty(
-        entry.useSourceMetadata ? summary?.badge?.text : entry.badge,
-      );
-      final rating = entry.useSourceMetadata ? summary?.rating : null;
-      final excludedGroup = entry.useSourceMetadata
-          ? summary?.badge?.tagGroup
-          : null;
-      final excludedGroups = {
-        ?excludedGroup,
-        ...?summary?.listSubtitleTagGroups,
-      };
-      final hasTags =
-          entry.showTags &&
-          summary != null &&
-          summary.tags.any(
-            (tag) => !tag.isMetadata && !excludedGroups.contains(tag.group),
-          );
+      final footer = _nonempty(sourceScene ? projection?.stats : entry.footer);
+      final badge = _nonempty(sourceScene ? projection?.badge : entry.badge);
+      final rating = projection?.rating;
+      final hasTags = entry.showTags && projection?.tags.isNotEmpty == true;
       const gap = ComicListStyle.gap;
       final width = constraints.maxWidth;
       final badgeSize = badge == null
@@ -294,10 +285,10 @@ class ComicListItemContent extends ConsumerWidget {
                 const SizedBox(height: gap),
                 IgnorePointer(
                   child: ComicTags(
-                    comic: summary,
+                    comic: summary!,
+                    items: projection!.tags,
                     dense: true,
                     maxLines: tagLines,
-                    excludedGroups: excludedGroups,
                   ),
                 ),
               ],

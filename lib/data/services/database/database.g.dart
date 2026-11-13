@@ -3,6 +3,560 @@
 part of 'database.dart';
 
 // ignore_for_file: type=lint
+class $ComicSnapshotsTable extends ComicSnapshots
+    with TableInfo<$ComicSnapshotsTable, ComicSnapshotRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ComicSnapshotsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _comicIdMeta = const VerificationMeta(
+    'comicId',
+  );
+  @override
+  late final GeneratedColumn<String> comicId = GeneratedColumn<String>(
+    'comic_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _contentJsonMeta = const VerificationMeta(
+    'contentJson',
+  );
+  @override
+  late final GeneratedColumn<String> contentJson = GeneratedColumn<String>(
+    'content_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sequencesJsonMeta = const VerificationMeta(
+    'sequencesJson',
+  );
+  @override
+  late final GeneratedColumn<String> sequencesJson = GeneratedColumn<String>(
+    'sequences_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    source,
+    comicId,
+    contentJson,
+    sequencesJson,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'comic_snapshots';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ComicSnapshotRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('comic_id')) {
+      context.handle(
+        _comicIdMeta,
+        comicId.isAcceptableOrUnknown(data['comic_id']!, _comicIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_comicIdMeta);
+    }
+    if (data.containsKey('content_json')) {
+      context.handle(
+        _contentJsonMeta,
+        contentJson.isAcceptableOrUnknown(
+          data['content_json']!,
+          _contentJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_contentJsonMeta);
+    }
+    if (data.containsKey('sequences_json')) {
+      context.handle(
+        _sequencesJsonMeta,
+        sequencesJson.isAcceptableOrUnknown(
+          data['sequences_json']!,
+          _sequencesJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_sequencesJsonMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {source, comicId};
+  @override
+  ComicSnapshotRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ComicSnapshotRecord(
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      comicId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}comic_id'],
+      )!,
+      contentJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}content_json'],
+      )!,
+      sequencesJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sequences_json'],
+      )!,
+    );
+  }
+
+  @override
+  $ComicSnapshotsTable createAlias(String alias) {
+    return $ComicSnapshotsTable(attachedDatabase, alias);
+  }
+}
+
+class ComicSnapshotRecord extends DataClass
+    implements Insertable<ComicSnapshotRecord> {
+  final String source;
+  final String comicId;
+  final String contentJson;
+  final String sequencesJson;
+  const ComicSnapshotRecord({
+    required this.source,
+    required this.comicId,
+    required this.contentJson,
+    required this.sequencesJson,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['source'] = Variable<String>(source);
+    map['comic_id'] = Variable<String>(comicId);
+    map['content_json'] = Variable<String>(contentJson);
+    map['sequences_json'] = Variable<String>(sequencesJson);
+    return map;
+  }
+
+  ComicSnapshotsCompanion toCompanion(bool nullToAbsent) {
+    return ComicSnapshotsCompanion(
+      source: Value(source),
+      comicId: Value(comicId),
+      contentJson: Value(contentJson),
+      sequencesJson: Value(sequencesJson),
+    );
+  }
+
+  factory ComicSnapshotRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ComicSnapshotRecord(
+      source: serializer.fromJson<String>(json['source']),
+      comicId: serializer.fromJson<String>(json['comicId']),
+      contentJson: serializer.fromJson<String>(json['contentJson']),
+      sequencesJson: serializer.fromJson<String>(json['sequencesJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'source': serializer.toJson<String>(source),
+      'comicId': serializer.toJson<String>(comicId),
+      'contentJson': serializer.toJson<String>(contentJson),
+      'sequencesJson': serializer.toJson<String>(sequencesJson),
+    };
+  }
+
+  ComicSnapshotRecord copyWith({
+    String? source,
+    String? comicId,
+    String? contentJson,
+    String? sequencesJson,
+  }) => ComicSnapshotRecord(
+    source: source ?? this.source,
+    comicId: comicId ?? this.comicId,
+    contentJson: contentJson ?? this.contentJson,
+    sequencesJson: sequencesJson ?? this.sequencesJson,
+  );
+  ComicSnapshotRecord copyWithCompanion(ComicSnapshotsCompanion data) {
+    return ComicSnapshotRecord(
+      source: data.source.present ? data.source.value : this.source,
+      comicId: data.comicId.present ? data.comicId.value : this.comicId,
+      contentJson: data.contentJson.present
+          ? data.contentJson.value
+          : this.contentJson,
+      sequencesJson: data.sequencesJson.present
+          ? data.sequencesJson.value
+          : this.sequencesJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ComicSnapshotRecord(')
+          ..write('source: $source, ')
+          ..write('comicId: $comicId, ')
+          ..write('contentJson: $contentJson, ')
+          ..write('sequencesJson: $sequencesJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(source, comicId, contentJson, sequencesJson);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ComicSnapshotRecord &&
+          other.source == this.source &&
+          other.comicId == this.comicId &&
+          other.contentJson == this.contentJson &&
+          other.sequencesJson == this.sequencesJson);
+}
+
+class ComicSnapshotsCompanion extends UpdateCompanion<ComicSnapshotRecord> {
+  final Value<String> source;
+  final Value<String> comicId;
+  final Value<String> contentJson;
+  final Value<String> sequencesJson;
+  final Value<int> rowid;
+  const ComicSnapshotsCompanion({
+    this.source = const Value.absent(),
+    this.comicId = const Value.absent(),
+    this.contentJson = const Value.absent(),
+    this.sequencesJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ComicSnapshotsCompanion.insert({
+    required String source,
+    required String comicId,
+    required String contentJson,
+    required String sequencesJson,
+    this.rowid = const Value.absent(),
+  }) : source = Value(source),
+       comicId = Value(comicId),
+       contentJson = Value(contentJson),
+       sequencesJson = Value(sequencesJson);
+  static Insertable<ComicSnapshotRecord> custom({
+    Expression<String>? source,
+    Expression<String>? comicId,
+    Expression<String>? contentJson,
+    Expression<String>? sequencesJson,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (source != null) 'source': source,
+      if (comicId != null) 'comic_id': comicId,
+      if (contentJson != null) 'content_json': contentJson,
+      if (sequencesJson != null) 'sequences_json': sequencesJson,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ComicSnapshotsCompanion copyWith({
+    Value<String>? source,
+    Value<String>? comicId,
+    Value<String>? contentJson,
+    Value<String>? sequencesJson,
+    Value<int>? rowid,
+  }) {
+    return ComicSnapshotsCompanion(
+      source: source ?? this.source,
+      comicId: comicId ?? this.comicId,
+      contentJson: contentJson ?? this.contentJson,
+      sequencesJson: sequencesJson ?? this.sequencesJson,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (comicId.present) {
+      map['comic_id'] = Variable<String>(comicId.value);
+    }
+    if (contentJson.present) {
+      map['content_json'] = Variable<String>(contentJson.value);
+    }
+    if (sequencesJson.present) {
+      map['sequences_json'] = Variable<String>(sequencesJson.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ComicSnapshotsCompanion(')
+          ..write('source: $source, ')
+          ..write('comicId: $comicId, ')
+          ..write('contentJson: $contentJson, ')
+          ..write('sequencesJson: $sequencesJson, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SourceDisplaysTable extends SourceDisplays
+    with TableInfo<$SourceDisplaysTable, SourceDisplayRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SourceDisplaysTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _declarationJsonMeta = const VerificationMeta(
+    'declarationJson',
+  );
+  @override
+  late final GeneratedColumn<String> declarationJson = GeneratedColumn<String>(
+    'declaration_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [source, declarationJson];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'source_displays';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SourceDisplayRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('declaration_json')) {
+      context.handle(
+        _declarationJsonMeta,
+        declarationJson.isAcceptableOrUnknown(
+          data['declaration_json']!,
+          _declarationJsonMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_declarationJsonMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {source};
+  @override
+  SourceDisplayRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SourceDisplayRecord(
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      declarationJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}declaration_json'],
+      )!,
+    );
+  }
+
+  @override
+  $SourceDisplaysTable createAlias(String alias) {
+    return $SourceDisplaysTable(attachedDatabase, alias);
+  }
+}
+
+class SourceDisplayRecord extends DataClass
+    implements Insertable<SourceDisplayRecord> {
+  final String source;
+  final String declarationJson;
+  const SourceDisplayRecord({
+    required this.source,
+    required this.declarationJson,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['source'] = Variable<String>(source);
+    map['declaration_json'] = Variable<String>(declarationJson);
+    return map;
+  }
+
+  SourceDisplaysCompanion toCompanion(bool nullToAbsent) {
+    return SourceDisplaysCompanion(
+      source: Value(source),
+      declarationJson: Value(declarationJson),
+    );
+  }
+
+  factory SourceDisplayRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SourceDisplayRecord(
+      source: serializer.fromJson<String>(json['source']),
+      declarationJson: serializer.fromJson<String>(json['declarationJson']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'source': serializer.toJson<String>(source),
+      'declarationJson': serializer.toJson<String>(declarationJson),
+    };
+  }
+
+  SourceDisplayRecord copyWith({String? source, String? declarationJson}) =>
+      SourceDisplayRecord(
+        source: source ?? this.source,
+        declarationJson: declarationJson ?? this.declarationJson,
+      );
+  SourceDisplayRecord copyWithCompanion(SourceDisplaysCompanion data) {
+    return SourceDisplayRecord(
+      source: data.source.present ? data.source.value : this.source,
+      declarationJson: data.declarationJson.present
+          ? data.declarationJson.value
+          : this.declarationJson,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SourceDisplayRecord(')
+          ..write('source: $source, ')
+          ..write('declarationJson: $declarationJson')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(source, declarationJson);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SourceDisplayRecord &&
+          other.source == this.source &&
+          other.declarationJson == this.declarationJson);
+}
+
+class SourceDisplaysCompanion extends UpdateCompanion<SourceDisplayRecord> {
+  final Value<String> source;
+  final Value<String> declarationJson;
+  final Value<int> rowid;
+  const SourceDisplaysCompanion({
+    this.source = const Value.absent(),
+    this.declarationJson = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SourceDisplaysCompanion.insert({
+    required String source,
+    required String declarationJson,
+    this.rowid = const Value.absent(),
+  }) : source = Value(source),
+       declarationJson = Value(declarationJson);
+  static Insertable<SourceDisplayRecord> custom({
+    Expression<String>? source,
+    Expression<String>? declarationJson,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (source != null) 'source': source,
+      if (declarationJson != null) 'declaration_json': declarationJson,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SourceDisplaysCompanion copyWith({
+    Value<String>? source,
+    Value<String>? declarationJson,
+    Value<int>? rowid,
+  }) {
+    return SourceDisplaysCompanion(
+      source: source ?? this.source,
+      declarationJson: declarationJson ?? this.declarationJson,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (declarationJson.present) {
+      map['declaration_json'] = Variable<String>(declarationJson.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SourceDisplaysCompanion(')
+          ..write('source: $source, ')
+          ..write('declarationJson: $declarationJson, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $LocalComicsTable extends LocalComics
     with TableInfo<$LocalComicsTable, LocalComic> {
   @override
@@ -4591,6 +5145,8 @@ class DownloadedChaptersCompanion
 
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
+  late final $ComicSnapshotsTable comicSnapshots = $ComicSnapshotsTable(this);
+  late final $SourceDisplaysTable sourceDisplays = $SourceDisplaysTable(this);
   late final $LocalComicsTable localComics = $LocalComicsTable(this);
   late final $ReadingHistoryTable readingHistory = $ReadingHistoryTable(this);
   late final $ReadLaterComicsTable readLaterComics = $ReadLaterComicsTable(
@@ -4615,6 +5171,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
+    comicSnapshots,
+    sourceDisplays,
     localComics,
     readingHistory,
     readLaterComics,

@@ -37,6 +37,13 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
   Widget build(BuildContext context) => ComicFilterBuilder(builder: _buildPage);
 
   Widget _buildPage(BuildContext context, SearchFilterPreferences settings) {
+    bool hides(ComicSummary comic) => settings.hides(
+      comic,
+      display: ref
+          .read(sourceCatalogProvider)
+          ?.registry
+          .display(comic.sourceId),
+    );
     final provider = categoryListViewModelProvider(entry);
     final view = ref.watch(provider);
     final state = view.pagination;
@@ -45,7 +52,7 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
     final page = state.current;
     final items =
         page?.items
-            .where((comic) => !_filterEnabled || !settings.hides(comic))
+            .where((comic) => !_filterEnabled || !hides(comic))
             .toList() ??
         <ComicSummary>[];
     final source = catalog.value?.entries
@@ -70,8 +77,7 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
                         groups: view.groups,
                         values: view.filters,
                         filterEnabled: _filterEnabled,
-                        matchCount:
-                            page?.items.where(settings.hides).length ?? 0,
+                        matchCount: page?.items.where(hides).length ?? 0,
                       );
                       if (mounted && values != null) {
                         setState(() => _filterEnabled = values.filterEnabled);
@@ -159,7 +165,7 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
                                   comic: comic,
                                 ),
                                 onOpen: () => openComicDetail(context, comic),
-                                useSourceMetadata: true,
+                                scene: ComicListScene.source,
                               ),
                           ],
                         ),

@@ -1,15 +1,16 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:oho/app/providers.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/history.dart';
 import 'package:oho/ui/comic_detail/view_model.dart';
 import 'package:oho/ui/core/comics/chapter_groups.dart';
 import 'package:oho/ui/core/comics/cover.dart';
-import 'package:oho/ui/core/comics/caption.dart';
+import 'package:oho/ui/core/comics/projection.dart';
 import 'package:oho/ui/core/comics/rating.dart';
 import 'package:oho/ui/core/comics/tags.dart';
 
-class ComicDetailHeader extends StatefulWidget {
+class ComicDetailHeader extends ConsumerStatefulWidget {
   const ComicDetailHeader({
     super.key,
     required this.controller,
@@ -54,10 +55,10 @@ class ComicDetailHeader extends StatefulWidget {
   final VoidCallback onRead;
   final VoidCallback onReadFromBeginning;
   @override
-  State<ComicDetailHeader> createState() => _ComicDetailHeaderState();
+  ConsumerState<ComicDetailHeader> createState() => _ComicDetailHeaderState();
 }
 
-class _ComicDetailHeaderState extends State<ComicDetailHeader>
+class _ComicDetailHeaderState extends ConsumerState<ComicDetailHeader>
     with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
@@ -73,11 +74,32 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    final sources = ref.watch(sourceCatalogProvider)?.registry;
+    final translation = ref.watch(tagTranslationProvider);
+    return ListenableBuilder(
+      listenable: Listenable.merge([sources, translation]),
+      builder: (context, _) => _build(context),
+    );
+  }
+
+  Widget _build(BuildContext context) {
+    final sources = ref.read(sourceCatalogProvider)?.registry;
+    final translation = ref.read(tagTranslationProvider);
     final details = widget.controller.details;
     final summary = details.summary;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final groups = summary.tagGroups;
+    final projection = projectComic(
+      summary,
+      sources,
+      label: (item) =>
+          translation?.label(
+            item.toComicTag(),
+            tagSystem: sources?.tagSystem(summary.sourceId),
+          ) ??
+          item.text!,
+    );
+    final groups = projection.detail;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
@@ -111,7 +133,6 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    ComicCaption(comic: summary, showRating: false),
                     const SizedBox(height: 8),
                     Text(
                       summary.sourceId,
@@ -181,8 +202,7 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
                   child: FilledButton.icon(
                     onPressed:
                         widget.controller.loadingDetails ||
-                            widget.controller.detailError != null ||
-                            widget.controller.details.offline
+                            widget.controller.detailError != null
                         ? null
                         : widget.onDownload,
                     icon: const Icon(Icons.download_outlined),
@@ -229,44 +249,31 @@ class _ComicDetailHeaderState extends State<ComicDetailHeader>
               ),
             ),
           ],
-          if (details.offline)
-            ListTile(
-              leading: const Icon(Icons.offline_pin_outlined),
-              trailing: IconButton(
-                tooltip: '重试在线加载',
-                onPressed: widget.controller.refresh,
-                icon: const Icon(Icons.refresh),
-              ),
-            ),
-
           if (details.description?.trim().isNotEmpty == true) ...[
             _sectionHeading('简介'),
             _description(details.description!),
           ],
-          if (summary.rating != null ||
-              groups.isNotEmpty ||
-              details.status?.isNotEmpty == true) ...[
+          if (groups.isNotEmpty || details.status?.isNotEmpty == true) ...[
             _sectionHeading('信息'),
-            if (summary.rating case final rating?)
+            for (final (index, group) in groups.indexed)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: ComicRatingStars(rating: rating),
-              ),
-            for (final (index, entry) in groups.entries.indexed)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: ComicTags(
-                  comic: ComicSummary(
-                    sourceId: summary.sourceId,
-                    id: summary.id,
-                    title: summary.title,
-                    tags: entry.value,
-                  ),
-                  compact: false,
-                  includeMetadata: true,
-                  colorIndex: index,
-                  groupLabel: entry.key,
-                ),
+                child: group.type == 'rating'
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(group.label),
+                          for (final item in group.items)
+                            ComicRatingStars(rating: item.rating!),
+                        ],
+                      )
+                    : ComicTags(
+                        comic: summary,
+                        items: group.items,
+                        compact: false,
+                        colorIndex: index,
+                        groupLabel: group.label,
+                      ),
               ),
             if (details.status?.isNotEmpty == true)
               TagPill(text: details.status!, index: groups.length),

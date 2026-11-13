@@ -5,12 +5,13 @@ import 'package:oho/data/services/sources/runtime/jsf.dart';
 
 const _script = r'''
 defineSource({
+  display: {fields: {}, list: {}, detail: [], capabilities: {getComic: []}},
   readingMode: 'gallery',
   getGallery() { return {title: 'Test', pages: [{id: '1'}]}; },
   resolveImage() { return {url: 'https://example.org/1.jpg'}; },
   async getComic() {
     const bytes = await oho.crypto.encode('fixture');
-    return {id: '1', title: check(bytes)};
+    return {id: '1', title: check(bytes), fields: {}};
   },
   async transformImage({bytes, context}) {
     if (context.operation === 'nested') {
@@ -191,7 +192,11 @@ void main() {
     });
     addTearDown(runtime.close);
     for (var i = 0; i < 3; i++) {
-      expect(await runtime.invoke('getComic', {}), {'id': '1', 'title': 'ok'});
+      expect(await runtime.invoke('getComic', {}), {
+        'id': '1',
+        'title': 'ok',
+        'fields': <String, Object?>{},
+      });
     }
   });
 }

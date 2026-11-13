@@ -1,6 +1,7 @@
 import 'package:oho/domain/pagination.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_constraints.dart';
+import 'package:oho/domain/source_display.dart';
 
 const sourceMethods = {
   'getHome',
@@ -40,6 +41,7 @@ void validateSourceResult(
   String method,
   Object? result, {
   String pagination = 'page',
+  SourceDisplay? display,
 }) {
   if (!{'page', 'cursor'}.contains(pagination)) {
     throw const SourceException('invalidData', 'Invalid pagination mode');
@@ -72,12 +74,12 @@ void validateSourceResult(
       );
     }
   }
-  void comic(Object? value) {
+  void comic(Object? value, {bool related = false}) {
     final item = sourceObject(value, 'comic');
     sourceString(item['id'], 'comic.id');
     sourceString(item['title'], 'comic.title');
     if (item['coverUrl'] != null) validateSourceUrl(item['coverUrl']);
-    for (final key in ['description', 'status', 'subtitle']) {
+    for (final key in ['description', 'status']) {
       if (item[key] != null && item[key] is! String) {
         throw SourceException(
           'invalidData',
@@ -85,31 +87,36 @@ void validateSourceResult(
         );
       }
     }
-    validateComicMetadata(item);
-    if (item['tags'] != null) {
-      for (final tag in sourceList(item['tags'], 'tags')) {
-        final data = sourceObject(tag, 'tag');
-        sourceString(data['kind'], 'tag.kind');
-        sourceString(data['name'], 'tag.name');
-        if (data.containsKey('group')) sourceString(data['group'], 'tag.group');
-        if (data['translation'] != null) {
-          final identity = sourceObject(data['translation'], 'tag.translation');
-          sourceString(identity['namespace'], 'translation.namespace');
-          sourceString(identity['name'], 'translation.name');
-        }
-        if (data['searchQuery'] != null) {
-          sourceString(data['searchQuery'], 'tag.searchQuery');
-        }
-        if (data['listTarget'] != null) {
-          _jsonValue(sourceObject(data['listTarget'], 'tag.listTarget'));
-        }
-        if ((data['searchQuery'] != null && data['listTarget'] != null) ||
-            (data['kind'] == 'metadata' &&
-                (data['searchQuery'] != null || data['listTarget'] != null))) {
-          throw const SourceException('invalidData', 'Invalid tag navigation');
-        }
-      }
+    const removed = {
+      'subtitle',
+      'tags',
+      'footer',
+      'badge',
+      'rating',
+      'listSubtitleTagGroups',
+      'listHiddenTagGroups',
+    };
+    if (item.keys.any(removed.contains)) {
+      throw const SourceException(
+        'invalidData',
+        'Legacy display properties are not supported',
+      );
     }
+    if (item.containsKey('observed') && item['observed'] is! bool) {
+      throw const SourceException('invalidData', 'observed must be boolean');
+    }
+    validateComicMetadata(item);
+    if (display == null) {
+      throw const SourceException(
+        'invalidData',
+        'Comic results require a display declaration',
+      );
+    }
+    display.validateFields(
+      sourceObject(item['fields'], 'comic.fields'),
+      method: method,
+      related: related,
+    );
   }
 
   switch (method) {
@@ -254,7 +261,7 @@ void validateSourceResult(
       final related = (result as Map)['related'];
       if (related != null) {
         for (final value in sourceList(related, 'related')) {
-          comic(value);
+          comic(value, related: true);
         }
       }
     case 'search' || 'getList' || 'getChapters':
@@ -374,6 +381,26 @@ void validateSourceResult(
 
 void validateSourceDescription(Map<String, Object?> description) {
   final methods = sourceList(description['methods'], 'methods');
+  final display = SourceDisplay.fromJson(
+    sourceObject(description['display'], 'display'),
+  );
+  final hooks = methods.where(comicReturningMethods.contains).toSet();
+  if (display.capabilities.length != hooks.length ||
+      !hooks.containsAll(display.capabilities.keys)) {
+    throw const SourceException(
+      'invalidPlugin',
+      'Display capabilities must match implemented comic hooks',
+    );
+  }
+  for (final field in display.fields.values) {
+    if ((field.action == 'search' && !methods.contains('search')) ||
+        (field.action == 'list' && !methods.contains('getList'))) {
+      throw const SourceException(
+        'invalidPlugin',
+        'Display action requires its hook',
+      );
+    }
+  }
   final readingMode = description['readingMode'] ?? 'chapters';
   if (methods.contains('getChapters') != methods.contains('getChapter')) {
     throw const SourceException(
