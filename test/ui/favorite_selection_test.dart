@@ -80,6 +80,7 @@ class _Instance implements SourceInstance {
   Completer<void>? readGate;
   Completer<void>? writeGate;
   int reads = 0;
+  int folderReads = 0;
 
   @override
   SourceManifest get manifest => const SourceManifest({'id': 'site'});
@@ -103,6 +104,7 @@ class _Instance implements SourceInstance {
   ]) async {
     switch (method) {
       case 'getFavoriteFolders':
+        folderReads++;
         if (foldersFail) {
           throw const SourceException(
             'invalidData',
@@ -168,6 +170,7 @@ class _Instance implements SourceInstance {
 }
 
 Future<void> _ready(FavoriteEditingViewModel model) async {
+  await model.loadNetwork();
   while (model.networkLoading) {
     await Future<void>.delayed(Duration.zero);
   }
@@ -199,7 +202,12 @@ void main() {
     return value;
   }
 
-  Future<void> mount(WidgetTester tester, {bool removal = false}) async {
+  Future<void> mount(
+    WidgetTester tester, {
+    bool removal = false,
+    bool network = true,
+    bool supported = true,
+  }) async {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
@@ -220,7 +228,7 @@ void main() {
                   } else {
                     await openAddToFavorites(context, local, [
                       _one,
-                    ], sources: sources);
+                    ], sources: supported ? sources : null);
                   }
                 },
                 child: const Text('Open'),
@@ -233,7 +241,85 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
+    if (network && !removal && supported) {
+      await tester.tap(find.text('网络'));
+      await tester.pump();
+    }
   }
+
+  testWidgets('defaults to local and saves without any network requests', (
+    tester,
+  ) async {
+    await mount(tester, network: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Local list'), findsOneWidget);
+    expect(find.text('Network a'), findsNothing);
+    expect(remote.folderReads, 0);
+    expect(remote.reads, 0);
+    await tester.tap(find.text('Local list'));
+    await tester.pump();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(local.saved, {1});
+    expect(remote.folderReads, 0);
+    expect(remote.reads, 0);
+    expect(remote.writes, isEmpty);
+  });
+
+  testWidgets('switches preserve drafts and reuse network state until closed', (
+    tester,
+  ) async {
+    await mount(tester, network: false);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Local list'));
+    await tester.tap(find.text('网络'));
+    await tester.pumpAndSettle();
+    expect(remote.folderReads, 1);
+    expect(remote.reads, 1);
+    await tester.tap(find.text('Network b'));
+    await tester.tap(find.text('本地'));
+    await tester.pumpAndSettle();
+    expect(_checkbox(tester, 'Local list').value, true);
+    await tester.tap(find.text('网络'));
+    await tester.pumpAndSettle();
+    expect(_checkbox(tester, 'Network b').value, true);
+    expect(remote.folderReads, 1);
+    expect(remote.reads, 1);
+    expect(remote.writes, isEmpty);
+    await tester.tap(find.text('本地'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(local.saved, {1});
+    expect(remote.writes, [
+      [
+        'setFavorite',
+        'b',
+        ['one'],
+      ],
+    ]);
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Local list'), findsOneWidget);
+    expect(find.text('Network b'), findsNothing);
+    expect(remote.folderReads, 1);
+    expect(remote.reads, 1);
+    await tester.tap(find.text('网络'));
+    await tester.pumpAndSettle();
+    expect(remote.folderReads, 2);
+    expect(remote.reads, 2);
+  });
+
+  testWidgets('hides the selector when network favorites are unsupported', (
+    tester,
+  ) async {
+    await mount(tester, supported: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(SegmentedButton<bool>), findsNothing);
+    expect(find.text('Local list'), findsOneWidget);
+    expect(remote.folderReads, 0);
+    expect(remote.reads, 0);
+  });
 
   testWidgets(
     'loads before showing network checkboxes and matches local layout',
@@ -243,15 +329,15 @@ void main() {
       await mount(tester);
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       expect(find.text('Network a'), findsNothing);
-      expect(find.text('Local list'), findsOneWidget);
+      expect(find.text('Local list'), findsNothing);
       remote.readGate!.complete();
       await tester.pumpAndSettle();
       expect(_checkbox(tester, 'Network a').value, true);
       expect(_checkbox(tester, 'Network b').value, false);
-      expect(
-        _checkbox(tester, 'Network a').controlAffinity,
-        _checkbox(tester, 'Local list').controlAffinity,
-      );
+      final affinity = _checkbox(tester, 'Network a').controlAffinity;
+      await tester.tap(find.text('本地'));
+      await tester.pumpAndSettle();
+      expect(_checkbox(tester, 'Local list').controlAffinity, affinity);
       expect(find.textContaining('每册'), findsNothing);
       expect(find.textContaining('核对'), findsNothing);
       expect(find.byIcon(Icons.refresh), findsNothing);
@@ -325,6 +411,8 @@ void main() {
     expect(find.textContaining('无法加载网络收藏'), findsOneWidget);
     expect(find.textContaining('Long internal read error'), findsOneWidget);
     expect(find.text('Network a'), findsNothing);
+    await tester.tap(find.text('本地'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Local list'));
     await tester.pump();
     await tester.tap(find.text('保存'));
@@ -509,7 +597,11 @@ void main() {
     remote.failWrites.add('one');
     await mount(tester);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('本地'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Local list'));
+    await tester.tap(find.text('网络'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Network a'));
     await tester.pump();
     await tester.tap(find.text('保存'));
@@ -521,6 +613,9 @@ void main() {
     expect(local.saved, {1});
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
+    expect(remote.reads, 1);
+    await tester.tap(find.text('网络'));
+    await tester.pumpAndSettle();
     expect(_checkbox(tester, 'Network a').value, false);
     expect(remote.reads, 2);
     expect(remote.writes, hasLength(1));
@@ -530,7 +625,7 @@ void main() {
     tester,
   ) async {
     local.fail = true;
-    await mount(tester);
+    await mount(tester, network: false);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Local list'));
     await tester.pump();
@@ -707,6 +802,8 @@ void main() {
   testWidgets('local saving does not wait for network loading', (tester) async {
     remote.readGate = Completer<void>();
     await mount(tester);
+    await tester.tap(find.text('本地'));
+    await tester.pump();
     await tester.tap(find.text('Local list'));
     await tester.pump();
     await tester.tap(find.text('保存'));

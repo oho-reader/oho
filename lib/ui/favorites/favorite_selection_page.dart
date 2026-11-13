@@ -70,6 +70,7 @@ class FavoriteSelectionPage extends StatefulWidget {
 }
 
 class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
+  bool _networkSelected = false;
   late var _stream = widget.store.watch();
   late final _viewModel = FavoriteEditingViewModel(
     widget.store,
@@ -129,7 +130,6 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
       );
 
   List<Widget> _networkSection() => [
-    const Divider(),
     if (_viewModel.network?.canCreate == true)
       _sectionHeader(
         '网络收藏',
@@ -198,32 +198,55 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
                 : null,
             child: Column(
               children: [
+                if (_viewModel.networkSource != null)
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('本地')),
+                        ButtonSegment(value: true, label: Text('网络')),
+                      ],
+                      selected: {_networkSelected},
+                      onSelectionChanged: _viewModel.saving
+                          ? null
+                          : (values) async {
+                              setState(() => _networkSelected = values.single);
+                              if (_networkSelected &&
+                                  !_viewModel.networkReady &&
+                                  _viewModel.networkError == null) {
+                                await _viewModel.loadNetwork();
+                              }
+                            },
+                    ),
+                  ),
                 Expanded(
                   child: ListView(
                     children: [
-                      _sectionHeader(
-                        '本地收藏',
-                        '新建列表',
-                        _viewModel.saving ? null : _create,
-                      ),
-                      if (snapshot.hasData)
-                        for (final list in lists)
-                          CheckboxListTile(
-                            controlAffinity: ListTileControlAffinity.trailing,
-                            title: Text(list.name),
-                            value: selected.contains(list.id),
-                            onChanged: _viewModel.saving
-                                ? null
-                                : (value) => setState(() {
-                                    if (value == true) {
-                                      _viewModel.selected.add(list.id);
-                                    } else {
-                                      _viewModel.selected.remove(list.id);
-                                    }
-                                  }),
-                          ),
-                      if (_viewModel.networkSource != null)
-                        ..._networkSection(),
+                      if (_networkSelected)
+                        ..._networkSection()
+                      else ...[
+                        _sectionHeader(
+                          '本地收藏',
+                          '新建列表',
+                          _viewModel.saving ? null : _create,
+                        ),
+                        if (snapshot.hasData)
+                          for (final list in lists)
+                            CheckboxListTile(
+                              controlAffinity: ListTileControlAffinity.trailing,
+                              title: Text(list.name),
+                              value: selected.contains(list.id),
+                              onChanged: _viewModel.saving
+                                  ? null
+                                  : (value) => setState(() {
+                                      if (value == true) {
+                                        _viewModel.selected.add(list.id);
+                                      } else {
+                                        _viewModel.selected.remove(list.id);
+                                      }
+                                    }),
+                            ),
+                      ],
                     ],
                   ),
                 ),

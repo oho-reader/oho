@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:oho/data/repositories/favorites_repository.dart';
 import 'package:oho/data/repositories/source_favorites_repository.dart';
@@ -9,9 +7,7 @@ import 'package:oho/domain/source.dart';
 
 class FavoriteEditingViewModel extends ChangeNotifier {
   FavoriteEditingViewModel(this.store, this.items, this.sources, this.editing)
-    : networkSource = _source(items, sources) {
-    if (networkSource != null) unawaited(loadNetwork());
-  }
+    : networkSource = _source(items, sources);
   final FavoritesRepository store;
   final List<FavoriteItem> items;
   final SourceRepository? sources;
@@ -142,7 +138,7 @@ class FavoriteEditingViewModel extends ChangeNotifier {
           : _networkEdits.isNotEmpty);
 
   Future<void> loadNetwork() async {
-    if (networkLoading || saving || _disposed) return;
+    if (networkSource == null || networkLoading || saving || _disposed) return;
     _mutate(() {
       networkLoading = true;
       networkReady = false;
