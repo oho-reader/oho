@@ -44,6 +44,11 @@ class ReadingProgressWriter {
           await _save(position);
           _failed = false;
         } catch (error) {
+          // Retry only the latest position on a later flush, never stale writes
+          // or an unbounded background retry loop.
+          if (identical(position, _lastPosition)) {
+            _pendingPosition ??= position;
+          }
           if (!_failed) {
             _failed = true;
             _onError?.call(error);

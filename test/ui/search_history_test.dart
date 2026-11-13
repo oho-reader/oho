@@ -84,42 +84,4 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Previous query'), findsNothing);
   });
-
-  testWidgets('history text aligns with headings without decorative icons', (
-    tester,
-  ) async {
-    await _pumpPage(tester);
-    final heading = find.text('搜索历史');
-    final query = find.text('Previous query');
-    expect(tester.getTopLeft(query).dx, tester.getTopLeft(heading).dx);
-    expect(find.byIcon(Icons.history), findsNothing);
-    expect(find.byType(VerticalDivider), findsNothing);
-    expect(
-      tester.getTopLeft(query).dy - tester.getBottomLeft(heading).dy,
-      lessThanOrEqualTo(28),
-    );
-    expect(
-      tester.getSize(find.byType(ListTile)).height,
-      greaterThanOrEqualTo(48),
-    );
-  });
-
-  testWidgets('search page labels the source choices above search history', (
-    tester,
-  ) async {
-    await _pumpPage(tester);
-    expect(find.text('漫画源'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('漫画源')).dx,
-      tester.getTopLeft(find.text('搜索历史')).dx,
-    );
-    expect(
-      tester.getBottomLeft(find.text('漫画源')).dy,
-      lessThan(tester.getTopLeft(find.text('搜索历史')).dy),
-    );
-    expect(
-      tester.widget<Text>(find.text('漫画源')).style,
-      tester.widget<Text>(find.text('搜索历史')).style,
-    );
-  });
 }

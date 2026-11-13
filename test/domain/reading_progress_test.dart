@@ -56,6 +56,51 @@ void main() {
   });
 
   test(
+    'flush retries the latest failed position without another report',
+    () async {
+      var fail = true;
+      final saved = <int>[];
+      final writer = ReadingProgressWriter(
+        save: (position) async {
+          if (fail) throw StateError('storage unavailable');
+          saved.add(position.pageIndex);
+        },
+      );
+      writer.report(_position(4));
+      await writer.flush();
+      expect(saved, isEmpty);
+      fail = false;
+      await writer.flush();
+      await writer.flush();
+      expect(saved, [4]);
+    },
+  );
+
+  test('a late failure cannot overwrite a newer position', () async {
+    final started = Completer<void>();
+    final firstSave = Completer<void>();
+    final attempts = <int>[];
+    final writer = ReadingProgressWriter(
+      save: (position) async {
+        attempts.add(position.pageIndex);
+        if (position.pageIndex == 0) {
+          started.complete();
+          await firstSave.future;
+          throw StateError('late storage failure');
+        }
+      },
+    );
+    writer.report(_position(0));
+    await started.future;
+    writer.report(_position(1));
+    final flushed = writer.flush();
+    firstSave.complete();
+    await flushed;
+    await writer.flush();
+    expect(attempts, [0, 1]);
+  });
+
+  test(
     'failures are suppressed per streak and successful saves reset it',
     () async {
       var fail = true;
@@ -74,7 +119,7 @@ void main() {
       await writer.flush();
       expect(errors, hasLength(1));
       await writer.flush();
-      expect(saved, [0, 1]);
+      expect(saved, [0, 1, 1]);
       fail = false;
       writer.report(_position(2));
       await writer.flush();
@@ -82,7 +127,7 @@ void main() {
       writer.report(_position(3));
       await writer.flush();
       expect(errors, hasLength(2));
-      expect(saved, [0, 1, 2, 3]);
+      expect(saved, [0, 1, 1, 2, 3]);
     },
   );
 }

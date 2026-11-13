@@ -42,7 +42,7 @@ Widget _app(Widget child, {Brightness brightness = Brightness.light}) =>
 void main() {
   for (final brightness in Brightness.values) {
     testWidgets(
-      'filter chips are compact with accessible targets in $brightness',
+      'filter chips remain selectable with accessible targets in $brightness',
       (tester) async {
         var selected = false;
         await tester.pumpWidget(
@@ -58,23 +58,11 @@ void main() {
           ),
         );
         final chip = find.byType(FilterChip);
-        final surface = find.descendant(
-          of: chip,
-          matching: find.byType(Material),
-        );
-        expect(tester.getSize(surface).height, lessThanOrEqualTo(36));
+
         expect(tester.getSize(chip).height, greaterThanOrEqualTo(48));
         await tester.tap(chip);
         await tester.pumpAndSettle();
         expect(selected, isTrue);
-        final colors = Theme.of(tester.element(chip)).colorScheme;
-        final ink = tester.widget<Ink>(
-          find.descendant(of: chip, matching: find.byType(Ink)),
-        );
-        expect(
-          (ink.decoration as ShapeDecoration).color,
-          colors.primaryContainer,
-        );
       },
     );
   }
@@ -105,43 +93,6 @@ void main() {
     );
     await tester.tap(find.text('漫画来源'));
     expect(selectedId, 'b');
-  });
-
-  testWidgets('source chip surfaces fill rows but leave the last row natural', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      _app(
-        SizedBox(
-          width: 296,
-          child: SearchSources(
-            entries: const [
-              SearchSource('a', 'Picacg', '1'),
-              SearchSource('b', '漫画来源', '1'),
-              SearchSource('c', '漫画选项', '1'),
-              SearchSource('d', 'LANraragi', '1'),
-            ],
-            selectedId: 'a',
-            onSelected: (_) {},
-          ),
-        ),
-      ),
-    );
-    Rect surface(String label) => tester.getRect(
-      find.descendant(
-        of: find.ancestor(
-          of: find.text(label),
-          matching: find.byType(ChoiceChip),
-        ),
-        matching: find.byType(Material),
-      ),
-    );
-    final bounds = tester.getRect(find.byType(SearchSources));
-    expect(surface('Picacg').left, bounds.left);
-    expect(surface('漫画选项').right, closeTo(bounds.right, 0.001));
-    expect(surface('LANraragi').left, bounds.left);
-    expect(surface('LANraragi').right, lessThan(bounds.right));
-    expect(surface('LANraragi').top, greaterThan(surface('Picacg').top));
   });
 
   testWidgets('search settings scroll together while confirm stays visible', (

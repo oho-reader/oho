@@ -183,7 +183,7 @@ void main() {
 
     final warning = await model.restore(backup, replace: true);
 
-    expect(warning, contains('数据已恢复，但部分设置刷新失败，请重启应用'));
+    expect(warning, contains('数据已恢复，但部分状态刷新失败，请重启应用'));
     expect(warning, contains('Settings storage unavailable'));
     expect(theme.mode, ThemeAppearance.dark);
     expect(

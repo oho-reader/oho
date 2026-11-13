@@ -9,23 +9,15 @@ import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/stores/downloads_store.dart';
-import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
 
+import '../../helpers/memory_preferences.dart';
+
 const _a = ComicSummary(sourceId: 'site', id: 'a', title: 'A');
 const _b = ComicSummary(sourceId: 'site', id: 'b', title: 'B');
 const _c = ComicSummary(sourceId: 'site', id: 'c', title: 'C');
-
-class _Preferences implements PreferencesStore {
-  @override
-  Future<bool?> getBool(String key) async => false;
-  @override
-  Future<String?> getString(String key) async => null;
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
 
 class _Chapter implements ChapterContent {
   _Chapter(this.read);
@@ -74,9 +66,10 @@ void main() {
   late DownloadsStore store;
   late _Sources sources;
   late DownloadRepository repository;
+  late MemoryPreferences preferences;
 
   DownloadRepository createRepository() => DownloadRepository(
-    DownloadQueue(store, preferences: _Preferences()),
+    DownloadQueue(store, preferences: preferences),
     directory,
     sources: sources,
     validateImage: (_) async {},
@@ -87,6 +80,8 @@ void main() {
     database = AppDatabase.withExecutor(NativeDatabase.memory());
     store = DownloadsStore(database);
     sources = _Sources();
+    preferences = MemoryPreferences();
+    await preferences.setBool(DownloadQueue.wifiKey, false);
     repository = createRepository();
     await repository.initialize(monitorNetwork: false);
   });

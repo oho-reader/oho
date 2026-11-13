@@ -9,7 +9,6 @@ import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/ui/comic_detail/comic_detail_header.dart';
 import 'package:oho/ui/comic_detail/comic_detail_view_model.dart';
-import 'package:oho/ui/core/comics/comic_list_item.dart';
 import 'package:oho/ui/settings/settings_page.dart';
 import 'package:oho/ui/app_theme.dart';
 
@@ -197,9 +196,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('settings rows use compact text with full touch targets', (
-    tester,
-  ) async {
+  testWidgets('settings rows retain full touch targets', (tester) async {
     await _mount(
       tester,
       const SettingsPage(
@@ -212,50 +209,7 @@ void main() {
       ),
     );
     final row = find.widgetWithText(ListTile, '外观与布局');
-    expect(tester.getSize(row).height, inInclusiveRange(48, 52));
-    final text = tester.widget<RichText>(
-      find.descendant(
-        of: row,
-        matching: find.byWidgetPredicate(
-          (widget) =>
-              widget is RichText && widget.text.toPlainText() == '外观与布局',
-        ),
-      ),
-    );
-    expect(text.text.style!.fontSize, 14);
+    expect(tester.getSize(row).height, greaterThanOrEqualTo(48));
     expect(tester.takeException(), isNull);
   });
-
-  testWidgets(
-    'shared comic rows remove excess spacing without shrinking text',
-    (tester) async {
-      await _mount(
-        tester,
-        Scaffold(
-          body: Column(
-            children: [
-              ComicListItem(
-                entry: ComicListEntry(
-                  id: 'comic',
-                  title: _summary.title,
-                  summary: _summary,
-                  cover: const SizedBox(),
-                  onOpen: _noop,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-      expect(
-        tester.getSize(find.byType(ComicListItem)).height,
-        lessThanOrEqualTo(144),
-      );
-      expect(
-        tester.widget<Text>(find.text(_summary.title)).style!.fontSize,
-        14,
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
 }

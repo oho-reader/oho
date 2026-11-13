@@ -3,9 +3,9 @@ import 'dart:typed_data';
 import 'package:oho/data/repositories/backup_repository.dart';
 
 class BackupRestoreResult {
-  const BackupRestoreResult({this.settingsRefreshError});
+  const BackupRestoreResult({this.refreshErrors = const []});
 
-  final Object? settingsRefreshError;
+  final List<Object> refreshErrors;
 }
 
 /// Orders storage replacement and live-state refresh without owning resources.
@@ -39,17 +39,21 @@ class BackupCoordinator {
   }) async {
     await _waitForPendingSaves();
     await _repository.restore(backup, replace: replace);
-    await _restoreSourceDisplays();
-    if (!replace || backup.kind != BackupKind.app) {
-      return const BackupRestoreResult();
-    }
+    final errors = <Object>[];
     try {
-      await _reloadSettings();
-      return const BackupRestoreResult();
+      await _restoreSourceDisplays();
     } catch (error) {
-      return BackupRestoreResult(settingsRefreshError: error);
-    } finally {
-      _invalidateLazySettings();
+      errors.add(error);
     }
+    if (replace && backup.kind == BackupKind.app) {
+      try {
+        await _reloadSettings();
+      } catch (error) {
+        errors.add(error);
+      } finally {
+        _invalidateLazySettings();
+      }
+    }
+    return BackupRestoreResult(refreshErrors: List.unmodifiable(errors));
   }
 }

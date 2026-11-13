@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/data/services/sources/runtime/jsf.dart';
+import 'package:oho/domain/source.dart';
 
 const _script = r'''
 defineSource({
@@ -43,6 +45,78 @@ Uint8List _bytes([int length = 4 * 1024 * 1024]) => Uint8List(length)
   ..last = 239;
 
 void main() {
+  test(
+    'timeout terminates the runtime instead of accepting more work',
+    () async {
+      final host = Completer<Object?>();
+      final runtime = await JsfSourceRuntime.start(
+        _script,
+        (_, _) => host.future,
+        timeout: const Duration(seconds: 1),
+      );
+      addTearDown(() async {
+        host.complete(null);
+        await runtime.close();
+      });
+      await expectLater(
+        runtime.invoke('getComic', {}),
+        throwsA(
+          isA<SourceException>().having(
+            (error) => error.code,
+            'code',
+            'timeout',
+          ),
+        ),
+      );
+      await expectLater(
+        runtime.invoke('getGallery', {}),
+        throwsA(
+          isA<SourceException>().having(
+            (error) => error.code,
+            'code',
+            'runtimeClosed',
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'close settles active and queued image calls and is idempotent',
+    () async {
+      final entered = Completer<void>();
+      final host = Completer<Object?>();
+      final runtime = await JsfSourceRuntime.start(_script, (_, _) {
+        entered.complete();
+        return host.future;
+      });
+      addTearDown(() async {
+        host.complete(null);
+        await runtime.close();
+      });
+      final calls = [
+        for (var i = 0; i < 3; i++)
+          expectLater(
+            runtime.invoke('transformImage', {
+              'bytes': _bytes(),
+              'context': {'roundTrip': true},
+            }),
+            throwsA(
+              isA<SourceException>().having(
+                (error) => error.code,
+                'code',
+                anyOf('cancelled', 'runtimeClosed'),
+              ),
+            ),
+          ),
+      ];
+      await entered.future;
+      await runtime.close();
+      await Future.wait(calls);
+      await runtime.close();
+    },
+  );
+
   test(
     'large nested image bytes enter the bounded JS heap without JSON expansion',
     () async {

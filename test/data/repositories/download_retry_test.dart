@@ -9,25 +9,15 @@ import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/stores/downloads_store.dart';
-import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
 import 'package:oho/domain/source.dart';
 
+import '../../helpers/memory_preferences.dart';
+
 const _comic = ComicSummary(sourceId: 'site', id: 'comic', title: 'Comic');
 const _chapter = ChapterInfo(id: 'chapter', title: 'Chapter', order: 0);
-
-class _Preferences implements PreferencesStore {
-  @override
-  Future<bool?> getBool(String key) async => false;
-  @override
-  Future<String?> getString(String key) async => null;
-  @override
-  Future<void> setString(String key, String value) async {}
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
 
 class _Chapter implements ChapterContent {
   _Chapter(this.pageCount, this.read);
@@ -74,6 +64,7 @@ void main() {
   late AppDatabase database;
   late _Sources sources;
   late DownloadRepository repository;
+  late MemoryPreferences preferences;
   late List<Duration> delays;
   late List<Completer<void>> timers;
   late List<int> reads;
@@ -85,8 +76,10 @@ void main() {
     delays = [];
     timers = [];
     reads = [];
+    preferences = MemoryPreferences();
+    await preferences.setBool(DownloadQueue.wifiKey, false);
     repository = DownloadRepository(
-      DownloadQueue(DownloadsStore(database), preferences: _Preferences()),
+      DownloadQueue(DownloadsStore(database), preferences: preferences),
       directory,
       sources: sources,
       validateImage: (bytes) async {
@@ -206,7 +199,7 @@ void main() {
 
     await repository.close();
     repository = DownloadRepository(
-      DownloadQueue(DownloadsStore(database), preferences: _Preferences()),
+      DownloadQueue(DownloadsStore(database), preferences: preferences),
       directory,
       sources: sources,
     );

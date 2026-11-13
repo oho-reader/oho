@@ -56,7 +56,9 @@ class BackupViewModel extends Notifier<String?> {
             .read(backupCoordinatorProvider)
             .restore(backup, replace: replace);
         ref.invalidate(favoriteViewProvider);
-        final error = result.settingsRefreshError;
-        return error == null ? null : '数据已恢复，但部分设置刷新失败，请重启应用：$error';
+        final errors = result.refreshErrors;
+        return errors.isEmpty
+            ? null
+            : '数据已恢复，但部分状态刷新失败，请重启应用：${errors.join('; ')}';
       });
 }

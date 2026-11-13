@@ -392,6 +392,8 @@ class DownloadRepository implements Listenable {
     final task = _tasks.where((t) => t.id == id).firstOrNull;
     if (task == null || task.state == DownloadState.completed) return;
     await queue.removeTask(id);
+    _invalidate(task);
+    _changed();
     log?.record(
       LogLevel.info,
       'download',
@@ -399,10 +401,8 @@ class DownloadRepository implements Listenable {
       sourceId: task.content.comic.sourceId,
       reference: log?.reference(task.id),
     );
-    _invalidate(task);
     await _removeFiles(id);
     await _retainCovers();
-    _changed();
   });
   Future<void> cancelSource(String source) async {
     for (final id
@@ -441,8 +441,7 @@ class DownloadRepository implements Listenable {
       _revision(task) == revision &&
       task.state == DownloadState.downloading;
 
-  // A halted worker may retain a committed downloading state. Once the user
-  // releases the queue error, it is runnable again without rewriting it early.
+  // Descriptor preparation also marks tasks active before page work starts.
   bool _runnable(DownloadTask task) =>
       task.state == DownloadState.queued ||
       task.state == DownloadState.downloading;
@@ -470,7 +469,16 @@ class DownloadRepository implements Listenable {
                 error: error,
                 stack: stack,
               );
-              _error ??= '下载已停止，请手动继续：$error';
+              _error ??= error is DownloadPersistenceException
+                  ? '下载已停止，存储异常，请手动继续：${error.cause}'
+                  : '下载已停止，请手动继续：$error';
+              // Persistence is unavailable. Reflect the stopped worker in memory
+              // without pretending that this state was committed to storage.
+              for (final task in _tasks) {
+                if (task.state == DownloadState.downloading) {
+                  task.update(state: DownloadState.queued, error: _error);
+                }
+              }
               _changed();
             })
             .whenComplete(() {

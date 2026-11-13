@@ -1,130 +1,146 @@
 import 'dart:async';
-import 'dart:typed_data';
 
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/data/repositories/backup_coordinator.dart';
 import 'package:oho/data/repositories/backup_repository.dart';
+import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/backup_store.dart';
+import 'package:oho/data/stores/favorites_store.dart';
 
-class _Inspection implements BackupInspection {
-  _Inspection(this.kind);
-  @override
-  final BackupKind kind;
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Repository implements BackupRepository {
-  _Repository(this.events);
-  final List<String> events;
-  bool fail = false;
-  Set<String>? comicKeys;
-  Set<int>? listIds;
-  @override
-  Future<Uint8List> export(
-    BackupKind kind, {
-    Set<String>? comicKeys,
-    Set<int>? listIds,
-  }) async {
-    events.add('export');
-    this.comicKeys = comicKeys;
-    this.listIds = listIds;
-    return Uint8List.fromList([1, 2]);
-  }
-
-  @override
-  Future<void> restore(BackupInspection backup, {required bool replace}) async {
-    events.add('restore:$replace');
-    if (fail) throw StateError('restore failed');
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+import '../../helpers/memory_preferences.dart';
 
 void main() {
-  late List<String> events;
-  late _Repository repository;
+  late AppDatabase database;
+  late MemoryPreferences preferences;
+  late FavoritesStore favorites;
+  late BackupRepository repository;
+  late BackupInspection backup;
   late BackupCoordinator coordinator;
+  late List<String> events;
   Object? reloadError;
+  Object? displaysError;
   Completer<void>? saves;
 
-  setUp(() {
+  setUp(() async {
+    database = AppDatabase.withExecutor(NativeDatabase.memory());
+    addTearDown(database.close);
+    preferences = MemoryPreferences();
+    favorites = FavoritesStore(database);
+    repository = BackupRepository(BackupStore(database), preferences);
+    await favorites.createList('Saved');
+    await preferences.setBool('downloads.wifiOnly', true);
+    backup = await repository.inspect(
+      Stream.value(await repository.export(BackupKind.app)),
+    );
+    await favorites.createList('Unsaved');
+    await preferences.setBool('downloads.wifiOnly', false);
     events = [];
     reloadError = null;
+    displaysError = null;
     saves = null;
-    repository = _Repository(events);
     coordinator = BackupCoordinator(
       repository,
-      waitForPendingSaves: () async {
-        events.add('saves');
-        await saves?.future;
+      waitForPendingSaves: () async => await saves?.future,
+      restoreSourceDisplays: () async {
+        events.add('displays');
+        // Refresh must observe committed data, not run before replacement.
+        expect((await favorites.load()).lists.map((list) => list.name), [
+          'Saved',
+        ]);
+        if (displaysError != null) throw displaysError!;
       },
-      restoreSourceDisplays: () async => events.add('displays'),
       reloadSettings: () async {
         events.add('reload');
+        expect(await preferences.getBool('downloads.wifiOnly'), isTrue);
         if (reloadError != null) throw reloadError!;
       },
       invalidateLazySettings: () => events.add('invalidate'),
     );
   });
 
-  test('export waits for saves and forwards selections', () async {
-    saves = Completer();
-    final exported = coordinator.export(
-      BackupKind.favorites,
-      comicKeys: {'comic'},
-      listIds: {2},
-    );
-    await Future<void>.delayed(Duration.zero);
-    expect(events, ['saves']);
-    saves!.complete();
-    expect(await exported, [1, 2]);
-    expect(events, ['saves', 'export']);
-    expect(repository.comicKeys, {'comic'});
-    expect(repository.listIds, {2});
-  });
-
-  test('app replacement refreshes in order after restore', () async {
-    final result = await coordinator.restore(
-      _Inspection(BackupKind.app),
-      replace: true,
-    );
-    expect(result.settingsRefreshError, isNull);
-    expect(events, [
-      'saves',
-      'restore:true',
-      'displays',
-      'reload',
-      'invalidate',
-    ]);
-  });
-
-  test('reload failure is returned and still invalidates lazy state', () async {
-    reloadError = StateError('reload failed');
-    final result = await coordinator.restore(
-      _Inspection(BackupKind.app),
-      replace: true,
-    );
-    expect(result.settingsRefreshError, same(reloadError));
-    expect(events.last, 'invalidate');
-  });
-
-  for (final kind in BackupKind.values) {
-    for (final replace in [false, true]) {
-      if (kind == BackupKind.app && replace) continue;
-      test('$kind replace=$replace does not reload preferences', () async {
-        await coordinator.restore(_Inspection(kind), replace: replace);
-        expect(events, ['saves', 'restore:$replace', 'displays']);
+  test(
+    'export waits for pending saves and includes their actual values',
+    () async {
+      saves = Completer<void>();
+      var completed = false;
+      final export = coordinator.export(BackupKind.app).then((bytes) {
+        completed = true;
+        return bytes;
       });
-    }
-  }
+      await Future<void>.delayed(Duration.zero);
+      expect(completed, isFalse);
+      await preferences.setBool('downloads.wifiOnly', true);
+      saves!.complete();
+      final exported = await repository.inspect(Stream.value(await export));
+      await preferences.setBool('downloads.wifiOnly', false);
+      await repository.restore(exported, replace: true);
+      expect(await preferences.getBool('downloads.wifiOnly'), isTrue);
+    },
+  );
 
-  test('repository failure never refreshes live state', () async {
-    repository.fail = true;
-    await expectLater(
-      coordinator.restore(_Inspection(BackupKind.app), replace: true),
-      throwsStateError,
-    );
-    expect(events, ['saves', 'restore:true']);
+  test('replacement commits before refreshing live state', () async {
+    final result = await coordinator.restore(backup, replace: true);
+    expect(result.refreshErrors, isEmpty);
+    expect(events, ['displays', 'reload', 'invalidate']);
   });
+
+  test(
+    'post-commit failures are reported without blocking independent refreshes',
+    () async {
+      displaysError = StateError('display refresh failed');
+      reloadError = StateError('settings refresh failed');
+      final result = await coordinator.restore(backup, replace: true);
+      expect(result.refreshErrors, [same(displaysError), same(reloadError)]);
+      expect(events, ['displays', 'reload', 'invalidate']);
+      expect((await favorites.load()).lists.map((list) => list.name), [
+        'Saved',
+      ]);
+    },
+  );
+
+  test('merge reports refresh failure without replacing settings', () async {
+    final favoritesBackup = await repository.inspect(
+      Stream.value(await repository.export(BackupKind.favorites)),
+    );
+    displaysError = StateError('display refresh failed');
+    // This merge keeps both lists, unlike the replacement fixture.
+    coordinator = BackupCoordinator(
+      repository,
+      waitForPendingSaves: () async {},
+      restoreSourceDisplays: () async => throw displaysError!,
+      reloadSettings: () async => fail('Merge must not reload preferences'),
+      invalidateLazySettings: () =>
+          fail('Merge must not invalidate preferences'),
+    );
+    final result = await coordinator.restore(favoritesBackup, replace: false);
+    expect(result.refreshErrors, [same(displaysError)]);
+    expect(await preferences.getBool('downloads.wifiOnly'), isFalse);
+    expect((await favorites.load()).lists, hasLength(2));
+  });
+
+  test(
+    'failed database restore rolls back data and settings and can be retried',
+    () async {
+      await database.customStatement(
+        "CREATE TRIGGER reject_restore BEFORE INSERT ON favorite_lists "
+        "BEGIN SELECT RAISE(ABORT, 'Storage unavailable'); END",
+      );
+      await expectLater(
+        coordinator.restore(backup, replace: true),
+        throwsA(isA<Exception>()),
+      );
+      expect(events, isEmpty);
+      expect(await preferences.getBool('downloads.wifiOnly'), isFalse);
+      expect((await favorites.load()).lists.map((list) => list.name), [
+        'Saved',
+        'Unsaved',
+      ]);
+      await database.customStatement('DROP TRIGGER reject_restore');
+      expect(
+        (await coordinator.restore(backup, replace: true)).refreshErrors,
+        isEmpty,
+      );
+    },
+  );
 }

@@ -9,20 +9,22 @@ import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/stores/downloads_store.dart';
-import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
 
+import '../../helpers/memory_preferences.dart';
+
 const _comic = ComicSummary(sourceId: 'site', id: 'comic', title: 'Comic');
 
-class _Preferences implements PreferencesStore {
+/// Fault at the OS boundary; database and repository behavior stay real.
+class _BlockedDirectory extends Fake implements Directory {
   @override
-  Future<bool?> getBool(String key) async => false;
+  Future<bool> exists() async => true;
+
   @override
-  Future<String?> getString(String key) async => null;
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Future<Directory> delete({bool recursive = false}) async =>
+      throw const FileSystemException('File is in use');
 }
 
 class _Chapter implements ChapterContent {
@@ -69,9 +71,10 @@ void main() {
   late AppDatabase database;
   late _Sources sources;
   late DownloadRepository repository;
+  late MemoryPreferences preferences;
 
   DownloadRepository createRepository() => DownloadRepository(
-    DownloadQueue(DownloadsStore(database), preferences: _Preferences()),
+    DownloadQueue(DownloadsStore(database), preferences: preferences),
     directory,
     sources: sources,
     validateImage: (_) async {},
@@ -81,6 +84,8 @@ void main() {
     directory = await Directory.systemTemp.createTemp('download-transitions-');
     database = AppDatabase.withExecutor(NativeDatabase.memory());
     sources = _Sources();
+    preferences = MemoryPreferences();
+    await preferences.setBool(DownloadQueue.wifiKey, false);
     repository = createRepository();
     await repository.initialize(monitorNetwork: false);
   });
@@ -164,6 +169,56 @@ void main() {
     expect(repository.chapters.single.id, completed.id);
   });
 
+  for (final published in [false, true]) {
+    test(
+      'failed cleanup is observable and retried after restart (published=$published)',
+      () async {
+        await enqueue(['one']);
+        final task = repository.tasks.single;
+        final folder = Directory('${directory.path}/${task.id}');
+        if (published) {
+          repository.updateNetwork(connected: true, wifi: true);
+          await repository.idle;
+        } else {
+          await folder.create();
+          await File('${folder.path}/0.page').writeAsBytes([1]);
+        }
+        var notified = false;
+        void listener() {
+          notified = repository.tasks.isEmpty && repository.chapters.isEmpty;
+        }
+
+        repository.addListener(listener);
+        await expectLater(
+          IOOverrides.runZoned(
+            () => published
+                ? repository.deleteChapters({task.id})
+                : repository.cancel(task.id),
+            createDirectory: (path) {
+              expect(
+                path.replaceAll(r'\', '/'),
+                folder.path.replaceAll(r'\', '/'),
+              );
+              return _BlockedDirectory();
+            },
+          ),
+          throwsA(isA<FileSystemException>()),
+        );
+        repository.removeListener(listener);
+        expect(notified, isTrue);
+        expect(repository.tasks, isEmpty);
+        expect(repository.chapters, isEmpty);
+        expect(await folder.exists(), isTrue);
+        await repository.close();
+        repository = createRepository();
+        await repository.initialize(monitorNetwork: false);
+        expect(await folder.exists(), isFalse);
+        expect(repository.tasks, isEmpty);
+        expect(repository.chapters, isEmpty);
+      },
+    );
+  }
+
   for (final phase in ['retain', 'clear batch']) {
     test(
       'rejected $phase rolls publication and queue state back together',
@@ -179,7 +234,13 @@ void main() {
         );
         repository.updateNetwork(connected: true, wifi: true);
         await repository.idle;
-        expect(repository.error, isNotNull);
+        expect(repository.error, contains('存储异常'));
+        expect(
+          repository.tasks.any(
+            (task) => task.state == DownloadState.downloading,
+          ),
+          isFalse,
+        );
         expect(repository.tasks.length, 2);
         expect(repository.chapters.length, phase == 'retain' ? 0 : 1);
         expect(
@@ -188,9 +249,7 @@ void main() {
         );
         expect(
           repository.tasks.first.state,
-          phase == 'retain'
-              ? DownloadState.downloading
-              : DownloadState.completed,
+          phase == 'retain' ? DownloadState.queued : DownloadState.completed,
         );
         expect((await DownloadsStore(database).tasks()).length, 2);
         await database.customStatement('DROP TRIGGER reject_completion');
@@ -301,7 +360,7 @@ void main() {
       await repository.idle;
       expect(repository.error, contains('存储空间不足'));
       expect(tasks.map((task) => task.state), [
-        DownloadState.downloading,
+        DownloadState.queued,
         DownloadState.queued,
       ]);
       expect(sources.requested, ['one', 'two']);
@@ -341,7 +400,8 @@ void main() {
         repository.updateNetwork(connected: true, wifi: true);
         await repository.idle;
 
-        expect(task.state, DownloadState.downloading);
+        expect(task.state, DownloadState.queued);
+        expect(task.error, contains('存储异常'));
         expect(task.content.pageCount, phase == 'metadata' ? 0 : 1);
         expect(task.completed, phase == 'metadata' ? 0 : 1);
         expect(repository.error, isNotNull);
@@ -392,7 +452,7 @@ void main() {
     );
     repository.updateNetwork(connected: true, wifi: true);
     await repository.idle;
-    expect(repository.tasks.first.state, DownloadState.downloading);
+    expect(repository.tasks.first.state, DownloadState.queued);
     expect(repository.error, isNotNull);
     await database.customStatement('DROP TRIGGER reject_metadata');
 
@@ -436,27 +496,31 @@ void main() {
     expect(repository.tasks.single.error, isNull);
   });
 
-  test(
-    'a rejected failure transition preserves the last committed state',
-    () async {
-      await enqueue(['one', 'two']);
-      final task = repository.tasks.first;
-      sources.read = (_) async => throw StateError('Source failure');
-      await database.customStatement(
-        "CREATE TRIGGER reject_failure BEFORE UPDATE ON download_tasks "
-        "WHEN NEW.state = 'failed' "
-        "BEGIN SELECT RAISE(ABORT, 'Rejected failure state'); END",
-      );
+  test('a rejected failure transition stops visibly without persisting a false success', () async {
+    await enqueue(['one', 'two']);
+    final task = repository.tasks.first;
+    sources.read = (_) async => throw StateError('Source failure');
+    await database.customStatement(
+      "CREATE TRIGGER reject_failure BEFORE UPDATE ON download_tasks "
+      "WHEN NEW.state = 'failed' "
+      "BEGIN SELECT RAISE(ABORT, 'Rejected failure state'); END",
+    );
 
-      repository.updateNetwork(connected: true, wifi: true);
-      await repository.idle;
-      expect(task.state, DownloadState.downloading);
-      expect(task.error, isNull);
-      expect(repository.error, isNotNull);
-      expect(sources.requested, ['one', 'two']);
-      expect(sources.pageReads, ['one']);
-    },
-  );
+    repository.updateNetwork(connected: true, wifi: true);
+    await repository.idle;
+    expect(task.state, DownloadState.queued);
+    expect(task.error, contains('存储异常'));
+    expect(repository.error, isNotNull);
+    expect(sources.requested, ['one', 'two']);
+    expect(sources.pageReads, ['one']);
+    await repository.close();
+    repository = createRepository();
+    await repository.initialize(monitorNetwork: false);
+    // The stop indicator was in memory only, not a claimed durable write.
+    expect(repository.tasks.first.state, DownloadState.paused);
+    expect(repository.tasks.first.error, isNull);
+    expect(repository.chapters, isEmpty);
+  });
 
   test('a rejected start stops dispatch until manual resume', () async {
     await enqueue(['one', 'two']);
