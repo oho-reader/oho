@@ -6,7 +6,7 @@ import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
 import 'package:oho/ui/core/comics/comic_list.dart';
 
-/// One list layout and selection interaction for local comics and history.
+/// Shared comic lists with explicit selection and long-press action menus.
 /// The caller owns loading and deletion semantics; this widget owns selection,
 /// confirmation, busy feedback, and the shared action bar.
 class ComicListPage extends StatefulWidget {
@@ -34,8 +34,10 @@ class ComicListPage extends StatefulWidget {
     this.onRefresh,
     this.onBack,
     this.bottomNavigationBar,
-    this.showSelectionAction = false,
+    this.showSelectionAction = true,
     this.onEntryLongPress,
+    this.entryMenuActions,
+    this.entryDeleteLabel = '删除',
     this.entryBuilder,
   });
 
@@ -65,6 +67,9 @@ class ComicListPage extends StatefulWidget {
   final Widget? bottomNavigationBar;
   final bool showSelectionAction;
   final void Function(String id, Offset position)? onEntryLongPress;
+  final List<PopupMenuEntry<VoidCallback>> Function(ComicListEntry entry)?
+  entryMenuActions;
+  final String entryDeleteLabel;
   final Widget Function(
     ComicListEntry entry,
     bool selected,
@@ -87,23 +92,26 @@ class _ComicListPageState extends State<ComicListPage> {
   bool _exporting = false;
   String? _refreshProgress;
 
-  List<ComicSummary> get _refreshable => [
+  List<ComicSummary> _refreshableFor(Set<String> ids) => [
     for (final entry in widget.entries)
-      if (entry.selectionIds.any(_selected.contains) &&
+      if (entry.selectionIds.any(ids.contains) &&
           entry.summary != null &&
           entry.summary!.sourceId != 'local')
         entry.summary!,
   ];
 
-  Future<void> _refreshInformation() async {
+  List<ComicSummary> get _refreshable => _refreshableFor(_selected);
+
+  Future<void> _refreshInformation([Set<String>? ids]) async {
     if (_refreshProgress != null) return;
-    final comics = _refreshable;
+    final selection = ids ?? Set.of(_selected);
+    final comics = _refreshableFor(selection);
     if (comics.isEmpty) return;
     final refresh = widget.onRefreshInformation!;
     final skipped = widget.entries
         .where(
           (entry) =>
-              entry.selectionIds.any(_selected.contains) &&
+              entry.selectionIds.any(selection.contains) &&
               (entry.summary == null || entry.summary!.sourceId == 'local'),
         )
         .length;
@@ -156,8 +164,8 @@ class _ComicListPageState extends State<ComicListPage> {
     );
   }
 
-  Future<void> _addToFavorites() async {
-    final ids = Set<String>.of(_selected);
+  Future<void> _addToFavorites([Set<String>? selection]) async {
+    final ids = Set<String>.of(selection ?? _selected);
     if (ids.isEmpty) return;
     setState(() => _adding = true);
     try {
@@ -177,10 +185,10 @@ class _ComicListPageState extends State<ComicListPage> {
     }
   }
 
-  Future<void> _export() async {
+  Future<void> _export([Set<String>? selection]) async {
     setState(() => _exporting = true);
     try {
-      await widget.onExport!(Set.of(_selected));
+      await widget.onExport!(Set.of(selection ?? _selected));
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -217,8 +225,8 @@ class _ComicListPageState extends State<ComicListPage> {
     }
   });
 
-  Future<void> _delete() async {
-    final ids = Set<String>.of(_selected);
+  Future<void> _delete([Set<String>? selection]) async {
+    final ids = Set<String>.of(selection ?? _selected);
     if (ids.isEmpty) return;
     final confirmed = !widget.confirmDelete
         ? true
@@ -356,15 +364,44 @@ class _ComicListPageState extends State<ComicListPage> {
       widget.onEntryLongPress!(id, _pressPosition);
       return;
     }
-    setState(() {
-      _selecting = true;
-      final entry = widget.entries.firstWhere((entry) => entry.id == id);
-      if (entry.chapters.length > 1) {
-        _expanded.add(id);
-      } else {
-        _selected.addAll(entry.selectionIds);
-      }
-    });
+    _showEntryMenu(id);
+  }
+
+  Future<void> _showEntryMenu(String id) async {
+    final entry = widget.entries.firstWhere((entry) => entry.id == id);
+    final ids = entry.selectionIds.toSet();
+    final size = MediaQuery.sizeOf(context);
+    final action = await showMenu<VoidCallback>(
+      context: context,
+      position: RelativeRect.fromRect(
+        _pressPosition & Size.zero,
+        Offset.zero & size,
+      ),
+      items: [
+        ...?widget.entryMenuActions?.call(entry),
+        if (widget.entryMenuActions == null && entry.onOpen != null)
+          PopupMenuItem(value: entry.onOpen, child: const Text('阅读')),
+        if (widget.onExport != null)
+          PopupMenuItem(value: () => _export(ids), child: const Text('导出')),
+        if (widget.onAddToFavorites != null)
+          PopupMenuItem(
+            value: () => _addToFavorites(ids),
+            child: const Text('添加收藏'),
+          ),
+        if (widget.onRefreshInformation != null &&
+            _refreshableFor(ids).isNotEmpty)
+          PopupMenuItem(
+            value: () => _refreshInformation(ids),
+            child: const Text('刷新信息'),
+          ),
+        if (widget.canDelete)
+          PopupMenuItem(
+            value: () => _delete(ids),
+            child: DestructiveMenuLabel(widget.entryDeleteLabel),
+          ),
+      ],
+    );
+    if (mounted) action?.call();
   }
 
   @override

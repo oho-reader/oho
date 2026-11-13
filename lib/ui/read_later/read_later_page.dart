@@ -22,6 +22,10 @@ class ReadLaterPage extends ConsumerWidget {
     return ComicListPage(
       key: const PageStorageKey('read-later'),
       title: '稍后再看',
+      entryMenuActions: (entry) => [
+        PopupMenuItem(value: entry.onOpen, child: const Text('查看详情')),
+      ],
+      entryDeleteLabel: '移出稍后再看',
       entries: ref
           .watch(comicDisplayProvider)
           .prepare(

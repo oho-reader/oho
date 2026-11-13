@@ -1,3 +1,6 @@
+import 'package:oho/data/providers.dart';
+import 'package:oho/domain/comic.dart';
+import 'package:oho/ui/reader/reading_navigation.dart';
 import 'package:oho/ui/core/comics/comic_list_page.dart';
 import 'package:oho/ui/core/comics/comic_providers.dart';
 import 'package:oho/ui/favorites/favorite_selection_page.dart';
@@ -18,6 +21,38 @@ class HistoryPage extends ConsumerStatefulWidget {
 
 class _HistoryPageState extends ConsumerState<HistoryPage> {
   final _presentation = ComicNavigation();
+  bool _opening = false;
+
+  Future<void> _continueReading(ComicSummary comic) async {
+    if (_opening) return;
+    final content = ref.read(readingContentProvider).asData?.value;
+    if (content == null) return;
+    _opening = true;
+    try {
+      final directory = content.directory(
+        comic.identity,
+        gallery: comic.readingMode == 'gallery',
+      );
+      await ReadingNavigation(
+        history: ref.read(historyRepositoryProvider),
+        readLater: ref.read(readLaterRepositoryProvider),
+      ).open(
+        context,
+        comic: comic.identity,
+        summary: comic,
+        loadChapter: (id) => content.chapter(comic.identity, id),
+        chapterDirectory: directory,
+        adjacentChapter: directory.adjacent,
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('打开失败：$error')));
+      }
+    } finally {
+      _opening = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +90,15 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     return ComicListPage(
       key: const PageStorageKey('history'),
       title: '历史',
+      entryMenuActions: (entry) => [
+        PopupMenuItem(
+          value: () => _continueReading(entry.summary!),
+          child: const Text('继续阅读'),
+        ),
+        if (entry.summary!.sourceId != 'local')
+          PopupMenuItem(value: entry.onOpen, child: const Text('查看详情')),
+      ],
+      entryDeleteLabel: '删除历史',
       entries: ref
           .watch(comicDisplayProvider)
           .prepare(annotations.decorate(listEntries)),

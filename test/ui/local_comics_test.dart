@@ -176,9 +176,8 @@ void main() {
       expect(find.byType(LocalChaptersPage), findsOneWidget);
       await tester.longPress(find.text('Chapter 2'));
       await tester.pumpAndSettle();
-      expect(find.text('已选 1'), findsOneWidget);
-      await tester.tap(find.byTooltip('操作'));
-      await tester.pumpAndSettle();
+      expect(find.text('已选 1'), findsNothing);
+      expect(find.text('阅读'), findsOneWidget);
       expect(find.text('导出'), findsOneWidget);
       expect(find.text('添加到收藏'), findsNothing);
       await tester.tap(find.text('删除'));
@@ -198,7 +197,7 @@ void main() {
   ) async {
     await mount(tester);
     await openChapters(tester);
-    await tester.longPress(find.text('Chapter 1'));
+    await tester.tap(find.byTooltip('多选'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('全选'));
     await tester.pumpAndSettle();
@@ -217,7 +216,9 @@ void main() {
     downloads.failDelete = true;
     await mount(tester);
     await openChapters(tester);
-    await tester.longPress(find.text('Chapter 1'));
+    await tester.tap(find.byTooltip('多选'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chapter 1'));
     await tester.pumpAndSettle();
     await chooseDelete(tester);
     await tester.tap(find.text('删除'));

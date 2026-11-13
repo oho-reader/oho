@@ -151,6 +151,58 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
+      testWidgets('long press opens a menu and deletes only that record', (
+        tester,
+      ) async {
+        await mount(tester);
+        comics.add([
+          comic,
+          const ComicSummary(sourceId: 'local', id: 'two', title: 'Second'),
+        ]);
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('多选'), findsOneWidget);
+        await tester.longPress(find.text('First'));
+        await tester.pumpAndSettle();
+        expect(find.text('已选 1'), findsNothing);
+        expect(find.text(history ? '继续阅读' : '查看详情'), findsOneWidget);
+        expect(find.text('刷新信息'), findsNothing);
+        await tester.tap(find.text(history ? '删除历史' : '移出稍后再看'));
+        await tester.pumpAndSettle();
+        expect(deleted, isEmpty);
+        await tester.tap(find.text('取消'));
+        await tester.pumpAndSettle();
+        expect(deleted, isEmpty);
+        await tester.longPress(find.text('First'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(history ? '删除历史' : '移出稍后再看'));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text('删除'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(deleted.map((identity) => identity.key), [comic.identity.key]);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('online context menu offers details and refresh', (
+        tester,
+      ) async {
+        await mount(tester);
+        comics.add([
+          const ComicSummary(sourceId: 'site', id: 'one', title: 'Online'),
+        ]);
+        await tester.pumpAndSettle();
+        await tester.longPress(find.text('Online'));
+        await tester.pumpAndSettle();
+        expect(find.text('查看详情'), findsOneWidget);
+        expect(find.text('刷新信息'), findsOneWidget);
+        if (history) expect(find.text('继续阅读'), findsOneWidget);
+        expect(find.text('已选 1'), findsNothing);
+      });
+
       testWidgets('deletes only the selected identity after confirmation', (
         tester,
       ) async {
@@ -160,7 +212,15 @@ void main() {
           const ComicSummary(sourceId: 'local', id: 'two', title: 'Second'),
         ]);
         await tester.pumpAndSettle();
-        await tester.longPress(find.text('First'));
+        await tester.tap(find.byTooltip('多选'));
+        await tester.pumpAndSettle();
+        await tester.longPress(find.byKey(ValueKey(comic.identity.key)));
+        await tester.pumpAndSettle();
+        expect(find.text('已选 1'), findsOneWidget);
+        await tester.tap(find.byKey(ValueKey(comic.identity.key)));
+        await tester.pumpAndSettle();
+        expect(find.text('已选 0'), findsOneWidget);
+        await tester.tap(find.byKey(ValueKey(comic.identity.key)));
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('操作'));
         await tester.pumpAndSettle();

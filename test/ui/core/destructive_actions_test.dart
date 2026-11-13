@@ -63,7 +63,9 @@ void main() {
             ),
           ),
         );
-        await tester.longPress(find.text('First'));
+        await tester.tap(find.byTooltip('多选'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('one')));
         await tester.pumpAndSettle();
         await tester.tap(find.byTooltip('操作'));
         await tester.pumpAndSettle();

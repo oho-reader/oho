@@ -123,7 +123,10 @@ void main() {
         );
         final originalRect = tester.getRect(find.byType(ComicListItem));
         final titleRect = tester.getRect(find.text('收藏'));
-        await tester.longPress(find.text('First comic'));
+        await tester.tap(find.byTooltip('多选'));
+        await tester.pumpAndSettle();
+        expect(find.text('已选 0'), findsOneWidget);
+        await tester.tap(find.byType(ComicListItem));
         await tester.pumpAndSettle();
         expect(find.text('已选 1'), findsOneWidget);
         expect(find.text('Folder name'), findsNothing);
@@ -145,6 +148,63 @@ void main() {
         expect(tester.getRect(find.text('收藏')), titleRect);
         expect(tester.getRect(find.byType(ComicListItem)), originalRect);
         if (hasHeader) expect(find.text('Folder name'), findsOneWidget);
+      },
+    );
+  }
+
+  for (final grid in [false, true]) {
+    testWidgets(
+      '${grid ? 'grid' : 'list'} context actions target only the pressed entry',
+      (tester) async {
+        Set<String>? exported;
+        Set<String>? favorited;
+        ComicSummary? refreshed;
+        var opened = false;
+        const comic = ComicSummary(sourceId: 'site', id: 'one', title: 'First');
+        await _mount(
+          tester,
+          ComicListPage(
+            title: 'Comics',
+            grid: grid,
+            entries: [
+              ComicListEntry(
+                id: 'one',
+                title: 'First',
+                summary: comic,
+                cover: const SizedBox(),
+                onOpen: () => opened = true,
+              ),
+              const ComicListEntry(
+                id: 'two',
+                title: 'Second',
+                cover: SizedBox(),
+                onOpen: null,
+              ),
+            ],
+            onDelete: (_) async {},
+            deleteTitle: (_) => 'Delete?',
+            deleteMessage: '',
+            onExport: (ids) async => exported = ids,
+            onAddToFavorites: (ids) async {
+              favorited = ids;
+              return true;
+            },
+            onRefreshInformation: (summary) async => refreshed = summary,
+          ),
+        );
+        for (final label in ['阅读', '导出', '添加收藏', '刷新信息']) {
+          await tester.longPress(find.byKey(const ValueKey('one')).first);
+          await tester.pumpAndSettle();
+          expect(find.text('已选 1'), findsNothing);
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
+          expect(find.byTooltip('多选'), findsOneWidget);
+        }
+        expect(opened, isTrue);
+        expect(exported, {'one'});
+        expect(favorited, {'one'});
+        expect(refreshed, same(comic));
+        expect(tester.takeException(), isNull);
       },
     );
   }
