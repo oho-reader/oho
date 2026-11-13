@@ -361,9 +361,9 @@ class ComicProjection {
   String? get subtitle =>
       subtitleItems.isEmpty ? null : subtitleItems.map(_label).join(' / ');
   String? get stats =>
-      statsItems.isEmpty ? null : statsItems.map(_label).join(' · ');
+      statsItems.isEmpty ? null : statsItems.map(_label).join(' | ');
   String? get badge =>
-      badgeItems.isEmpty ? null : badgeItems.map(_label).join(' · ');
+      badgeItems.isEmpty ? null : badgeItems.map(_label).join(' | ');
   ComicRating? get rating =>
       ratingItems.isEmpty ? null : ratingItems.first.rating;
 }
