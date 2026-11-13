@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/sources/repository.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/domain/source.dart';
-import 'package:oho/ui/core/comics/state.dart';
+import 'package:oho/ui/core/comics/comic_providers.dart';
 
 class _Sources extends ChangeNotifier implements SourceRepository {
   @override
@@ -24,7 +24,7 @@ void main() {
     final sources = _Sources();
     addTearDown(sources.dispose);
     final container = ProviderContainer(
-      overrides: [sourceCatalogProvider.overrideWithValue(sources)],
+      overrides: [sourceRepositoryProvider.overrideWithValue(sources)],
     );
     addTearDown(container.dispose);
     final subscription = container.listen(sourceNamesProvider, (_, _) {});

@@ -1,15 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/sources/registry.dart';
-import 'package:oho/data/repositories/sources/repository.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/source_registry.dart';
+import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_display.dart';
 import 'package:oho/ui/core/comics/actions.dart';
-import 'package:oho/ui/core/comics/list/item.dart';
-import 'package:oho/ui/core/comics/tags.dart';
+import 'package:oho/ui/core/comics/comic_list_item.dart';
+import 'package:oho/ui/core/comics/comic_display.dart';
+import 'package:oho/ui/core/comics/comic_tags.dart';
 
 final _display = SourceDisplay.fromJson({
   'fields': {
@@ -109,7 +110,7 @@ void main() {
   Future<void> mount(WidgetTester tester, Widget child) => tester.pumpWidget(
     ProviderScope(
       overrides: [
-        sourceCatalogProvider.overrideWithValue(sources),
+        sourceRepositoryProvider.overrideWithValue(sources),
         openComicItemProvider.overrideWithValue((
           context,
           ref,
@@ -128,16 +129,18 @@ void main() {
     VoidCallback? onOpen,
     VoidCallback? onLongPress,
   }) => ComicListItem(
-    entry: ComicListEntry(
-      id: 'one',
-      title: comic.title,
-      summary: comic,
-      cover: const SizedBox(),
-      scene: scene,
-      footer: 'Saved date',
-      badge: 'Source name',
-      onOpen: onOpen ?? () {},
-    ),
+    entry: ComicDisplay(registry, null).prepare([
+      ComicListEntry(
+        id: 'one',
+        title: comic.title,
+        summary: comic,
+        cover: const SizedBox(),
+        scene: scene,
+        footer: 'Saved date',
+        badge: 'Source name',
+        onOpen: onOpen ?? () {},
+      ),
+    ]).single,
     onLongPress: onLongPress,
   );
 
@@ -198,7 +201,12 @@ void main() {
       final items = [for (final field in projection.detail) ...field.items];
       await mount(
         tester,
-        ComicTags(comic: comic, items: items, compact: false),
+        ComicTags(
+          items: items,
+          compact: false,
+          canOpen: (item) => ComicDisplay(registry, null).canOpen(comic, item),
+          onOpen: openedItems.add,
+        ),
       );
       await tester.tap(find.text('Author'));
       expect(openedItems.last.action, 'list');

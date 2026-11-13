@@ -4,17 +4,17 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/downloads/repository.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
 import 'package:oho/domain/favorites.dart';
 import 'package:oho/domain/imported_comic.dart';
-import 'package:oho/ui/core/comics/annotations.dart';
-import 'package:oho/ui/core/comics/state.dart';
-import 'package:oho/ui/local/chapters.dart';
-import 'package:oho/ui/local/page.dart';
+import 'package:oho/ui/core/comics/comic_annotations.dart';
+import 'package:oho/ui/core/comics/comic_providers.dart';
+import 'package:oho/ui/local/local_chapters_page.dart';
+import 'package:oho/ui/local/local_page.dart';
 
 const _comic = ComicSummary(
   sourceId: 'site',
@@ -64,7 +64,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          downloadsProvider.overrideWithValue(downloads),
+          downloadRepositoryProvider.overrideWithValue(downloads),
           localComicsProvider.overrideWith(
             (ref) => Stream.value([
               if (imported)

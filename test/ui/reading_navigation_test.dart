@@ -5,19 +5,19 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/data/repositories/comics/chapter_directory.dart';
-import 'package:oho/data/repositories/history.dart';
-import 'package:oho/data/services/database/database.dart';
-import 'package:oho/data/services/database/history.dart';
+import 'package:oho/domain/chapter_directory.dart';
+import 'package:oho/data/repositories/history_repository.dart';
+import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/history_store.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/reader.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
-import 'package:oho/ui/navigation.dart';
-import 'package:oho/ui/reader/page.dart';
-import 'package:oho/ui/reader/preferences.dart';
-import 'package:oho/ui/reader/viewport.dart';
-import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/reader/reading_navigation.dart';
+import 'package:oho/ui/reader/reader_page.dart';
+import 'package:oho/ui/reader/reader_preferences_provider.dart';
+import 'package:oho/ui/reader/reader_viewport.dart';
+import 'package:oho/ui/app_theme.dart';
 
 class _Settings extends ReaderPreferencesNotifier {
   @override

@@ -5,11 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/comics/repository.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/comic_repository.dart';
 import 'package:oho/domain/comic.dart';
-import 'package:oho/ui/comic_detail/comments.dart';
-import 'package:oho/data/repositories/preferences/comment_filters.dart';
+import 'package:oho/ui/comic_detail/comic_comments_page.dart';
+import 'package:oho/data/preferences/comment_filter_preferences.dart';
 
 import '../helpers/memory_preferences.dart';
 
@@ -66,13 +66,13 @@ Future<void> _mount(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        comicsProvider.overrideWithValue(repository),
+        comicRepositoryProvider.overrideWithValue(repository),
         preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
         if (filters != null)
           commentFilterPreferencesProvider.overrideWith((ref) async => filters),
       ],
       child: MaterialApp(
-        home: CommentsPage(comic: _comic, parent: parent),
+        home: ComicCommentsPage(comic: _comic, parent: parent),
       ),
     ),
   );

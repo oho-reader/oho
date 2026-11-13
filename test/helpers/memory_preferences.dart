@@ -1,4 +1,4 @@
-import 'package:oho/data/services/preferences.dart';
+import 'package:oho/data/stores/preferences_store.dart';
 
 class MemoryPreferences implements PreferencesStore {
   final values = <String, List<String>>{};

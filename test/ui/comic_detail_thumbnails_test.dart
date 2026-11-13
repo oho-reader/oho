@@ -3,13 +3,13 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/comics/repository.dart';
-import 'package:oho/data/repositories/comics/thumbnails.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/comic_repository.dart';
+import 'package:oho/data/services/images/comic_thumbnails.dart';
 import 'package:oho/domain/comic.dart';
-import 'package:oho/ui/comic_detail/page.dart';
+import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/comic_detail/thumbnail_feedback.dart';
-import 'package:oho/ui/comic_detail/view_model.dart';
+import 'package:oho/ui/comic_detail/comic_detail_view_model.dart';
 
 const _comic = ComicSummary(
   sourceId: 'site',
@@ -38,11 +38,11 @@ class _Comics extends ComicRepository {
   Future<bool> supportsComments(ComicIdentity comic) async => false;
 
   @override
-  Future<DetailThumbnails?> thumbnails(ComicSummary summary) async {
+  Future<ComicThumbnails?> thumbnails(ComicSummary summary) async {
     thumbnailCalls++;
     if (!hasPreviews) return null;
     if (failPreparation) throw StateError('Preparation failed');
-    return DetailThumbnails(
+    return ComicThumbnails(
       gallery: true,
       fetch: (_) async {
         if (failBatch) throw StateError('Batch failed');
@@ -58,7 +58,7 @@ void main() {
     final catalog = _Comics()..hasPreviews = false;
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [comicsProvider.overrideWithValue(catalog)],
+        overrides: [comicRepositoryProvider.overrideWithValue(catalog)],
         child: const MaterialApp(home: ComicDetailPage(summary: _comic)),
       ),
     );
@@ -80,7 +80,7 @@ void main() {
     final catalog = _Comics()..failBatch = false;
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [comicsProvider.overrideWithValue(catalog)],
+        overrides: [comicRepositoryProvider.overrideWithValue(catalog)],
         child: const MaterialApp(home: ComicDetailPage(summary: _comic)),
       ),
     );
@@ -123,7 +123,7 @@ void main() {
       final catalog = _Comics();
       await tester.pumpWidget(
         ProviderScope(
-          overrides: [comicsProvider.overrideWithValue(catalog)],
+          overrides: [comicRepositoryProvider.overrideWithValue(catalog)],
           child: const MaterialApp(home: ComicDetailPage(summary: _comic)),
         ),
       );

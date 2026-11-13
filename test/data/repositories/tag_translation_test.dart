@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/tag_translation.dart';
-import 'package:oho/data/services/preferences.dart';
+import 'package:oho/data/repositories/tag_translation_repository.dart';
+import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/data/services/tags/dictionary.dart';
 
 final _index = TranslationIndex(

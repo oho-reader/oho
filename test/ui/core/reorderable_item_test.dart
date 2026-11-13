@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/core/reorderable_item.dart';
 import 'package:oho/ui/core/settings/reorderable_toggle_list.dart';
-import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/app_theme.dart';
 
 Finder _pressed(WidgetTester tester) {
   final color = reorderPressColor(tester.element(find.text('Entry 0')));

@@ -1,12 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/preferences/comment_filters.dart';
-import 'package:oho/data/repositories/preferences/search_filters.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/preferences/comment_filter_preferences.dart';
+import 'package:oho/data/preferences/search_filter_preferences.dart';
 import 'package:oho/domain/search.dart';
-import 'package:oho/ui/settings/comment_filters.dart';
-import 'package:oho/ui/settings/search_filters.dart';
+import 'package:oho/ui/settings/comment_filter_settings_page.dart';
+import 'package:oho/ui/settings/search_filter_settings_page.dart';
 
 import '../helpers/memory_preferences.dart';
 import '../helpers/reorder.dart';

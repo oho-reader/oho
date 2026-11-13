@@ -1,5 +1,8 @@
 import 'dart:typed_data';
 
+/// A gallery is exposed as one readable chapter throughout the host.
+const galleryChapterId = '__gallery__';
+
 class ChapterInfo {
   const ChapterInfo({
     required this.id,

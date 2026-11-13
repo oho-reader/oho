@@ -5,10 +5,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/reader.dart';
-import 'package:oho/ui/reader/page.dart';
-import 'package:oho/ui/reader/preferences.dart';
-import 'package:oho/ui/reader/viewport.dart';
-import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/reader/reader_page.dart';
+import 'package:oho/ui/reader/reader_preferences_provider.dart';
+import 'package:oho/ui/reader/reader_viewport.dart';
+import 'package:oho/ui/app_theme.dart';
 
 class _Settings extends ReaderPreferencesNotifier {
   _Settings([this.mode = ReadingMode.leftToRight]);

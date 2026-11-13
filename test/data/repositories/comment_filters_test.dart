@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/preferences/comment_filters.dart';
+import 'package:oho/data/preferences/comment_filter_preferences.dart';
 
 import '../../helpers/memory_preferences.dart';
 

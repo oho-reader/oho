@@ -3,23 +3,23 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/comics/repository.dart';
-import 'package:oho/data/repositories/comics/chapter_directory.dart';
-import 'package:oho/data/repositories/downloads/repository.dart';
-import 'package:oho/data/repositories/read_later.dart';
-import 'package:oho/data/services/preferences.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/comic_repository.dart';
+import 'package:oho/domain/chapter_directory.dart';
+import 'package:oho/data/repositories/download_repository.dart';
+import 'package:oho/data/repositories/read_later_repository.dart';
+import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/reader.dart';
 import 'package:oho/domain/settings.dart';
-import 'package:oho/ui/comic_detail/page.dart';
-import 'package:oho/ui/core/comics/cover.dart';
-import 'package:oho/ui/home/page.dart';
-import 'package:oho/ui/core/comics/state.dart';
-import 'package:oho/ui/downloads/view_model.dart';
-import 'package:oho/ui/reader/page.dart';
-import 'package:oho/ui/reader/preferences.dart';
+import 'package:oho/ui/comic_detail/comic_detail_page.dart';
+import 'package:oho/ui/core/comics/comic_cover.dart';
+import 'package:oho/ui/home/home_page.dart';
+import 'package:oho/ui/core/comics/comic_providers.dart';
+import 'package:oho/ui/downloads/downloads_view_model.dart';
+import 'package:oho/ui/reader/reader_page.dart';
+import 'package:oho/ui/reader/reader_preferences_provider.dart';
 
 class _ReadLater implements ReadLaterRepository {
   _ReadLater(this.comics);
@@ -97,7 +97,7 @@ void main() {
     );
     final container = ProviderContainer(
       overrides: [
-        readLaterProvider.overrideWithValue(
+        readLaterRepositoryProvider.overrideWithValue(
           _ReadLater([comics.first, ...comics]),
         ),
       ],
@@ -128,8 +128,8 @@ void main() {
           ProviderScope(
             overrides: [
               preferencesStoreProvider.overrideWithValue(_Preferences()),
-              comicsProvider.overrideWithValue(_Comics()),
-              downloadsProvider.overrideWithValue(_Downloads()),
+              comicRepositoryProvider.overrideWithValue(_Comics()),
+              downloadRepositoryProvider.overrideWithValue(_Downloads()),
               downloadsViewModelProvider(null).overrideWithValue(null),
               downloadedChaptersProvider.overrideWith(
                 (ref) => Stream.value([]),
@@ -176,8 +176,10 @@ void main() {
           ProviderScope(
             overrides: [
               preferencesStoreProvider.overrideWithValue(_Preferences()),
-              comicsProvider.overrideWithValue(_Comics()),
-              readLaterProvider.overrideWithValue(_ReadLater([comic])),
+              comicRepositoryProvider.overrideWithValue(_Comics()),
+              readLaterRepositoryProvider.overrideWithValue(
+                _ReadLater([comic]),
+              ),
             ],
             child: MaterialApp(
               home: Scaffold(body: HomePage(onOpen: opened.add)),

@@ -2,13 +2,13 @@ import 'dart:convert';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/comic_content.dart';
-import 'package:oho/data/repositories/sources/registry.dart';
-import 'package:oho/data/services/database/backup.dart';
-import 'package:oho/data/services/database/comic_snapshots.dart';
-import 'package:oho/data/services/database/database.dart';
-import 'package:oho/data/services/database/favorites.dart';
-import 'package:oho/data/services/database/sources.dart';
+import 'package:oho/data/repositories/comic_snapshot_repository.dart';
+import 'package:oho/data/repositories/source_registry.dart';
+import 'package:oho/data/stores/backup_store.dart';
+import 'package:oho/data/stores/comic_snapshots_store.dart';
+import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/favorites_store.dart';
+import 'package:oho/data/stores/sources_store.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/source_display.dart';
 
@@ -18,7 +18,7 @@ void main() {
     final restored = AppDatabase.withExecutor(NativeDatabase.memory());
     addTearDown(original.close);
     addTearDown(restored.close);
-    final content = ComicContentRepository(ComicSnapshotsStore(original));
+    final content = ComicSnapshotRepository(ComicSnapshotsStore(original));
     await content.saveDisplay('site', {
       'fields': {
         'pages': {'label': 'Pages', 'type': 'text', 'action': 'none'},
@@ -73,7 +73,7 @@ void main() {
     );
     final registry = SourceRegistry(
       SourcesStore(restored),
-      content: ComicContentRepository(ComicSnapshotsStore(restored)),
+      snapshots: ComicSnapshotRepository(ComicSnapshotsStore(restored)),
     );
     addTearDown(registry.dispose);
     await registry.restoreDisplays();

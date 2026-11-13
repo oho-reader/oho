@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/preferences/comment_filters.dart';
-import 'package:oho/ui/settings/browsing.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/preferences/comment_filter_preferences.dart';
+import 'package:oho/ui/settings/browsing_settings_page.dart';
 
 import '../helpers/memory_preferences.dart';
 

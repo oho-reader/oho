@@ -1,10 +1,10 @@
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/comic_content.dart';
-import 'package:oho/data/services/database/comic_snapshots.dart';
-import 'package:oho/data/services/database/database.dart';
-import 'package:oho/data/services/database/sources.dart';
+import 'package:oho/data/repositories/comic_snapshot_repository.dart';
+import 'package:oho/data/stores/comic_snapshots_store.dart';
+import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/sources_store.dart';
 import 'package:oho/data/services/sources/instance.dart';
 import 'package:oho/data/services/sources/runtime/jsf.dart';
 import 'package:oho/data/services/sources/secrets.dart';
@@ -21,7 +21,7 @@ void main() {
   test('validated source observations update canonical content without enriching responses', () async {
     final database = AppDatabase.withExecutor(NativeDatabase.memory());
     addTearDown(database.close);
-    final content = ComicContentRepository(ComicSnapshotsStore(database));
+    final content = ComicSnapshotRepository(ComicSnapshotsStore(database));
     var observations = 0;
     final source = await SourceInstance.create(
       const SourceManifest({

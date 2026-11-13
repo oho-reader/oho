@@ -2,35 +2,41 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/comics/repository.dart';
-import 'package:oho/data/repositories/preferences/comment_filters.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/comic_repository.dart';
+import 'package:oho/data/preferences/comment_filter_preferences.dart';
 import 'package:oho/domain/comic.dart';
 
 final commentsViewModelProvider = Provider.autoDispose
-    .family<CommentsViewModel, ComicIdentity>((ref, comic) {
-      final controller = CommentsViewModel(
-        ref.watch(comicsProvider),
-        comic,
-        filters: ref.watch(commentFilterPreferencesProvider.future),
-      );
-      ref.onDispose(controller.dispose);
-      unawaited(controller.loadNext());
-      return controller;
-    }, dependencies: [comicsProvider, commentFilterPreferencesProvider]);
+    .family<CommentsViewModel, ComicIdentity>(
+      (ref, comic) {
+        final controller = CommentsViewModel(
+          ref.watch(comicRepositoryProvider),
+          comic,
+          filters: ref.watch(commentFilterPreferencesProvider.future),
+        );
+        ref.onDispose(controller.dispose);
+        unawaited(controller.loadNext());
+        return controller;
+      },
+      dependencies: [comicRepositoryProvider, commentFilterPreferencesProvider],
+    );
 
 final commentRepliesViewModelProvider = Provider.autoDispose
-    .family<CommentsViewModel, (ComicIdentity, String)>((ref, key) {
-      final controller = CommentsViewModel(
-        ref.watch(comicsProvider),
-        key.$1,
-        commentId: key.$2,
-        filters: ref.watch(commentFilterPreferencesProvider.future),
-      );
-      ref.onDispose(controller.dispose);
-      unawaited(controller.loadNext());
-      return controller;
-    }, dependencies: [comicsProvider, commentFilterPreferencesProvider]);
+    .family<CommentsViewModel, (ComicIdentity, String)>(
+      (ref, key) {
+        final controller = CommentsViewModel(
+          ref.watch(comicRepositoryProvider),
+          key.$1,
+          commentId: key.$2,
+          filters: ref.watch(commentFilterPreferencesProvider.future),
+        );
+        ref.onDispose(controller.dispose);
+        unawaited(controller.loadNext());
+        return controller;
+      },
+      dependencies: [comicRepositoryProvider, commentFilterPreferencesProvider],
+    );
 
 class CommentsViewModel extends ChangeNotifier {
   CommentsViewModel(

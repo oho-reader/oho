@@ -1,0 +1,54 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/backup_coordinator.dart';
+
+final backupCoordinatorProvider = Provider<BackupCoordinator>(
+  (ref) => BackupCoordinator(
+    ref.watch(backupRepositoryProvider),
+    waitForPendingSaves: () async {
+      await Future.wait([
+        ref.read(themePreferencesProvider).saved,
+        ref.read(homePreferencesProvider).saved,
+        ref.read(comicCardPreferencesProvider).saved,
+        ref.read(readerPreferencesProvider).saved,
+        if (ref.exists(searchRepositoryProvider))
+          (await ref.read(searchRepositoryProvider.future))?.saved ??
+              Future<void>.value(),
+        if (ref.exists(categoryRepositoryProvider))
+          (await ref.read(categoryRepositoryProvider.future))?.saved ??
+              Future<void>.value(),
+        if (ref.exists(exploreRepositoryProvider))
+          (await ref.read(exploreRepositoryProvider.future))?.saved ??
+              Future<void>.value(),
+        if (ref.exists(searchFilterPreferencesProvider))
+          (await ref.read(searchFilterPreferencesProvider.future)).saved,
+        if (ref.exists(commentFilterPreferencesProvider))
+          (await ref.read(commentFilterPreferencesProvider.future)).saved,
+      ]);
+    },
+    restoreSourceDisplays: () async {
+      await ref.read(sourceRepositoryProvider)?.registry.restoreDisplays();
+    },
+    reloadSettings: () async {
+      await Future.wait([
+        ref.read(themePreferencesProvider).reload(),
+        ref.read(homePreferencesProvider).reload(),
+        ref.read(comicCardPreferencesProvider).reload(),
+        ref.read(readerPreferencesProvider).reload(),
+        ref.read(downloadRepositoryProvider)?.reloadPreferences() ??
+            Future<void>.value(),
+        ref.read(tagTranslationProvider)?.reloadPreference() ??
+            Future<void>.value(),
+      ]);
+    },
+    invalidateLazySettings: () {
+      // Replacement models remain lazy and own late-result cleanup.
+      ref.invalidate(searchFilterPreferencesProvider);
+      ref.invalidate(commentFilterPreferencesProvider);
+      ref.invalidate(searchRepositoryProvider);
+      ref.invalidate(categoryRepositoryProvider);
+      ref.invalidate(exploreRepositoryProvider);
+    },
+  ),
+  dependencies: [backupRepositoryProvider, sourceRepositoryProvider],
+);

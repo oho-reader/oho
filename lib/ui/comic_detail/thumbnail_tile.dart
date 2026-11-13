@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/data/repositories/comics/thumbnails.dart';
+import 'package:oho/data/services/images/comic_thumbnails.dart';
 import 'package:oho/data/services/images/decoder.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/ui/comic_detail/thumbnail_feedback.dart';
@@ -13,7 +13,7 @@ class DetailThumbnailTile extends StatefulWidget {
     required this.item,
     required this.onOpen,
   });
-  final DetailThumbnails thumbnails;
+  final ComicThumbnails thumbnails;
   final ComicThumbnailTarget item;
   final void Function(ComicThumbnailTarget) onOpen;
   @override

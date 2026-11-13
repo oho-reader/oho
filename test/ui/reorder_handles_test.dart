@@ -3,17 +3,17 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/preferences/home.dart';
-import 'package:oho/data/repositories/sources/registry.dart';
-import 'package:oho/data/repositories/sources/repository.dart';
-import 'package:oho/data/services/preferences.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/preferences/home_preferences.dart';
+import 'package:oho/data/repositories/source_registry.dart';
+import 'package:oho/data/repositories/source_repository.dart';
+import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/domain/source.dart';
-import 'package:oho/ui/favorites/management.dart';
-import 'package:oho/ui/settings/home.dart';
-import 'package:oho/ui/sources/page.dart';
-import 'package:oho/ui/sources/settings.dart';
-import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/favorites/favorite_management.dart';
+import 'package:oho/ui/settings/home_settings_page.dart';
+import 'package:oho/ui/sources/sources_page.dart';
+import 'package:oho/ui/sources/source_settings.dart';
+import 'package:oho/ui/app_theme.dart';
 
 class _Preferences implements PreferencesStore {
   @override
@@ -182,7 +182,7 @@ void main() {
     addTearDown(sources.dispose);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [sourceCatalogProvider.overrideWithValue(sources)],
+        overrides: [sourceRepositoryProvider.overrideWithValue(sources)],
         child: const MaterialApp(home: SourcesPage()),
       ),
     );
@@ -238,7 +238,7 @@ void main() {
     addTearDown(sources.dispose);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [sourceCatalogProvider.overrideWithValue(sources)],
+        overrides: [sourceRepositoryProvider.overrideWithValue(sources)],
         child: const MaterialApp(home: SourcesPage()),
       ),
     );
@@ -281,7 +281,7 @@ void main() {
     addTearDown(sources.dispose);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [sourceCatalogProvider.overrideWithValue(sources)],
+        overrides: [sourceRepositoryProvider.overrideWithValue(sources)],
         child: const MaterialApp(home: SourcesPage()),
       ),
     );
@@ -314,7 +314,7 @@ void main() {
     addTearDown(sources.dispose);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [sourceCatalogProvider.overrideWithValue(sources)],
+        overrides: [sourceRepositoryProvider.overrideWithValue(sources)],
         child: const MaterialApp(home: SourcesPage()),
       ),
     );

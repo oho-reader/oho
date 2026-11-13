@@ -1,6 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/ui/local/view_model.dart';
+import 'package:oho/ui/local/local_view_model.dart';
 
 Future<T> runLocalOperation<T>(
   BuildContext context,

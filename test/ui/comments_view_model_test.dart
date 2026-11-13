@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/comics/repository.dart';
-import 'package:oho/data/repositories/preferences/comment_filters.dart';
+import 'package:oho/data/repositories/comic_repository.dart';
+import 'package:oho/data/preferences/comment_filter_preferences.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/ui/comic_detail/comments_view_model.dart';
 

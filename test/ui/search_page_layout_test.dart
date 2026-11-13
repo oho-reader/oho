@@ -4,16 +4,16 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/preferences/search.dart';
-import 'package:oho/data/repositories/search.dart';
-import 'package:oho/data/repositories/sources/registry.dart';
-import 'package:oho/data/repositories/sources/repository.dart';
-import 'package:oho/data/services/database/database.dart';
-import 'package:oho/data/services/database/sources.dart';
-import 'package:oho/ui/search/page.dart';
-import 'package:oho/ui/theme.dart';
-import 'package:oho/data/services/preferences.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/preferences/search_preferences.dart';
+import 'package:oho/data/repositories/search_repository.dart';
+import 'package:oho/data/repositories/source_registry.dart';
+import 'package:oho/data/repositories/source_repository.dart';
+import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/sources_store.dart';
+import 'package:oho/ui/search/search_page.dart';
+import 'package:oho/ui/app_theme.dart';
+import 'package:oho/data/stores/preferences_store.dart';
 
 class _MemoryPreferences implements PreferencesStore {
   final _values = <String, String>{};
@@ -51,7 +51,7 @@ Future<void> _pumpPage(WidgetTester tester) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        searchCatalogProvider.overrideWith((ref) async => catalog),
+        searchRepositoryProvider.overrideWith((ref) async => catalog),
         sourceRegistryProvider.overrideWithValue(registry),
       ],
       child: MaterialApp(

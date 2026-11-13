@@ -4,19 +4,19 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/comics/chapter_directory.dart';
-import 'package:oho/data/repositories/comics/repository.dart';
-import 'package:oho/data/repositories/history.dart';
-import 'package:oho/data/services/database/database.dart';
-import 'package:oho/data/services/database/history.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/domain/chapter_directory.dart';
+import 'package:oho/data/repositories/comic_repository.dart';
+import 'package:oho/data/repositories/history_repository.dart';
+import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/history_store.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/reader.dart';
-import 'package:oho/ui/comic_detail/page.dart';
-import 'package:oho/ui/comic_detail/view_model.dart';
-import 'package:oho/ui/reader/page.dart';
-import 'package:oho/ui/reader/preferences.dart';
+import 'package:oho/ui/comic_detail/comic_detail_page.dart';
+import 'package:oho/ui/comic_detail/comic_detail_view_model.dart';
+import 'package:oho/ui/reader/reader_page.dart';
+import 'package:oho/ui/reader/reader_preferences_provider.dart';
 
 class _Settings extends ReaderPreferencesNotifier {
   @override
@@ -48,11 +48,7 @@ class _Comics extends ComicRepository {
         (_) async => {
           'items': gallery
               ? [
-                  {
-                    'id': ComicRepository.galleryUnitId,
-                    'title': 'Gallery',
-                    'order': 0,
-                  },
+                  {'id': galleryChapterId, 'title': 'Gallery', 'order': 0},
                 ]
               : [
                   {'id': 'first', 'title': 'First', 'order': 0},
@@ -81,9 +77,7 @@ Future<(_Comics, HistoryRepository)> _mount(
     await tester.runAsync(
       () => history.save(
         comic: comic.identity,
-        chapterId: comic.readingMode == 'gallery'
-            ? ComicRepository.galleryUnitId
-            : 'second',
+        chapterId: comic.readingMode == 'gallery' ? galleryChapterId : 'second',
         chapterNumber: comic.readingMode == 'gallery' ? 1 : 2,
         hasMultipleChapters: comic.readingMode != 'gallery',
         title: 'Saved chapter',
@@ -97,8 +91,8 @@ Future<(_Comics, HistoryRepository)> _mount(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        comicsProvider.overrideWithValue(comics),
-        historyProvider.overrideWithValue(history),
+        comicRepositoryProvider.overrideWithValue(comics),
+        historyRepositoryProvider.overrideWithValue(history),
         readerSettingsProvider.overrideWith(_Settings.new),
       ],
       child: MaterialApp(home: ComicDetailPage(summary: comic)),
@@ -153,9 +147,7 @@ void main() {
           await tester.pumpAndSettle();
           final reader = tester.widget<ReaderPage>(find.byType(ReaderPage));
           expect(comics.opened, [
-            gallery
-                ? ComicRepository.galleryUnitId
-                : (restart ? 'first' : 'second'),
+            gallery ? galleryChapterId : (restart ? 'first' : 'second'),
           ]);
           expect(reader.initialPosition.pageIndex, restart ? 0 : 5);
           expect(reader.initialPosition.pageOffset, restart ? 0 : .25);

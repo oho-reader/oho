@@ -3,15 +3,15 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/comics/thumbnails.dart';
-import 'package:oho/data/repositories/comics/repository.dart';
-import 'package:oho/data/repositories/downloads/repository.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/services/images/comic_thumbnails.dart';
+import 'package:oho/data/repositories/comic_repository.dart';
+import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
-import 'package:oho/ui/comic_detail/view_model.dart';
-import 'package:oho/ui/comic_detail/page.dart';
+import 'package:oho/ui/comic_detail/comic_detail_view_model.dart';
+import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 
 const _comic = ComicSummary(
   sourceId: 'hitomi',
@@ -31,7 +31,7 @@ class _Comics extends ComicRepository {
   Future<bool> supportsComments(ComicIdentity comic) async => false;
 
   @override
-  Future<DetailThumbnails?> thumbnails(ComicSummary summary) async => null;
+  Future<ComicThumbnails?> thumbnails(ComicSummary summary) async => null;
 }
 
 class _Downloads implements DownloadRepository {
@@ -86,8 +86,8 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
-            comicsProvider.overrideWithValue(_Comics()),
-            downloadsProvider.overrideWithValue(downloads),
+            comicRepositoryProvider.overrideWithValue(_Comics()),
+            downloadRepositoryProvider.overrideWithValue(downloads),
           ],
           child: const MaterialApp(home: ComicDetailPage(summary: _comic)),
         ),
@@ -99,10 +99,7 @@ void main() {
       if (result.added == 0) {
         expect(find.text('已加入下载队列'), findsNothing);
       }
-      expect(
-        downloads.submittedChapters.single.id,
-        ComicRepository.galleryUnitId,
-      );
+      expect(downloads.submittedChapters.single.id, galleryChapterId);
       expect(tester.takeException(), isNull);
     });
   }
@@ -145,10 +142,7 @@ void main() {
         );
         addTearDown(model.dispose);
         expect(await model.downloadGallery(), same(result));
-        expect(
-          downloads.submittedChapters.single.id,
-          ComicRepository.galleryUnitId,
-        );
+        expect(downloads.submittedChapters.single.id, galleryChapterId);
       },
     );
   }

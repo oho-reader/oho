@@ -4,13 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/backup.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/backup_repository.dart';
 import 'package:oho/data/services/backup_archive.dart';
-import 'package:oho/data/services/database/database.dart';
-import 'package:oho/data/services/preferences.dart';
-import 'package:oho/ui/backup/page.dart';
-import 'package:oho/ui/backup/view_model.dart';
+import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/preferences_store.dart';
+import 'package:oho/ui/backup/backup_page.dart';
+import 'package:oho/ui/backup/backup_view_model.dart';
 
 class _Preferences implements PreferencesStore {
   @override

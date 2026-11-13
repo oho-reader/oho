@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/data/repositories/search.dart';
+import 'package:oho/data/repositories/search_repository.dart';
 import 'package:oho/domain/source.dart';
-import 'package:oho/ui/core/comics/filter_dialog.dart';
-import 'package:oho/ui/search/input.dart';
-import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/core/comics/source_filter_dialog.dart';
+import 'package:oho/ui/search/search_input.dart';
+import 'package:oho/ui/app_theme.dart';
 
 final _sort = SearchFilter({
   'key': 'sort',

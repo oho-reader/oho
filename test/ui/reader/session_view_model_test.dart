@@ -5,14 +5,14 @@ import 'package:drift/drift.dart'
     show QueryExecutor, QueryInterceptor, ApplyInterceptor;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/comics/chapter_directory.dart';
-import 'package:oho/data/repositories/history.dart';
-import 'package:oho/data/services/database/database.dart';
-import 'package:oho/data/services/database/history.dart';
+import 'package:oho/domain/chapter_directory.dart';
+import 'package:oho/data/repositories/history_repository.dart';
+import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/history_store.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/reader.dart';
-import 'package:oho/ui/reader/session_view_model.dart';
+import 'package:oho/ui/reader/reading_session_view_model.dart';
 
 const _comic = ComicIdentity('test', 'comic');
 

@@ -5,16 +5,16 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/backup.dart';
-import 'package:oho/data/repositories/preferences/reader.dart';
-import 'package:oho/data/repositories/tag_translation.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/backup_repository.dart';
+import 'package:oho/data/preferences/reader_preferences.dart';
+import 'package:oho/data/repositories/tag_translation_repository.dart';
 import 'package:oho/data/services/backup_archive.dart';
-import 'package:oho/data/services/database/database.dart';
-import 'package:oho/data/services/preferences.dart';
+import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/data/services/tags/dictionary.dart';
 import 'package:oho/domain/settings.dart';
-import 'package:oho/ui/backup/view_model.dart';
+import 'package:oho/ui/backup/backup_view_model.dart';
 
 class _Preferences implements PreferencesStore {
   final values = <String, Object?>{};
@@ -130,9 +130,9 @@ void main() {
         'mode': 'dark',
         'palette': 'pink',
       });
-      expect(container.exists(searchCatalogProvider), isFalse);
-      expect(container.exists(categoryCatalogProvider), isFalse);
-      expect(container.exists(exploreCatalogProvider), isFalse);
+      expect(container.exists(searchRepositoryProvider), isFalse);
+      expect(container.exists(categoryRepositoryProvider), isFalse);
+      expect(container.exists(exploreRepositoryProvider), isFalse);
       expect(container.exists(searchFilterPreferencesProvider), isFalse);
       expect(container.exists(commentFilterPreferencesProvider), isFalse);
     },

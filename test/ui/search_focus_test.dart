@@ -2,8 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/ui/search/input.dart';
-import 'package:oho/ui/search/suggestions.dart';
+import 'package:oho/ui/search/search_input.dart';
+import 'package:oho/ui/search/search_suggestions.dart';
 
 Future<void> _pumpSearch(
   WidgetTester tester, {

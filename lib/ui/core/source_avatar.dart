@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
+import 'package:oho/data/providers.dart';
 import 'package:oho/data/services/images/decoder.dart';
 
 /// Resolves avatars with source cookies and headers, retaining a fixed slot.
@@ -25,7 +25,9 @@ class _SourceAvatarState extends ConsumerState<SourceAvatar> {
   void _load() {
     _bytes = widget.url == null || widget.url!.trim().isEmpty
         ? null
-        : ref.read(comicsProvider).sourceImage(widget.sourceId, widget.url!);
+        : ref
+              .read(comicRepositoryProvider)
+              .sourceImage(widget.sourceId, widget.url!);
   }
 
   @override

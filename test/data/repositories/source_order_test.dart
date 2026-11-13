@@ -2,11 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/preferences/categories.dart';
-import 'package:oho/data/repositories/preferences/explore.dart';
-import 'package:oho/data/repositories/preferences/search.dart';
-import 'package:oho/data/repositories/sources/registry.dart';
-import 'package:oho/data/services/preferences.dart';
+import 'package:oho/data/preferences/category_preferences.dart';
+import 'package:oho/data/preferences/explore_preferences.dart';
+import 'package:oho/data/preferences/search_preferences.dart';
+import 'package:oho/data/repositories/source_registry.dart';
+import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/domain/source.dart';
 
 class _Sources extends ChangeNotifier implements SourceRegistry {

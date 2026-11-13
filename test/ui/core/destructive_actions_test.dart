@@ -3,11 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/favorites.dart';
-import 'package:oho/ui/core/comics/annotations.dart';
-import 'package:oho/ui/core/comics/list/item.dart';
-import 'package:oho/ui/core/comics/list/selection.dart';
-import 'package:oho/ui/sources/actions.dart';
-import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/core/comics/comic_annotations.dart';
+import 'package:oho/ui/core/comics/comic_list_item.dart';
+import 'package:oho/ui/core/comics/comic_list_page.dart';
+import 'package:oho/ui/sources/source_action.dart';
+import 'package:oho/ui/app_theme.dart';
 
 Color? textColor(WidgetTester tester, String label) => tester
     .widget<RichText>(

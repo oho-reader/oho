@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/services/sources/webview_session.dart';
-import 'package:oho/ui/sources/webview.dart';
+import 'package:oho/ui/sources/source_webview_page.dart';
 // Platform fakes exercise the page's browser-facing navigation policy.
 // ignore: depend_on_referenced_packages
 import 'package:webview_flutter_platform_interface/webview_flutter_platform_interface.dart';

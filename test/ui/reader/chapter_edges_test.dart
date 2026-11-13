@@ -1,8 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/reader.dart';
-import 'package:oho/ui/reader/chapter_edges.dart';
-import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/reader/reader_chapter_edges.dart';
+import 'package:oho/ui/app_theme.dart';
 
 const _pageKey = ValueKey('page');
 

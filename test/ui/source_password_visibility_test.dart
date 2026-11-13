@@ -1,9 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/data/repositories/sources/repository.dart';
+import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/services/sources/instance.dart';
-import 'package:oho/ui/sources/login.dart';
-import 'package:oho/ui/sources/settings.dart';
+import 'package:oho/ui/sources/source_login_page.dart';
+import 'package:oho/ui/sources/source_settings.dart';
 
 const _settings = <Map<String, Object?>>[
   {'key': 'username', 'type': 'textfield', 'label': 'Username'},

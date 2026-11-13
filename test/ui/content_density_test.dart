@@ -4,14 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_display.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/sources/registry.dart';
-import 'package:oho/data/repositories/sources/repository.dart';
-import 'package:oho/ui/comic_detail/header.dart';
-import 'package:oho/ui/comic_detail/view_model.dart';
-import 'package:oho/ui/core/comics/list/item.dart';
-import 'package:oho/ui/settings/page.dart';
-import 'package:oho/ui/theme.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/source_registry.dart';
+import 'package:oho/data/repositories/source_repository.dart';
+import 'package:oho/ui/comic_detail/comic_detail_header.dart';
+import 'package:oho/ui/comic_detail/comic_detail_view_model.dart';
+import 'package:oho/ui/core/comics/comic_list_item.dart';
+import 'package:oho/ui/settings/settings_page.dart';
+import 'package:oho/ui/app_theme.dart';
 
 final _summary = ComicSummary.fromJson('site', {
   'id': 'comic',
@@ -116,7 +116,7 @@ Future<void> _mount(
   addTearDown(sources.dispose);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [sourceCatalogProvider.overrideWithValue(sources)],
+      overrides: [sourceRepositoryProvider.overrideWithValue(sources)],
       child: MaterialApp(
         theme: buildAppTheme(
           ColorScheme.fromSeed(seedColor: Colors.pink, brightness: brightness),

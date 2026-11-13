@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/app_lock.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/app_lock.dart';
-import 'package:oho/ui/settings/page.dart';
+import 'package:oho/app/app_lock_gate.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/app_lock_repository.dart';
+import 'package:oho/ui/settings/settings_page.dart';
 
 import '../helpers/app_lock.dart';
 

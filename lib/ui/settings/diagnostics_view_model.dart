@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/diagnostics.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/diagnostics_repository.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/diagnostics.dart';
 

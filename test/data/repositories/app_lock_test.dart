@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_auth/local_auth.dart';
-import 'package:oho/data/repositories/app_lock.dart';
+import 'package:oho/data/repositories/app_lock_repository.dart';
 
 import '../../helpers/app_lock.dart';
 

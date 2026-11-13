@@ -3,17 +3,17 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/comics/repository.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/comic_repository.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/favorites.dart';
 import 'package:oho/domain/history.dart';
 import 'package:oho/domain/reader.dart';
-import 'package:oho/ui/core/comics/annotations.dart';
-import 'package:oho/ui/core/comics/cover.dart';
-import 'package:oho/ui/core/comics/state.dart';
-import 'package:oho/ui/history/page.dart';
-import 'package:oho/ui/read_later/page.dart';
+import 'package:oho/ui/core/comics/comic_annotations.dart';
+import 'package:oho/ui/core/comics/comic_cover.dart';
+import 'package:oho/ui/core/comics/comic_providers.dart';
+import 'package:oho/ui/history/history_page.dart';
+import 'package:oho/ui/read_later/read_later_page.dart';
 
 void main() {
   for (final history in [true, false]) {
@@ -30,7 +30,7 @@ void main() {
         deleted = [];
         container = ProviderContainer(
           overrides: [
-            comicsProvider.overrideWithValue(ComicRepository()),
+            comicRepositoryProvider.overrideWithValue(ComicRepository()),
             sourceNamesProvider.overrideWithValue({
               'local': 'Local',
               'site': 'Installed site',

@@ -45,8 +45,8 @@ class _ImportBudget {
 }
 
 /// Private files, staging and rollback. The repository publishes the catalog.
-class LocalComicFiles {
-  LocalComicFiles(
+class ImportedComicFiles {
+  ImportedComicFiles(
     this.directory, {
     Future<void> Function(Directory)? removeDirectory,
   }) : _removeDirectory = removeDirectory ?? _deleteDirectory;

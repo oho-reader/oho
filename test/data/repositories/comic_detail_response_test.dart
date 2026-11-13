@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/comics/repository.dart';
-import 'package:oho/data/repositories/downloads/repository.dart';
-import 'package:oho/data/repositories/sources/repository.dart';
-import 'package:oho/data/repositories/sources/registry.dart';
+import 'package:oho/data/repositories/comic_repository.dart';
+import 'package:oho/data/repositories/download_repository.dart';
+import 'package:oho/data/repositories/source_repository.dart';
+import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/services/comic_cache.dart';
 import 'package:oho/data/services/sources/instance.dart';
 import 'package:oho/domain/chapter.dart';

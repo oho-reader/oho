@@ -44,50 +44,6 @@ class ComicPage {
   final bool singlePage;
 }
 
-/// Session storage is independent of the currently visible navigation sequence.
-class ComicCursorCache {
-  bool refreshHead = false;
-  final requests = <String, ComicPage>{};
-  final positions = <String, ComicPage>{};
-}
-
-/// Sparse cached pages keyed by zero-based index, including the requested index
-/// when loading or showing an error. Missing pages are never fetched implicitly.
-class ComicPaginationState {
-  const ComicPaginationState({
-    this.pages = const {},
-    this.index = 0,
-    this.totalPages,
-    this.loading = false,
-    this.error,
-    this.generation = 0,
-    this.pagination = 'page',
-    this.singlePage = false,
-  });
-
-  final Map<int, ComicPage> pages;
-  final int index;
-  final int? totalPages;
-  final bool loading;
-  final String? error;
-  final int generation;
-  final String pagination;
-  final bool singlePage;
-  bool get isCursor => pagination == 'cursor';
-  ComicPage? get current => pages[index];
-  bool get canPrevious =>
-      !singlePage &&
-      !loading &&
-      (index > 0 || (isCursor && current?.prevCursor != null));
-  bool get canNext =>
-      !singlePage &&
-      !loading &&
-      (isCursor
-          ? current != null && current!.nextCursor != null
-          : (current != null || error != null) &&
-                (totalPages == null || index + 1 < totalPages!));
-}
-
 /// Source-declared list positioning. Tokens and direction IDs are opaque to UI.
 class ComicSeekType {
   ComicSeekType(Map data)

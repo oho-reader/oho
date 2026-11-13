@@ -4,23 +4,23 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/comics/repository.dart';
-import 'package:oho/data/repositories/source_favorites.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/comic_repository.dart';
+import 'package:oho/data/repositories/source_favorites_repository.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/favorites.dart';
 import 'package:oho/domain/pagination.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_display.dart';
-import 'package:oho/data/repositories/sources/registry.dart';
-import 'package:oho/data/repositories/sources/repository.dart';
-import 'package:oho/ui/core/comics/annotations.dart';
-import 'package:oho/ui/core/comics/cover.dart';
-import 'package:oho/ui/core/comics/list/item.dart';
-import 'package:oho/ui/core/comics/rating.dart';
-import 'package:oho/ui/core/comics/state.dart';
-import 'package:oho/ui/favorites/page.dart';
-import 'package:oho/ui/favorites/providers.dart';
+import 'package:oho/data/repositories/source_registry.dart';
+import 'package:oho/data/repositories/source_repository.dart';
+import 'package:oho/ui/core/comics/comic_annotations.dart';
+import 'package:oho/ui/core/comics/comic_cover.dart';
+import 'package:oho/ui/core/comics/comic_list_item.dart';
+import 'package:oho/ui/core/comics/comic_rating_stars.dart';
+import 'package:oho/ui/core/comics/comic_providers.dart';
+import 'package:oho/ui/favorites/favorites_page.dart';
+import 'package:oho/ui/favorites/favorite_providers.dart';
 
 import '../helpers/reorder.dart';
 
@@ -211,7 +211,7 @@ void main() {
         find.text(source == 'wnacg' ? '2026-02-03 04:05' : 'Fixture author'),
         findsOneWidget,
       );
-      expect(find.text('230P · 936 likes'), findsOneWidget);
+      expect(find.text('230P | 936 likes'), findsOneWidget);
       expect(find.text('English'), findsOneWidget);
       expect(find.text('english'), findsNothing);
       expect(find.text('Adventure'), findsOneWidget);
@@ -233,7 +233,7 @@ void main() {
     expect(entry.scene, ComicListScene.library);
     expect(find.text('2026-01-02'), findsOneWidget);
     expect(find.text('Fixture source'), findsOneWidget);
-    expect(find.text('230P · 936 likes'), findsNothing);
+    expect(find.text('230P | 936 likes'), findsNothing);
     expect(find.text('English'), findsNothing);
     expect(find.text('english'), findsNothing);
     expect(find.byType(ComicRatingStars), findsOneWidget);
@@ -288,8 +288,8 @@ Future<void> _mount(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        sourceCatalogProvider.overrideWithValue(sources),
-        comicsProvider.overrideWithValue(
+        sourceRepositoryProvider.overrideWithValue(sources),
+        comicRepositoryProvider.overrideWithValue(
           folder ? _Comics() : ComicRepository(),
         ),
         readingContentProvider.overrideWith((ref) async => ComicRepository()),

@@ -4,15 +4,15 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/data/repositories/downloads/queue.dart';
-import 'package:oho/data/repositories/downloads/repository.dart';
+import 'package:oho/data/repositories/download_queue.dart';
+import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
-import 'package:oho/ui/core/comics/cover.dart';
-import 'package:oho/ui/downloads/page.dart';
-import 'package:oho/ui/downloads/progress.dart';
-import 'package:oho/ui/downloads/view_model.dart';
+import 'package:oho/ui/core/comics/comic_cover.dart';
+import 'package:oho/ui/downloads/downloads_page.dart';
+import 'package:oho/ui/downloads/download_progress.dart';
+import 'package:oho/ui/downloads/downloads_view_model.dart';
 
 import '../helpers/reorder.dart';
 

@@ -6,24 +6,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/backup.dart';
-import 'package:oho/data/repositories/preferences/reader.dart';
-import 'package:oho/data/repositories/sources/registry.dart';
-import 'package:oho/data/repositories/sources/repository.dart';
-import 'package:oho/data/services/database/database.dart';
-import 'package:oho/data/services/database/sources.dart';
-import 'package:oho/data/services/preferences.dart';
-import 'package:oho/ui/backup/view_model.dart';
-import 'package:oho/ui/categories/view_model.dart';
-import 'package:oho/ui/core/comics/filters.dart';
-import 'package:oho/ui/explore/view_model.dart';
-import 'package:oho/ui/search/view_model.dart';
-import 'package:oho/ui/settings/categories.dart';
-import 'package:oho/ui/settings/comment_filters.dart';
-import 'package:oho/ui/settings/explore.dart';
-import 'package:oho/ui/settings/search_sources.dart';
-import 'package:oho/ui/settings/search_filters.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/backup_repository.dart';
+import 'package:oho/data/preferences/reader_preferences.dart';
+import 'package:oho/data/repositories/source_registry.dart';
+import 'package:oho/data/repositories/source_repository.dart';
+import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/sources_store.dart';
+import 'package:oho/data/stores/preferences_store.dart';
+import 'package:oho/ui/backup/backup_view_model.dart';
+import 'package:oho/ui/categories/categories_view_model.dart';
+import 'package:oho/ui/core/comics/comic_filters.dart';
+import 'package:oho/ui/explore/explore_view_model.dart';
+import 'package:oho/ui/search/search_view_model.dart';
+import 'package:oho/ui/settings/category_settings_page.dart';
+import 'package:oho/ui/settings/comment_filter_settings_page.dart';
+import 'package:oho/ui/settings/explore_settings_page.dart';
+import 'package:oho/ui/settings/search_source_order_page.dart';
+import 'package:oho/ui/settings/search_filter_settings_page.dart';
 
 class _Preferences implements PreferencesStore {
   Future<void>? loading;
@@ -76,14 +76,14 @@ void main() {
         databaseProvider.overrideWithValue(database),
         preferencesStoreProvider.overrideWithValue(preferences),
         readerPreferencesProvider.overrideWithValue(reader),
-        sourceCatalogProvider.overrideWithValue(sources),
+        sourceRepositoryProvider.overrideWithValue(sources),
       ],
     );
     addTearDown(container.dispose);
     await Future.wait([
-      container.read(exploreCatalogProvider.future),
-      container.read(categoryCatalogProvider.future),
-      container.read(searchCatalogProvider.future),
+      container.read(exploreRepositoryProvider.future),
+      container.read(categoryRepositoryProvider.future),
+      container.read(searchRepositoryProvider.future),
     ]);
   });
 
@@ -134,9 +134,9 @@ void main() {
         }
         gate.complete();
         await Future.wait([
-          container.read(exploreCatalogProvider.future),
-          container.read(categoryCatalogProvider.future),
-          container.read(searchCatalogProvider.future),
+          container.read(exploreRepositoryProvider.future),
+          container.read(categoryRepositoryProvider.future),
+          container.read(searchRepositoryProvider.future),
           if (screen == 'comments')
             container.read(commentFilterPreferencesProvider.future),
         ]);
@@ -179,11 +179,11 @@ void main() {
       });
       switch (screen) {
         case 'explore':
-          container.invalidate(exploreCatalogProvider);
+          container.invalidate(exploreRepositoryProvider);
         case 'category':
-          container.invalidate(categoryCatalogProvider);
+          container.invalidate(categoryRepositoryProvider);
         case 'search':
-          container.invalidate(searchCatalogProvider);
+          container.invalidate(searchRepositoryProvider);
         case 'comments':
           container.invalidate(commentFilterPreferencesProvider);
         default:

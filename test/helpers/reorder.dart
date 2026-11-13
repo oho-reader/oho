@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/core/reorderable_item.dart';
-import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/app_theme.dart';
 
 Future<void> holdAndDragRow(
   WidgetTester tester,

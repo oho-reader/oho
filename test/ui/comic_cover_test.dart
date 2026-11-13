@@ -5,19 +5,22 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/data/repositories/comics/repository.dart';
-import 'package:oho/data/repositories/local_comics.dart';
-import 'package:oho/data/services/database/local_comics.dart';
-import 'package:oho/data/services/database/database.dart' as db;
+import 'package:oho/data/repositories/comic_repository.dart';
+import 'package:oho/data/repositories/download_repository.dart';
+import 'package:oho/data/services/comic_cache.dart';
+import 'package:oho/data/repositories/imported_comics_repository.dart';
+import 'package:oho/data/stores/imported_comics_store.dart';
 import 'package:oho/domain/chapter.dart';
+import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/download.dart';
 import 'package:oho/domain/imported_comic.dart';
-import 'package:oho/ui/core/comics/cover.dart';
+import 'package:oho/ui/core/comics/comic_cover.dart';
 
-class _Store implements LocalComicsStore {
+class _Store implements ImportedComicsStore {
   @override
-  Future<List<db.LocalComic>> findAll(Set<String> ids) async => [
+  Future<List<StoredImportedComic>> findAll(Set<String> ids) async => [
     for (final id in ids)
-      db.LocalComic(
+      (
         id: id,
         title: 'Imported $id',
         pageCount: 1,
@@ -66,6 +69,27 @@ class _Imports extends ImportedComicsRepository {
       });
 }
 
+class _Cache extends ComicCache {
+  bool get listening => hasListeners;
+}
+
+class _Downloads extends ChangeNotifier implements DownloadRepository {
+  @override
+  List<ChapterDownloadInfo> forComic(ComicIdentity comic) => [];
+
+  bool get listening => hasListeners;
+  bool disposed = false;
+
+  @override
+  void dispose() {
+    disposed = true;
+    super.dispose();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 class _Chapter implements ChapterContent {
   _Chapter(this.read);
   final Future<Uint8List> Function() read;
@@ -78,6 +102,45 @@ class _Chapter implements ChapterContent {
 }
 
 void main() {
+  testWidgets('thumbnail swaps and removes borrowed repository listeners', (
+    tester,
+  ) async {
+    final imports = _Imports();
+    final summary = (await imports.list()).first.summary;
+    final caches = [_Cache(), _Cache()];
+    final downloads = [_Downloads(), _Downloads()];
+    final repositories = [
+      for (var index = 0; index < 2; index++)
+        ComicRepository(
+          local: imports,
+          cache: caches[index],
+          downloads: downloads[index],
+        ),
+    ];
+    Widget page(int index) => MaterialApp(
+      home: ComicThumbnail(content: repositories[index], summary: summary),
+    );
+    await tester.pumpWidget(page(0));
+    await tester.pumpAndSettle();
+    expect(caches[0].listening, isTrue);
+    expect(downloads[0].listening, isTrue);
+    await tester.pumpWidget(page(1));
+    await tester.pumpAndSettle();
+    expect(caches[0].listening, isFalse);
+    expect(downloads[0].listening, isFalse);
+    expect(caches[1].listening, isTrue);
+    expect(downloads[1].listening, isTrue);
+    await tester.pumpWidget(const SizedBox());
+    for (var index = 0; index < 2; index++) {
+      expect(caches[index].listening, isFalse);
+      expect(downloads[index].listening, isFalse);
+      expect(downloads[index].disposed, isFalse);
+      await caches[index].close();
+      downloads[index].dispose();
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets(
       'cover fallbacks retain the loading background in $brightness',

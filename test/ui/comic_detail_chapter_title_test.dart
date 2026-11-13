@@ -5,21 +5,21 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/data/repositories/comics/chapter_directory.dart';
-import 'package:oho/data/repositories/comics/repository.dart';
-import 'package:oho/data/repositories/downloads/repository.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/domain/chapter_directory.dart';
+import 'package:oho/data/repositories/comic_repository.dart';
+import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/reader.dart';
 import 'package:oho/domain/history.dart';
-import 'package:oho/ui/core/comics/state.dart';
+import 'package:oho/ui/core/comics/comic_providers.dart';
 import 'package:oho/domain/source.dart';
-import 'package:oho/ui/comic_detail/page.dart';
-import 'package:oho/ui/comic_detail/view_model.dart';
-import 'package:oho/ui/reader/page.dart';
-import 'package:oho/ui/reader/preferences.dart';
+import 'package:oho/ui/comic_detail/comic_detail_page.dart';
+import 'package:oho/ui/comic_detail/comic_detail_view_model.dart';
+import 'package:oho/ui/reader/reader_page.dart';
+import 'package:oho/ui/reader/reader_preferences_provider.dart';
 
 const _comic = ComicSummary(sourceId: 'site', id: 'comic', title: 'Comic');
 const _longTitle =
@@ -60,11 +60,9 @@ class _OfflineDownloads implements DownloadRepository {
 }
 
 class _Comics extends ComicRepository {
-  _Comics({this.offline = false});
+  _Comics({this.offline = false})
+    : super(downloads: offline ? _OfflineDownloads() : null);
   bool offline;
-
-  @override
-  DownloadRepository? get downloads => offline ? _OfflineDownloads() : null;
 
   @override
   Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {
@@ -104,7 +102,7 @@ Future<void> _mount(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        comicsProvider.overrideWithValue(_Comics(offline: offline)),
+        comicRepositoryProvider.overrideWithValue(_Comics(offline: offline)),
         readerSettingsProvider.overrideWith(_ReaderSettings.new),
         if (annotated) ...[
           downloadedChapterIdsProvider(_comic.identity.key)

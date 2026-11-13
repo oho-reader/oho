@@ -1,39 +1,37 @@
-# Oho
+## Architecture
 
-## Product scope
+- Shallow MVVM; responsibility-based files, no feature-module layers or forwarding barrels.
+- `app/`: startup, composition, root/shell, app-owned resource cleanup.
+- `domain/`: models, rules, read contracts; Dart SDK/domain dependencies only.
+- `data/repositories/`: business data and coordination; acyclic dependencies.
+- `data/stores/`: persistence via `Repository -> Store -> AppDatabase`; no Drift/generated types in repositories or UI.
+- `data/services/`: runtime, files, networking, platform mechanisms; no repository dependencies.
+- `data/preferences/`: persisted settings, not nominal repositories.
+- `ui/<feature>/`: Views, ViewModels, cohesive presentation helpers; no extra nested layers.
+- ViewModels: combine data and presentation state; no `BuildContext`, widgets, or navigation.
+- Views: rendering, interaction, navigation; consume domain models, not database records.
+- `ui/core/`: shared presentation; no concrete feature dependencies; widgets receive prepared data/callbacks.
+- Riverpod + constructor injection; creators own cleanup, borrowers remove only their listeners/state.
 
-Oho is a general-purpose comic reader for Android and iOS. It does not provide comic content. Users import sources, and the app provides a unified interface with local favorites, downloads, and reading history.
+## Commands
 
-Sources, their contract, and the development template are maintained in the separate `oho-sources` repository. Links assume a sibling checkout. Resolve its location before source work if it is stored elsewhere.
+```sh
+# Install locked dependencies after checkout or dependency changes.
+flutter pub get --enforce-lockfile
 
-## Required constraints
+# Check formatting before finishing code changes.
+dart format --output=none --set-exit-if-changed lib test tool
 
-- This is early-stage development. Do not add backward compatibility. Old data may become invalid after changes.
-- Never change version numbers, including source versions.
-- Keep `domain` dependent only on the Dart SDK and domain files.
-- Keep database access in `Repository -> Store -> AppDatabase`. Repositories do not use Drift DSL, generated tables, or transaction objects directly. UI consumes domain models.
-- Keep repository dependencies acyclic. Services do not call back into repositories.
-- Retain Riverpod and constructor injection for repositories and services.
-- ViewModels combine data and presentation state. They do not hold `BuildContext`, create widgets, or navigate. Views own interaction and navigation.
-- Resource creators own final cleanup. Borrowers release only their own listeners and state.
-- Keep `ui/core` independent of concrete feature pages.
-- Use responsibility-based files. Avoid forwarding-only layers, mechanical abstract and implementation pairs, and repository-wide barrels.
+# Run static analysis after code changes.
+flutter analyze --no-pub
 
-## Terminology
+# Run the full test suite before finishing changes.
+flutter test
 
-- Imported: comics imported from directories or archives.
-- Downloaded: completed downloads that have been published to the local library.
-- Local: the on-device scope, which can include both Imported and Downloaded comics.
+# Run relevant tests during development, replacing the path with the affected test file or directory.
+flutter test <test-path>
+```
 
-## Read for the task
+## Source development
 
-Read the relevant documents before editing. Do not load every document for every task.
-
-| Task | Read first |
-| --- | --- |
-| Setup, running, tests, static analysis, or code generation | [Set up and verify development](docs/development.md) |
-| Repository, Store, provider, shared presentation, cross-layer, or resource ownership changes | [Architecture](docs/architecture.md) |
-| Reader cache, chapter switching, exit, or progress persistence changes | [Reader lifecycle](docs/reader-lifecycle.md) |
-| Source contract or runtime integration changes | Source repository [README](../oho-sources/README.md), [API reference](../oho-sources/oho.js), and [template](../oho-sources/template.js) |
-
-Read the target source files and related tests before changing them. Follow an existing example of the pattern being modified. Use the development guide for verification commands.
+When developing comic sources, go to `../oho-sources` and read `README.md`, `oho.js`, and `template.js`.

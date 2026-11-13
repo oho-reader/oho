@@ -1,11 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/data/repositories/comics/chapter_directory.dart';
-import 'package:oho/data/repositories/comics/repository.dart';
+import 'package:oho/domain/chapter_directory.dart';
+import 'package:oho/data/repositories/comic_repository.dart';
 import 'package:oho/domain/comic.dart';
-import 'package:oho/ui/comic_detail/header.dart';
-import 'package:oho/ui/comic_detail/view_model.dart';
+import 'package:oho/ui/comic_detail/comic_detail_header.dart';
+import 'package:oho/ui/comic_detail/comic_detail_view_model.dart';
 
 class _Comics extends ComicRepository {
   @override

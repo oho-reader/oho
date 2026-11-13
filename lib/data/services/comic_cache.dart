@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
-import 'package:oho/domain/comic.dart';
+import 'package:oho/data/models/comic_cursor_cache.dart';
 import 'package:oho/data/services/logging/log.dart';
-import 'package:oho/domain/pagination.dart';
+import 'package:oho/domain/comic.dart';
 
 /// Independent list and detail snapshots, plus demand-loaded covers.
 /// Cached metadata never replaces a caller's list snapshot. Only comics

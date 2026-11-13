@@ -3,23 +3,23 @@ import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/comic_content.dart';
-import 'package:oho/data/repositories/sources/registry.dart';
-import 'package:oho/data/services/database/comic_snapshots.dart';
-import 'package:oho/data/services/database/database.dart';
-import 'package:oho/data/services/database/favorites.dart';
-import 'package:oho/data/services/database/history.dart';
-import 'package:oho/data/services/database/read_later.dart';
-import 'package:oho/data/services/database/sources.dart';
+import 'package:oho/data/repositories/comic_snapshot_repository.dart';
+import 'package:oho/data/repositories/source_registry.dart';
+import 'package:oho/data/stores/comic_snapshots_store.dart';
+import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/favorites_store.dart';
+import 'package:oho/data/stores/history_store.dart';
+import 'package:oho/data/stores/read_later_store.dart';
+import 'package:oho/data/stores/sources_store.dart';
 
 void main() {
   late AppDatabase database;
   late ComicSnapshotsStore store;
-  late ComicContentRepository content;
+  late ComicSnapshotRepository content;
   setUp(() {
     database = AppDatabase.withExecutor(NativeDatabase.memory());
     store = ComicSnapshotsStore(database);
-    content = ComicContentRepository(store);
+    content = ComicSnapshotRepository(store);
   });
   tearDown(() => database.close());
 
@@ -115,7 +115,10 @@ void main() {
   test(
     'validated retained declarations restore without installed sources',
     () async {
-      final registry = SourceRegistry(SourcesStore(database), content: content);
+      final registry = SourceRegistry(
+        SourcesStore(database),
+        snapshots: content,
+      );
       const declaration = <String, Object?>{
         'fields': <String, Object?>{},
         'list': <String, Object?>{},
@@ -126,7 +129,10 @@ void main() {
       registry.forget('removed');
       expect(registry.display('removed'), isNotNull);
       registry.dispose();
-      final restored = SourceRegistry(SourcesStore(database), content: content);
+      final restored = SourceRegistry(
+        SourcesStore(database),
+        snapshots: content,
+      );
       await restored.restoreDisplays();
       expect(restored.records, isEmpty);
       expect(restored.display('removed'), isNotNull);

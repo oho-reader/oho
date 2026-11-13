@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/data/repositories/source_favorites.dart';
+import 'package:oho/data/repositories/source_favorites_repository.dart';
 import 'package:oho/domain/favorites.dart';
-import 'package:oho/ui/favorites/providers.dart';
-import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/favorites/favorite_providers.dart';
+import 'package:oho/ui/app_theme.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
 
 Future<void> openSingleFavoriteRemoval(

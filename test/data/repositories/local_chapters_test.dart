@@ -3,19 +3,19 @@ import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/local_comics.dart';
-import 'package:oho/data/services/database/database.dart';
-import 'package:oho/data/services/database/local_comics.dart';
+import 'package:oho/data/repositories/imported_comics_repository.dart';
+import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/imported_comics_store.dart';
 
 void main() {
   late AppDatabase database;
-  late LocalComicsStore store;
+  late ImportedComicsStore store;
   late Directory directory;
   late ImportedComicsRepository repository;
 
   setUp(() async {
     database = AppDatabase.withExecutor(NativeDatabase.memory());
-    store = LocalComicsStore(database);
+    store = ImportedComicsStore(database);
     directory = await Directory.systemTemp.createTemp('local-chapters-');
     repository = ImportedComicsRepository(store, directory);
     await store.insert(

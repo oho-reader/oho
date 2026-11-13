@@ -1,11 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/favorites.dart';
-import 'package:oho/ui/core/comics/annotations.dart';
-import 'package:oho/ui/core/comics/list/item.dart';
-import 'package:oho/ui/core/comics/list/list.dart';
-import 'package:oho/ui/core/comics/list/selection.dart';
+import 'package:oho/ui/core/comics/comic_annotations.dart';
+import 'package:oho/ui/core/comics/comic_list_item.dart';
+import 'package:oho/ui/core/comics/comic_list.dart';
+import 'package:oho/ui/core/comics/comic_list_page.dart';
 
 const _entry = ComicListEntry(
   id: 'comic',
@@ -40,6 +41,43 @@ void _expectNoSelectionControls() {
 }
 
 void main() {
+  for (final grid in [false, true]) {
+    testWidgets(
+      '${grid ? 'grid' : 'list'} renders caller-prepared entries without a provider scope',
+      (tester) async {
+        const entry = ComicListEntry(
+          id: 'prepared',
+          identity: ComicIdentity('site', 'prepared'),
+          title: 'Prepared comic',
+          cover: SizedBox(),
+          onOpen: null,
+          isFavorite: true,
+          coverLabel: 'Saved progress',
+          footer: 'Source unavailable',
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: grid
+                  ? const ComicGrid(entries: [entry])
+                  : const ComicList(entries: [entry]),
+            ),
+          ),
+        );
+        expect(tester.takeException(), isNull);
+        expect(
+          tester
+              .widget<ComicListItemContent>(find.byType(ComicListItemContent))
+              .entry,
+          same(entry),
+        );
+        expect(find.byIcon(Icons.bookmark), findsOneWidget);
+        expect(find.text('Saved progress'), findsOneWidget);
+        expect(find.text('Source unavailable'), findsOneWidget);
+      },
+    );
+  }
+
   for (final hasHeader in [true, false]) {
     testWidgets(
       'selection replaces ${hasHeader ? 'folder header' : 'app bar'} without shifting the list',

@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/app_theme.dart';
 import 'package:oho/ui/core/reorderable_item.dart';
 
 class ToggleListEntry {

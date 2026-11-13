@@ -3,7 +3,7 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/services/logging/log.dart';
-import 'package:oho/app/bootstrap.dart';
+import 'package:oho/app/app_bootstrap.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();

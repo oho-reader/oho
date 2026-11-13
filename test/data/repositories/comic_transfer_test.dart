@@ -5,11 +5,11 @@ import 'package:archive/archive_io.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/app/providers.dart';
-import 'package:oho/ui/local/export.dart';
+import 'package:oho/data/providers.dart';
+import 'package:oho/ui/local/comic_export_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/comic_transfer.dart';
-import 'package:oho/data/repositories/downloads/repository.dart';
+import 'package:oho/data/repositories/comic_export_coordinator.dart';
+import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/services/local/import.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/chapter.dart';
@@ -75,7 +75,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temporary;
   late _Downloads downloads;
-  late ComicTransferRepository repository;
+  late ComicExportCoordinator repository;
 
   setUp(() async {
     temporary = await Directory.systemTemp.createTemp('comic-transfer-test-');
@@ -85,7 +85,7 @@ void main() {
           (call) async => temporary.path,
         );
     downloads = _Downloads();
-    repository = ComicTransferRepository(null, downloads);
+    repository = ComicExportCoordinator(null, downloads);
   });
 
   tearDown(() async {
@@ -143,7 +143,7 @@ void main() {
         await tester.pumpWidget(
           ProviderScope(
             overrides: [
-              downloadsProvider.overrideWithValue(downloads),
+              downloadRepositoryProvider.overrideWithValue(downloads),
               appLogProvider.overrideWithValue(log),
             ],
             child: MaterialApp(

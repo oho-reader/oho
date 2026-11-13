@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/preferences/search_filters.dart';
+import 'package:oho/data/preferences/search_filter_preferences.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/search.dart';
 

@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/core/app_floating_action_button.dart';
-import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/app_theme.dart';
 
 void main() {
   for (final brightness in Brightness.values) {

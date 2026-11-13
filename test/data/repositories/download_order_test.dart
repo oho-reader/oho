@@ -4,12 +4,12 @@ import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/downloads/queue.dart';
-import 'package:oho/data/repositories/downloads/repository.dart';
-import 'package:oho/data/repositories/sources/repository.dart';
-import 'package:oho/data/services/database/database.dart';
-import 'package:oho/data/services/database/downloads.dart';
-import 'package:oho/data/services/preferences.dart';
+import 'package:oho/data/repositories/download_queue.dart';
+import 'package:oho/data/repositories/download_repository.dart';
+import 'package:oho/data/repositories/source_repository.dart';
+import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/downloads_store.dart';
+import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';

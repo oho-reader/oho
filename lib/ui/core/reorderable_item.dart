@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/ui/theme.dart';
+import 'package:oho/ui/app_theme.dart';
 
 /// Highlights the entire item when one of its drag regions is pressed.
 /// Interactive controls stay outside those regions and keep their own feedback.
