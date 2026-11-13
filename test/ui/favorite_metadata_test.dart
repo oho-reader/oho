@@ -23,6 +23,7 @@ import 'package:oho/ui/favorites/favorites_page.dart';
 import 'package:oho/ui/favorites/favorite_providers.dart';
 
 import '../helpers/reorder.dart';
+import '../helpers/memory_preferences.dart';
 
 final _display = SourceDisplay.fromJson({
   'fields': {
@@ -135,6 +136,50 @@ class _NetworkFavorites implements SourceFavoritesRepository {
 }
 
 void main() {
+  testWidgets(
+    'favorite taps show opening choices without changing card metadata',
+    (tester) async {
+      await _mount(tester, 'picacg', folder: true);
+      await tester.tap(find.text('Fixture comic'));
+      await tester.pumpAndSettle();
+      expect(find.byType(SimpleDialog), findsOneWidget);
+      expect(find.text('查看详情'), findsOneWidget);
+      expect(find.text('阅读'), findsOneWidget);
+      expect(
+        tester.widget<ListTile>(find.widgetWithText(ListTile, '离线阅读')).enabled,
+        isFalse,
+      );
+      expect(find.text('已选 1'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'favorite long presses open the menu while the toolbar starts multi-select',
+    (tester) async {
+      await _mount(tester, 'picacg', folder: true);
+      await tester.longPress(find.text('Fixture comic'));
+      await tester.pumpAndSettle();
+      expect(find.text('查看详情'), findsOneWidget);
+      expect(find.text('阅读'), findsOneWidget);
+      expect(find.text('已选 1'), findsNothing);
+      await tester.tapAt(const Offset(790, 590));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('多选'));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 0'), findsOneWidget);
+      await tester.tapAt(tester.getCenter(find.text('Fixture comic')));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 1'), findsOneWidget);
+      expect(find.text('查看详情'), findsNothing);
+      await tester.longPressAt(tester.getCenter(find.text('Second comic')));
+      await tester.pumpAndSettle();
+      expect(find.text('已选 2'), findsOneWidget);
+      expect(find.text('查看详情'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('custom comic ordering shows covers and supports dragging them', (
     tester,
   ) async {
@@ -288,6 +333,7 @@ Future<void> _mount(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
         sourceRepositoryProvider.overrideWithValue(sources),
         comicRepositoryProvider.overrideWithValue(
           folder ? _Comics() : ComicRepository(),

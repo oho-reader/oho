@@ -20,6 +20,8 @@ final backupCoordinatorProvider = Provider<BackupCoordinator>(
         if (ref.exists(exploreRepositoryProvider))
           (await ref.read(exploreRepositoryProvider.future))?.saved ??
               Future<void>.value(),
+        if (ref.exists(favoritePreferencesProvider))
+          (await ref.read(favoritePreferencesProvider.future)).saved,
         if (ref.exists(searchFilterPreferencesProvider))
           (await ref.read(searchFilterPreferencesProvider.future)).saved,
         if (ref.exists(commentFilterPreferencesProvider))
@@ -43,6 +45,7 @@ final backupCoordinatorProvider = Provider<BackupCoordinator>(
     },
     invalidateLazySettings: () {
       // Replacement models remain lazy and own late-result cleanup.
+      ref.invalidate(favoritePreferencesProvider);
       ref.invalidate(searchFilterPreferencesProvider);
       ref.invalidate(commentFilterPreferencesProvider);
       ref.invalidate(searchRepositoryProvider);

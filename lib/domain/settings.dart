@@ -7,6 +7,16 @@ enum HomeCard {
   final String label;
 }
 
+enum FavoriteOpenAction {
+  menu('显示菜单'),
+  details('查看详情'),
+  read('阅读'),
+  offline('离线阅读');
+
+  const FavoriteOpenAction(this.label);
+  final String label;
+}
+
 enum ThemeAppearance { light, dark, system }
 
 enum ThemePalette {

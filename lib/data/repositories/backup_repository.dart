@@ -36,6 +36,7 @@ class BackupRepository {
     'theme.settings',
     'home.settings',
     'comic_cards.settings',
+    'favorites.open_action',
     'comments.keywords',
     'reader.settings',
     'search.settings',

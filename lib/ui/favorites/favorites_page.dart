@@ -1,5 +1,6 @@
 import 'package:oho/ui/core/comics/comic_list_page.dart';
 import 'package:oho/ui/favorites/favorite_providers.dart';
+import 'package:oho/ui/favorites/favorite_navigation.dart';
 import 'package:oho/ui/backup/backup_page.dart';
 import 'package:oho/ui/core/comics/comic_providers.dart';
 import 'package:oho/ui/favorites/favorite_selection_page.dart';
@@ -31,7 +32,7 @@ class FavoritesPage extends ConsumerStatefulWidget {
 }
 
 class _FavoritesPageState extends ConsumerState<FavoritesPage> {
-  final _presentation = ComicNavigation();
+  final _presentation = FavoriteNavigation();
   final _query = TextEditingController();
   String? _sourceId;
   String? _folderId;
@@ -458,14 +459,8 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                   DateTime.fromMicrosecondsSinceEpoch(comic.addedAt),
                 ),
                 badge: sourceNames[comic.source] ?? comic.source,
-                onOpen: () => _presentation.open(
-                  context,
-                  ref,
-                  content.asData?.value,
-                  comic.identity,
-                  title: comic.title,
-                  summary: snapshot.summary(comic),
-                ),
+                onOpen: () =>
+                    _presentation.open(context, ref, snapshot.summary(comic)),
               ),
           if (_sourceId != null)
             for (final comic in remote)
@@ -479,14 +474,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                   summary: comic.summary,
                 ),
                 scene: ComicListScene.source,
-                onOpen: () => _presentation.open(
-                  context,
-                  ref,
-                  ref.read(comicRepositoryProvider),
-                  comic.summary.identity,
-                  title: comic.summary.title,
-                  summary: comic.summary,
-                ),
+                onOpen: () => _presentation.open(context, ref, comic.summary),
               ),
         ];
         final remoteError = _sourceId == null
@@ -587,6 +575,14 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                   : (source: _sourceId, folder: folder?.id, page: _networkPage),
             ),
             title: '收藏',
+            showSelectionAction: true,
+            onEntryLongPress: (id, position) => _presentation.open(
+              context,
+              ref,
+              entries.firstWhere((entry) => entry.id == id).summary!,
+              showActions: true,
+              position: position,
+            ),
             entries: ref
                 .watch(comicDisplayProvider)
                 .prepare(ref.watch(comicAnnotationsProvider).decorate(entries)),

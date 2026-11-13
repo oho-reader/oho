@@ -21,6 +21,7 @@ import 'package:oho/data/preferences/comic_card_preferences.dart';
 import 'package:oho/data/preferences/comment_filter_preferences.dart';
 import 'package:oho/data/preferences/explore_preferences.dart';
 import 'package:oho/data/preferences/home_preferences.dart';
+import 'package:oho/data/preferences/favorite_preferences.dart';
 import 'package:oho/data/preferences/reader_preferences.dart';
 import 'package:oho/data/preferences/search_preferences.dart';
 import 'package:oho/data/preferences/search_filter_preferences.dart';
@@ -91,6 +92,20 @@ final homePreferencesProvider = Provider<HomePreferences>((ref) {
     store: ref.watch(preferencesStoreProvider),
     log: ref.watch(appLogProvider),
   );
+  ref.onDispose(model.dispose);
+  return model;
+});
+
+final favoritePreferencesProvider = FutureProvider<FavoritePreferences>((
+  ref,
+) async {
+  final model = await FavoritePreferences.load(
+    ref.watch(preferencesStoreProvider),
+  );
+  if (!ref.mounted) {
+    model.dispose();
+    throw StateError('Favorite settings provider was disposed');
+  }
   ref.onDispose(model.dispose);
   return model;
 });

@@ -1,11 +1,61 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/providers.dart';
+import 'package:oho/domain/settings.dart';
 import 'package:oho/ui/settings/category_settings_page.dart';
 import 'package:oho/ui/settings/comment_filter_settings_page.dart';
 import 'package:oho/ui/settings/explore_settings_page.dart';
 import 'package:oho/ui/settings/search_filter_settings_page.dart';
 import 'package:oho/ui/settings/search_source_order_page.dart';
+
+class _FavoriteOpenSetting extends ConsumerWidget {
+  const _FavoriteOpenSetting();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final preferences = ref.watch(favoritePreferencesProvider);
+    return preferences.when(
+      loading: () =>
+          const ListTile(title: Text('点击收藏项时'), subtitle: Text('正在加载设置')),
+      error: (error, _) => ListTile(
+        title: const Text('点击收藏项时'),
+        subtitle: const Text('读取设置失败，点击重试'),
+        onTap: () => ref.invalidate(favoritePreferencesProvider),
+      ),
+      data: (settings) => ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) => ListTile(
+          leading: const Icon(Icons.bookmarks_outlined),
+          title: const Text('点击收藏项时'),
+          subtitle: Text(
+            settings.errorMessage ?? '${settings.openAction.label} · 长按始终显示菜单',
+          ),
+          onTap: () async {
+            final action = await showDialog<FavoriteOpenAction>(
+              context: context,
+              builder: (context) => SimpleDialog(
+                title: const Text('点击收藏项时'),
+                children: [
+                  for (final action in FavoriteOpenAction.values)
+                    ListTile(
+                      title: Text(action.label),
+                      trailing: action == settings.openAction
+                          ? const Icon(Icons.check)
+                          : null,
+                      onTap: () => Navigator.pop(context, action),
+                    ),
+                ],
+              ),
+            );
+            if (action != null && context.mounted) {
+              await settings.setOpenAction(action);
+            }
+          },
+        ),
+      ),
+    );
+  }
+}
 
 class BrowsingSettingsPage extends ConsumerWidget {
   const BrowsingSettingsPage({super.key});
@@ -61,6 +111,7 @@ class BrowsingSettingsPage extends ConsumerWidget {
               ),
             ),
           ),
+          const _FavoriteOpenSetting(),
           const Divider(),
           if (model == null)
             const ListTile(title: Text('标签翻译服务未初始化'))
