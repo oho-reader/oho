@@ -46,11 +46,9 @@ class FavoriteEditingViewModel extends ChangeNotifier {
   String? error;
 
   // Unknown folder membership permits explicit additions, never inferred removals.
-  bool get networkAddOnly =>
-      network?.singleMembership == false &&
-      _networkStates.values.any(
-        (state) => state.isFavorited != false && state.folderIds == null,
-      );
+  bool get networkAddOnly => _networkStates.values.any(
+    (state) => state.isFavorited != false && state.folderIds == null,
+  );
 
   bool? networkSelection(String folderId) {
     if (_networkEdits.containsKey(folderId)) return _networkEdits[folderId];
@@ -159,8 +157,8 @@ class FavoriteEditingViewModel extends ChangeNotifier {
         }
       }
       if (_disposed) return;
-      // Single-membership moves require complete state. Explicit multi-folder
-      // additions can use unknown membership without pretending it is empty.
+      // Unknown membership permits explicit targets only. The source rechecks
+      // state before a single-membership write; never infer removals here.
       if (ids.any((id) {
         final state = states[id];
         if (state == null) return true;
@@ -172,7 +170,7 @@ class FavoriteEditingViewModel extends ChangeNotifier {
           return state.folderIds?.isNotEmpty == true;
         }
         final folderIds = state.folderIds;
-        if (folderIds == null) return service.singleMembership;
+        if (folderIds == null) return false;
         return folderIds.isEmpty ||
             folderIds.any(
               (id) => !loadedFolders.any((folder) => folder.id == id),
@@ -228,6 +226,11 @@ class FavoriteEditingViewModel extends ChangeNotifier {
       final service = network!;
       if (service.singleMembership) {
         for (final state in _networkStates.values) {
+          // With unknown membership, only an explicitly selected target may
+          // be submitted. Clearing that selection must not cancel a favorite.
+          if (networkAddOnly && !_networkEdits.values.any((value) => value)) {
+            continue;
+          }
           final desired = _desiredFolders(state, _networkEdits);
           final before = {...?state.folderIds};
           if (setEquals(before, desired)) continue;

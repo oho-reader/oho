@@ -521,6 +521,55 @@ void main() {
     },
   );
 
+  test('single unknown folder membership permits an explicit target', () async {
+    remote.unknownFolders = true;
+    remote.memberships['one'] = ['a'];
+    final value = model();
+    await _ready(value);
+    expect(value.networkReady, true);
+    expect(value.networkAddOnly, true);
+    expect(value.networkSelection('a'), false);
+    value.selectNetwork(value.folders.last, true);
+    await value.save(null);
+    expect(remote.writes, [
+      [
+        'setFavorite',
+        'b',
+        ['one'],
+      ],
+    ]);
+  });
+
+  test(
+    'clearing an explicit target never removes unknown single membership',
+    () async {
+      remote.unknownFolders = true;
+      remote.memberships['one'] = ['a'];
+      final value = model();
+      await _ready(value);
+      value.selectNetwork(value.folders.last, true);
+      value.selectNetwork(value.folders.last, false);
+      expect(value.hasNetworkEdits, false);
+      await value.save(null);
+      expect(remote.writes, isEmpty);
+    },
+  );
+
+  test(
+    'unknown single membership does not enable remove-only folders',
+    () async {
+      remote.unknownFolders = true;
+      remote.memberships['one'] = ['a'];
+      remote.capabilities['b'] = ['remove'];
+      final value = model();
+      await _ready(value);
+      expect(value.canSelectNetwork(value.folders.last), false);
+      value.selectNetwork(value.folders.last, true);
+      await value.save(null);
+      expect(remote.writes, isEmpty);
+    },
+  );
+
   test(
     'known favorite with unknown bookshelf permits additions but no removals',
     () async {
