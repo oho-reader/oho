@@ -20,6 +20,9 @@ class ReaderViewport extends StatefulWidget {
     required this.onPageChanged,
     required this.onToggleControls,
     this.pageOffset = 0,
+    this.tapToTurn = false,
+    this.doubleTapZoom = true,
+    this.longPressZoom = false,
     this.onPositionChanged,
     this.controls,
     this.switchingChapter = false,
@@ -37,6 +40,9 @@ class ReaderViewport extends StatefulWidget {
   final ValueChanged<int> onPageChanged;
   final VoidCallback onToggleControls;
   final double pageOffset;
+  final bool tapToTurn;
+  final bool doubleTapZoom;
+  final bool longPressZoom;
   final ValueChanged<ReadingPosition>? onPositionChanged;
   final Widget? controls;
   final bool switchingChapter;
@@ -61,6 +67,9 @@ class _ReaderViewportState extends State<ReaderViewport> {
   bool _restoring = false;
   int _revision = 0;
   bool _locked = false;
+  bool _temporaryZoom = false;
+  ScrollPosition? _continuousPosition;
+  double? _beforeTemporaryPixels;
   bool _atStart = false;
   bool _atEnd = false;
   int _pageDirection = 0;
@@ -103,6 +112,9 @@ class _ReaderViewportState extends State<ReaderViewport> {
     final oldPages = _pages;
     _pages = PageController(initialPage: _index);
     _locked = false;
+    _temporaryZoom = false;
+    _continuousPosition = null;
+    _beforeTemporaryPixels = null;
     _atStart = _atEnd = false;
     _pageDirection = 0;
     _restoring = false;
@@ -135,6 +147,7 @@ class _ReaderViewportState extends State<ReaderViewport> {
   void _reportPosition() {
     if (_pendingOffset > 0 ||
         _restoring ||
+        _temporaryZoom ||
         widget.cache[_index].image == null) {
       return;
     }
@@ -168,7 +181,7 @@ class _ReaderViewportState extends State<ReaderViewport> {
   }
 
   void _onDisplayed(int index, double width) {
-    if (!mounted) return;
+    if (!mounted || _temporaryZoom) return;
     if (index != _index) {
       if (widget.mode == ReadingMode.continuous) _onScroll();
       return;
@@ -199,6 +212,7 @@ class _ReaderViewportState extends State<ReaderViewport> {
   void _onScroll() {
     if (!mounted ||
         widget.mode != ReadingMode.continuous ||
+        _temporaryZoom ||
         _pendingOffset > 0 ||
         _restoring) {
       return;
@@ -228,16 +242,62 @@ class _ReaderViewportState extends State<ReaderViewport> {
     _reportPosition();
   }
 
-  void _onTap(double fraction) {
-    if (fraction >= 0.3 && fraction <= 0.7) {
+  void _temporaryZoomChanged(bool active) {
+    if (widget.mode != ReadingMode.continuous) return;
+    if (active) {
+      _temporaryZoom = true;
+      _beforeTemporaryPixels = _continuousPosition?.pixels;
+      return;
+    }
+    final pixels = _beforeTemporaryPixels;
+    if (pixels != null) _continuousPosition?.jumpTo(pixels);
+    _beforeTemporaryPixels = null;
+    final revision = _revision;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || revision != _revision) return;
+      _temporaryZoom = false;
+      _onScroll();
+    });
+  }
+
+  void _temporaryScroll(double offset) {
+    final position = _continuousPosition;
+    if (!_temporaryZoom || position == null) return;
+    position.jumpTo(
+      (position.pixels + offset).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      ),
+    );
+  }
+
+  void _onTap(Offset fractions, double height) {
+    final continuous = widget.mode == ReadingMode.continuous;
+    final fraction = continuous ? fractions.dy : fractions.dx;
+    if (!widget.tapToTurn ||
+        _locked ||
+        (fraction >= 1 / 3 && fraction <= 2 / 3)) {
       widget.onToggleControls();
       return;
     }
-    if (widget.mode == ReadingMode.continuous || _locked) return;
-    final rightSide = fraction > 0.7;
-    final next = widget.mode == ReadingMode.rightToLeft
-        ? !rightSide
-        : rightSide;
+    if (_restoring || _pendingOffset > 0 || widget.switchingChapter) return;
+    final farSide = fraction > 2 / 3;
+    final next = widget.mode == ReadingMode.rightToLeft ? !farSide : farSide;
+    if (continuous) {
+      final position = _continuousPosition;
+      if (position == null) return;
+      final target = (position.pixels + (next ? height : -height)).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      if (target == position.pixels) return;
+      position.animateTo(
+        target,
+        duration: const Duration(milliseconds: 180),
+        curve: Curves.easeOut,
+      );
+      return;
+    }
     final target = (_index + (next ? 1 : -1)).clamp(
       0,
       widget.cache.pageCount - 1,
@@ -259,14 +319,25 @@ class _ReaderViewportState extends State<ReaderViewport> {
     return LayoutBuilder(
       builder: (context, constraints) {
         final continuous = widget.mode == ReadingMode.continuous;
-        Widget image(BuildContext context, int index) => ReaderPageImage(
-          key: ValueKey(index),
-          cache: widget.cache,
-          index: index,
-          continuous: continuous,
-          placeholderHeight: constraints.maxHeight * 0.7,
-          onDisplayed: () => _onDisplayed(index, constraints.maxWidth),
-        );
+        Widget image(BuildContext context, int index) {
+          final page = ReaderPageImage(
+            key: ValueKey(index),
+            cache: widget.cache,
+            index: index,
+            continuous: continuous,
+            placeholderHeight: constraints.maxHeight * 0.7,
+            onDisplayed: () => _onDisplayed(index, constraints.maxWidth),
+          );
+          if (!continuous) return page;
+          return Builder(
+            builder: (context) {
+              // Borrow the list's position; the list remains its lifecycle owner.
+              _continuousPosition = Scrollable.of(context).position;
+              return page;
+            },
+          );
+        }
+
         return ReaderChapterEdges(
           key: ValueKey(_revision),
           mode: widget.mode,
@@ -289,7 +360,13 @@ class _ReaderViewportState extends State<ReaderViewport> {
                 onScrollLockChanged: (locked) {
                   if (_locked != locked) setState(() => _locked = locked);
                 },
-                onTap: _onTap,
+                doubleTapZoom: widget.doubleTapZoom,
+                longPressZoom:
+                    widget.longPressZoom && !_restoring && _pendingOffset <= 0,
+                onTap: (fractions) => _onTap(fractions, constraints.maxHeight),
+                onToggleControls: widget.onToggleControls,
+                onTemporaryZoomChanged: _temporaryZoomChanged,
+                onTemporaryScroll: continuous ? _temporaryScroll : null,
                 child: continuous
                     ? ScrollablePositionedList.builder(
                         itemCount: widget.cache.pageCount,

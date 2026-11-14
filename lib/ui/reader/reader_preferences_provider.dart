@@ -23,4 +23,13 @@ class ReaderPreferencesNotifier extends Notifier<ReaderSettings> {
 
   Future<void> setPreloadPages(int count) =>
       ref.read(readerPreferencesProvider).setPreloadPages(count);
+
+  Future<void> setTapToTurn(bool enabled) =>
+      ref.read(readerPreferencesProvider).setTapToTurn(enabled);
+
+  Future<void> setDoubleTapZoom(bool enabled) =>
+      ref.read(readerPreferencesProvider).setDoubleTapZoom(enabled);
+
+  Future<void> setLongPressZoom(bool enabled) =>
+      ref.read(readerPreferencesProvider).setLongPressZoom(enabled);
 }

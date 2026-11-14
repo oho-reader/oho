@@ -12,16 +12,39 @@ class ReaderSettings {
   const ReaderSettings({
     this.mode = ReadingMode.leftToRight,
     this.preloadPages = 3,
+    this.tapToTurn = false,
+    this.doubleTapZoom = true,
+    this.longPressZoom = false,
   }) : assert(preloadPages >= 0 && preloadPages <= maxPreloadPages);
 
   static const maxPreloadPages = 10;
 
   final ReadingMode mode;
   final int preloadPages;
+  final bool tapToTurn;
+  final bool doubleTapZoom;
+  final bool longPressZoom;
+
+  ReaderSettings copyWith({
+    ReadingMode? mode,
+    int? preloadPages,
+    bool? tapToTurn,
+    bool? doubleTapZoom,
+    bool? longPressZoom,
+  }) => ReaderSettings(
+    mode: mode ?? this.mode,
+    preloadPages: preloadPages ?? this.preloadPages,
+    tapToTurn: tapToTurn ?? this.tapToTurn,
+    doubleTapZoom: doubleTapZoom ?? this.doubleTapZoom,
+    longPressZoom: longPressZoom ?? this.longPressZoom,
+  );
 
   Map<String, Object> toJson() => {
     'mode': mode.name,
     'preloadPages': preloadPages,
+    'tapToTurn': tapToTurn,
+    'doubleTapZoom': doubleTapZoom,
+    'longPressZoom': longPressZoom,
   };
 
   factory ReaderSettings.fromJson(Map<String, dynamic> json) {
@@ -29,6 +52,9 @@ class ReaderSettings {
     final preload = json['preloadPages'];
     return ReaderSettings(
       mode: mode.firstOrNull ?? ReadingMode.leftToRight,
+      tapToTurn: json['tapToTurn'] == true,
+      doubleTapZoom: json['doubleTapZoom'] != false,
+      longPressZoom: json['longPressZoom'] == true,
       preloadPages: preload is int && preload >= 0 && preload <= maxPreloadPages
           ? preload
           : 3,

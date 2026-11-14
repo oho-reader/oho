@@ -75,14 +75,23 @@ class ReaderPreferences extends ChangeNotifier {
   }
 
   Future<void> setMode(ReadingMode mode) =>
-      _update(ReaderSettings(mode: mode, preloadPages: _settings.preloadPages));
+      _update(_settings.copyWith(mode: mode));
 
   Future<void> setPreloadPages(int count) {
     if (count < 0 || count > ReaderSettings.maxPreloadPages) {
       throw ArgumentError.value(count, 'count', '不支持的预加载页数');
     }
-    return _update(ReaderSettings(mode: _settings.mode, preloadPages: count));
+    return _update(_settings.copyWith(preloadPages: count));
   }
+
+  Future<void> setTapToTurn(bool enabled) =>
+      _update(_settings.copyWith(tapToTurn: enabled));
+
+  Future<void> setDoubleTapZoom(bool enabled) =>
+      _update(_settings.copyWith(doubleTapZoom: enabled));
+
+  Future<void> setLongPressZoom(bool enabled) =>
+      _update(_settings.copyWith(longPressZoom: enabled));
 
   Future<void> _update(ReaderSettings next) {
     if (_disposed) throw StateError('ReaderPreferences is disposed');

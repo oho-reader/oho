@@ -89,6 +89,9 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
       child: ReaderViewport(
         cache: _viewModel.cache,
         mode: settings.mode,
+        tapToTurn: settings.tapToTurn,
+        doubleTapZoom: settings.doubleTapZoom,
+        longPressZoom: settings.longPressZoom,
         pageIndex: _viewModel.index,
         pageOffset: _viewModel.pageOffset,
         onPositionChanged: _viewModel.reportPosition,
