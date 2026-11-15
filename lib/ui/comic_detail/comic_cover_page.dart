@@ -1,12 +1,14 @@
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/images/decoder.dart';
 import 'package:oho/data/services/images/gallery.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
 
 class ComicCoverPage extends StatefulWidget {
-  const ComicCoverPage({super.key, required this.load});
+  const ComicCoverPage({super.key, required this.load, this.log});
+  final AppLog? log;
 
   final Future<Uint8List?> Function() load;
 
@@ -20,10 +22,21 @@ class _CoverImagePageState extends State<ComicCoverPage> {
   Offset _doubleTapPosition = Offset.zero;
   bool _saving = false;
 
+  Future<Uint8List?> _load() async {
+    try {
+      final bytes = await widget.load();
+      if (bytes == null) throw StateError('Cover bytes unavailable');
+      return bytes;
+    } catch (error, stack) {
+      widget.log?.failure('comic', 'Load full-size cover failed', error, stack);
+      rethrow;
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _bytes = widget.load();
+    _bytes = _load();
   }
 
   @override
@@ -54,7 +67,13 @@ class _CoverImagePageState extends State<ComicCoverPage> {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('已保存到相册')));
       }
-    } catch (error) {
+    } catch (error, stack) {
+      widget.log?.failure(
+        'gallery',
+        'Save cover to gallery failed',
+        error,
+        stack,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('保存失败：$error')));
@@ -93,7 +112,7 @@ class _CoverImagePageState extends State<ComicCoverPage> {
                       ? '封面加载失败：${snapshot.error}'
                       : '封面加载失败',
                   onRetry: () => setState(() {
-                    _bytes = widget.load();
+                    _bytes = _load();
                     _transform.value = Matrix4.identity();
                   }),
                 )
@@ -111,7 +130,7 @@ class _CoverImagePageState extends State<ComicCoverPage> {
                         fit: BoxFit.contain,
                         errorBuilder: (_, error, _) => PageError(
                           message: '封面无法显示：$error',
-                          onRetry: () => setState(() => _bytes = widget.load()),
+                          onRetry: () => setState(() => _bytes = _load()),
                         ),
                       ),
                     ),

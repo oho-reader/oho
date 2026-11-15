@@ -10,7 +10,7 @@ import 'package:oho/domain/pagination.dart';
 final searchViewModelProvider = NotifierProvider.autoDispose
     .family<SearchViewModel, SearchState, String>(
       SearchViewModel.new,
-      dependencies: [searchRepositoryProvider],
+      dependencies: [searchRepositoryProvider, appLogProvider],
     );
 
 class SearchState {
@@ -97,6 +97,16 @@ class SearchViewModel extends Notifier<SearchState> {
         if (!current()) return;
         final pagination = ComicPaginationViewModel(
           (page) => catalog.getPage(selected.id, query, page, filters: filters),
+          onError: (error, stack) => ref
+              .read(appLogProvider)
+              .failure(
+                'search',
+                'Search comics failed',
+                error,
+                stack,
+                sourceId: selected.id,
+                sourceName: selected.name,
+              ),
           generation: generation,
           cursorCache: catalog.listCache(selected, query, filters),
           fetchSeek: selected.pagination == 'cursor'
@@ -131,8 +141,18 @@ class SearchViewModel extends Notifier<SearchState> {
 
         pagination.addListener(publish);
         await pagination.load();
-      } catch (error) {
+      } catch (error, stack) {
         if (current()) {
+          ref
+              .read(appLogProvider)
+              .failure(
+                'search',
+                'Prepare search failed',
+                error,
+                stack,
+                sourceId: selected.id,
+                sourceName: selected.name,
+              );
           state = SearchState(
             query: query,
             sourceId: selected.id,

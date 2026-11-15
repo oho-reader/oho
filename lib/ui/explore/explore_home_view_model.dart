@@ -1,12 +1,14 @@
 import 'package:flutter/foundation.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/explore_repository.dart';
 import 'package:oho/domain/source.dart';
 
 /// Keeps cached recommendations visible while refreshing and ignores late results.
 class ExploreHomeViewModel extends ChangeNotifier {
-  ExploreHomeViewModel(this._repository, this.entry)
+  ExploreHomeViewModel(this._repository, this.entry, {this.log})
     : _sections = _repository.cachedHome(entry);
 
+  final AppLog? log;
   final ExploreRepository _repository;
   final SourceExplore entry;
   List<ExploreSection>? _sections;
@@ -30,7 +32,15 @@ class ExploreHomeViewModel extends ChangeNotifier {
     try {
       final sections = await _repository.getHome(entry);
       if (!_disposed) _sections = sections;
-    } catch (error) {
+    } catch (error, stack) {
+      log?.failure(
+        'explore',
+        'Load home recommendations failed',
+        error,
+        stack,
+        sourceId: entry.sourceId,
+        sourceName: entry.manifest.name,
+      );
       if (!_disposed) _error = error;
     } finally {
       _loading = false;

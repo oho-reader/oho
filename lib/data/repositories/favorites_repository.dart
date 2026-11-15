@@ -1,13 +1,24 @@
 import 'dart:convert';
 
 import 'package:oho/data/stores/favorites_store.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/favorites.dart';
 
 /// Local favorites survive removal or unavailability of their content source.
 class FavoritesRepository {
-  FavoritesRepository(this._repository);
+  FavoritesRepository(this._repository, {this.log});
   final FavoritesStore _repository;
+  final AppLog? log;
+
+  Future<T> _write<T>(String title, Future<T> Function() action) async {
+    try {
+      return await action();
+    } catch (error, stack) {
+      log?.failure('favorites', title, error, stack);
+      rethrow;
+    }
+  }
 
   FavoritesSnapshot _snapshot(FavoritesRecords records) => FavoritesSnapshot(
     lists: [for (final row in records.lists) (id: row.id, name: row.name)],
@@ -58,10 +69,18 @@ class FavoritesRepository {
     return name;
   }
 
-  Future<int> createList(String name) => _repository.createList(_name(name));
-  Future<void> renameList(int id, String name) =>
-      _repository.renameList(id, _name(name));
-  Future<void> rememberList(int? listId) => _repository.rememberList(listId);
+  Future<int> createList(String name) => _write(
+    'Create favorite folder failed',
+    () => _repository.createList(_name(name)),
+  );
+  Future<void> renameList(int id, String name) => _write(
+    'Rename favorite folder failed',
+    () => _repository.renameList(id, _name(name)),
+  );
+  Future<void> rememberList(int? listId) => _write(
+    'Save selected favorite folder failed',
+    () => _repository.rememberList(listId),
+  );
 
   Future<void> add(Iterable<FavoriteItem> items, Set<int> listIds) async {
     if (listIds.isEmpty) throw ArgumentError('请至少选择一个列表');
@@ -90,13 +109,21 @@ class FavoritesRepository {
         comics.map((comic) => (source: comic.source, id: comic.id)),
         listId: listId,
       );
-  Future<void> deleteList(int id) => _repository.deleteList(id);
-  Future<void> reorderLists(List<int> ids) => _repository.reorderLists(ids);
-  Future<void> reorderComics(int id, List<String> keys) =>
-      _repository.reorderComics(id, keys);
+  Future<void> deleteList(int id) =>
+      _write('Delete favorite folder failed', () => _repository.deleteList(id));
+  Future<void> reorderLists(List<int> ids) => _write(
+    'Save favorite folder order failed',
+    () => _repository.reorderLists(ids),
+  );
+  Future<void> reorderComics(int id, List<String> keys) => _write(
+    'Save favorite comic order failed',
+    () => _repository.reorderComics(id, keys),
+  );
   Future<String?> view(String key) => _repository.view(key);
-  Future<void> saveView(String key, String data) =>
-      _repository.saveView(key, data);
+  Future<void> saveView(String key, String data) => _write(
+    'Save favorite view settings failed',
+    () => _repository.saveView(key, data),
+  );
 
   Map<String, String> _metadata(Iterable<FavoriteItem> items) => {
     for (final item in items)
@@ -112,17 +139,20 @@ class FavoritesRepository {
     String? name,
   }) {
     if (listId == null && name == null) throw ArgumentError('请选择目标文件夹');
-    return _repository.copyToLocal(
-      items.map(
-        (item) => (
-          source: item.identity.source,
-          id: item.identity.id,
-          title: item.title,
+    return _write(
+      'Copy network favorites to local failed',
+      () => _repository.copyToLocal(
+        items.map(
+          (item) => (
+            source: item.identity.source,
+            id: item.identity.id,
+            title: item.title,
+          ),
         ),
+        listId: listId,
+        name: name == null ? null : _name(name),
+        metadata: _metadata(items),
       ),
-      listId: listId,
-      name: name == null ? null : _name(name),
-      metadata: _metadata(items),
     );
   }
 }

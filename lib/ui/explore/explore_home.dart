@@ -36,7 +36,11 @@ class _ExploreHomeState extends ConsumerState<ExploreHome> {
   late ExploreHomeViewModel _viewModel;
 
   void _createViewModel() {
-    _viewModel = ExploreHomeViewModel(widget.catalog, widget.entry);
+    _viewModel = ExploreHomeViewModel(
+      widget.catalog,
+      widget.entry,
+      log: ref.read(appLogProvider),
+    );
     unawaited(_viewModel.refreshIfStale());
   }
 

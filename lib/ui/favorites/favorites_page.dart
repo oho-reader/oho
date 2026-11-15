@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
 import 'package:oho/data/providers.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/source_favorites_repository.dart';
 import 'package:oho/domain/favorites.dart';
 import 'package:oho/ui/core/comics/comic_pagination_view_model.dart';
@@ -32,6 +33,14 @@ class FavoritesPage extends ConsumerStatefulWidget {
 
 class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   final _presentation = FavoriteNavigation();
+  late final AppLog _log;
+
+  @override
+  void initState() {
+    super.initState();
+    _log = ref.read(appLogProvider);
+  }
+
   final _query = TextEditingController();
   String? _sourceId;
   String? _folderId;
@@ -66,7 +75,14 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     setState(() => _busy = true);
     try {
       await action();
-    } catch (_) {
+    } catch (error, stack) {
+      _log.failure(
+        'favorites',
+        'Update favorites failed',
+        error,
+        stack,
+        sourceId: _sourceId,
+      );
       _message('操作失败');
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -116,7 +132,14 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                 .pagination
                 .error;
       if (error != null) _message('刷新失败：$error');
-    } catch (error) {
+    } catch (error, stack) {
+      _log.failure(
+        'favorites',
+        'Refresh favorites failed',
+        error,
+        stack,
+        sourceId: sourceId,
+      );
       _message('刷新失败：$error');
     } finally {
       if (mounted) setState(() => _refreshingNetwork = false);
@@ -610,6 +633,8 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
         return AbsorbPointer(
           absorbing: _busy,
           child: ComicListPage(
+            onFailure: (action, error, stack) =>
+                _log.failure('favorites', action, error, stack),
             key: ValueKey(
               _sourceId == null
                   ? viewKey
@@ -730,7 +755,14 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                     remote.where((comic) => ids.contains(comic.key)).toList(),
                   );
                   if (mounted) await _refreshNetwork();
-                } catch (_) {
+                } catch (error, stack) {
+                  _log.failure(
+                    'favorites',
+                    'Remove network favorite failed',
+                    error,
+                    stack,
+                    sourceId: _sourceId,
+                  );
                   if (mounted) {
                     setState(() => _networkWriteError = '收藏操作失败或结果未确认，请刷新后重试');
                   }

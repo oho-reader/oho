@@ -18,12 +18,42 @@ final diagnosticsViewModelProvider = Provider.autoDispose
 
 class DiagnosticsViewModel extends ChangeNotifier {
   DiagnosticsViewModel(this.repository) {
+    repository.log.addListener(_onRecords);
     unawaited(refresh());
   }
 
   final DiagnosticsRepository repository;
   bool _disposed = false;
-  bool _reading = false;
+  Future<void>? _reading;
+  Timer? _updates;
+  bool holdUpdates = false;
+  bool hasNewRecords = false;
+
+  void _onRecords() {
+    if (_disposed) return;
+    if (holdUpdates) {
+      hasNewRecords = true;
+      notifyListeners();
+      return;
+    }
+    _updates ??= Timer(const Duration(milliseconds: 300), () {
+      _updates = null;
+      if (holdUpdates) {
+        hasNewRecords = true;
+        notifyListeners();
+      } else {
+        unawaited(refresh(automatic: true));
+      }
+    });
+  }
+
+  Future<void> showNewRecords() async {
+    holdUpdates = false;
+    hasNewRecords = false;
+    notifyListeners();
+    await refresh();
+  }
+
   int _generation = 0;
   bool loading = true;
   String? error;
@@ -55,15 +85,27 @@ class DiagnosticsViewModel extends ChangeNotifier {
     ...filter.scopes,
   };
 
-  Future<void> refresh() async {
-    if (_disposed || _reading) return;
-    _reading = true;
+  Future<void> refresh({bool automatic = false}) =>
+      _reading ??= _refresh(automatic: automatic)
+          .whenComplete(() => _reading = null);
+
+  Future<void> _refresh({required bool automatic}) async {
+    if (_disposed) return;
     final generation = _generation;
+    final revision = repository.log.revision;
     try {
       final history = await repository.read();
       if (_disposed || generation != _generation) return;
+      if (automatic && holdUpdates) {
+        hasNewRecords = true;
+        notifyListeners();
+        return;
+      }
       final changed =
-          !identical(entries, history.entries) || error != null || loading;
+          !identical(entries, history.entries) ||
+          error != null ||
+          loading ||
+          storageAvailable != history.storageAvailable;
       entries = history.entries;
       storageAvailable = history.storageAvailable;
       error = null;
@@ -72,14 +114,24 @@ class DiagnosticsViewModel extends ChangeNotifier {
         _filter();
         notifyListeners();
       }
-    } catch (_) {
+    } catch (failure, stack) {
       if (!_disposed && generation == _generation) {
+        if (error == null) {
+          repository.log.failure(
+            'logging',
+            'Read diagnostic history failed',
+            failure,
+            stack,
+          );
+        }
         loading = false;
         error = '无法读取日志，请重试';
         notifyListeners();
       }
     } finally {
-      _reading = false;
+      if (!_disposed && error == null && repository.log.revision != revision) {
+        _onRecords();
+      }
     }
   }
 
@@ -88,12 +140,16 @@ class DiagnosticsViewModel extends ChangeNotifier {
     Set<String>? scopes,
     Set<String>? sources,
     String? query,
+    bool? problemsOnly,
+    bool? includeContext,
   }) {
     filter = LogFilter(
       levels: levels ?? filter.levels,
       scopes: scopes ?? filter.scopes,
       sources: sources ?? filter.sources,
       query: query ?? filter.query,
+      problemsOnly: problemsOnly ?? filter.problemsOnly,
+      includeContext: includeContext ?? filter.includeContext,
     );
     _filter();
     notifyListeners();
@@ -107,6 +163,7 @@ class DiagnosticsViewModel extends ChangeNotifier {
     if (_disposed) return;
     entries = const [];
     visible = const [];
+    hasNewRecords = false;
     loading = false;
     notifyListeners();
   }
@@ -114,6 +171,8 @@ class DiagnosticsViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _updates?.cancel();
+    repository.log.removeListener(_onRecords);
     super.dispose();
   }
 }

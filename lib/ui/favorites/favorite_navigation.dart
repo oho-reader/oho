@@ -20,6 +20,7 @@ class FavoriteNavigation {
   }) async {
     if (_opening || !context.mounted) return;
     _opening = true;
+    final log = ref.read(appLogProvider);
     try {
       final local = comic.sourceId == 'local';
       final downloads = ref.read(downloadRepositoryProvider);
@@ -90,6 +91,7 @@ class FavoriteNavigation {
               gallery: comic.readingMode == 'gallery',
             );
       await ReadingNavigation(
+        log: log,
         history: ref.read(historyRepositoryProvider),
         readLater: ref.read(readLaterRepositoryProvider),
       ).open(
@@ -105,7 +107,14 @@ class FavoriteNavigation {
             ? (id) => downloads!.chapter(comic.identity, id)
             : (id) => catalog.chapter(comic.identity, id),
       );
-    } catch (error) {
+    } catch (error, stack) {
+      log.failure(
+        'reader',
+        'Open favorite failed',
+        error,
+        stack,
+        sourceId: comic.sourceId,
+      );
       if (context.mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('打开失败：$error')));

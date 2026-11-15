@@ -28,12 +28,14 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     final content = ref.read(readingContentProvider).asData?.value;
     if (content == null) return;
     _opening = true;
+    final log = ref.read(appLogProvider);
     try {
       final directory = content.directory(
         comic.identity,
         gallery: comic.readingMode == 'gallery',
       );
       await ReadingNavigation(
+        log: log,
         history: ref.read(historyRepositoryProvider),
         readLater: ref.read(readLaterRepositoryProvider),
       ).open(
@@ -44,7 +46,14 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         chapterDirectory: directory,
         adjacentChapter: directory.adjacent,
       );
-    } catch (error) {
+    } catch (error, stack) {
+      log.failure(
+        'reader',
+        'Continue reading from history failed',
+        error,
+        stack,
+        sourceId: comic.sourceId,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('打开失败：$error')));
@@ -56,6 +65,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final log = ref.read(appLogProvider);
     final content = ref.watch(readingContentProvider);
     final history = ref.watch(historyEntriesProvider);
     final annotations = ref.watch(comicAnnotationsProvider);
@@ -88,6 +98,8 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         ),
     ];
     return ComicListPage(
+      onFailure: (action, error, stack) =>
+          log.failure('history', action, error, stack),
       key: const PageStorageKey('history'),
       title: '历史',
       entryMenuActions: (entry) => [

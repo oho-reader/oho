@@ -1,4 +1,5 @@
 import 'package:oho/data/repositories/download_repository.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/read_later_repository.dart';
 
 import 'dart:async';
@@ -21,6 +22,7 @@ final comicDetailViewModelProvider = Provider.autoDispose
           summary,
           ref.watch(downloadRepositoryProvider),
           ref.watch(readLaterRepositoryProvider),
+          log: ref.watch(appLogProvider),
         );
         ref.onDispose(controller.dispose);
         unawaited(controller.refresh());
@@ -30,6 +32,7 @@ final comicDetailViewModelProvider = Provider.autoDispose
         comicRepositoryProvider,
         downloadRepositoryProvider,
         readLaterRepositoryProvider,
+        appLogProvider,
       ],
     );
 
@@ -39,10 +42,12 @@ class ComicDetailViewModel extends ChangeNotifier {
     this.catalog,
     ComicSummary summary,
     this.downloads,
-    this.readLater,
-  ) : details = ComicDetails(summary) {
+    this.readLater, {
+    this.log,
+  }) : details = ComicDetails(summary) {
     directory = catalog.directory(identity, gallery: isGallery);
   }
+  final AppLog? log;
   final DownloadRepository? downloads;
   final ReadLaterRepository? readLater;
   Future<DownloadEnqueueResult> downloadGallery() async {
@@ -206,7 +211,14 @@ class ComicDetailViewModel extends ChangeNotifier {
       result?.addListener(_changed);
       // Metadata pages and image bytes load only as the user approaches them.
       _changed();
-    } catch (error) {
+    } catch (error, stack) {
+      log?.failure(
+        'comic',
+        'Prepare thumbnails failed',
+        error,
+        stack,
+        sourceId: identity.source,
+      );
       if (!_disposed && generation == _generation) {
         thumbnailPreparationError = error;
       }
@@ -233,7 +245,14 @@ class ComicDetailViewModel extends ChangeNotifier {
         details = result;
         canComment = supported;
       }
-    } catch (error) {
+    } catch (error, stack) {
+      log?.failure(
+        'comic',
+        'Load comic details failed',
+        error,
+        stack,
+        sourceId: identity.source,
+      );
       if (!_disposed) detailError = error;
     } finally {
       loadingDetails = false;
@@ -249,7 +268,14 @@ class ComicDetailViewModel extends ChangeNotifier {
     try {
       // Fetch directory metadata only, never chapter content or page images.
       await directory.loadAll();
-    } catch (error) {
+    } catch (error, stack) {
+      log?.failure(
+        'comic',
+        'Load chapter directory failed',
+        error,
+        stack,
+        sourceId: identity.source,
+      );
       if (!_disposed) chapterError = error;
     } finally {
       loadingChapters = false;
@@ -276,7 +302,14 @@ class ComicDetailViewModel extends ChangeNotifier {
       try {
         await directory.loadAll();
         if (!_disposed) _descendingGroups.add(selectedGroup);
-      } catch (error) {
+      } catch (error, stack) {
+        log?.failure(
+          'comic',
+          'Load chapter ordering failed',
+          error,
+          stack,
+          sourceId: identity.source,
+        );
         if (!_disposed) chapterError = error;
       } finally {
         loadingChapters = false;

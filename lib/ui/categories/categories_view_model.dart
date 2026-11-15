@@ -113,8 +113,18 @@ class CategoryViewModel extends Notifier<CategoryState> {
         groups: groups,
         preferenceError: catalog.error,
       );
-    } catch (error) {
+    } catch (error, stack) {
       if (!ref.mounted || request != _request) return;
+      ref
+          .read(appLogProvider)
+          .failure(
+            'categories',
+            'Load categories failed',
+            error,
+            stack,
+            sourceId: source.id,
+            sourceName: source.name,
+          );
       state = CategoryState(
         sources: catalog.entries,
         source: source,

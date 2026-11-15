@@ -2,6 +2,7 @@ import 'package:oho/ui/sources/sources_view_model.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/domain/source.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
 import 'package:oho/ui/sources/source_action.dart';
 
@@ -13,8 +14,10 @@ class SourceLoginPage extends StatefulWidget {
     required this.sourceId,
     required this.login,
     required this.settings,
+    this.log,
   });
 
+  final AppLog? log;
   final SourceRepository catalog;
   final String sourceId;
   final Map<String, Object?> login;
@@ -57,11 +60,25 @@ class _SourceLoginPageState extends State<SourceLoginPage> {
     });
     try {
       await _viewModel.openRegistration();
-    } on SourceException catch (error) {
+    } on SourceException catch (error, stack) {
+      widget.log?.failure(
+        'source',
+        'Open source registration failed',
+        error,
+        stack,
+        sourceId: widget.sourceId,
+      );
       if (mounted && error.code != 'cancelled') {
         setState(() => _error = '$error');
       }
-    } catch (error) {
+    } catch (error, stack) {
+      widget.log?.failure(
+        'source',
+        'Open source registration failed',
+        error,
+        stack,
+        sourceId: widget.sourceId,
+      );
       if (mounted) setState(() => _error = '$error');
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -85,9 +102,24 @@ class _SourceLoginPageState extends State<SourceLoginPage> {
       if (result.loggedIn) {
         Navigator.pop(context, message);
       } else {
+        widget.log?.record(
+          LogLevel.warning,
+          'source',
+          'login_rejected',
+          title: 'Source did not confirm login',
+          sourceId: widget.sourceId,
+          message: message,
+        );
         setState(() => _error = message ?? '源尚未确认登录成功');
       }
-    } catch (error) {
+    } catch (error, stack) {
+      widget.log?.failure(
+        'source',
+        'Source login failed',
+        error,
+        stack,
+        sourceId: widget.sourceId,
+      );
       if (mounted) setState(() => _error = '$error');
     } finally {
       if (mounted) setState(() => _busy = false);

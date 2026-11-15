@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/reader/reading_navigation.dart';
 import 'package:oho/data/providers.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/favorites.dart';
@@ -40,6 +41,7 @@ class ComicDetailPage extends ConsumerStatefulWidget {
 
 class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
   final _scroll = ScrollController();
+  late final AppLog _log;
   bool _editingFavorite = false;
   bool _editingReadLater = false;
   bool _scrolled = false;
@@ -50,6 +52,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
   @override
   void initState() {
     super.initState();
+    _log = ref.read(appLogProvider);
     _scroll.addListener(_onScroll);
   }
 
@@ -81,6 +84,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       }
       final history = ref.read(historyRepositoryProvider);
       await ReadingNavigation(
+        log: _log,
         history: history,
         readLater: ref.read(readLaterRepositoryProvider),
       ).open(
@@ -96,7 +100,14 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         adjacentChapter: directory.adjacent,
         chapterDirectory: directory,
       );
-    } catch (error) {
+    } catch (error, stack) {
+      _log.failure(
+        'reader',
+        'Open reader failed',
+        error,
+        stack,
+        sourceId: widget.summary.sourceId,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('打开失败：$error')));
@@ -112,7 +123,14 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('信息已刷新')));
       }
-    } catch (error) {
+    } catch (error, stack) {
+      _log.failure(
+        'comic',
+        'Refresh comic information failed',
+        error,
+        stack,
+        sourceId: widget.summary.sourceId,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('刷新失败：$error')));
@@ -145,7 +163,14 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(message)));
       }
-    } catch (error) {
+    } catch (error, stack) {
+      _log.failure(
+        'download',
+        'Queue gallery download failed',
+        error,
+        stack,
+        sourceId: widget.summary.sourceId,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('下载失败：$error')));
@@ -160,7 +185,8 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('已复制')));
       }
-    } catch (error) {
+    } catch (error, stack) {
+      _log.failure('clipboard', 'Copy comic information failed', error, stack);
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('复制失败：$error')));
@@ -180,8 +206,21 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         summary: controller.details.summary,
       );
       final sources = ref.read(sourceRepositoryProvider);
-      await openEditFavoriteLists(context, store, item, sources: sources);
-    } catch (error) {
+      await openEditFavoriteLists(
+        context,
+        store,
+        item,
+        sources: sources,
+        log: _log,
+      );
+    } catch (error, stack) {
+      _log.failure(
+        'favorites',
+        'Edit comic favorites failed',
+        error,
+        stack,
+        sourceId: widget.summary.sourceId,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('收藏操作失败：$error')));
@@ -197,7 +236,14 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     setState(() => _editingReadLater = true);
     try {
       await _controller.toggleReadLater(included);
-    } catch (error) {
+    } catch (error, stack) {
+      _log.failure(
+        'readLater',
+        'Update read later failed',
+        error,
+        stack,
+        sourceId: widget.summary.sourceId,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('更新稍后再看失败：$error')));
@@ -354,6 +400,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         onCover: () => Navigator.of(context).push<void>(
                           MaterialPageRoute(
                             builder: (_) => ComicCoverPage(
+                              log: _log,
                               load: () => controller.catalog.cover(
                                 controller.details.summary,
                               ),

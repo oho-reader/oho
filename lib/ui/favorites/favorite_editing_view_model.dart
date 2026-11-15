@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/favorites_repository.dart';
 import 'package:oho/data/repositories/source_favorites_repository.dart';
 import 'package:oho/data/repositories/source_repository.dart';
@@ -6,8 +7,14 @@ import 'package:oho/domain/favorites.dart';
 
 /// Edits one comic's network favorites, or any number of local favorites.
 class FavoriteEditingViewModel extends ChangeNotifier {
-  FavoriteEditingViewModel(this.store, this.items, this.sources, this.editing)
-    : networkSource = _source(items, sources);
+  FavoriteEditingViewModel(
+    this.store,
+    this.items,
+    this.sources,
+    this.editing, {
+    this.log,
+  }) : networkSource = _source(items, sources);
+  final AppLog? log;
   final FavoritesRepository store;
   final List<FavoriteItem> items;
   final SourceRepository? sources;
@@ -187,7 +194,14 @@ class FavoriteEditingViewModel extends ChangeNotifier {
         _state = state;
         networkReady = true;
       });
-    } catch (failure) {
+    } catch (failure, stack) {
+      log?.failure(
+        'favorites',
+        'Load network favorites failed',
+        failure,
+        stack,
+        sourceId: networkSource,
+      );
       if (!_disposed) _mutate(() => networkError = '无法加载网络收藏：$failure');
     } finally {
       if (!_disposed) _mutate(() => networkLoading = false);
@@ -255,7 +269,14 @@ class FavoriteEditingViewModel extends ChangeNotifier {
         }
       }
       return !_disposed;
-    } catch (_) {
+    } catch (failure, stack) {
+      log?.failure(
+        'favorites',
+        'Save favorite membership failed',
+        failure,
+        stack,
+        sourceId: networkSource,
+      );
       if (!_disposed) {
         _mutate(() {
           error = '收藏操作失败或结果未确认，请刷新后重试';

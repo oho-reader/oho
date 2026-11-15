@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/providers.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/comic_repository.dart';
 import 'package:oho/data/preferences/comment_filter_preferences.dart';
 import 'package:oho/domain/comic.dart';
@@ -13,13 +14,18 @@ final commentsViewModelProvider = Provider.autoDispose
         final controller = CommentsViewModel(
           ref.watch(comicRepositoryProvider),
           comic,
+          log: ref.watch(appLogProvider),
           filters: ref.watch(commentFilterPreferencesProvider.future),
         );
         ref.onDispose(controller.dispose);
         unawaited(controller.loadNext());
         return controller;
       },
-      dependencies: [comicRepositoryProvider, commentFilterPreferencesProvider],
+      dependencies: [
+        comicRepositoryProvider,
+        commentFilterPreferencesProvider,
+        appLogProvider,
+      ],
     );
 
 final commentRepliesViewModelProvider = Provider.autoDispose
@@ -28,6 +34,7 @@ final commentRepliesViewModelProvider = Provider.autoDispose
         final controller = CommentsViewModel(
           ref.watch(comicRepositoryProvider),
           key.$1,
+          log: ref.watch(appLogProvider),
           commentId: key.$2,
           filters: ref.watch(commentFilterPreferencesProvider.future),
         );
@@ -35,7 +42,11 @@ final commentRepliesViewModelProvider = Provider.autoDispose
         unawaited(controller.loadNext());
         return controller;
       },
-      dependencies: [comicRepositoryProvider, commentFilterPreferencesProvider],
+      dependencies: [
+        comicRepositoryProvider,
+        commentFilterPreferencesProvider,
+        appLogProvider,
+      ],
     );
 
 class CommentsViewModel extends ChangeNotifier {
@@ -43,9 +54,11 @@ class CommentsViewModel extends ChangeNotifier {
     this.catalog,
     this.comic, {
     this.commentId,
+    this.log,
     required Future<CommentFilterPreferences> filters,
   }) : _filtersFuture = filters;
 
+  final AppLog? log;
   final Future<CommentFilterPreferences> _filtersFuture;
   CommentFilterPreferences? _filters;
   final ComicRepository catalog;
@@ -119,7 +132,14 @@ class CommentsViewModel extends ChangeNotifier {
         page = target;
         totalPages = result.totalPages;
       } while (items!.isEmpty && hasMore);
-    } catch (failure) {
+    } catch (failure, stack) {
+      log?.failure(
+        'comments',
+        'Load comments failed',
+        failure,
+        stack,
+        sourceId: comic.source,
+      );
       if (!_disposed) error = failure;
     } finally {
       if (!_disposed) {

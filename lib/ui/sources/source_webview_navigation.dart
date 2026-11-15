@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/sources/webview_session.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/ui/sources/source_webview_page.dart';
@@ -9,6 +10,8 @@ import 'package:oho/ui/sources/source_webview_page.dart';
 /// Owns the one temporary browser session, including cleanup after route disposal.
 /// Only this module touches WebView storage; source HTTP jars stay independent.
 class SourceWebViewNavigation {
+  SourceWebViewNavigation({this.log});
+  final AppLog? log;
   final navigatorKey = GlobalKey<NavigatorState>();
   bool _active = false;
 
@@ -59,6 +62,7 @@ class SourceWebViewNavigation {
       final browser = MaterialPageRoute<Object?>(
         fullscreenDialog: true,
         builder: (_) => SourceWebViewPage(
+          log: log,
           sourceId: sourceId,
           options: args,
           session: session!,

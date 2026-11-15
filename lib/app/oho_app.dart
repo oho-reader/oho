@@ -10,6 +10,7 @@ import 'package:oho/data/providers.dart';
 import 'package:oho/app/app_lock_gate.dart';
 import 'package:oho/data/repositories/app_lock_repository.dart';
 import 'package:oho/app/app_shell.dart';
+import 'package:oho/app/diagnostics_observer.dart';
 import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/repositories/favorites_repository.dart';
 import 'package:oho/data/repositories/history_repository.dart';
@@ -117,6 +118,7 @@ class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return ProviderScope(
+      observers: [if (widget.log case final log?) DiagnosticsObserver(log)],
       overrides: [
         if (widget.log case final log?) appLogProvider.overrideWithValue(log),
         openComicItemProvider.overrideWithValue(openComicItem),

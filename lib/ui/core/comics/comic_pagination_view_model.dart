@@ -15,6 +15,7 @@ class ComicPaginationViewModel extends ChangeNotifier {
     this.fetchSeek,
     ComicCursorCache? cursorCache,
     this.retainOnRefresh = false,
+    this.onError,
   }) : _cursorCache = cursorCache ?? ComicCursorCache(),
        _state = ComicPaginationState(generation: generation) {
     if (fetchCursor != null) {
@@ -31,6 +32,7 @@ class ComicPaginationViewModel extends ChangeNotifier {
   }
 
   final bool retainOnRefresh;
+  final void Function(Object error, StackTrace stack)? onError;
   final Future<ComicPage> Function(int page) _fetchPage;
   final Future<ComicPage> Function(String? cursor)? fetchCursor;
   final Future<ComicPage> Function(ComicSeekRequest request)? fetchSeek;
@@ -142,8 +144,9 @@ class ComicPaginationViewModel extends ChangeNotifier {
           generation: old.generation + 1,
         ),
       );
-    } catch (error) {
+    } catch (error, stack) {
       if (_closed || !identical(state, loading)) return;
+      onError?.call(error, stack);
       _retryPosition = () => _position(key, fetch);
       _publish(
         ComicPaginationState(
@@ -249,8 +252,9 @@ class ComicPaginationViewModel extends ChangeNotifier {
           generation: old.generation + (refresh ? 1 : 0),
         ),
       );
-    } catch (error) {
+    } catch (error, stack) {
       if (!current()) return;
+      onError?.call(error, stack);
       _refreshFailed = refresh;
       _publish(
         ComicPaginationState(

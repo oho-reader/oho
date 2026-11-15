@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/history_repository.dart';
 import 'package:oho/data/repositories/read_later_repository.dart';
 import 'package:oho/domain/chapter.dart';
@@ -14,7 +15,8 @@ import 'package:oho/ui/reader/reading_session_view_model.dart';
 
 /// Owns route lifetime; session preparation and persistence belong to the module.
 class ReadingNavigation {
-  const ReadingNavigation({this.history, this.readLater});
+  const ReadingNavigation({this.history, this.readLater, this.log});
+  final AppLog? log;
   final HistoryRepository? history;
   final ReadLaterRepository? readLater;
 
@@ -32,6 +34,7 @@ class ReadingNavigation {
     if (!context.mounted) return;
     final model = ReadingSessionViewModel(
       comic: comic,
+      log: log,
       summary: summary,
       loadChapter: loadChapter,
       directory: chapterDirectory,
@@ -54,7 +57,14 @@ class ReadingNavigation {
         onReady: () async {
           try {
             await readLater?.delete([comic]);
-          } catch (error) {
+          } catch (error, stack) {
+            log?.failure(
+              'readLater',
+              'Remove read-later item after opening failed',
+              error,
+              stack,
+              sourceId: comic.source,
+            );
             if (context.mounted) {
               ScaffoldMessenger.of(context)
                   .showSnackBar(SnackBar(content: Text('无法从稍后再看移除：$error')));

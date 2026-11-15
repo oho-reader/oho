@@ -14,12 +14,15 @@ class ReadLaterPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final log = ref.read(appLogProvider);
     final queue = ref.watch(readLaterEntriesProvider);
     final entries = queue.asData?.value ?? [];
     final content = ref.watch(comicRepositoryProvider);
     final sourceNames = ref.watch(sourceNamesProvider);
     final annotations = ref.watch(comicAnnotationsProvider);
     return ComicListPage(
+      onFailure: (action, error, stack) =>
+          log.failure('readLater', action, error, stack),
       key: const PageStorageKey('read-later'),
       title: '稍后再看',
       entryMenuActions: (entry) => [

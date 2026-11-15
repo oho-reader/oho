@@ -46,6 +46,37 @@ Uint8List _bytes([int length = 4 * 1024 * 1024]) => Uint8List(length)
 
 void main() {
   test(
+    'host failure provenance survives concurrent JavaScript calls',
+    () async {
+      var calls = 0;
+      final runtime = await JsfSourceRuntime.start(_script, (_, _) async {
+        final operation = 'op-${++calls}';
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+        throw SourceException(
+          'timeout',
+          'HTTP request timed out',
+          diagnosticOperation: operation,
+        );
+      });
+      addTearDown(runtime.close);
+      final origins = <String?>[];
+      await Future.wait([
+        for (var i = 0; i < 2; i++)
+          () async {
+            try {
+              await runtime.invoke('getComic', {});
+              fail('Expected a source failure');
+            } on SourceException catch (error) {
+              expect(error.code, 'timeout');
+              origins.add(error.diagnosticOperation);
+            }
+          }(),
+      ]);
+      expect(origins.toSet(), {'op-1', 'op-2'});
+    },
+  );
+
+  test(
     'timeout terminates the runtime instead of accepting more work',
     () async {
       final host = Completer<Object?>();

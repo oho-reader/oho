@@ -25,6 +25,7 @@ class ComicListPage extends StatefulWidget {
     this.onAddToFavorites,
     this.onExport,
     this.onRefreshInformation,
+    this.onFailure,
     this.confirmDelete = true,
     this.drawer,
     this.header,
@@ -54,6 +55,7 @@ class ComicListPage extends StatefulWidget {
   final Future<bool> Function(Set<String>)? onAddToFavorites;
   final Future<void> Function(Set<String>)? onExport;
   final Future<void> Function(ComicSummary)? onRefreshInformation;
+  final void Function(String action, Object error, StackTrace stack)? onFailure;
   final bool confirmDelete;
   final Widget? drawer;
   final Widget? header;
@@ -121,7 +123,12 @@ class _ComicListPageState extends State<ComicListPage> {
     for (final comic in comics) {
       try {
         await refresh(comic);
-      } catch (error) {
+      } catch (error, stack) {
+        widget.onFailure?.call(
+          'Refresh comic information failed',
+          error,
+          stack,
+        );
         failures.add('${comic.title}：$error');
       }
       completed++;
@@ -175,7 +182,8 @@ class _ComicListPageState extends State<ComicListPage> {
         ScaffoldMessenger.of(context)
             .showSnackBar(const SnackBar(content: Text('已更新收藏')));
       }
-    } catch (error) {
+    } catch (error, stack) {
+      widget.onFailure?.call('Add comics to favorites failed', error, stack);
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('添加失败：$error')));
@@ -189,7 +197,8 @@ class _ComicListPageState extends State<ComicListPage> {
     setState(() => _exporting = true);
     try {
       await widget.onExport!(Set.of(selection ?? _selected));
-    } catch (error) {
+    } catch (error, stack) {
+      widget.onFailure?.call('Export selected comics failed', error, stack);
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('导出失败：$error')));
@@ -242,7 +251,8 @@ class _ComicListPageState extends State<ComicListPage> {
     try {
       await widget.onDelete(ids);
       if (mounted) _exitSelection();
-    } catch (error) {
+    } catch (error, stack) {
+      widget.onFailure?.call('Delete selected comics failed', error, stack);
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('删除失败：$error')));

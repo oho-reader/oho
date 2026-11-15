@@ -1,5 +1,6 @@
 import 'package:oho/ui/favorites/favorite_editing_view_model.dart';
 import 'package:oho/data/providers.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/ui/core/comics/comic_list_item.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,19 +15,26 @@ import 'package:oho/ui/core/feedback/page_error.dart';
 Future<bool> openAddToFavorites(
   BuildContext context,
   FavoritesRepository store,
-  List<FavoriteItem> items,
-) =>
-    _openFavoriteSelection(context, store, items); // Batch entry is local-only.
+  List<FavoriteItem> items, {
+  AppLog? log,
+}) => _openFavoriteSelection(
+  context,
+  store,
+  items,
+  log: log,
+); // Batch entry is local-only.
 
 Future<bool> openEditFavoriteLists(
   BuildContext context,
   FavoritesRepository store,
   FavoriteItem item, {
+  AppLog? log,
   SourceRepository? sources,
 }) => _openFavoriteSelection(
   context,
   store,
   [item],
+  log: log,
   sources: sources,
   editing: true,
 );
@@ -35,6 +43,7 @@ Future<bool> _openFavoriteSelection(
   BuildContext context,
   FavoritesRepository store,
   List<FavoriteItem> items, {
+  AppLog? log,
   SourceRepository? sources,
   bool editing = false,
 }) async =>
@@ -42,6 +51,7 @@ Future<bool> _openFavoriteSelection(
       MaterialPageRoute(
         builder: (_) => FavoriteSelectionPage(
           store: store,
+          log: log,
           items: items,
           sources: sources,
           editing: editing,
@@ -55,10 +65,12 @@ class FavoriteSelectionPage extends StatefulWidget {
     super.key,
     required this.store,
     required this.items,
+    this.log,
     this.sources,
     this.editing = false,
   });
 
+  final AppLog? log;
   final FavoritesRepository store;
   final List<FavoriteItem> items;
   final SourceRepository? sources;
@@ -77,6 +89,7 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
     widget.items,
     widget.sources,
     widget.editing,
+    log: widget.log,
   );
   @override
   void initState() {
@@ -316,9 +329,10 @@ Future<bool> Function(Set<String>)? favoriteAddAction(
 ) {
   final target = ref.watch(favoritesRepositoryProvider);
   if (target == null) return null;
+  final log = ref.read(appLogProvider);
   return (ids) => openAddToFavorites(context, target, [
     for (final entry in entries)
       if (entry.selectionIds.any(ids.contains) && entry.identity != null)
         FavoriteItem(entry.identity!, entry.title, summary: entry.summary),
-  ]);
+  ], log: log);
 }

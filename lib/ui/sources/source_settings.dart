@@ -1,5 +1,6 @@
 import 'package:oho/ui/sources/sources_view_model.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_constraints.dart';
@@ -13,10 +14,12 @@ class SourceSettings extends StatefulWidget {
     super.key,
     required this.catalog,
     required this.sourceId,
+    this.log,
     this.enabled = true,
     this.onBusyChanged,
   });
 
+  final AppLog? log;
   final SourceRepository catalog;
   final String sourceId;
   final bool enabled;
@@ -52,7 +55,14 @@ class _SourceSettingsState extends State<SourceSettings> {
         _snapshot = snapshot;
         _error = null;
       });
-    } catch (error) {
+    } catch (error, stack) {
+      widget.log?.failure(
+        'source',
+        'Load source settings failed',
+        error,
+        stack,
+        sourceId: widget.sourceId,
+      );
       if (mounted) setState(() => _error = error);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -72,7 +82,14 @@ class _SourceSettingsState extends State<SourceSettings> {
       if (mounted && result is Map && result['message'] is String) {
         _message(result['message'] as String);
       }
-    } catch (error) {
+    } catch (error, stack) {
+      widget.log?.failure(
+        'source',
+        'Update source setting failed',
+        error,
+        stack,
+        sourceId: widget.sourceId,
+      );
       if (mounted) _message('$error');
     } finally {
       // Read back committed values even if a post-save hook failed.
@@ -115,6 +132,7 @@ class _SourceSettingsState extends State<SourceSettings> {
       final message = await Navigator.of(context).push<String>(
         MaterialPageRoute(
           builder: (_) => SourceLoginPage(
+            log: widget.log,
             catalog: widget.catalog,
             sourceId: widget.sourceId,
             login: item,

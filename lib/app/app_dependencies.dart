@@ -96,7 +96,7 @@ class AppDependencies {
         log: log,
       );
       await local.initialize();
-      final sourceWebView = SourceWebViewNavigation();
+      final sourceWebView = SourceWebViewNavigation(log: log);
       final snapshots = ComicSnapshotRepository(ComicSnapshotsStore(database));
       final sources = SourceRepository(
         SourceRegistry(
@@ -178,7 +178,7 @@ class AppDependencies {
         comicCardSettings,
         local,
         history,
-        FavoritesRepository(FavoritesStore(database)),
+        FavoritesRepository(FavoritesStore(database), log: log),
         sources,
         downloads,
         sourceWebView,

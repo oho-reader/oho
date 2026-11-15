@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/chapter_directory.dart';
 import 'package:oho/data/repositories/history_repository.dart';
 import 'package:oho/data/repositories/reading_session.dart';
@@ -16,6 +17,7 @@ class ReadingSessionViewModel extends ChangeNotifier {
     required this.directory,
     required this._loadChapter,
     this.history,
+    this.log,
     this.summary,
     this.explicitChapterId,
     this.explicitPageIndex,
@@ -26,6 +28,7 @@ class ReadingSessionViewModel extends ChangeNotifier {
            ? null
            : adjacentChapter;
 
+  final AppLog? log;
   final ComicIdentity comic;
   final ChapterDirectory directory;
   final HistoryRepository? history;
@@ -78,7 +81,14 @@ class ReadingSessionViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       _replace(await _prepare(explicitChapterId, pageIndex: explicitPageIndex));
-    } catch (error) {
+    } catch (error, stack) {
+      log?.failure(
+        'reader',
+        'Load reading chapter failed',
+        error,
+        stack,
+        sourceId: comic.source,
+      );
       if (_closing == null) _error = error;
     } finally {
       _loading = false;
@@ -102,7 +112,14 @@ class ReadingSessionViewModel extends ChangeNotifier {
       await _session!.progress.flush();
       if (_closing != null) return;
       _replace(await _prepare(chapterId));
-    } catch (_) {
+    } catch (error, stack) {
+      log?.failure(
+        'reader',
+        'Switch chapter failed',
+        error,
+        stack,
+        sourceId: comic.source,
+      );
       if (_closing == null) rethrow;
     } finally {
       _switching = false;
@@ -140,8 +157,14 @@ class ReadingSessionViewModel extends ChangeNotifier {
           .firstOrNull
           ?.title;
       notifyListeners();
-    } catch (_) {
-      // A user-triggered switch can retry and report lookup failures.
+    } catch (error, stack) {
+      log?.failure(
+        'reader',
+        'Find adjacent chapters failed',
+        error,
+        stack,
+        sourceId: comic.source,
+      );
     }
   }
 
@@ -154,7 +177,18 @@ class ReadingSessionViewModel extends ChangeNotifier {
 
   Future<void> flush() async {
     for (final chapter in _sessions.toList()) {
-      await chapter.progress.flush();
+      try {
+        await chapter.progress.flush();
+      } catch (error, stack) {
+        log?.failure(
+          'reader',
+          'Save reading progress failed',
+          error,
+          stack,
+          sourceId: comic.source,
+        );
+        rethrow;
+      }
     }
   }
 

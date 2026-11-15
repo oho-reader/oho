@@ -33,7 +33,9 @@ class ComicNavigation {
   }) async {
     if (_opening || !context.mounted) return;
     _opening = true;
+    final log = ref.read(appLogProvider);
     final navigation = ReadingNavigation(
+      log: log,
       history: ref.read(historyRepositoryProvider),
       readLater: ref.read(readLaterRepositoryProvider),
     );
@@ -71,7 +73,14 @@ class ComicNavigation {
         ),
         chapterDirectory: content!.directory(identity),
       );
-    } catch (error) {
+    } catch (error, stack) {
+      log.failure(
+        'navigation',
+        'Open comic failed',
+        error,
+        stack,
+        sourceId: identity.source,
+      );
       if (context.mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('打开失败：$error')));
@@ -113,6 +122,7 @@ Future<void> openComicItem(
   ComicDisplayEntry item,
 ) async {
   if (item.action == 'none') return;
+  final log = ref.read(appLogProvider);
   try {
     final target = item.target;
     if (item.action == 'list' && target != null) {
@@ -146,7 +156,14 @@ Future<void> openComicItem(
         builder: (_) => SearchResultsPage(initialQuery: query),
       ),
     );
-  } catch (error) {
+  } catch (error, stack) {
+    log.failure(
+      'navigation',
+      'Open comic tag failed',
+      error,
+      stack,
+      sourceId: comic.sourceId,
+    );
     if (context.mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('无法打开标签：$error')));

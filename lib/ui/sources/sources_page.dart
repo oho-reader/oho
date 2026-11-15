@@ -34,9 +34,11 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
       _busy = true;
       _loading = showLoading;
     });
+    final log = ref.read(appLogProvider);
     try {
       await action();
-    } catch (error) {
+    } catch (error, stack) {
+      log.failure('source', 'Manage comic source failed', error, stack);
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$error')));
@@ -135,6 +137,7 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
           if (expanded) ...[
             const Divider(height: 1),
             SourceSettings(
+              log: ref.read(appLogProvider),
               catalog: catalog,
               sourceId: id,
               enabled: !_locked,

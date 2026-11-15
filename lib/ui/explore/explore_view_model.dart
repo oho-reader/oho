@@ -154,8 +154,18 @@ class ExploreViewModel extends Notifier<ExploreViewState> {
       _groups[key] = groups;
       _filters[key] = _catalog!.preferences.filtersFor(entry, groups: groups);
       _start(entry);
-    } catch (error) {
+    } catch (error, stack) {
       if (ref.mounted && epoch == _epoch && _requests[key] == request) {
+        ref
+            .read(appLogProvider)
+            .failure(
+              'explore',
+              'Load explore filters failed',
+              error,
+              stack,
+              sourceId: entry.sourceId,
+              sourceName: entry.manifest.name,
+            );
         _tabs[key] = ComicPaginationState(error: '加载筛选失败：$error');
         _publish();
       }
@@ -175,6 +185,16 @@ class ExploreViewModel extends Notifier<ExploreViewState> {
         filterGroups: _groups[key] ?? groups,
         forceRefresh: _refreshing.contains(key),
       ),
+      onError: (error, stack) => ref
+          .read(appLogProvider)
+          .failure(
+            'explore',
+            'Load explore list failed',
+            error,
+            stack,
+            sourceId: entry.sourceId,
+            sourceName: entry.manifest.name,
+          ),
       retainOnRefresh: true,
       cursorCache: _catalog!.listCache(entry, filters),
       fetchSeek: entry.pagination == 'cursor'
@@ -274,8 +294,18 @@ class ExploreViewModel extends Notifier<ExploreViewState> {
       _groups[key] = groups;
       _filters[key] = catalog.preferences.filtersFor(entry, groups: groups);
       await pagination.refresh();
-    } catch (error) {
+    } catch (error, stack) {
       if (!ref.mounted || !identical(_pagination[key], pagination)) return;
+      ref
+          .read(appLogProvider)
+          .failure(
+            'explore',
+            'Refresh explore failed',
+            error,
+            stack,
+            sourceId: entry.sourceId,
+            sourceName: entry.manifest.name,
+          );
       final old = pagination.state;
       _tabs[key] = ComicPaginationState(
         pages: old.pages,

@@ -26,6 +26,8 @@ class AppLog extends ChangeNotifier {
   static const _maxQueue = 256;
   static const _maxRecordBytes = 64 * 1024;
   static final _operationKey = Object();
+  final _failures = Expando<String>('diagnostic operation');
+  Timer? _notification;
   static final _fileName = RegExp(r'^oho-(\d+)-[a-f0-9]+-\d+\.jsonl$');
   static final _identifier = RegExp(r'^[a-z][a-zA-Z0-9_.]{0,79}$');
 
@@ -60,6 +62,7 @@ class AppLog extends ChangeNotifier {
     'dropped',
     'messageLength',
     'pages',
+    'page',
     'code',
   };
   static const _stringValues = <String, Set<String>>{
@@ -112,7 +115,15 @@ class AppLog extends ChangeNotifier {
       'failed',
       'timeout',
     },
-    'kind': {'home', 'theme', 'reader', 'archive', 'directory', 'source'},
+    'kind': {
+      'home',
+      'theme',
+      'reader',
+      'archive',
+      'directory',
+      'source',
+      'comic_cards',
+    },
   };
 
   final bool debugBuild;
@@ -154,6 +165,41 @@ class AppLog extends ChangeNotifier {
   T inOperation<T>(String id, T Function() action) =>
       runZoned(action, zoneValues: {_operationKey: id});
 
+  /// Records a handled failure where its user-facing context is known.
+  /// Re-observing the same exception adds context to its existing operation.
+  void failure(
+    String scope,
+    String title,
+    Object error,
+    StackTrace stack, {
+    String? sourceId,
+    String? sourceName,
+  }) {
+    if (error is SourceException &&
+        {'cancelled', 'runtimeClosed'}.contains(error.code)) {
+      return;
+    }
+    record(
+      LogLevel.error,
+      scope,
+      'operation_failed',
+      title: title,
+      error: error,
+      stack: stack,
+      sourceId: sourceId,
+      sourceName: sourceName,
+    );
+  }
+
+  void _changed() {
+    if (_notification != null || _closed) return;
+    // Never notify widgets synchronously from an error caught during build.
+    _notification = Timer(Duration.zero, () {
+      _notification = null;
+      if (!_closed) notifyListeners();
+    });
+  }
+
   void record(
     LogLevel level,
     String scope,
@@ -164,6 +210,7 @@ class AppLog extends ChangeNotifier {
     String? sourceId,
     String? sourceName,
     String? message,
+    String? title,
     Map<String, Object?> fields = const {},
     Object? error,
     StackTrace? stack,
@@ -174,6 +221,19 @@ class AppLog extends ChangeNotifier {
     // Logging must not replace the original failure with a serialization error.
     try {
       if (!_identifier.hasMatch(scope) || !_identifier.hasMatch(event)) return;
+      final trackable =
+          error != null && error is! String && error is! num && error is! bool;
+      final previous = trackable ? _failures[error] : null;
+      final cause = error is SourceException ? error.diagnosticOperation : null;
+      final effectiveOperation =
+          operation ??
+          currentOperation ??
+          previous ??
+          cause ??
+          (error == null ? null : newOperation());
+      if (trackable && effectiveOperation != null) {
+        _failures[error] = effectiveOperation;
+      }
       final data = <String, Object?>{
         'time': DateTime.now().toUtc().toIso8601String(),
         'level': level.name,
@@ -183,8 +243,9 @@ class AppLog extends ChangeNotifier {
         'id': '$sessionId-${++_records}',
       };
       for (final entry in {
-        'operation': operation ?? currentOperation,
+        'operation': effectiveOperation,
         'parent': parent,
+        'causeOperation': cause != effectiveOperation ? cause : null,
       }.entries) {
         if (entry.value != null && RegExp(r'^op-\d+$').hasMatch(entry.value!)) {
           data[entry.key] = entry.value;
@@ -200,6 +261,7 @@ class AppLog extends ChangeNotifier {
         data['sourceName'] = LogRedaction.text(sourceName, limit: 256);
       }
       if (message != null) data['message'] = LogRedaction.text(message);
+      if (title != null) data['title'] = LogRedaction.text(title, limit: 256);
       final safe = <String, Object?>{};
       for (final entry in fields.entries.take(16)) {
         final value = entry.value;
@@ -240,10 +302,29 @@ class AppLog extends ChangeNotifier {
       if (stack != null) {
         data['stack'] = LogRedaction.text(stack.toString(), limit: 12000);
       }
-      final line = '${jsonEncode(data)}\n';
-      if (utf8.encode(line).length > _maxRecordBytes) return;
+      var line = '${jsonEncode(data)}\n';
+      // Bound UTF-8 bytes, not just characters. Preserve a usable failure even
+      // when script text or stacks contain multi-byte characters.
+      while (utf8.encode(line).length > _maxRecordBytes) {
+        data['truncated'] = true;
+        void shorten(Map map) {
+          for (final key in map.keys.toList()) {
+            final value = map[key];
+            if (value is String && value.length > 512) {
+              map[key] =
+                  '${value.substring(0, value.length ~/ 2)}\n[truncated]';
+            } else if (value is Map) {
+              shorten(value);
+            }
+          }
+        }
+
+        shorten(data);
+        line = '${jsonEncode(data)}\n';
+      }
       final time = DateTime.now();
       _revision++;
+      _changed();
       _recent.add((line: line, time: time));
       if (_recent.length > 128) _recent.removeFirst();
       if (console) {
@@ -361,6 +442,12 @@ class AppLog extends ChangeNotifier {
       files.remove(file);
       await file.delete();
       _revision++;
+      record(
+        LogLevel.warning,
+        'logging',
+        'history_trimmed',
+        title: 'Older diagnostic history removed at the storage limit',
+      );
       if (_active?.path == file.path) _active = null;
     }
   }
@@ -433,6 +520,7 @@ class AppLog extends ChangeNotifier {
     if (_storageAvailable) {
       try {
         await _prune();
+        await _drain();
       } catch (_) {
         /* Try again on the next maintenance pass. */
       }
@@ -556,6 +644,8 @@ class AppLog extends ChangeNotifier {
     _maintenance?.cancel();
     record(LogLevel.info, 'app', 'logging_stopped');
     _closed = true;
+    _notification?.cancel();
+    _notification = null;
     await flush();
     super.dispose();
   }

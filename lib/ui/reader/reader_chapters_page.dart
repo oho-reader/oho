@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/data/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/ui/core/comics/comic_providers.dart';
@@ -62,6 +63,7 @@ class _ChapterPageState extends ConsumerState<ReaderChaptersPage> {
       _loading = true;
       _error = null;
     });
+    final log = ref.read(appLogProvider);
     try {
       if (all) {
         await widget.directory.loadAll();
@@ -75,7 +77,14 @@ class _ChapterPageState extends ConsumerState<ReaderChaptersPage> {
           await widget.directory.loadAll();
         }
       }
-    } catch (error) {
+    } catch (error, stack) {
+      log.failure(
+        'reader',
+        'Load reader chapter directory failed',
+        error,
+        stack,
+        sourceId: widget.comic.source,
+      );
       if (mounted) _error = error;
     } finally {
       if (mounted) {

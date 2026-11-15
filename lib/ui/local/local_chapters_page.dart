@@ -31,6 +31,7 @@ class _LocalChaptersPageState extends ConsumerState<LocalChaptersPage> {
   ) async {
     if (_opening) return;
     _opening = true;
+    final log = ref.read(appLogProvider);
     try {
       final downloads = ref.read(downloadRepositoryProvider);
       final catalog = ref.read(importedComicsRepositoryProvider);
@@ -41,6 +42,7 @@ class _LocalChaptersPageState extends ConsumerState<LocalChaptersPage> {
         },
       );
       await ReadingNavigation(
+        log: log,
         history: ref.read(historyRepositoryProvider),
         readLater: ref.read(readLaterRepositoryProvider),
       ).open(
@@ -54,7 +56,14 @@ class _LocalChaptersPageState extends ConsumerState<LocalChaptersPage> {
             ? downloads!.chapter(widget.comic.identity, id)
             : catalog!.chapter(imported, id),
       );
-    } catch (error) {
+    } catch (error, stack) {
+      log.failure(
+        'reader',
+        'Open local chapter failed',
+        error,
+        stack,
+        sourceId: widget.comic.sourceId,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('打开失败：$error')));
@@ -66,6 +75,7 @@ class _LocalChaptersPageState extends ConsumerState<LocalChaptersPage> {
 
   @override
   Widget build(BuildContext context) {
+    final log = ref.read(appLogProvider);
     final comic = widget.comic;
     final local = ref.watch(localComicsProvider);
     final downloaded = ref.watch(downloadedChaptersProvider);
@@ -92,6 +102,8 @@ class _LocalChaptersPageState extends ConsumerState<LocalChaptersPage> {
           ..sort((a, b) => a.order.compareTo(b.order));
     final error = comic.sourceId == 'local' ? local.error : downloaded.error;
     return ComicListPage(
+      onFailure: (action, error, stack) =>
+          log.failure('local', action, error, stack),
       title: comic.title,
       loading: comic.sourceId == 'local' && local.isLoading,
       error: error == null ? null : '无法加载本地章节',

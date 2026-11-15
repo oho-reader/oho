@@ -25,7 +25,6 @@ class ChapterImageCache extends ChangeNotifier {
   static const _parallelLoads = 2;
   final ChapterContent chapter;
   final AppLog? log;
-  bool _failureLogged = false;
   final PageDecoder _decode;
   final List<PageSlot> _pages;
   final _queue = ListQueue<int>();
@@ -124,14 +123,14 @@ class ChapterImageCache extends ChangeNotifier {
     } catch (error, stack) {
       if (!_disposed) {
         slot._error = error;
-        if (!_failureLogged &&
-            !(error is SourceException &&
-                {'cancelled', 'runtimeClosed'}.contains(error.code))) {
-          _failureLogged = true;
+        if (!(error is SourceException &&
+            {'cancelled', 'runtimeClosed'}.contains(error.code))) {
           log?.record(
             LogLevel.warning,
             'reading',
             'page_load_failed',
+            title: 'Load reading page ${index + 1} failed',
+            fields: {'page': index + 1},
             error: error,
             stack: stack,
           );

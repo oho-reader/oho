@@ -30,6 +30,20 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
   DiagnosticsViewModel get _model =>
       ref.read(diagnosticsViewModelProvider(widget.log));
 
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    final model = _model;
+    model.holdUpdates = _scroll.hasClients && _scroll.offset > 48;
+    if (!model.holdUpdates && model.hasNewRecords) {
+      unawaited(model.showNewRecords());
+    }
+  }
+
   void _toggleSearch() {
     setState(() => _searching = !_searching);
     if (!_searching) {
@@ -302,29 +316,71 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
               ),
             ],
           ),
-          body: model.loading
-              ? const Center(child: CircularProgressIndicator())
-              : model.visible.isEmpty
-              ? Center(
-                  child: Text(
-                    model.error ??
-                        (model.entries.isEmpty ? '暂无日志' : '没有符合条件的日志'),
-                  ),
-                )
-              : ListView.builder(
-                  controller: _scroll,
-                  itemCount: model.visible.length,
-                  findChildIndexCallback: (key) {
-                    final index = model.visible.indexWhere(
-                      (entry) => ValueKey(entry.id) == key,
-                    );
-                    return index < 0 ? null : index;
-                  },
-                  itemBuilder: (context, index) => _LogTile(
-                    key: ValueKey(model.visible[index].id),
-                    entry: model.visible[index],
-                  ),
+          body: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 4,
                 ),
+                child: Text(
+                  model.storageAvailable
+                      ? 'Newest first · Up to 7 days / 10 MiB; older history may be removed.'
+                      : 'Storage unavailable. Recent memory history may be incomplete.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  FilterChip(
+                    label: const Text('Problems only'),
+                    selected: model.filter.problemsOnly,
+                    onSelected: (value) => model.setFilter(problemsOnly: value),
+                  ),
+                  FilterChip(
+                    label: const Text('Technical records'),
+                    selected: model.filter.includeContext,
+                    onSelected: (value) =>
+                        model.setFilter(includeContext: value),
+                  ),
+                  if (model.hasNewRecords)
+                    TextButton(
+                      onPressed: () async {
+                        if (_scroll.hasClients) _scroll.jumpTo(0);
+                        await model.showNewRecords();
+                      },
+                      child: const Text('Show new records'),
+                    ),
+                ],
+              ),
+              Expanded(
+                child: model.loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : model.visible.isEmpty
+                    ? Center(
+                        child: Text(
+                          model.error ??
+                              (model.entries.isEmpty ? '暂无日志' : '没有符合条件的日志'),
+                        ),
+                      )
+                    : ListView.builder(
+                        controller: _scroll,
+                        itemCount: model.visible.length,
+                        findChildIndexCallback: (key) {
+                          final index = model.visible.indexWhere(
+                            (entry) => ValueKey(entry.id) == key,
+                          );
+                          return index < 0 ? null : index;
+                        },
+                        itemBuilder: (context, index) => _LogTile(
+                          key: ValueKey(model.visible[index].id),
+                          entry: model.visible[index],
+                        ),
+                      ),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -374,7 +430,7 @@ class _LogTileState extends State<_LogTile> {
             ],
           ),
           const SizedBox(height: 6),
-          Text(entry.event, style: Theme.of(context).textTheme.titleSmall),
+          Text(entry.heading, style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 4),
           if (_expanded)
             SelectableText(
@@ -383,8 +439,8 @@ class _LogTileState extends State<_LogTile> {
             )
           else
             Text(
-              entry.details,
-              maxLines: 5,
+              entry.summary,
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontFamily: 'monospace'),
             ),
@@ -423,6 +479,13 @@ Future<void> _saveLogs(
   LogFilter? filter,
 }) async {
   try {
+    final confirmed = await showConfirmationDialog(
+      context,
+      title: 'Export diagnostic logs?',
+      message: 'Logs are redacted but may contain source names, URL paths and error details. Review before sharing.',
+      confirmLabel: 'Export',
+    );
+    if (confirmed != true) return;
     final file = await repository.export(filter: filter);
     final bytes = await file.readAsBytes();
     if (!context.mounted) return;

@@ -199,7 +199,7 @@ class SourceInstance {
         sourceName: manifest.name,
         reference: _sourceReference,
         parent: parent,
-        fields: {'method': method},
+        fields: {'method': method, 'page': args['page']},
       );
       try {
         final result = await _invoke(method, args);
@@ -210,7 +210,11 @@ class SourceInstance {
           sourceId: manifest.id,
           sourceName: manifest.name,
           reference: _sourceReference,
-          fields: {'method': method, 'durationMs': watch.elapsedMilliseconds},
+          fields: {
+            'method': method,
+            'durationMs': watch.elapsedMilliseconds,
+            'page': args['page'],
+          },
         );
         return result;
       } catch (error, stack) {
@@ -224,7 +228,11 @@ class SourceInstance {
           sourceId: manifest.id,
           sourceName: manifest.name,
           reference: _sourceReference,
-          fields: {'method': method, 'durationMs': watch.elapsedMilliseconds},
+          fields: {
+            'method': method,
+            'durationMs': watch.elapsedMilliseconds,
+            'page': args['page'],
+          },
           error: cancelled ? null : error,
           stack: cancelled ? null : stack,
         );

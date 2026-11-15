@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:oho/data/services/sources/webview_session.dart';
 import 'package:oho/domain/source.dart';
@@ -14,7 +15,9 @@ class SourceWebViewPage extends StatefulWidget {
     required this.sourceId,
     required this.options,
     required this.session,
+    this.log,
   });
+  final AppLog? log;
   final String sourceId;
   final Map<String, Object?> options;
   final TemporaryWebViewSession session;
@@ -83,6 +86,14 @@ class SourceWebViewPageState extends State<SourceWebViewPage>
           },
           onWebResourceError: (error) {
             if (mounted && error.isForMainFrame == true) {
+              widget.log?.record(
+                LogLevel.warning,
+                'webview',
+                'page_load_failed',
+                title: 'Load verification page failed',
+                sourceId: widget.sourceId,
+                fields: {'code': error.errorCode},
+              );
               setState(() => _error = '网页加载失败，请检查网络后刷新');
             }
           },
@@ -93,7 +104,17 @@ class SourceWebViewPageState extends State<SourceWebViewPage>
       await _controller.loadRequest(
         Uri.parse(widget.options['url']! as String),
       );
-    } catch (_) {
+    } catch (_, stack) {
+      widget.log?.failure(
+        'webview',
+        'Initialize verification browser failed',
+        const SourceException(
+          'hostError',
+          'Native WebView initialization failed',
+        ),
+        stack,
+        sourceId: widget.sourceId,
+      );
       if (mounted) setState(() => _error = '无法打开认证网页，请刷新重试');
     }
   }
@@ -169,9 +190,19 @@ class SourceWebViewPageState extends State<SourceWebViewPage>
         result = sourceObject(envelope['value'], 'completion result');
       }
       await _finish(result, navigation);
-    } catch (_) {
+    } catch (_, stack) {
       if (!mounted || navigation != _navigation) return;
-      // Never display page/script data: it can contain credentials.
+      // Neither display nor log raw page/script data: it can contain credentials.
+      widget.log?.failure(
+        'webview',
+        'Read verification result failed',
+        const SourceException(
+          'invalidData',
+          'Verification result could not be read',
+        ),
+        stack,
+        sourceId: widget.sourceId,
+      );
       if (mounted) setState(() => _error = '无法读取认证结果，请刷新重试或检查漫画源');
       _poll?.cancel();
     } finally {

@@ -32,7 +32,7 @@ final importConflictsProvider = Provider.autoDispose
 final localViewModelProvider =
     NotifierProvider.autoDispose<LocalViewModel, String?>(
       LocalViewModel.new,
-      dependencies: [comicExportProvider],
+      dependencies: [comicExportProvider, appLogProvider],
     );
 
 class LocalImportResult {
@@ -183,8 +183,11 @@ class LocalViewModel extends Notifier<String?> {
       };
       await downloads?.deleteChapters(chapterIds);
       await ref.read(importedComicsRepositoryProvider)?.delete(ids);
-    } catch (error) {
-      throw StateError('删除或文件清理失败，残留文件将在下次启动时重试清理：$error');
+    } catch (error, stack) {
+      ref
+          .read(appLogProvider)
+          .failure('local', 'Delete local comics failed', error, stack);
+      rethrow;
     }
   }
 }

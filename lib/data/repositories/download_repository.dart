@@ -788,7 +788,7 @@ class DownloadRepository implements Listenable {
     } finally {
       if (retries > 0) {
         log?.record(
-          LogLevel.debug,
+          LogLevel.info,
           'download',
           'retries',
           sourceId: task.content.comic.sourceId,

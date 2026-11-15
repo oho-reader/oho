@@ -423,7 +423,11 @@ class SourceHost {
       failure = error;
       failureStack = stack;
       outcome = 'timeout';
-      throw const SourceException('timeout', 'HTTP request timed out');
+      throw SourceException(
+        'timeout',
+        'HTTP request timed out',
+        diagnosticOperation: operation,
+      );
     } on DioException catch (error, stack) {
       failure = SourceException(
         'networkError',
@@ -434,11 +438,17 @@ class SourceHost {
       throw SourceException(
         error.type == DioExceptionType.cancel ? 'cancelled' : 'networkError',
         '${error.message}',
+        diagnosticOperation: operation,
       );
     } catch (error, stack) {
       failure = error;
       failureStack = stack;
-      rethrow;
+      throw SourceException(
+        error is SourceException ? error.code : 'hostError',
+        error is SourceException ? error.message : '$error',
+        stack: error is SourceException ? error.stack : null,
+        diagnosticOperation: operation,
+      );
     } finally {
       log?.record(
         outcome == 'cancelled' ||

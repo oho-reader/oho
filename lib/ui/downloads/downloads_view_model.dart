@@ -191,7 +191,14 @@ class ChapterDownloadsViewModel extends ChangeNotifier {
       if (!_disposed && directory.hasGroups) {
         await directory.loadAll();
       }
-    } catch (failure) {
+    } catch (failure, stack) {
+      downloads.log?.failure(
+        'download',
+        'Load downloadable chapters failed',
+        failure,
+        stack,
+        sourceId: comic.sourceId,
+      );
       if (!_disposed) error = failure;
     } finally {
       if (!_disposed) _change(() => loading = false);
@@ -205,7 +212,14 @@ class ChapterDownloadsViewModel extends ChangeNotifier {
     try {
       await downloads.enqueue(comic, selectedChapters, cover: cover);
       return true;
-    } catch (failure) {
+    } catch (failure, stack) {
+      downloads.log?.failure(
+        'download',
+        'Queue selected chapters failed',
+        failure,
+        stack,
+        sourceId: comic.sourceId,
+      );
       if (!_disposed) {
         error = failure;
         saving = false;

@@ -6,13 +6,20 @@ const sourceBootstrap = r'''
   delete globalThis.__ohoHost;
   let plugin;
   let loading = true;
+  const diagnosticOrigins = new WeakMap();
   class SourceError extends Error {
     constructor(code, message) { super(message); this.name = 'SourceError'; this.code = code; }
   }
   async function host(method, args = {}) {
     if (loading) throw new SourceError('notReady', 'Host calls are not allowed at module scope');
     const response = await bridge(method, args);
-    if (!response.ok) throw new SourceError(response.error.code, response.error.message);
+    if (!response.ok) {
+      const error = new SourceError(response.error.code, response.error.message);
+      if (typeof response.error.diagnosticOperation === 'string') {
+        diagnosticOrigins.set(error, response.error.diagnosticOperation);
+      }
+      throw error;
+    }
     return response.value;
   }
   const store = namespace => Object.freeze({
@@ -94,6 +101,7 @@ const sourceBootstrap = r'''
       return {ok: false, error: {
         code: typeof error.code === 'string' ? error.code : 'scriptError',
         message: String(error.message || error), stack: String(error.stack || ''),
+        ...(diagnosticOrigins.has(error) ? {diagnosticOperation: diagnosticOrigins.get(error)} : {}),
       }};
     }
   };

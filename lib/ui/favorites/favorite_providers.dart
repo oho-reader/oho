@@ -126,8 +126,16 @@ class NetworkFavoriteBrowser extends Notifier<NetworkBrowserState> {
       seek: seek,
     )).comicPage;
 
+    final log = ref.read(appLogProvider);
     final pagination = ComicPaginationViewModel(
       (page) => fetch(page),
+      onError: (error, stack) => log.failure(
+        'favorites',
+        'Load network favorite page failed',
+        error,
+        stack,
+        sourceId: key.source,
+      ),
       retainOnRefresh: true,
       cursorCache: ref.watch(sharedComicCacheProvider).cursorList([
         key.source,

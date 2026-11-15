@@ -224,6 +224,7 @@ class _CardPreviewState extends ConsumerState<_CardPreview> {
   Future<void> _openLocal(ComicSummary comic) async {
     if (_opening) return;
     _opening = true;
+    final log = ref.read(appLogProvider);
     try {
       final content = ref.read(comicRepositoryProvider);
       final downloads = ref.read(downloadRepositoryProvider);
@@ -235,6 +236,7 @@ class _CardPreviewState extends ConsumerState<_CardPreview> {
           ? content.directory(comic.identity)
           : downloads!.directory(comic.identity);
       await ReadingNavigation(
+        log: log,
         history: ref.read(historyRepositoryProvider),
         readLater: ref.read(readLaterRepositoryProvider),
       ).open(
@@ -248,7 +250,14 @@ class _CardPreviewState extends ConsumerState<_CardPreview> {
             : downloads!.chapter(comic.identity, id),
         adjacentChapter: directory.adjacent,
       );
-    } catch (error) {
+    } catch (error, stack) {
+      log.failure(
+        'reader',
+        'Open home comic failed',
+        error,
+        stack,
+        sourceId: comic.sourceId,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('打开失败：$error')));

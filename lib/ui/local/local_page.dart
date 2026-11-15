@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/reader/reading_navigation.dart';
 import 'package:oho/data/providers.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
@@ -36,6 +37,13 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
   final _query = TextEditingController();
   bool _searching = false;
   bool _opening = false;
+  late final AppLog _log;
+
+  @override
+  void initState() {
+    super.initState();
+    _log = ref.read(appLogProvider);
+  }
 
   @override
   void dispose() {
@@ -43,7 +51,8 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
     super.dispose();
   }
 
-  void _showError(String operation, Object error) {
+  void _showError(String operation, Object error, StackTrace stack) {
+    _log.failure('local', 'Local comic operation failed', error, stack);
     if (!mounted) return;
     final detail = error is FormatException ? error.message : '$error';
     ScaffoldMessenger.of(context)
@@ -57,8 +66,8 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
     _opening = true;
     try {
       await openComicDetail(context, comic.summary);
-    } catch (error) {
-      _showError('打开失败', error);
+    } catch (error, stack) {
+      _showError('打开失败', error, stack);
     } finally {
       _opening = false;
     }
@@ -74,6 +83,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
       if (chapters.isEmpty) return;
       final directory = downloads.directory(comic.identity);
       await ReadingNavigation(
+        log: _log,
         history: ref.read(historyRepositoryProvider),
         readLater: ref.read(readLaterRepositoryProvider),
       ).open(
@@ -85,8 +95,8 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
         adjacentChapter: directory.adjacent,
         chapterDirectory: directory,
       );
-    } catch (error) {
-      _showError('打开失败', error);
+    } catch (error, stack) {
+      _showError('打开失败', error, stack);
     } finally {
       _opening = false;
     }
@@ -146,8 +156,8 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
             await ref.read(localViewModelProvider.notifier).delete({entry.id});
           }
       }
-    } catch (error) {
-      _showError('操作失败', error);
+    } catch (error, stack) {
+      _showError('操作失败', error, stack);
     }
   }
 
@@ -209,6 +219,8 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
             downloaded.error ??
             ref.watch(comicAnnotationsProvider).error;
         return ComicListPage(
+          onFailure: (action, error, stack) =>
+              _log.failure('local', action, error, stack),
           title: '本地',
           showSelectionAction: true,
           onEntryLongPress: (id, position) => _showMenu(

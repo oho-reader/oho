@@ -105,8 +105,18 @@ class CategoryListViewModel extends Notifier<CategoryListState> {
         groups: groups,
       );
       _start(current, groups, filters, forceRefresh: forceRefresh);
-    } catch (error) {
+    } catch (error, stack) {
       if (ref.mounted && request == _request) {
+        ref
+            .read(appLogProvider)
+            .failure(
+              'categories',
+              'Load category filters failed',
+              error,
+              stack,
+              sourceId: source.id,
+              sourceName: source.name,
+            );
         state = CategoryListState(
           pagination: ComicPaginationState(error: '加载筛选失败：$error'),
         );
@@ -128,6 +138,16 @@ class CategoryListViewModel extends Notifier<CategoryListState> {
         filters: filters,
         filterGroups: groups,
       ),
+      onError: (error, stack) => ref
+          .read(appLogProvider)
+          .failure(
+            'categories',
+            'Load category list failed',
+            error,
+            stack,
+            sourceId: current.source.id,
+            sourceName: current.source.name,
+          ),
       cursorCache: _catalog!.listCache(current, filters),
       fetchSeek: current.source.pagination == 'cursor'
           ? (seek) => _catalog!.getPage(

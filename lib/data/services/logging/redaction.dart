@@ -1,5 +1,5 @@
-/// Redacts credential-bearing fields without hiding the host, path or ordinary
-/// query parameters needed to diagnose a request. Headers/bodies are not logged.
+/// Keeps request hosts and paths, but never query values or credentials.
+/// Headers and bodies must not be supplied to the logger.
 class LogRedaction {
   static final _secretKey = RegExp(
     r'token|secret|password|passwd|authorization|cookie|apikey|accesskey|privatekey|credential|signature|^(?:pwd|sig|auth|code|session|sessionid|jwt)$',
@@ -16,12 +16,17 @@ class LogRedaction {
           .replace(
             userInfo: '',
             fragment: '',
+            path: uri.path.replaceAllMapped(
+              RegExp(
+                r'((?:token|secret|password|apikey)/)[^/]+',
+                caseSensitive: false,
+              ),
+              (match) => '${match[1]}[REDACTED]',
+            ),
             queryParameters: uri.hasQuery
                 ? {
                     for (final entry in uri.queryParametersAll.entries)
-                      entry.key: _sensitive(entry.key)
-                          ? ['[REDACTED]']
-                          : entry.value,
+                      entry.key: ['[REDACTED]'],
                   }
                 : null,
           )

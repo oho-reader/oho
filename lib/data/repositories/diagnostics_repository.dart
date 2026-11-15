@@ -1,8 +1,8 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:oho/data/services/logging/log.dart';
+import 'package:oho/data/repositories/diagnostics_format.dart';
 import 'package:oho/data/services/logging/redaction.dart';
 import 'package:oho/domain/diagnostics.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -15,6 +15,7 @@ class DiagnosticsRepository {
   DiagnosticsRepository(this.log);
   final AppLog log;
   int _revision = -1;
+  int _cacheEpoch = 0;
   DateTime? _readAt;
   _Snapshot? _cached;
   Future<_Snapshot>? _reading;
@@ -33,6 +34,7 @@ class DiagnosticsRepository {
   }
 
   Future<_Snapshot> _load() async {
+    final cacheEpoch = _cacheEpoch;
     final revision = log.revision;
     if (_cached != null &&
         revision == _revision &&
@@ -40,22 +42,28 @@ class DiagnosticsRepository {
       return _cached!;
     }
     final snapshot = await log.snapshot();
-    final entries = await compute(_decodeEntries, (
+    final entries = await compute(decodeDiagnostics, (
       lines: snapshot.lines,
       debug: log.debugBuild,
     ));
-    _revision = revision;
-    _readAt = DateTime.now();
-    return _cached = (
+    final result = (
       epoch: snapshot.epoch,
       history: DiagnosticsHistory(
         List.unmodifiable(entries),
         storageAvailable: snapshot.storageAvailable,
       ),
     );
+    if (cacheEpoch == _cacheEpoch) {
+      _revision = revision;
+      _readAt = DateTime.now();
+      _cached = result;
+    }
+    return result;
   }
 
   Future<void> clear() async {
+    _cacheEpoch++;
+    _cached = null;
     await log.clear();
     _cached = null;
   }
@@ -91,8 +99,13 @@ class DiagnosticsRepository {
         'Categories: ${filter.scopes.join(', ')}',
         'Sources: ${filter.sources.join(', ')}',
         'Keyword: ${filter.query}',
+        'Problems only: ${filter.problemsOnly}',
+        'Include technical records: ${filter.includeContext}',
       ],
-      'Records: ${entries.length}',
+      'Operations: ${entries.length}',
+      'Order: newest first; evidence within each operation: oldest first',
+      'Local history: up to 7 days / approximately 10 MiB. Older history may have been removed.',
+      'Privacy: redacted logs may still contain source names and URL paths.',
     ];
     final text = await compute(_formatExport, (
       metadata: metadata.map((line) => LogRedaction.text(line)).toList(),
@@ -100,59 +113,6 @@ class DiagnosticsRepository {
     ));
     return log.saveExport(text, epoch: epoch);
   }
-}
-
-List<LogEntry> _decodeEntries(({List<String> lines, bool debug}) input) {
-  final entries = <LogEntry>[];
-  final cutoff = DateTime.now().subtract(AppLog.retention);
-  for (final line in input.lines) {
-    try {
-      final data = jsonDecode(line) as Map<String, dynamic>;
-      final level = LogLevel.values.byName(data['level'] as String);
-      if (level == LogLevel.debug && !input.debug) continue;
-      final time = DateTime.parse(data['time'] as String);
-      if (time.isBefore(cutoff)) continue;
-      final details = StringBuffer();
-      for (final key in ['operation', 'parent', 'reference', 'message']) {
-        if (data[key] != null) details.writeln('$key: ${data[key]}');
-      }
-      if (data['fields'] case final Map fields) {
-        for (final entry in fields.entries) {
-          details.writeln('${entry.key}: ${entry.value}');
-        }
-      }
-      for (final key in [
-        'errorType',
-        'errorCode',
-        'osErrorCode',
-        'error',
-        'sourceStack',
-        'stack',
-      ]) {
-        final value = data[key];
-        if (value != null) {
-          details.writeln('$key: $value');
-        }
-      }
-      entries.add(
-        LogEntry(
-          id: data['id'] as String,
-          time: time,
-          level: level,
-          scope: data['scope'] as String,
-          event: data['event'] as String,
-          session: data['session'] as String,
-          sourceId: data['sourceId'] as String?,
-          sourceName: data['sourceName'] as String?,
-          details: details.toString().trimRight(),
-        ),
-      );
-    } catch (_) {
-      // An interrupted write must not make the remaining history unreadable.
-    }
-  }
-  entries.sort((a, b) => b.time.compareTo(a.time));
-  return entries;
 }
 
 String _formatExport(({List<String> metadata, List<LogEntry> entries}) input) =>
