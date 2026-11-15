@@ -2,10 +2,16 @@ import 'package:material_ui/material_ui.dart';
 
 /// A full-area error state with an optional recovery action.
 class PageError extends StatelessWidget {
-  const PageError({super.key, required this.message, this.onRetry});
+  const PageError({
+    super.key,
+    required this.message,
+    this.onRetry,
+    this.retryLabel = '重试',
+  });
 
   final String message;
   final VoidCallback? onRetry;
+  final String retryLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +41,7 @@ class PageError extends StatelessWidget {
               Text(message, textAlign: TextAlign.center),
               if (onRetry != null) ...[
                 const SizedBox(height: 16),
-                FilledButton.tonal(onPressed: onRetry, child: const Text('重试')),
+                FilledButton.tonal(onPressed: onRetry, child: Text(retryLabel)),
               ],
             ],
           ),

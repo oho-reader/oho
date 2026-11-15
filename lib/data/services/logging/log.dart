@@ -99,6 +99,7 @@ class AppLog extends ChangeNotifier {
       'deleteFavoriteFolder',
       'addFavorite',
       'removeFavorite',
+      'removeFavoriteRecords',
       'onAction',
       'onSettingChanged',
     },

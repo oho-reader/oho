@@ -14,7 +14,6 @@ import 'package:oho/ui/core/comics/comic_pagination_view_model.dart';
 import 'package:oho/ui/favorites/favorite_folder_drawer.dart';
 import 'package:oho/ui/favorites/favorite_management.dart';
 import 'package:oho/ui/favorites/favorites_view_model.dart';
-import 'package:oho/ui/favorites/single_membership.dart';
 import 'package:oho/ui/core/comics/comic_cover.dart';
 import 'package:oho/ui/core/comics/comic_list_item.dart';
 import 'package:oho/ui/core/comics/comic_pagination_bar.dart';
@@ -40,6 +39,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   bool _searching = false;
   bool _busy = false;
   bool _refreshingNetwork = false;
+  String? _networkWriteError;
 
   @override
   void dispose() {
@@ -48,6 +48,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
   }
 
   void _resetSearch() {
+    _networkWriteError = null;
     _query.clear();
     _searching = false;
     _networkPage = 1;
@@ -93,7 +94,10 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     final browserKey = folder == null
         ? null
         : (source: source.id, revision: source.revision, folder: folder.id);
-    setState(() => _refreshingNetwork = true);
+    setState(() {
+      _refreshingNetwork = true;
+      _networkWriteError = null;
+    });
     try {
       ref
           .read(sharedComicCacheProvider)
@@ -495,7 +499,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
           if (_sourceId != null)
             for (final comic in remote)
               ComicListEntry(
-                id: comic.summary.identity.key,
+                id: comic.key,
                 identity: comic.summary.identity,
                 title: comic.summary.title,
                 summary: comic.summary,
@@ -511,7 +515,8 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
             ? null
             : source == null
             ? '漫画源已禁用或不可用'
-            : (networkData == null ? network?.error : null) ??
+            : _networkWriteError ??
+                  (networkData == null ? network?.error : null) ??
                   remoteContent?.error ??
                   (networkData != null && !foldersOnly && folder == null
                       ? '网络收藏文件夹已不存在'
@@ -720,32 +725,15 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                     );
               } else {
                 try {
-                  if (networkData!.service.singleMembership) {
-                    await openSingleFavoriteRemoval(
-                      context,
-                      networkData.service,
-                      remote
-                          .where((c) => ids.contains(c.summary.identity.key))
-                          .map((c) => c.item)
-                          .toList(),
-                      [folder!],
-                    );
-                  } else {
-                    await ref
-                        .read(favoritesViewModelProvider.notifier)
-                        .removeNetwork(
-                          networkData.service,
-                          folder!,
-                          remote
-                              .where(
-                                (c) => ids.contains(c.summary.identity.key),
-                              )
-                              .map((c) => c.summary.id)
-                              .toList(),
-                        );
+                  await networkData!.service.removeEntries(
+                    folder!,
+                    remote.where((comic) => ids.contains(comic.key)).toList(),
+                  );
+                  if (mounted) await _refreshNetwork();
+                } catch (_) {
+                  if (mounted) {
+                    setState(() => _networkWriteError = '收藏操作失败或结果未确认，请刷新后重试');
                   }
-                } finally {
-                  if (mounted) _refreshNetwork();
                 }
               }
             },

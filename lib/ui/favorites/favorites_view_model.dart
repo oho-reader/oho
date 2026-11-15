@@ -64,11 +64,6 @@ class FavoritesViewModel extends Notifier<int?> {
     SourceFavoritesRepository service,
     NetworkFavoriteFolder folder,
   ) => service.delete(folder);
-  Future<void> removeNetwork(
-    SourceFavoritesRepository service,
-    NetworkFavoriteFolder folder,
-    List<String> ids,
-  ) => service.remove(folder, ids);
   List<FavoriteComic> visibleComics(
     FavoritesSnapshot snapshot,
     int? listId,

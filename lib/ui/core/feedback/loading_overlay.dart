@@ -9,12 +9,14 @@ class LoadingOverlay extends StatelessWidget {
     required this.child,
     this.error,
     this.onRetry,
+    this.retryLabel = '重试',
   });
 
   final bool loading;
   final Widget child;
   final Object? error;
   final VoidCallback? onRetry;
+  final String retryLabel;
 
   @override
   Widget build(BuildContext context) => Stack(
@@ -38,7 +40,11 @@ class LoadingOverlay extends StatelessWidget {
         )
       else if (error != null)
         Positioned.fill(
-          child: PageError(message: '$error', onRetry: onRetry),
+          child: PageError(
+            message: '$error',
+            onRetry: onRetry,
+            retryLabel: retryLabel,
+          ),
         ),
     ],
   );

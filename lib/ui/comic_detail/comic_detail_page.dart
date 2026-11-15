@@ -1,5 +1,4 @@
 import 'package:oho/ui/comic_detail/comic_detail_header.dart';
-import 'package:oho/ui/favorites/favorite_providers.dart';
 import 'package:oho/ui/core/comics/comic_providers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -169,7 +168,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     }
   }
 
-  Future<void> _favorite(bool isFavorite) async {
+  Future<void> _favorite() async {
     final store = ref.read(favoritesRepositoryProvider);
     if (store == null || _editingFavorite) return;
     setState(() => _editingFavorite = true);
@@ -181,15 +180,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         summary: controller.details.summary,
       );
       final sources = ref.read(sourceRepositoryProvider);
-      if (isFavorite) {
-        await openEditFavoriteLists(context, store, item, sources: sources);
-      } else {
-        await openAddToFavorites(context, store, [item], sources: sources);
-      }
-      if (mounted) {
-        ref.invalidate(networkFavoriteFoldersProvider);
-        ref.invalidate(networkFavoriteComicsProvider);
-      }
+      await openEditFavoriteLists(context, store, item, sources: sources);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context)
@@ -370,7 +361,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                           ),
                         ),
                         onReadLater: () => _toggleReadLater(queued),
-                        onFavorite: () => _favorite(isFavorite),
+                        onFavorite: _favorite,
                         onComments: () => Navigator.of(context).push<void>(
                           MaterialPageRoute(
                             builder: (_) =>

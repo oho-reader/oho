@@ -26,7 +26,20 @@ const _key = (source: 'site', revision: 'test', folder: 'all');
 const _folderKey = (source: 'site', revision: 'test');
 
 class _Favorites implements SourceFavoritesRepository {
-  _Favorites({this.pagination = 'page', this.hasFolders = false});
+  _Favorites({
+    this.pagination = 'page',
+    this.hasFolders = false,
+    this.duplicateRecords = false,
+  });
+  final bool duplicateRecords;
+  final deletedRecords = <String>[];
+  @override
+  Future<void> removeEntries(
+    NetworkFavoriteFolder folder,
+    List<NetworkFavoriteComic> entries,
+  ) async {
+    deletedRecords.addAll(entries.map((entry) => entry.favoriteId));
+  }
 
   @override
   final String pagination;
@@ -43,7 +56,11 @@ class _Favorites implements SourceFavoritesRepository {
   Future<List<NetworkFavoriteFolder>> folders() async {
     folderRequests++;
     return [
-      NetworkFavoriteFolder({'id': 'all', 'name': 'All'}),
+      NetworkFavoriteFolder({
+        'id': 'all',
+        'name': 'All',
+        'capabilities': [if (duplicateRecords) 'remove'],
+      }),
     ];
   }
 
@@ -60,11 +77,20 @@ class _Favorites implements SourceFavoritesRepository {
     if (fail) throw StateError('Offline');
     return NetworkFavoritePage(
       items: [
-        for (var i = 0; i < 30; i++)
-          NetworkFavoriteComic('site', {
-            'id': '$number-$i',
-            'title': 'Page $number comic $i',
-          }),
+        if (duplicateRecords)
+          for (final record in ['901', '902'])
+            if (!deletedRecords.contains(record))
+              NetworkFavoriteComic('site', {
+                'id': 'same',
+                'favoriteId': record,
+                'title': 'Repeated comic',
+              }),
+        if (!duplicateRecords)
+          for (var i = 0; i < 30; i++)
+            NetworkFavoriteComic('site', {
+              'id': '$number-$i',
+              'title': 'Page $number comic $i',
+            }),
       ],
       pagination: pagination,
       totalPages: pagination == 'page' ? 3 : null,
@@ -132,6 +158,25 @@ Future<ProviderContainer> _mount(
 }
 
 void main() {
+  testWidgets(
+    'duplicate comics remain separate selectable rows and deletion targets the selected record',
+    (tester) async {
+      final favorites = _Favorites(duplicateRecords: true);
+      await _mount(tester, favorites);
+      var page = tester.widget<ComicListPage>(find.byType(ComicListPage));
+      expect(page.entries.length, 2);
+      expect(page.entries.map((entry) => entry.id).toSet().length, 2);
+      expect(page.entries.map((entry) => entry.identity!.id), ['same', 'same']);
+      await page.onDelete({page.entries.last.id});
+      await tester.pumpAndSettle();
+      expect(favorites.deletedRecords, ['902']);
+      page = tester.widget<ComicListPage>(find.byType(ComicListPage));
+      expect(page.entries.single.id, contains('901'));
+      expect(favorites.requests, [1, 1]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final mode in ['page', 'cursor']) {
     testWidgets(
       '$mode favorites retain page and scroll across detail navigation',

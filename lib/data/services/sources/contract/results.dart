@@ -31,6 +31,7 @@ const sourceMethods = {
   'deleteFavoriteFolder',
   'addFavorite',
   'removeFavorite',
+  'removeFavoriteRecords',
   'getSettings',
   'onAction',
   'onSettingChanged',
@@ -236,7 +237,11 @@ void validateSourceResult(
       }
       for (final item in sourceList(page['items'], 'items')) {
         comic(item);
-        final date = (item as Map)['addedAt'];
+        final data = item as Map;
+        if (data.containsKey('favoriteId')) {
+          sourceString(data['favoriteId'], 'favoriteId');
+        }
+        final date = data['addedAt'];
         if (date != null &&
             (date is! String || DateTime.tryParse(date) == null)) {
           throw const SourceException('invalidData', 'Invalid addedAt');
@@ -247,7 +252,8 @@ void validateSourceResult(
     case 'renameFavoriteFolder' ||
         'deleteFavoriteFolder' ||
         'addFavorite' ||
-        'removeFavorite':
+        'removeFavorite' ||
+        'removeFavoriteRecords':
       if (result != null) {
         throw const SourceException(
           'invalidData',
@@ -473,6 +479,27 @@ void validateSourceDescription(Map<String, Object?> description) {
       throw const SourceException(
         'invalidPlugin',
         'Invalid favorite membership',
+      );
+    }
+    final state = options['state'];
+    if (state != null && !{'membership', 'presence', 'none'}.contains(state)) {
+      throw const SourceException(
+        'invalidPlugin',
+        'Invalid favorite state capability',
+      );
+    }
+    if (state == 'presence' && options['membership'] != 'single') {
+      throw const SourceException(
+        'invalidPlugin',
+        'Presence favorites require single membership',
+      );
+    }
+    if (state != null &&
+        state != 'none' &&
+        !methods.contains('getFavoriteStates')) {
+      throw const SourceException(
+        'invalidPlugin',
+        'Favorite state capability requires a state hook',
       );
     }
     if (options['membership'] == 'single' &&

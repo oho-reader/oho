@@ -3,8 +3,8 @@ import 'package:oho/data/repositories/favorites_repository.dart';
 import 'package:oho/data/repositories/source_favorites_repository.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/domain/favorites.dart';
-import 'package:oho/domain/source.dart';
 
+/// Edits one comic's network favorites, or any number of local favorites.
 class FavoriteEditingViewModel extends ChangeNotifier {
   FavoriteEditingViewModel(this.store, this.items, this.sources, this.editing)
     : networkSource = _source(items, sources);
@@ -14,13 +14,13 @@ class FavoriteEditingViewModel extends ChangeNotifier {
   final bool editing;
   bool _disposed = false;
   static String? _source(List<FavoriteItem> items, SourceRepository? catalog) {
-    final sources = items.map((item) => item.identity.source).toSet();
-    return sources.length == 1 &&
-            catalog?.registry.favoriteSources.any(
-                  (source) => source.id == sources.single,
-                ) ==
-                true
-        ? sources.single
+    if (items.length != 1) return null;
+    final source = items.single.identity.source;
+    return catalog?.registry.favoriteSources.any(
+              (entry) => entry.id == source,
+            ) ==
+            true
+        ? source
         : null;
   }
 
@@ -31,9 +31,8 @@ class FavoriteEditingViewModel extends ChangeNotifier {
 
   final selected = <int>{};
   final savedLocal = <int>{};
-  final _networkStates = <String, NetworkFavoriteState>{};
-  // Only explicit edits are submitted, including for mixed batch membership.
   final _networkEdits = <String, bool>{};
+  NetworkFavoriteState? _state;
   final String? networkSource;
   SourceFavoritesRepository? network;
   List<NetworkFavoriteFolder> folders = [];
@@ -44,33 +43,26 @@ class FavoriteEditingViewModel extends ChangeNotifier {
   bool saving = false;
   bool changed = false;
   String? error;
+  bool networkCancelSelected = false;
 
-  // Unknown folder membership permits explicit additions, never inferred removals.
-  bool get networkAddOnly => _networkStates.values.any(
-    (state) => state.isFavorited != false && state.folderIds == null,
-  );
+  bool get networkPresence => network?.stateMode == 'presence';
+  bool get networkAlreadyFavorited =>
+      networkPresence && _state?.isFavorited == true;
+  bool get canCancelNetwork =>
+      networkReady &&
+      !saving &&
+      folders.any((folder) => folder.capabilities.contains('remove'));
+  bool get networkAddOnly =>
+      network?.stateMode == 'none' ||
+      (network?.singleMembership == false &&
+          _state?.isFavorited != false &&
+          _state?.folderIds == null);
 
-  bool? networkSelection(String folderId) {
-    if (_networkEdits.containsKey(folderId)) return _networkEdits[folderId];
-    if (networkAddOnly) return false;
-    final count = _networkStates.values
-        .where((state) => state.folderIds?.contains(folderId) == true)
-        .length;
-    if (count == 0) return false;
-    return count == _networkStates.length ? true : null;
-  }
-
-  bool canSelectNetwork(NetworkFavoriteFolder folder) {
-    if (!networkReady || networkLoading || saving) return false;
-    return _canApplyNetwork(
-      _networkChange(folder, nextNetworkSelection(folder)),
-    );
-  }
-
-  bool nextNetworkSelection(NetworkFavoriteFolder folder) =>
-      networkSelection(folder.id) == null
-      ? folder.capabilities.contains('add')
-      : networkSelection(folder.id) != true;
+  bool networkSelection(String folderId) =>
+      _networkEdits[folderId] ??
+      (!networkAddOnly &&
+          !networkPresence &&
+          _state?.folderIds?.contains(folderId) == true);
 
   Map<String, bool> _networkChange(NetworkFavoriteFolder folder, bool value) =>
       {
@@ -81,11 +73,10 @@ class FavoriteEditingViewModel extends ChangeNotifier {
           folder.id: value,
       };
 
-  Set<String> _desiredFolders(
-    NetworkFavoriteState state,
-    Map<String, bool> edits,
-  ) {
-    final desired = {...?state.folderIds};
+  Set<String> _desiredFolders(Map<String, bool> edits) {
+    final desired = <String>{
+      if (!networkAddOnly && !networkPresence) ...?_state?.folderIds,
+    };
     for (final edit in edits.entries) {
       if (edit.value) {
         desired.add(edit.key);
@@ -97,7 +88,7 @@ class FavoriteEditingViewModel extends ChangeNotifier {
   }
 
   bool _canApplyNetwork(Map<String, bool> edits) {
-    if (networkAddOnly) {
+    if (networkPresence || networkAddOnly) {
       return edits.entries.every(
         (edit) =>
             !edit.value ||
@@ -107,33 +98,53 @@ class FavoriteEditingViewModel extends ChangeNotifier {
                 .contains('add'),
       );
     }
-    return _networkStates.values.every((state) {
-      final desired = _desiredFolders(state, edits);
-      return folders.every((folder) {
-        final before = state.folderIds?.contains(folder.id) == true;
-        final after = desired.contains(folder.id);
-        return before == after ||
-            folder.capabilities.contains(after ? 'add' : 'remove');
-      });
+    final desired = _desiredFolders(edits);
+    return folders.every((folder) {
+      final before = _state?.folderIds?.contains(folder.id) == true;
+      final after = desired.contains(folder.id);
+      return before == after ||
+          (folder.capabilities.contains(after ? 'add' : 'remove') &&
+              (after || network!.canRemoveMemberships));
     });
   }
 
+  bool nextNetworkSelection(NetworkFavoriteFolder folder) =>
+      networkSelection(folder.id) != true;
+  bool canSelectNetwork(NetworkFavoriteFolder folder) =>
+      networkReady &&
+      !networkLoading &&
+      !saving &&
+      !networkAlreadyFavorited &&
+      _canApplyNetwork(_networkChange(folder, nextNetworkSelection(folder)));
+
   void selectNetwork(NetworkFavoriteFolder folder, bool value) {
-    if (!networkReady || networkLoading || saving) return;
+    if (!networkReady || networkLoading || saving || networkAlreadyFavorited) {
+      return;
+    }
     final edits = _networkChange(folder, value);
     if (!_canApplyNetwork(edits)) return;
-    _mutate(() {
-      _networkEdits
+    _mutate(
+      () => _networkEdits
         ..clear()
-        ..addAll(edits);
-    });
+        ..addAll(edits),
+    );
+  }
+
+  void selectNetworkCancellation(bool value) {
+    if (!networkAlreadyFavorited || !canCancelNetwork) return;
+    _mutate(() => networkCancelSelected = value);
   }
 
   bool get hasNetworkEdits =>
       networkReady &&
-      (networkAddOnly
+      error == null &&
+      (networkAlreadyFavorited
+          ? networkCancelSelected
+          : networkAddOnly || networkPresence
           ? _networkEdits.values.any((value) => value)
-          : _networkEdits.isNotEmpty);
+          : !setEquals({
+              ...?_state?.folderIds,
+            }, _desiredFolders(_networkEdits)));
 
   Future<void> loadNetwork() async {
     if (networkSource == null || networkLoading || saving || _disposed) return;
@@ -141,74 +152,69 @@ class FavoriteEditingViewModel extends ChangeNotifier {
       networkLoading = true;
       networkReady = false;
       networkError = null;
+      _networkEdits.clear();
+      networkCancelSelected = false;
+      _state = null;
     });
     try {
       final service =
           network ??
           await SourceFavoritesRepository.load(sources!, networkSource!);
       final loadedFolders = await service.folders();
-      final ids = items.map((item) => item.identity.id).toSet().toList();
-      final states = <String, NetworkFavoriteState>{};
-      for (var start = 0; start < ids.length; start += 200) {
-        for (final state in await service.states(
-          ids.skip(start).take(200).toList(),
-        )) {
-          states[state.comicId] = state;
-        }
-      }
+      final state = (await service.states([items.single.identity.id])).single;
       if (_disposed) return;
-      // Unknown membership permits explicit targets only. The source rechecks
-      // state before a single-membership write; never infer removals here.
-      if (ids.any((id) {
-        final state = states[id];
-        if (state == null) return true;
-        if (state.isFavorited == null) {
-          return service.singleMembership ||
-              state.folderIds?.isNotEmpty == true;
-        }
-        if (state.isFavorited == false) {
-          return state.folderIds?.isNotEmpty == true;
-        }
-        final folderIds = state.folderIds;
-        if (folderIds == null) return false;
-        return folderIds.isEmpty ||
-            folderIds.any(
-              (id) => !loadedFolders.any((folder) => folder.id == id),
-            );
-      })) {
+      final assignments = state.folderIds;
+      final contradictory =
+          (state.isFavorited != true && assignments?.isNotEmpty == true) ||
+          (state.isFavorited == true &&
+              assignments != null &&
+              assignments.isEmpty) ||
+          (assignments?.any(
+                (id) => !loadedFolders.any((folder) => folder.id == id),
+              ) ==
+              true);
+      if (contradictory ||
+          (service.canReadStates && state.isFavorited == null) ||
+          (service.stateMode == 'membership' &&
+              service.singleMembership &&
+              state.isFavorited == true &&
+              assignments == null)) {
         throw StateError('源返回的收藏状态不完整或与收藏文件夹不一致');
       }
       _mutate(() {
         network = service;
         folders = loadedFolders;
-        _networkStates
-          ..clear()
-          ..addAll(states);
-        _networkEdits.removeWhere(
-          (id, _) => !folders.any((folder) => folder.id == id),
-        );
+        _state = state;
         networkReady = true;
       });
     } catch (failure) {
-      if (!_disposed) {
-        _mutate(() => networkError = '无法加载网络收藏：$failure');
-      }
+      if (!_disposed) _mutate(() => networkError = '无法加载网络收藏：$failure');
     } finally {
       if (!_disposed) _mutate(() => networkLoading = false);
     }
   }
 
-  Future<bool> save(Set<int>? localIds) async {
-    if (saving) return false;
+  /// A failed submission is discarded. Refresh is a new read, never a replay.
+  Future<void> refresh() async {
+    if (saving) return;
     _mutate(() {
-      saving = true;
       error = null;
+      selected.clear();
+      savedLocal.clear();
+      initialized = false;
+      _networkEdits.clear();
+      networkCancelSelected = false;
     });
-    var localFailed = false;
-    var networkFailed = false;
-    var networkUncertain = false;
-    if (localIds != null) {
-      try {
+    if (networkSource != null && (network != null || networkError != null)) {
+      await loadNetwork();
+    }
+  }
+
+  Future<bool> save(Set<int>? localIds) async {
+    if (saving || error != null) return false;
+    _mutate(() => saving = true);
+    try {
+      if (localIds != null) {
         if (editing) {
           if (!setEquals(localIds, savedLocal)) {
             await store.setLists(items.single, localIds);
@@ -218,90 +224,55 @@ class FavoriteEditingViewModel extends ChangeNotifier {
           await store.add(items, localIds);
           changed = true;
         }
-      } catch (_) {
-        localFailed = true;
       }
-    }
-    if (hasNetworkEdits) {
-      final service = network!;
-      if (service.singleMembership) {
-        for (final state in _networkStates.values) {
-          // With unknown membership, only an explicitly selected target may
-          // be submitted. Clearing that selection must not cancel a favorite.
-          if (networkAddOnly && !_networkEdits.values.any((value) => value)) {
-            continue;
-          }
-          final desired = _desiredFolders(state, _networkEdits);
-          final before = {...?state.folderIds};
-          if (setEquals(before, desired)) continue;
-          // Even an unsuccessful write may have reached the server. Let
-          // callers refresh after returning, without retrying this request.
-          changed = true;
-          try {
-            await service.set(
-              state.comicId,
-              folder: desired.isEmpty
-                  ? null
-                  : folders.firstWhere((f) => f.id == desired.single),
+      if (hasNetworkEdits) {
+        final service = network!;
+        final id = items.single.identity.id;
+        changed = true;
+        if (networkAlreadyFavorited) {
+          await service.set(id);
+        } else if (service.singleMembership) {
+          final desired = _desiredFolders(_networkEdits);
+          await service.set(
+            id,
+            folder: desired.isEmpty
+                ? null
+                : folders.firstWhere((folder) => folder.id == desired.single),
+          );
+        } else {
+          for (final edit in _networkEdits.entries) {
+            final before = _state?.folderIds?.contains(edit.key) == true;
+            if (networkAddOnly ? !edit.value : before == edit.value) continue;
+            final folder = folders.firstWhere(
+              (folder) => folder.id == edit.key,
             );
-          } catch (_) {
-            networkFailed = true;
-          }
-        }
-      } else {
-        for (final edit in _networkEdits.entries) {
-          if (networkAddOnly && !edit.value) continue;
-          final folder = folders.firstWhere((f) => f.id == edit.key);
-          final ids = _networkStates.values
-              .where(
-                (state) => networkAddOnly
-                    ? state.folderIds?.contains(edit.key) != true
-                    : (state.folderIds?.contains(edit.key) == true) !=
-                          edit.value,
-              )
-              .map((state) => state.comicId)
-              .toList();
-          if (ids.isEmpty) continue;
-          changed = true;
-          try {
             if (edit.value) {
-              await service.add(folder, ids);
+              await service.add(folder, [id]);
             } else {
-              await service.remove(folder, ids);
+              await service.remove(folder, [id]);
             }
-          } catch (failure) {
-            networkFailed = true;
-            networkUncertain |=
-                failure is SourceException &&
-                {
-                  'outcomeUnknown',
-                  'timeout',
-                  'networkError',
-                  'runtimeClosed',
-                  'cancelled',
-                }.contains(failure.code);
           }
         }
       }
+      return !_disposed;
+    } catch (_) {
+      if (!_disposed) {
+        _mutate(() {
+          error = '收藏操作失败或结果未确认，请刷新后重试';
+          _networkEdits.clear();
+          networkCancelSelected = false;
+          networkReady = false;
+          selected.clear();
+        });
+      }
+      return false;
+    } finally {
+      if (!_disposed) _mutate(() => saving = false);
     }
-    if (_disposed) return false;
-    _mutate(() {
-      error = networkUncertain
-          ? '${localFailed ? '本地收藏保存失败；' : ''}网络收藏结果未知，请到网站核对；未自动重试'
-          : localFailed && networkFailed
-          ? '收藏保存失败'
-          : localFailed
-          ? '本地收藏保存失败'
-          : networkFailed
-          ? '网络收藏保存失败'
-          : null;
-    });
-    // The view always closes after a submission, including partial failures.
-    return true;
   }
 
   void initialize(FavoritesSnapshot snapshot) {
-    if (initialized) return;
+    if (initialized || error != null) return;
     initialized = true;
     if (!editing) return;
     final identity = items.single.identity;

@@ -164,11 +164,14 @@ class NetworkFavoriteFolder {
 class NetworkFavoriteComic {
   NetworkFavoriteComic(String source, Map data)
     : summary = ComicSummary.fromJson(source, data),
+      favoriteId = (data['favoriteId'] ?? data['id']) as String,
       addedAt = data['addedAt'] == null
           ? null
           : DateTime.parse(data['addedAt'] as String);
   final ComicSummary summary;
+  final String favoriteId;
   final DateTime? addedAt;
+  String get key => jsonEncode([summary.sourceId, favoriteId]);
   FavoriteItem get item =>
       FavoriteItem(summary.identity, summary.title, summary: summary);
 }
@@ -208,12 +211,4 @@ class _FavoriteComicPage extends ComicPage {
         seek: favorites.seek,
       );
   final NetworkFavoritePage favorites;
-}
-
-enum FavoriteWriteStatus { success, failed, unknown }
-
-class FavoriteWriteResult {
-  const FavoriteWriteResult(this.status, this.message);
-  final FavoriteWriteStatus status;
-  final String message;
 }

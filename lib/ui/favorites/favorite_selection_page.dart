@@ -1,5 +1,4 @@
 import 'package:oho/ui/favorites/favorite_editing_view_model.dart';
-import 'package:oho/ui/favorites/favorite_providers.dart';
 import 'package:oho/data/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/ui/core/comics/comic_list_item.dart';
@@ -15,9 +14,9 @@ import 'package:oho/ui/core/feedback/page_error.dart';
 Future<bool> openAddToFavorites(
   BuildContext context,
   FavoritesRepository store,
-  List<FavoriteItem> items, {
-  SourceRepository? sources,
-}) => _openFavoriteSelection(context, store, items, sources: sources);
+  List<FavoriteItem> items,
+) =>
+    _openFavoriteSelection(context, store, items); // Batch entry is local-only.
 
 Future<bool> openEditFavoriteLists(
   BuildContext context,
@@ -72,6 +71,7 @@ class FavoriteSelectionPage extends StatefulWidget {
 class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
   bool _networkSelected = false;
   late var _stream = widget.store.watch();
+  int _localGeneration = 0;
   late final _viewModel = FavoriteEditingViewModel(
     widget.store,
     widget.items,
@@ -96,13 +96,8 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
   }
 
   Future<void> _save(Set<int>? ids) async {
-    final messenger = ScaffoldMessenger.of(context);
     if (!await _viewModel.save(ids) || !mounted) return;
-    final error = _viewModel.error;
     Navigator.pop(context, _viewModel.changed);
-    if (error != null) {
-      messenger.showSnackBar(SnackBar(content: Text(error)));
-    }
   }
 
   Future<void> _create() async {
@@ -152,14 +147,27 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
     else if (_viewModel.networkError != null)
       PageError(
         message: _viewModel.networkError!,
+        retryLabel: '刷新',
         onRetry: _viewModel.saving ? null : _viewModel.loadNetwork,
       ),
-    if (_viewModel.networkReady && !_viewModel.networkLoading)
+    if (_viewModel.networkReady &&
+        !_viewModel.networkLoading &&
+        _viewModel.networkAlreadyFavorited)
+      CheckboxListTile(
+        title: const Text('已收藏'),
+        subtitle: const Text('取消勾选以取消网络收藏'),
+        value: !_viewModel.networkCancelSelected,
+        onChanged: _viewModel.canCancelNetwork
+            ? (value) => _viewModel.selectNetworkCancellation(value != true)
+            : null,
+      ),
+    if (_viewModel.networkReady &&
+        !_viewModel.networkLoading &&
+        !_viewModel.networkAlreadyFavorited)
       for (final folder in _viewModel.folders)
         CheckboxListTile(
           controlAffinity: ListTileControlAffinity.trailing,
           title: Text(folder.name),
-          tristate: !_viewModel.networkAddOnly,
           value: _viewModel.networkSelection(folder.id),
           onChanged: _viewModel.canSelectNetwork(folder)
               ? (_) => _viewModel.selectNetwork(
@@ -172,6 +180,7 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
 
   @override
   Widget build(BuildContext context) => StreamBuilder<FavoritesSnapshot>(
+    key: ValueKey(_localGeneration),
     stream: _stream,
     builder: (context, snapshot) {
       if (snapshot.hasData) _viewModel.initialize(snapshot.data!);
@@ -184,7 +193,7 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
           !_viewModel.saving &&
           ((localReady && (widget.editing || selected.isNotEmpty)) ||
               _viewModel.hasNetworkEdits);
-      final pageError = snapshot.error;
+      final pageError = _viewModel.error ?? snapshot.error;
       return PopScope(
         canPop: !_viewModel.saving,
         child: Scaffold(
@@ -193,8 +202,15 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
             loading:
                 _viewModel.saving || (!snapshot.hasData && !snapshot.hasError),
             error: pageError,
-            onRetry: snapshot.hasError
-                ? () => setState(() => _stream = widget.store.watch())
+            retryLabel: '刷新',
+            onRetry: pageError != null
+                ? () async {
+                    setState(() {
+                      _localGeneration++;
+                      _stream = widget.store.watch();
+                    });
+                    await _viewModel.refresh();
+                  }
                 : null,
             child: Column(
               children: [
@@ -299,20 +315,10 @@ Future<bool> Function(Set<String>)? favoriteAddAction(
   List<ComicListEntry> entries,
 ) {
   final target = ref.watch(favoritesRepositoryProvider);
-  final sources = ref.watch(sourceRepositoryProvider);
   if (target == null) return null;
-  return (ids) async {
-    try {
-      return await openAddToFavorites(context, target, [
-        for (final entry in entries)
-          if (entry.selectionIds.any(ids.contains) && entry.identity != null)
-            FavoriteItem(entry.identity!, entry.title, summary: entry.summary),
-      ], sources: sources);
-    } finally {
-      if (context.mounted) {
-        ref.invalidate(networkFavoriteFoldersProvider);
-        ref.invalidate(networkFavoriteComicsProvider);
-      }
-    }
-  };
+  return (ids) => openAddToFavorites(context, target, [
+    for (final entry in entries)
+      if (entry.selectionIds.any(ids.contains) && entry.identity != null)
+        FavoriteItem(entry.identity!, entry.title, summary: entry.summary),
+  ]);
 }
