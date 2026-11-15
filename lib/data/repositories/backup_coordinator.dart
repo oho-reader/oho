@@ -16,8 +16,10 @@ class BackupCoordinator {
     required this._restoreSourceDisplays,
     required this._reloadSettings,
     required this._invalidateLazySettings,
+    this._pruneImageFavorites,
   });
 
+  final Future<void> Function()? _pruneImageFavorites;
   final BackupRepository _repository;
   final Future<void> Function() _waitForPendingSaves;
   final Future<void> Function() _restoreSourceDisplays;
@@ -28,9 +30,15 @@ class BackupCoordinator {
     BackupKind kind, {
     Set<String>? comicKeys,
     Set<int>? listIds,
+    String? password,
   }) async {
     await _waitForPendingSaves();
-    return _repository.export(kind, comicKeys: comicKeys, listIds: listIds);
+    return _repository.export(
+      kind,
+      comicKeys: comicKeys,
+      listIds: listIds,
+      password: password,
+    );
   }
 
   Future<BackupRestoreResult> restore(
@@ -40,6 +48,11 @@ class BackupCoordinator {
     await _waitForPendingSaves();
     await _repository.restore(backup, replace: replace);
     final errors = <Object>[];
+    try {
+      await _pruneImageFavorites?.call();
+    } catch (error) {
+      errors.add(error);
+    }
     try {
       await _restoreSourceDisplays();
     } catch (error) {

@@ -9,6 +9,8 @@ import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:oho/data/models/source.dart';
+import 'package:oho/data/models/source_backup.dart';
+import 'package:oho/data/services/sources/secrets.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/services/sources/contract/manifest.dart';
@@ -264,6 +266,7 @@ class SourceRepository implements Listenable {
   Future<void> install(
     SourceImport candidate, {
     bool replace = false,
+    bool? enabled,
   }) => _serialize(() async {
     final id = candidate.manifest.id;
     final previous = _records[id];
@@ -299,7 +302,7 @@ class SourceRepository implements Listenable {
       id: id,
       manifestJson: jsonEncode(candidate.manifest.json),
       scriptName: name,
-      enabled: previous?.enabled ?? true,
+      enabled: enabled ?? previous?.enabled ?? true,
       sortOrder:
           previous?.sortOrder ??
           (_records.isEmpty
@@ -334,6 +337,122 @@ class SourceRepository implements Listenable {
     }
     notifyListeners();
   });
+
+  Future<List<SourceBackup>> exportBackups() => _serialize(() async {
+    await registry.filtersSaved;
+    final result = <SourceBackup>[];
+    for (final row in _records.values) {
+      final secretStore = registry.secrets;
+      if (secretStore is! PortableSourceSecrets) {
+        throw StateError('当前安全存储不支持备份');
+      }
+      final cookies = <String, String>{};
+      final directory = _cookies(row.id);
+      if (await directory.exists()) {
+        await for (final file in directory.list(
+          recursive: true,
+          followLinks: false,
+        )) {
+          if (file is File) {
+            cookies[p
+                .relative(file.path, from: directory.path)
+                .replaceAll('\\', '/')] = base64Encode(
+              await file.readAsBytes(),
+            );
+          }
+        }
+      }
+      final backup = SourceBackup(
+        script: await _script(row.scriptName).readAsString(),
+        enabled: row.enabled,
+        order: row.sortOrder,
+        state: await registry.store.backupState(row.id),
+        secrets: await (secretStore as PortableSourceSecrets).exportSource(
+          row.id,
+        ),
+        cookies: cookies,
+      );
+      result.add(SourceBackup.fromJson(backup.toJson()));
+    }
+    return result;
+  });
+
+  Future<void> _restoreBackup(SourceBackup backup) async {
+    final id = backup.id;
+    // Install inertly: credentials must be restored before startup host calls.
+    await install(
+      SourceImport._(backup.script, parseSourceManifest(backup.script)),
+      replace: true,
+      enabled: false,
+    );
+    await registry.filtersSaved;
+    await registry.store.restoreState(id, backup.state);
+    await registry.secrets.removeSource(id);
+    for (final entry in backup.secrets.entries) {
+      await registry.secrets.write(id, entry.key, entry.value);
+    }
+    final directory = _cookies(id);
+    if (await directory.exists()) await _removeDirectory(directory);
+    for (final entry in backup.cookies.entries) {
+      final file = File(p.joinAll([directory.path, ...entry.key.split('/')]));
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(base64Decode(entry.value), flush: true);
+    }
+    final record = _records[id]!;
+    registry.forget(id);
+    registry.remember(record);
+    await setEnabled(id, backup.enabled);
+  }
+
+  Future<void> restoreBackups(
+    List<SourceBackup> backups, {
+    required bool replace,
+  }) async {
+    final validated = backups
+        .map((b) => SourceBackup.fromJson(b.toJson()))
+        .toList();
+    if (validated.length > 1000 ||
+        validated.map((b) => b.id).toSet().length != validated.length) {
+      throw const FormatException('无效的漫画源备份');
+    }
+    final previous = await exportBackups();
+    final old = {for (final item in previous) item.id: item};
+    final touched = <String>[];
+    try {
+      final ordered = validated.toList()
+        ..sort((a, b) => a.order.compareTo(b.order));
+      for (final backup in ordered) {
+        if (!replace && old.containsKey(backup.id)) continue;
+        touched.add(backup.id);
+        await _restoreBackup(backup);
+      }
+      final current = _records.values.toList()
+        ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+      await reorder(
+        {
+          if (replace) ...ordered.map((b) => b.id),
+          ...current.map((r) => r.id),
+        }.toList(),
+      );
+    } catch (error) {
+      try {
+        for (final id in touched.reversed) {
+          final backup = old[id];
+          if (backup == null) {
+            await remove(id);
+          } else {
+            await _restoreBackup(backup);
+          }
+        }
+        final ordered = previous.toList()
+          ..sort((a, b) => a.order.compareTo(b.order));
+        await reorder(ordered.map((b) => b.id).toList());
+      } catch (_) {
+        throw StateError('漫画源恢复失败，且未能完整回滚');
+      }
+      rethrow;
+    }
+  }
 
   Future<void> setEnabled(String id, bool enabled) => _serialize(() async {
     final record = _records[id];

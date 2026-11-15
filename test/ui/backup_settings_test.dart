@@ -1,3 +1,5 @@
+import '../helpers/password_backup.dart';
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -75,7 +77,7 @@ class _Preferences implements PreferencesStore {
 void main() {
   late ProviderContainer container;
   late _Preferences preferences;
-  late BackupViewModel model;
+  late PasswordBackup model;
 
   setUp(() async {
     final database = AppDatabase.withExecutor(NativeDatabase.memory());
@@ -101,7 +103,7 @@ void main() {
     addTearDown(container.dispose);
     final subscription = container.listen(backupViewModelProvider, (_, _) {});
     addTearDown(subscription.close);
-    model = container.read(backupViewModelProvider.notifier);
+    model = PasswordBackup(container.read(backupViewModelProvider.notifier));
   });
 
   test(

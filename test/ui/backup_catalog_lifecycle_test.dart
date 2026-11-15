@@ -1,3 +1,5 @@
+import '../helpers/password_backup.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -111,7 +113,9 @@ void main() {
           (_, _) {},
         );
         addTearDown(backupSubscription.close);
-        final model = container.read(backupViewModelProvider.notifier);
+        final model = PasswordBackup(
+          container.read(backupViewModelProvider.notifier),
+        );
         final bytes = await model.export(BackupKind.app);
         final backup = await model.inspect(Stream.value(bytes), BackupKind.app);
         final gate = Completer<void>();

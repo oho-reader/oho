@@ -164,6 +164,14 @@ class _ReadingRouteState extends State<_ReadingRoute>
     return ReaderPage(
       key: ValueKey(session),
       chapter: session.chapter,
+      comic:
+          model.summary ??
+          ComicSummary(
+            sourceId: model.comic.source,
+            id: model.comic.id,
+            title: model.comic.id,
+          ),
+      chapterId: session.chapterId,
       initialPosition: session.position,
       onPositionChanged: (position) => model.reportPosition(session, position),
       switchingChapter: model.switching,

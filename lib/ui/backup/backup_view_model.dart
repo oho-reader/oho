@@ -36,19 +36,29 @@ class BackupViewModel extends Notifier<String?> {
     BackupKind kind, {
     Set<String>? comicKeys,
     Set<int>? listIds,
+    String? password,
   }) => _run(
     '正在生成备份…',
     () => ref
         .read(backupCoordinatorProvider)
-        .export(kind, comicKeys: comicKeys, listIds: listIds),
+        .export(
+          kind,
+          comicKeys: comicKeys,
+          listIds: listIds,
+          password: password,
+        ),
   );
 
-  Future<BackupInspection> inspect(Stream<List<int>> stream, BackupKind kind) =>
-      _run(
-        '正在校验备份…',
-        () =>
-            ref.read(backupRepositoryProvider).inspect(stream, expected: kind),
-      );
+  Future<BackupInspection> inspect(
+    Stream<List<int>> stream,
+    BackupKind kind, {
+    Future<String?> Function()? requestPassword,
+  }) => _run(
+    '正在校验备份…',
+    () => ref
+        .read(backupRepositoryProvider)
+        .inspect(stream, expected: kind, requestPassword: requestPassword),
+  );
 
   Future<String?> restore(BackupInspection backup, {required bool replace}) =>
       _run<String?>('正在恢复…', () async {

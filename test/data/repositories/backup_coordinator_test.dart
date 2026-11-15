@@ -31,7 +31,10 @@ void main() {
     await favorites.createList('Saved');
     await preferences.setBool('downloads.wifiOnly', true);
     backup = await repository.inspect(
-      Stream.value(await repository.export(BackupKind.app)),
+      Stream.value(
+        await repository.export(BackupKind.app, password: 'test-password'),
+      ),
+      password: 'test-password',
     );
     await favorites.createList('Unsaved');
     await preferences.setBool('downloads.wifiOnly', false);
@@ -64,15 +67,20 @@ void main() {
     () async {
       saves = Completer<void>();
       var completed = false;
-      final export = coordinator.export(BackupKind.app).then((bytes) {
-        completed = true;
-        return bytes;
-      });
+      final export = coordinator
+          .export(BackupKind.app, password: 'test-password')
+          .then((bytes) {
+            completed = true;
+            return bytes;
+          });
       await Future<void>.delayed(Duration.zero);
       expect(completed, isFalse);
       await preferences.setBool('downloads.wifiOnly', true);
       saves!.complete();
-      final exported = await repository.inspect(Stream.value(await export));
+      final exported = await repository.inspect(
+        Stream.value(await export),
+        password: 'test-password',
+      );
       await preferences.setBool('downloads.wifiOnly', false);
       await repository.restore(exported, replace: true);
       expect(await preferences.getBool('downloads.wifiOnly'), isTrue);

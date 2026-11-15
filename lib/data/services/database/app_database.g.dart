@@ -3,6 +3,271 @@
 part of 'app_database.dart';
 
 // ignore_for_file: type=lint
+class $ImageFavoritesTable extends ImageFavorites
+    with TableInfo<$ImageFavoritesTable, ImageFavoriteRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ImageFavoritesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _metadataMeta = const VerificationMeta(
+    'metadata',
+  );
+  @override
+  late final GeneratedColumn<String> metadata = GeneratedColumn<String>(
+    'metadata',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _addedAtMeta = const VerificationMeta(
+    'addedAt',
+  );
+  @override
+  late final GeneratedColumn<int> addedAt = GeneratedColumn<int>(
+    'added_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [key, metadata, addedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'image_favorites';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ImageFavoriteRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('metadata')) {
+      context.handle(
+        _metadataMeta,
+        metadata.isAcceptableOrUnknown(data['metadata']!, _metadataMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_metadataMeta);
+    }
+    if (data.containsKey('added_at')) {
+      context.handle(
+        _addedAtMeta,
+        addedAt.isAcceptableOrUnknown(data['added_at']!, _addedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_addedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  ImageFavoriteRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ImageFavoriteRecord(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      metadata: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}metadata'],
+      )!,
+      addedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}added_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ImageFavoritesTable createAlias(String alias) {
+    return $ImageFavoritesTable(attachedDatabase, alias);
+  }
+}
+
+class ImageFavoriteRecord extends DataClass
+    implements Insertable<ImageFavoriteRecord> {
+  final String key;
+  final String metadata;
+  final int addedAt;
+  const ImageFavoriteRecord({
+    required this.key,
+    required this.metadata,
+    required this.addedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['metadata'] = Variable<String>(metadata);
+    map['added_at'] = Variable<int>(addedAt);
+    return map;
+  }
+
+  ImageFavoritesCompanion toCompanion(bool nullToAbsent) {
+    return ImageFavoritesCompanion(
+      key: Value(key),
+      metadata: Value(metadata),
+      addedAt: Value(addedAt),
+    );
+  }
+
+  factory ImageFavoriteRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ImageFavoriteRecord(
+      key: serializer.fromJson<String>(json['key']),
+      metadata: serializer.fromJson<String>(json['metadata']),
+      addedAt: serializer.fromJson<int>(json['addedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'metadata': serializer.toJson<String>(metadata),
+      'addedAt': serializer.toJson<int>(addedAt),
+    };
+  }
+
+  ImageFavoriteRecord copyWith({String? key, String? metadata, int? addedAt}) =>
+      ImageFavoriteRecord(
+        key: key ?? this.key,
+        metadata: metadata ?? this.metadata,
+        addedAt: addedAt ?? this.addedAt,
+      );
+  ImageFavoriteRecord copyWithCompanion(ImageFavoritesCompanion data) {
+    return ImageFavoriteRecord(
+      key: data.key.present ? data.key.value : this.key,
+      metadata: data.metadata.present ? data.metadata.value : this.metadata,
+      addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ImageFavoriteRecord(')
+          ..write('key: $key, ')
+          ..write('metadata: $metadata, ')
+          ..write('addedAt: $addedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, metadata, addedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ImageFavoriteRecord &&
+          other.key == this.key &&
+          other.metadata == this.metadata &&
+          other.addedAt == this.addedAt);
+}
+
+class ImageFavoritesCompanion extends UpdateCompanion<ImageFavoriteRecord> {
+  final Value<String> key;
+  final Value<String> metadata;
+  final Value<int> addedAt;
+  final Value<int> rowid;
+  const ImageFavoritesCompanion({
+    this.key = const Value.absent(),
+    this.metadata = const Value.absent(),
+    this.addedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ImageFavoritesCompanion.insert({
+    required String key,
+    required String metadata,
+    required int addedAt,
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       metadata = Value(metadata),
+       addedAt = Value(addedAt);
+  static Insertable<ImageFavoriteRecord> custom({
+    Expression<String>? key,
+    Expression<String>? metadata,
+    Expression<int>? addedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (metadata != null) 'metadata': metadata,
+      if (addedAt != null) 'added_at': addedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ImageFavoritesCompanion copyWith({
+    Value<String>? key,
+    Value<String>? metadata,
+    Value<int>? addedAt,
+    Value<int>? rowid,
+  }) {
+    return ImageFavoritesCompanion(
+      key: key ?? this.key,
+      metadata: metadata ?? this.metadata,
+      addedAt: addedAt ?? this.addedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (metadata.present) {
+      map['metadata'] = Variable<String>(metadata.value);
+    }
+    if (addedAt.present) {
+      map['added_at'] = Variable<int>(addedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ImageFavoritesCompanion(')
+          ..write('key: $key, ')
+          ..write('metadata: $metadata, ')
+          ..write('addedAt: $addedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $ComicSnapshotsTable extends ComicSnapshots
     with TableInfo<$ComicSnapshotsTable, ComicSnapshotRecord> {
   @override
@@ -5145,6 +5410,7 @@ class DownloadedChaptersCompanion
 
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
+  late final $ImageFavoritesTable imageFavorites = $ImageFavoritesTable(this);
   late final $ComicSnapshotsTable comicSnapshots = $ComicSnapshotsTable(this);
   late final $SourceDisplaysTable sourceDisplays = $SourceDisplaysTable(this);
   late final $LocalComicsTable localComics = $LocalComicsTable(this);
@@ -5171,6 +5437,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
   List<DatabaseSchemaEntity> get allSchemaEntities => [
+    imageFavorites,
     comicSnapshots,
     sourceDisplays,
     localComics,

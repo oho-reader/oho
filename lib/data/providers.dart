@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/repositories/category_repository.dart';
+import 'package:oho/data/repositories/image_favorites_repository.dart';
+import 'package:oho/data/services/images/favorite_images.dart';
+import 'package:oho/data/stores/image_favorites_store.dart';
 import 'package:oho/data/repositories/app_lock_repository.dart';
 import 'package:oho/data/repositories/backup_repository.dart';
 import 'package:oho/data/repositories/comic_export_coordinator.dart';
@@ -59,8 +62,22 @@ final backupRepositoryProvider = Provider<BackupRepository>(
   (ref) => BackupRepository(
     BackupStore(ref.watch(databaseProvider)),
     ref.watch(preferencesStoreProvider),
+    sources: ref.watch(sourceRepositoryProvider),
   ),
-  dependencies: [databaseProvider, preferencesStoreProvider],
+  dependencies: [
+    databaseProvider,
+    preferencesStoreProvider,
+    sourceRepositoryProvider,
+  ],
+);
+
+final imageFavoritesRepositoryProvider = Provider<ImageFavoritesRepository>(
+  (ref) => ImageFavoritesRepository(
+    ImageFavoritesStore(ref.watch(databaseProvider)),
+    FavoriteImages(),
+    ref.watch(comicRepositoryProvider),
+  ),
+  dependencies: [databaseProvider, comicRepositoryProvider],
 );
 
 final appLockProvider = Provider<AppLockRepository?>((ref) => null);

@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/navigation.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/domain/chapter.dart';
+import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/image_favorite.dart';
+import 'package:oho/data/services/images/save_image.dart';
 import 'package:oho/domain/reader.dart';
 import 'package:oho/ui/reader/reader_view_model.dart';
 import 'package:oho/ui/reader/reader_preferences_provider.dart';
@@ -13,6 +16,8 @@ class ReaderPage extends ConsumerStatefulWidget {
   const ReaderPage({
     super.key,
     required this.chapter,
+    this.comic,
+    this.chapterId,
     this.preloadAll = false,
     this.initialPosition = const ReadingPosition(),
     this.onPositionChanged,
@@ -27,6 +32,8 @@ class ReaderPage extends ConsumerStatefulWidget {
   });
 
   final ChapterContent chapter;
+  final ComicSummary? comic;
+  final String? chapterId;
   final bool preloadAll;
   final ReadingPosition initialPosition;
 
@@ -46,6 +53,117 @@ class ReaderPage extends ConsumerStatefulWidget {
 
 class _ReaderPageState extends ConsumerState<ReaderPage> {
   late final ReaderViewModel _viewModel;
+  List<int> _visiblePages = [];
+  bool _imageBusy = false;
+
+  Future<void> _imageActions() async {
+    if (_imageBusy || widget.switchingChapter) return;
+    setState(() => _imageBusy = true);
+    try {
+      await _showImageActions();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('操作失败：$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _imageBusy = false);
+    }
+  }
+
+  Future<void> _showImageActions() async {
+    final chapter = widget.chapter;
+    final chapterId = widget.chapterId;
+    var index = _viewModel.index;
+    final visible =
+        ref.read(readerSettingsProvider).mode != ReadingMode.continuous ||
+            _visiblePages.isEmpty
+        ? [index]
+        : _visiblePages;
+    if (!visible.contains(index)) index = visible.first;
+    final comic = widget.comic;
+    final canFavorite =
+        comic != null && comic.sourceId != 'local' && chapterId != null;
+    ImageFavorite favorite(int page) => ImageFavorite(
+      comic: comic!,
+      chapterId: chapterId!,
+      chapterTitle: chapter.title,
+      pageIndex: page,
+      addedAt: DateTime.now(),
+    );
+    final repository = canFavorite
+        ? ref.read(imageFavoritesRepositoryProvider)
+        : null;
+    var collected =
+        repository != null && await repository.contains(favorite(index));
+    if (!mounted) return;
+    final action = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, update) => AlertDialog(
+          title: Text('第 ${index + 1} 页'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (visible.length > 1)
+                DropdownButton<int>(
+                  value: index,
+                  isExpanded: true,
+                  items: [
+                    for (final page in visible)
+                      DropdownMenuItem(
+                        value: page,
+                        child: Text('第 ${page + 1} 页'),
+                      ),
+                  ],
+                  onChanged: (page) async {
+                    if (page == null) return;
+                    final selected =
+                        repository != null &&
+                        await repository.contains(favorite(page));
+                    if (context.mounted) {
+                      update(() {
+                        index = page;
+                        collected = selected;
+                      });
+                    }
+                  },
+                ),
+              if (canFavorite)
+                ListTile(
+                  leading: Icon(
+                    collected ? Icons.bookmark : Icons.bookmark_border,
+                  ),
+                  title: Text(collected ? '取消收藏' : '收藏图片'),
+                  onTap: () =>
+                      Navigator.pop(context, collected ? 'remove' : 'add'),
+                ),
+              ListTile(
+                leading: const Icon(Icons.download_outlined),
+                title: const Text('下载图片'),
+                onTap: () => Navigator.pop(context, 'download'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (action == null || !mounted) return;
+    var message = '';
+    if (action == 'add') {
+      await repository!.add(favorite(index), () => chapter.readPage(index));
+      message = '图片已收藏';
+    } else if (action == 'remove') {
+      await repository!.remove(favorite(index));
+      message = '已取消收藏';
+    } else if (await saveReaderImage(await chapter.readPage(index))) {
+      message = '图片已保存';
+    }
+    if (mounted && message.isNotEmpty) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
 
   @override
   void initState() {
@@ -95,6 +213,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
         pageIndex: _viewModel.index,
         pageOffset: _viewModel.pageOffset,
         onPositionChanged: _viewModel.reportPosition,
+        onVisiblePagesChanged: (pages) => _visiblePages = pages,
         onPageChanged: _viewModel.seek,
         onToggleControls: _viewModel.toggleControls,
         switchingChapter: widget.switchingChapter,
@@ -111,6 +230,9 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
                 pageCount: widget.chapter.pageCount,
                 mode: settings.mode,
                 onOpenSettings: () => openReaderSettings(context),
+                onImageActions: _imageBusy || widget.switchingChapter
+                    ? null
+                    : _imageActions,
                 onSeek: _viewModel.seek,
                 onPreviousChapter: widget.onPreviousChapter,
                 onNextChapter: widget.onNextChapter,
@@ -179,6 +301,7 @@ class _ReaderToolbar extends StatelessWidget {
     required this.pageCount,
     required this.mode,
     required this.onOpenSettings,
+    this.onImageActions,
     required this.onSeek,
     this.onPreviousChapter,
     this.onNextChapter,
@@ -191,6 +314,7 @@ class _ReaderToolbar extends StatelessWidget {
   final int pageCount;
   final ReadingMode mode;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onImageActions;
   final ValueChanged<int> onSeek;
   final VoidCallback? onPreviousChapter;
   final VoidCallback? onNextChapter;
@@ -218,6 +342,11 @@ class _ReaderToolbar extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white, fontSize: 16),
                     ),
+                  ),
+                  IconButton(
+                    tooltip: '图片操作',
+                    onPressed: onImageActions,
+                    icon: const Icon(Icons.image_outlined, color: Colors.white),
                   ),
                   if (onChooseChapter != null)
                     IconButton(

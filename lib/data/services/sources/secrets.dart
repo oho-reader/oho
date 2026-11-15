@@ -6,7 +6,11 @@ abstract interface class SourceSecrets {
   Future<void> removeSource(String sourceId);
 }
 
-class SecureSourceSecrets implements SourceSecrets {
+abstract interface class PortableSourceSecrets {
+  Future<Map<String, String>> exportSource(String sourceId);
+}
+
+class SecureSourceSecrets implements SourceSecrets, PortableSourceSecrets {
   SecureSourceSecrets({FlutterSecureStorage? storage})
     : _storage = storage ?? const FlutterSecureStorage();
   final FlutterSecureStorage _storage;
@@ -19,6 +23,16 @@ class SecureSourceSecrets implements SourceSecrets {
       value == null
       ? _storage.delete(key: '${_prefix(sourceId)}$key')
       : _storage.write(key: '${_prefix(sourceId)}$key', value: value);
+  @override
+  Future<Map<String, String>> exportSource(String sourceId) async {
+    final prefix = _prefix(sourceId);
+    return {
+      for (final entry in (await _storage.readAll()).entries)
+        if (entry.key.startsWith(prefix))
+          entry.key.substring(prefix.length): entry.value,
+    };
+  }
+
   @override
   Future<void> removeSource(String sourceId) async {
     for (final key in (await _storage.readAll()).keys.where(

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/image_favorite.dart';
 import 'package:oho/domain/source_display.dart';
 import 'package:oho/domain/favorites.dart' show FavoriteViewSettings;
 
@@ -16,9 +17,11 @@ class BackupRecords {
     required this.settings,
     required this.history,
     required this.readLater,
+    this.images = const [],
     this.snapshots = const [],
     this.displays = const [],
   });
+  final List<ImageFavorite> images;
   final List<FavoriteList> lists;
   final List<FavoriteComic> comics;
   final List<FavoriteMembership> memberships;
@@ -30,6 +33,7 @@ class BackupRecords {
   final List<SourceDisplayRecord> displays;
 
   Map<String, Object?> toJson() => {
+    'images': images.map((r) => r.toJson()).toList(),
     'lists': lists.map((r) => r.toJson()).toList(),
     'comics': comics.map((r) => r.toJson()).toList(),
     'memberships': memberships.map((r) => r.toJson()).toList(),
@@ -55,6 +59,9 @@ class BackupRecords {
     }
 
     final result = BackupRecords(
+      images: data.containsKey('images')
+          ? rows('images', ImageFavorite.fromJson)
+          : const [],
       lists: rows('lists', FavoriteList.fromJson),
       comics: rows('comics', FavoriteComic.fromJson),
       memberships: rows('memberships', FavoriteMembership.fromJson),
@@ -72,6 +79,7 @@ class BackupRecords {
       }
     }
 
+    unique(result.images.map((r) => r.key));
     unique(result.snapshots.map((r) => ComicIdentity(r.source, r.comicId).key));
     unique(result.displays.map((r) => r.source));
     for (final row in result.displays) {
@@ -270,7 +278,16 @@ class BackupStore {
         )
         .toList();
     final sources = snapshots.map((row) => row.source).toSet();
+    final images = (await _database.select(_database.imageFavorites).get())
+        .map((row) => ImageFavorite.fromJson(jsonDecode(row.metadata) as Map))
+        .where(
+          (value) =>
+              selectedKeys == null ||
+              selectedKeys.contains(value.comic.identity.key),
+        )
+        .toList();
     return BackupRecords(
+      images: images,
       lists: lists,
       comics: [
         for (final row in comics) row.copyWith(metadata: const Value(null)),
@@ -323,6 +340,7 @@ class BackupStore {
     required bool replace,
   }) => _database.transaction(() async {
     if (replace) {
+      await _database.delete(_database.imageFavorites).go();
       await _database.delete(_database.favoriteMemberships).go();
       await _database.delete(_database.favoriteComics).go();
       await _database.delete(_database.favoriteLists).go();
@@ -335,9 +353,20 @@ class BackupStore {
         await _database.delete(_database.readLaterComics).go();
       }
     }
-    // Saved declarations and content are inert; importing a backup never
-    // installs a source or restores source credentials. Existing newer content
-    // wins during merges. Replacement may replace only included identities.
+    for (final image in data.images) {
+      await _database
+          .into(_database.imageFavorites)
+          .insert(
+            ImageFavoriteRecord(
+              key: image.key,
+              metadata: jsonEncode(image.toJson()),
+              addedAt: image.addedAt.microsecondsSinceEpoch,
+            ),
+            mode: InsertMode.insertOrIgnore,
+          );
+    }
+    // Existing newer content wins during merges. Replacement may replace only
+    // included identities. Source installation is coordinated separately.
     for (final row in data.snapshots) {
       final snapshot = row.copyWith(sequencesJson: '{}');
       if (replace) {

@@ -1,3 +1,5 @@
+import '../helpers/password_backup.dart';
+
 import 'dart:convert';
 
 import 'package:drift/native.dart';
@@ -77,7 +79,9 @@ void main() {
           (_, _) {},
         );
         addTearDown(subscription.close);
-        final viewModel = container.read(backupViewModelProvider.notifier);
+        final viewModel = PasswordBackup(
+          container.read(backupViewModelProvider.notifier),
+        );
         final theme = container.read(themePreferencesProvider);
         await theme.setPalette(ThemePalette.blue);
 
@@ -126,7 +130,9 @@ void main() {
           (_, _) {},
         );
         addTearDown(subscription.close);
-        final viewModel = container.read(backupViewModelProvider.notifier);
+        final viewModel = PasswordBackup(
+          container.read(backupViewModelProvider.notifier),
+        );
         final bytes = await viewModel.export(kind);
         final backup = await viewModel.inspect(Stream.value(bytes), kind);
 
@@ -153,7 +159,9 @@ void main() {
       addTearDown(container.dispose);
       final subscription = container.listen(backupViewModelProvider, (_, _) {});
       addTearDown(subscription.close);
-      final viewModel = container.read(backupViewModelProvider.notifier);
+      final viewModel = PasswordBackup(
+        container.read(backupViewModelProvider.notifier),
+      );
 
       final bytes = await viewModel.export(kind);
       final backup = await viewModel.inspect(Stream.value(bytes), kind);

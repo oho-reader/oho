@@ -7,6 +7,8 @@ final backupCoordinatorProvider = Provider<BackupCoordinator>(
     ref.watch(backupRepositoryProvider),
     waitForPendingSaves: () async {
       await Future.wait([
+        if (ref.exists(imageFavoritesRepositoryProvider))
+          ref.read(imageFavoritesRepositoryProvider).saved,
         ref.read(themePreferencesProvider).saved,
         ref.read(homePreferencesProvider).saved,
         ref.read(comicCardPreferencesProvider).saved,
@@ -27,6 +29,11 @@ final backupCoordinatorProvider = Provider<BackupCoordinator>(
         if (ref.exists(commentFilterPreferencesProvider))
           (await ref.read(commentFilterPreferencesProvider.future)).saved,
       ]);
+    },
+    pruneImageFavorites: () async {
+      if (ref.exists(imageFavoritesRepositoryProvider)) {
+        await ref.read(imageFavoritesRepositoryProvider).prune();
+      }
     },
     restoreSourceDisplays: () async {
       await ref.read(sourceRepositoryProvider)?.registry.restoreDisplays();
@@ -53,5 +60,9 @@ final backupCoordinatorProvider = Provider<BackupCoordinator>(
       ref.invalidate(exploreRepositoryProvider);
     },
   ),
-  dependencies: [backupRepositoryProvider, sourceRepositoryProvider],
+  dependencies: [
+    backupRepositoryProvider,
+    sourceRepositoryProvider,
+    imageFavoritesRepositoryProvider,
+  ],
 );

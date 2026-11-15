@@ -100,12 +100,17 @@ Uint8List _backupBytes(bool favorites) => BackupArchive.encode({
 });
 
 class _ExportModel extends BackupViewModel {
+  static String? lastPassword;
   @override
   Future<Uint8List> export(
     BackupKind kind, {
     Set<String>? comicKeys,
     Set<int>? listIds,
-  }) async => _backupBytes(true);
+    String? password,
+  }) async {
+    lastPassword = password;
+    return _backupBytes(true);
+  }
 }
 
 void main() {
@@ -128,6 +133,38 @@ void main() {
     expect(picker.saves, 1);
     expect(picker.savedBytes, isNotEmpty);
     expect(find.text('备份已导出'), findsOneWidget);
+  });
+
+  testWidgets('app export asks for a confirmed password before saving', (
+    tester,
+  ) async {
+    final originalPicker = FilePickerPlatform.instance;
+    addTearDown(() => FilePickerPlatform.instance = originalPicker);
+    final picker = _Picker(_BackupFile('unused', Uint8List(0)));
+    FilePickerPlatform.instance = picker;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [backupViewModelProvider.overrideWith(_ExportModel.new)],
+        child: const MaterialApp(home: BackupPage()),
+      ),
+    );
+    await tester.tap(find.text('导出 App 数据'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('设置备份密码'), findsOneWidget);
+    expect(picker.saves, 0);
+    final fields = find.byType(TextFormField);
+    await tester.enterText(fields.at(0), 'secret-password');
+    await tester.enterText(fields.at(1), 'wrong-password');
+    await tester.tap(find.text('确定'));
+    await tester.pump();
+    expect(find.text('两次输入不一致'), findsOneWidget);
+    expect(picker.saves, 0);
+    await tester.enterText(fields.at(1), 'secret-password');
+    await tester.tap(find.text('确定'));
+    await tester.pumpAndSettle();
+    expect(picker.saves, 1);
+    expect(_ExportModel.lastPassword, 'secret-password');
   });
 
   for (final favorites in [false, true]) {

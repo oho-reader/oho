@@ -59,6 +59,53 @@ class SourcesStore {
     )..where((row) => row.id.equals(id))).go();
   });
 
+  Future<Map<String, Object?>> backupState(String id) async => {
+    'settings': [
+      for (final row in await (_database.select(
+        _database.sourceSettings,
+      )..where((t) => t.sourceId.equals(id))).get())
+        {
+          'key': row.key,
+          'secret': row.secret,
+          'value': row.valueJson == null ? null : jsonDecode(row.valueJson!),
+        },
+    ],
+    'state': {
+      for (final row in await (_database.select(
+        _database.sourceState,
+      )..where((t) => t.sourceId.equals(id))).get())
+        row.key: jsonDecode(row.valueJson),
+    },
+  };
+
+  Future<void> restoreState(String id, Map<String, Object?> data) =>
+      _database.transaction(() async {
+        await (_database.delete(
+          _database.sourceSettings,
+        )..where((t) => t.sourceId.equals(id))).go();
+        await (_database.delete(
+          _database.sourceState,
+        )..where((t) => t.sourceId.equals(id))).go();
+        for (final item in data['settings'] as List) {
+          final row = item as Map;
+          await _database
+              .into(_database.sourceSettings)
+              .insert(
+                SourceSettingRecord(
+                  sourceId: id,
+                  key: row['key'] as String,
+                  secret: row['secret'] as bool,
+                  valueJson: row['secret'] == true
+                      ? null
+                      : jsonEncode(row['value']),
+                ),
+              );
+        }
+        for (final entry in (data['state'] as Map).entries) {
+          await saveState(id, entry.key as String, entry.value);
+        }
+      });
+
   Future<({bool secret, String? valueJson})?> setting(
     String sourceId,
     String key,

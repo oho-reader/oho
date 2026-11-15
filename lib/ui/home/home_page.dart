@@ -1,4 +1,6 @@
 import 'package:oho/ui/core/comics/comic_providers.dart';
+import 'package:oho/ui/image_favorites/image_favorites_page.dart';
+import 'package:oho/ui/image_favorites/image_favorites_view_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/domain/comic.dart';
@@ -25,6 +27,8 @@ List<ComicSummary> _preview(Iterable<ComicSummary> comics) {
 final homePreviewProvider = StreamProvider.autoDispose
     .family<List<ComicSummary>, HomeCard>((ref, card) {
       switch (card) {
+        case HomeCard.imageFavorites:
+          return Stream.value(const []);
         case HomeCard.history:
           return ref
                   .watch(historyRepositoryProvider)
@@ -55,7 +59,7 @@ final homePreviewProvider = StreamProvider.autoDispose
       }
     });
 
-enum HomeDestination { history, readLater, localComics }
+enum HomeDestination { history, readLater, localComics, imageFavorites }
 
 class HomePage extends ConsumerWidget {
   const HomePage({super.key, required this.onOpen});
@@ -98,6 +102,8 @@ class HomePage extends ConsumerWidget {
                                     horizontal: 16,
                                   ),
                                   leading: Icon(switch (card) {
+                                    HomeCard.imageFavorites =>
+                                      Icons.collections_outlined,
                                     HomeCard.history => Icons.history_outlined,
                                     HomeCard.readLater =>
                                       Icons.watch_later_outlined,
@@ -110,7 +116,9 @@ class HomePage extends ConsumerWidget {
                                   trailing: const Icon(Icons.chevron_right),
                                 ),
                                 if (settings.showsThumbnails(card))
-                                  _CardPreview(card: card),
+                                  card == HomeCard.imageFavorites
+                                      ? const _ImageFavoritesPreview()
+                                      : _CardPreview(card: card),
                               ],
                             ),
                           ),
@@ -125,6 +133,53 @@ class HomePage extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _ImageFavoritesPreview extends ConsumerWidget {
+  const _ImageFavoritesPreview();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final result = ref.watch(imageFavoritesProvider);
+    return result.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.all(16),
+        child: LinearProgressIndicator(),
+      ),
+      error: (_, _) => Padding(
+        padding: const EdgeInsets.all(16),
+        child: TextButton(
+          onPressed: () => ref.invalidate(imageFavoritesProvider),
+          child: const Text('加载失败，重试'),
+        ),
+      ),
+      data: (items) => items.isEmpty
+          ? const Padding(
+              padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Text('还没有收藏图片'),
+            )
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: SizedBox(
+                height: 128,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: items.length.clamp(0, 10),
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) => InkWell(
+                    onTap: () => openFavoriteImage(context, items, index),
+                    child: SizedBox(
+                      width: 96,
+                      child: FavoriteImage(
+                        value: items[index],
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
     );
   }
 }

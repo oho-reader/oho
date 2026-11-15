@@ -7,6 +7,7 @@ import 'package:oho/ui/explore/explore_page.dart';
 import 'package:oho/ui/favorites/favorites_page.dart';
 import 'package:oho/ui/history/history_page.dart';
 import 'package:oho/ui/home/home_page.dart';
+import 'package:oho/ui/image_favorites/image_favorites_page.dart';
 import 'package:oho/ui/local/local_page.dart';
 import 'package:oho/ui/read_later/read_later_page.dart';
 import 'package:oho/ui/settings/reader_settings_page.dart';
@@ -67,6 +68,7 @@ class _AppShellState extends State<AppShell> {
 
   void _openHomeDestination(HomeDestination destination) {
     final page = switch (destination) {
+      HomeDestination.imageFavorites => const ImageFavoritesPage(),
       HomeDestination.history => const HistoryPage(),
       HomeDestination.readLater => const ReadLaterPage(),
       HomeDestination.localComics => const LocalComicsPage(),

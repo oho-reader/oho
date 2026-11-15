@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:oho/domain/reader.dart';
+import 'package:oho/ui/reader/page_selection.dart';
 import 'package:oho/ui/reader/reader_page_image.dart';
 import 'package:oho/ui/reader/chapter_image_cache.dart';
 import 'package:oho/ui/reader/reader_zoom_view.dart';
@@ -24,6 +25,7 @@ class ReaderViewport extends StatefulWidget {
     this.doubleTapZoom = true,
     this.longPressZoom = false,
     this.onPositionChanged,
+    this.onVisiblePagesChanged,
     this.controls,
     this.switchingChapter = false,
     this.hasPreviousChapter,
@@ -44,6 +46,7 @@ class ReaderViewport extends StatefulWidget {
   final bool doubleTapZoom;
   final bool longPressZoom;
   final ValueChanged<ReadingPosition>? onPositionChanged;
+  final ValueChanged<List<int>>? onVisiblePagesChanged;
   final Widget? controls;
   final bool switchingChapter;
   final bool? hasPreviousChapter;
@@ -221,8 +224,18 @@ class _ReaderViewportState extends State<ReaderViewport> {
       (item) => item.itemTrailingEdge > 0.001 && item.itemLeadingEdge < 1,
     );
     if (visible.isEmpty) return;
-    final top = visible.reduce(
-      (a, b) => a.itemLeadingEdge < b.itemLeadingEdge ? a : b,
+    widget.onVisiblePagesChanged?.call(
+      visible.map((p) => p.index).toList()..sort(),
+    );
+    final selected = selectReadingPage(
+      visible.map(
+        (p) => (
+          index: p.index,
+          leading: p.itemLeadingEdge,
+          trailing: p.itemTrailingEdge,
+        ),
+      ),
+      widget.cache.pageCount,
     );
     final atStart = visible.any(
       (item) => item.index == 0 && item.itemLeadingEdge >= -0.001,
@@ -238,7 +251,7 @@ class _ReaderViewportState extends State<ReaderViewport> {
         _atEnd = atEnd;
       });
     }
-    _reportPage(top.index);
+    _reportPage(selected);
     _reportPosition();
   }
 

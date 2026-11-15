@@ -7,6 +7,7 @@ part 'app_database.g.dart';
 /// Shared SQLite connection. Stores own queries and map generated records.
 @DriftDatabase(
   tables: [
+    ImageFavorites,
     ComicSnapshots,
     SourceDisplays,
     LocalComics,
@@ -30,12 +31,13 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(super.executor);
 
   @override
-  int get schemaVersion => 16;
+  int get schemaVersion => 17;
 
   // Shared content is additive: never reset relationship or progress tables.
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (migrator, from, to) async {
+      if (from < 17) await migrator.createTable(imageFavorites);
       await migrator.createTable(comicSnapshots);
       await migrator.createTable(sourceDisplays);
     },
