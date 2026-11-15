@@ -8,6 +8,7 @@ const sourceMethods = {
   'getListFilters',
   'getComments',
   'getCommentReplies',
+  'setLike',
   'resolveInput',
   'formatTagQuery',
   'getFavoriteStates',
@@ -169,6 +170,12 @@ void validateSourceResult(
           }
         }
       }
+    case 'setLike':
+      final state = sourceObject(result, 'like result');
+      if (state['isLiked'] is! bool) {
+        throw const SourceException('invalidData', 'isLiked must be boolean');
+      }
+      validateComicMetadata(state);
     case 'setFavorite':
       if (result != null) {
         throw const SourceException(

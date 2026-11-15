@@ -82,6 +82,8 @@ class _Detail extends ChangeNotifier implements ComicDetailViewModel {
   @override
   bool get canComment => true;
   @override
+  bool get canLike => false;
+  @override
   bool get isGallery => false;
   @override
   bool get loadingDetails => false;

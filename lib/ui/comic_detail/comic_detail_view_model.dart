@@ -77,6 +77,38 @@ class ComicDetailViewModel extends ChangeNotifier {
   Object? get thumbnailError => thumbnailPreparationError ?? thumbnails?.error;
   bool loadingDetails = false;
   bool canComment = false;
+  bool canLike = false;
+  bool liking = false;
+
+  Future<void> toggleLike() async {
+    if (_disposed ||
+        busy ||
+        !canLike ||
+        (details.isLiked && !details.canUnlike)) {
+      return;
+    }
+    liking = true;
+    _changed();
+    try {
+      final before = details;
+      final result = await catalog.setLike(identity, !before.isLiked);
+      if (_disposed) return;
+      var count = result.likesCount ?? before.likesCount;
+      if (result.likesCount == null &&
+          count != null &&
+          result.isLiked != before.isLiked) {
+        count += result.isLiked ? 1 : -1;
+        if (count < 0) count = 0;
+      }
+      details = details.withLike(
+        ComicLike(isLiked: result.isLiked, likesCount: count),
+      );
+    } finally {
+      liking = false;
+      _changed();
+    }
+  }
+
   bool loadingChapters = false;
   String? _selectedGroup;
   bool _hasSelectedGroup = false;
@@ -107,7 +139,11 @@ class ComicDetailViewModel extends ChangeNotifier {
   bool _refreshing = false;
   bool refreshingInformation = false;
   bool get busy =>
-      _refreshing || loadingDetails || loadingChapters || refreshingInformation;
+      _refreshing ||
+      loadingDetails ||
+      loadingChapters ||
+      refreshingInformation ||
+      liking;
   bool ready = false;
   int _generation = 0;
 
@@ -177,8 +213,10 @@ class ComicDetailViewModel extends ChangeNotifier {
       _descendingGroups.clear();
       try {
         canComment = await catalog.supportsComments(identity);
+        canLike = await catalog.supportsLikes(identity);
       } catch (_) {
         canComment = false;
+        canLike = false;
       }
       if (!_disposed) unawaited(_prepareThumbnails(generation));
     } finally {
@@ -231,7 +269,7 @@ class ComicDetailViewModel extends ChangeNotifier {
   }
 
   Future<void> loadDetails() async {
-    if (loadingDetails || _disposed) return;
+    if (loadingDetails || liking || _disposed) return;
     loadingDetails = true;
     detailError = null;
     _changed();
@@ -241,9 +279,11 @@ class ComicDetailViewModel extends ChangeNotifier {
         previousDetails: details,
       );
       final supported = await catalog.supportsComments(identity);
+      final likesSupported = await catalog.supportsLikes(identity);
       if (!_disposed) {
         details = result;
         canComment = supported;
+        canLike = likesSupported;
       }
     } catch (error, stack) {
       log?.failure(

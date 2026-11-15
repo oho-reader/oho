@@ -113,6 +113,9 @@ class ComicDetails {
     this.summary, {
     this.description,
     this.status,
+    this.likesCount,
+    this.isLiked = false,
+    this.canUnlike = true,
     this.related = const [],
   });
 
@@ -120,7 +123,21 @@ class ComicDetails {
   String get readingMode => summary.readingMode;
   final String? description;
   final String? status;
+  // Account state belongs to fresh details, never persisted list summaries.
+  final int? likesCount;
+  final bool isLiked;
+  final bool canUnlike;
   final List<ComicSummary> related;
+
+  ComicDetails withLike(ComicLike like) => ComicDetails(
+    summary,
+    description: description,
+    status: status,
+    related: related,
+    likesCount: like.likesCount,
+    isLiked: like.isLiked,
+    canUnlike: canUnlike,
+  );
 
   factory ComicDetails.merge(
     ComicSummary previous,
@@ -135,6 +152,9 @@ class ComicDetails {
         ...(previousDetails?.summary ?? previous).toJson(),
         ...data,
       }),
+      likesCount: data['likesCount'] as int?,
+      isLiked: data['isLiked'] as bool? ?? false,
+      canUnlike: data['canUnlike'] as bool? ?? true,
       description: data.containsKey('description')
           ? data['description'] as String?
           : previousDetails?.description,
@@ -149,6 +169,13 @@ class ComicDetails {
           : previousDetails?.status,
     );
   }
+}
+
+/// Confirmed result of a source-owned like operation.
+class ComicLike {
+  const ComicLike({required this.isLiked, this.likesCount});
+  final bool isLiked;
+  final int? likesCount;
 }
 
 /// Stable comic identity, independent of any list or reading entry point.

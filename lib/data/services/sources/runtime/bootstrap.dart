@@ -65,7 +65,7 @@ const sourceBootstrap = r'''
     const readingMode = plugin.readingMode === undefined ? 'chapters' : plugin.readingMode;
     if (!['chapters', 'gallery'].includes(readingMode)) throw new SourceError('invalidPlugin', 'Invalid readingMode');
     const required = ['getComic', 'resolveImage', ...(readingMode === 'gallery' ? ['getGallery'] : ['getChapters', 'getChapter'])];
-    const optional = ['getChapters', 'getChapter', 'getGallery', 'getThumbnails', 'onImageError', 'getHome', 'getListFilters', 'getComments', 'getCommentReplies', 'resolveInput', 'formatTagQuery', 'getFavoriteStates', 'setFavorite', 'resolveCover', 'transformImage', 'search', 'getList', 'getCategories', 'getFavoriteFolders', 'getFavoriteComics', 'createFavoriteFolder', 'renameFavoriteFolder', 'deleteFavoriteFolder', 'addFavorite', 'removeFavorite', 'removeFavoriteRecords', 'getSettings', 'onAction', 'onSettingChanged'];
+    const optional = ['getChapters', 'getChapter', 'getGallery', 'getThumbnails', 'onImageError', 'getHome', 'getListFilters', 'getComments', 'getCommentReplies', 'setLike', 'resolveInput', 'formatTagQuery', 'getFavoriteStates', 'setFavorite', 'resolveCover', 'transformImage', 'search', 'getList', 'getCategories', 'getFavoriteFolders', 'getFavoriteComics', 'createFavoriteFolder', 'renameFavoriteFolder', 'deleteFavoriteFolder', 'addFavorite', 'removeFavorite', 'removeFavoriteRecords', 'getSettings', 'onAction', 'onSettingChanged'];
     for (const name of required) {
       if (typeof plugin[name] !== 'function') throw new SourceError('invalidPlugin', 'Missing ' + name);
     }

@@ -250,6 +250,14 @@ void validateNonnegative(Object? value, String label) {
 }
 
 void validateComicMetadata(Map data) {
+  if (data['likesCount'] != null) {
+    validateNonnegative(data['likesCount'], 'likesCount');
+  }
+  for (final key in ['isLiked', 'canUnlike']) {
+    if (data[key] != null && data[key] is! bool) {
+      throw SourceException('invalidData', '$key must be a boolean');
+    }
+  }
   if (data['commentCount'] != null) {
     validateNonnegative(data['commentCount'], 'commentCount');
   }

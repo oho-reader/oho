@@ -194,6 +194,24 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     }
   }
 
+  Future<void> _like() async {
+    try {
+      await _controller.toggleLike();
+    } catch (error, stack) {
+      _log.failure(
+        'comic',
+        'Update comic like failed',
+        error,
+        stack,
+        sourceId: widget.summary.sourceId,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('点赞操作失败：$error')));
+      }
+    }
+  }
+
   Future<void> _favorite() async {
     final store = ref.read(favoritesRepositoryProvider);
     if (store == null || _editingFavorite) return;
@@ -409,6 +427,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         ),
                         onReadLater: () => _toggleReadLater(queued),
                         onFavorite: _favorite,
+                        onLike: _like,
                         onComments: () => Navigator.of(context).push<void>(
                           MaterialPageRoute(
                             builder: (_) =>

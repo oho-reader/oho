@@ -30,6 +30,7 @@ class ComicDetailHeader extends ConsumerStatefulWidget {
     required this.onReadLater,
     required this.onFavorite,
     required this.onComments,
+    this.onLike,
     required this.onDownload,
     required this.onRead,
     required this.onReadFromBeginning,
@@ -51,6 +52,7 @@ class ComicDetailHeader extends ConsumerStatefulWidget {
   final VoidCallback onReadLater;
   final VoidCallback onFavorite;
   final VoidCallback onComments;
+  final VoidCallback? onLike;
   final VoidCallback onDownload;
   final VoidCallback onRead;
   final VoidCallback onReadFromBeginning;
@@ -170,6 +172,19 @@ class _ComicDetailHeaderState extends ConsumerState<ComicDetailHeader>
                 ),
                 label: Text(widget.isFavorite ? '已收藏' : '收藏'),
               ),
+              if (widget.controller.canLike)
+                OutlinedButton.icon(
+                  style: _secondaryActionStyle,
+                  onPressed:
+                      widget.controller.busy ||
+                          (details.isLiked && !details.canUnlike)
+                      ? null
+                      : widget.onLike,
+                  icon: Icon(
+                    details.isLiked ? Icons.favorite : Icons.favorite_border,
+                  ),
+                  label: Text(details.likesCount?.toString() ?? '点赞'),
+                ),
               if (widget.controller.canComment)
                 OutlinedButton.icon(
                   style: _secondaryActionStyle,

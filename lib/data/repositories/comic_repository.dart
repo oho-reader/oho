@@ -242,6 +242,28 @@ class ComicRepository implements Listenable {
     );
   }
 
+  Future<bool> supportsLikes(ComicIdentity comic) async {
+    if (comic.source == 'local') return false;
+    try {
+      return (await _plugin(comic)).supports('setLike');
+    } on SourceException catch (error) {
+      if ({'notFound', 'disabled'}.contains(error.code)) return false;
+      rethrow;
+    }
+  }
+
+  Future<ComicLike> setLike(ComicIdentity comic, bool isLiked) async {
+    final plugin = await _plugin(comic);
+    final result = await plugin.call('setLike', {
+      'comicId': comic.id,
+      'isLiked': isLiked,
+    }) as Map;
+    return ComicLike(
+      isLiked: result['isLiked'] as bool,
+      likesCount: result['likesCount'] as int?,
+    );
+  }
+
   Future<bool> supportsComments(ComicIdentity comic) async {
     if (comic.source == 'local') return false;
     try {
