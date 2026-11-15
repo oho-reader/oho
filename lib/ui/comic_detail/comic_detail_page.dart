@@ -144,7 +144,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
       await openChapterDownloadPage(
         context,
         comic: controller.details.summary,
-        directory: controller.catalog.directory(controller.identity),
+        directory: controller.directory,
         downloads: ref.read(downloadRepositoryProvider)!,
         cover: controller.catalog.cachedThumbnail(controller.details.summary),
       );
@@ -299,22 +299,19 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             favorites.isLoading ||
             history.isLoading ||
             readLater.isLoading) {
-          final error = controller.detailError ?? controller.chapterError;
+          final error = controller.detailError;
           return Scaffold(
             appBar: AppBar(),
             body: Center(
               child: error == null
                   ? const CircularProgressIndicator()
                   : PageError(
-                      message: controller.detailError != null
-                          ? '信息加载失败：$error'
-                          : '章节加载失败：$error',
+                      message: '信息加载失败：$error',
                       onRetry: controller.refresh,
                     ),
             ),
           );
         }
-        final pageError = controller.chapterError;
         final chapters = controller.isGallery
             ? <ChapterInfo>[]
             : controller.visibleChapters;
@@ -364,7 +361,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
               ),
             ],
           ),
-          floatingActionButton: _scrolled && pageError == null
+          floatingActionButton: _scrolled
               ? AppFloatingActionButton(
                   heroTag: 'comic-detail-top',
                   tooltip: '回到顶部',
@@ -378,8 +375,6 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
               : null,
           body: LoadingOverlay(
             loading: false,
-            error: pageError == null ? null : '章节加载失败：$pageError',
-            onRetry: controller.loadChapters,
             child: CustomScrollView(
               controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
@@ -510,18 +505,13 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                       if (controller.isGallery) return const SizedBox.shrink();
                       return Column(
                         children: [
-                          if (controller.loadingChapters)
-                            const Padding(
-                              padding: EdgeInsets.all(16),
-                              child: CircularProgressIndicator(),
-                            ),
                           if (controller.canExpand || controller.expanded)
                             _expansionButton(
                               expanded: controller.expanded,
                               onPressed: controller.toggleExpanded,
                               label: controller.expanded
                                   ? '收起章节'
-                                  : '显示全部 (${controller.groupChapterCount}${controller.directory.complete ? '' : '+'})',
+                                  : '显示全部 (${controller.groupChapterCount})',
                             ),
                         ],
                       );
@@ -544,7 +534,10 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                     );
                   },
                 ),
-                if (controller.details.related.isNotEmpty) ...[
+                if ((controller.hasRecommendations &&
+                        controller.loadingRecommendations) ||
+                    controller.recommendationError != null ||
+                    controller.recommendations.isNotEmpty) ...[
                   SliverToBoxAdapter(
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
@@ -554,27 +547,45 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                       ),
                     ),
                   ),
-                  SourceComicSliver(
-                    entries: ref
-                        .watch(comicDisplayProvider)
-                        .prepare(
-                          ref.watch(comicAnnotationsProvider).decorate([
-                            for (final comic in controller.details.related)
-                              ComicListEntry(
-                                id: comic.identity.key,
-                                identity: comic.identity,
-                                title: comic.title,
-                                summary: comic,
-                                cover: ComicThumbnail(
-                                  content: ref.watch(comicRepositoryProvider),
-                                  summary: comic,
-                                ),
-                                onOpen: () => openComicDetail(context, comic),
-                                scene: ComicListScene.source,
-                              ),
-                          ]),
+                  if (controller.loadingRecommendations)
+                    const SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                    )
+                  else if (controller.recommendationError != null)
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: 180,
+                        child: PageError(
+                          message: '推荐加载失败：${controller.recommendationError}',
+                          onRetry: controller.retryRecommendations,
                         ),
-                  ),
+                      ),
+                    )
+                  else
+                    SourceComicSliver(
+                      entries: ref
+                          .watch(comicDisplayProvider)
+                          .prepare(
+                            ref.watch(comicAnnotationsProvider).decorate([
+                              for (final comic in controller.recommendations)
+                                ComicListEntry(
+                                  id: comic.identity.key,
+                                  identity: comic.identity,
+                                  title: comic.title,
+                                  summary: comic,
+                                  cover: ComicThumbnail(
+                                    content: ref.watch(comicRepositoryProvider),
+                                    summary: comic,
+                                  ),
+                                  onOpen: () => openComicDetail(context, comic),
+                                  scene: ComicListScene.source,
+                                ),
+                            ]),
+                          ),
+                    ),
                 ],
                 const SliverToBoxAdapter(child: SizedBox(height: 96)),
               ],

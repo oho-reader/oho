@@ -45,7 +45,7 @@ class ComicDetailViewModel extends ChangeNotifier {
     this.readLater, {
     this.log,
   }) : details = ComicDetails(summary) {
-    directory = catalog.directory(identity, gallery: isGallery);
+    directory = ChapterDirectory.fromItems(const []);
   }
   final AppLog? log;
   final DownloadRepository? downloads;
@@ -109,7 +109,55 @@ class ComicDetailViewModel extends ChangeNotifier {
     }
   }
 
-  bool loadingChapters = false;
+  List<ComicSummary> recommendations = const [];
+  bool hasRecommendations = false;
+  bool loadingRecommendations = false;
+  Object? recommendationError;
+  int _recommendationGeneration = 0;
+
+  Future<void> retryRecommendations() async {
+    if (_disposed || loadingRecommendations || recommendationError == null) {
+      return;
+    }
+    await _loadRecommendations();
+  }
+
+  Future<void> _loadRecommendations() async {
+    final generation = ++_recommendationGeneration;
+    recommendations = const [];
+    recommendationError = null;
+    loadingRecommendations = true;
+    hasRecommendations = false;
+    _changed();
+    try {
+      final supported = await catalog.supportsRecommendations(identity);
+      if (_disposed || generation != _recommendationGeneration) return;
+      hasRecommendations = supported;
+      if (!supported) return;
+      _changed();
+      final result = await catalog.recommendations(identity);
+      if (_disposed || generation != _recommendationGeneration) return;
+      recommendations = result;
+    } catch (error, stack) {
+      log?.failure(
+        'comic',
+        'Load recommendations failed',
+        error,
+        stack,
+        sourceId: identity.source,
+      );
+      if (!_disposed && generation == _recommendationGeneration) {
+        hasRecommendations = true;
+        recommendationError = error;
+      }
+    } finally {
+      if (!_disposed && generation == _recommendationGeneration) {
+        loadingRecommendations = false;
+        _changed();
+      }
+    }
+  }
+
   String? _selectedGroup;
   bool _hasSelectedGroup = false;
   final _expandedGroups = <String?>{};
@@ -134,16 +182,11 @@ class ComicDetailViewModel extends ChangeNotifier {
   }
 
   Object? detailError;
-  Object? chapterError;
   bool _disposed = false;
   bool _refreshing = false;
   bool refreshingInformation = false;
   bool get busy =>
-      _refreshing ||
-      loadingDetails ||
-      loadingChapters ||
-      refreshingInformation ||
-      liking;
+      _refreshing || loadingDetails || refreshingInformation || liking;
   bool ready = false;
   int _generation = 0;
 
@@ -154,19 +197,19 @@ class ComicDetailViewModel extends ChangeNotifier {
   }
 
   int get groupChapterCount => _groupChapters.length;
-  bool get canExpand => groupChapterCount > 10 || !directory.complete;
+  bool get canExpand => groupChapterCount > 10;
   void _changed() {
     if (!_disposed) notifyListeners();
   }
 
   Future<void> refresh() async {
-    // Refresh never races a pending directory page or reverses stale results.
+    // Mandatory detail refreshes never overlap; recommendations own a separate generation.
     if (busy || _disposed) return;
     _refreshing = true;
     ready = false;
     detailError = null;
-    chapterError = null;
     final generation = ++_generation;
+    unawaited(_loadRecommendations());
     thumbnails?.removeListener(_changed);
     thumbnails?.dispose();
     thumbnails = null;
@@ -174,12 +217,8 @@ class ComicDetailViewModel extends ChangeNotifier {
     preparingThumbnails = false;
     _changed();
     try {
-      directory = catalog.directory(identity, gallery: isGallery);
       await loadDetails();
       if (detailError != null || _disposed) return;
-      directory = catalog.directory(identity, gallery: isGallery);
-      if (!isGallery) await loadChapters();
-      if (chapterError != null || _disposed) return;
       ready = true;
       unawaited(_prepareThumbnails(generation));
     } finally {
@@ -192,6 +231,7 @@ class ComicDetailViewModel extends ChangeNotifier {
   Future<void> refreshInformation() async {
     if (busy || _disposed) return;
     refreshingInformation = true;
+    unawaited(_loadRecommendations());
     _changed();
     try {
       final result = await catalog.refreshInformation(details.summary);
@@ -199,7 +239,6 @@ class ComicDetailViewModel extends ChangeNotifier {
       details = result.details;
       directory = result.directory;
       detailError = null;
-      chapterError = null;
       ready = true;
       thumbnails?.removeListener(_changed);
       thumbnails?.dispose();
@@ -282,6 +321,7 @@ class ComicDetailViewModel extends ChangeNotifier {
       final likesSupported = await catalog.supportsLikes(identity);
       if (!_disposed) {
         details = result;
+        directory = catalog.directoryFromDetails(result);
         canComment = supported;
         canLike = likesSupported;
       }
@@ -300,29 +340,6 @@ class ComicDetailViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> loadChapters() async {
-    if (isGallery || loadingChapters || _disposed) return;
-    loadingChapters = true;
-    chapterError = null;
-    _changed();
-    try {
-      // Fetch directory metadata only, never chapter content or page images.
-      await directory.loadAll();
-    } catch (error, stack) {
-      log?.failure(
-        'comic',
-        'Load chapter directory failed',
-        error,
-        stack,
-        sourceId: identity.source,
-      );
-      if (!_disposed) chapterError = error;
-    } finally {
-      loadingChapters = false;
-      _changed();
-    }
-  }
-
   void toggleExpanded() {
     if (expanded) {
       _expandedGroups.remove(selectedGroup);
@@ -333,36 +350,12 @@ class ComicDetailViewModel extends ChangeNotifier {
   }
 
   Future<void> toggleOrder() async {
-    if (loadingChapters) return;
-    // Reverse only a complete directory, not a misleading reversed first page.
-    if (!descending && !directory.complete) {
-      loadingChapters = true;
-      chapterError = null;
-      _changed();
-      try {
-        await directory.loadAll();
-        if (!_disposed) _descendingGroups.add(selectedGroup);
-      } catch (error, stack) {
-        log?.failure(
-          'comic',
-          'Load chapter ordering failed',
-          error,
-          stack,
-          sourceId: identity.source,
-        );
-        if (!_disposed) chapterError = error;
-      } finally {
-        loadingChapters = false;
-        _changed();
-      }
+    if (descending) {
+      _descendingGroups.remove(selectedGroup);
     } else {
-      if (descending) {
-        _descendingGroups.remove(selectedGroup);
-      } else {
-        _descendingGroups.add(selectedGroup);
-      }
-      _changed();
+      _descendingGroups.add(selectedGroup);
     }
+    _changed();
   }
 
   @override

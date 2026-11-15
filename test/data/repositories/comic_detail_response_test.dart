@@ -22,7 +22,17 @@ class _Source implements SourceInstance {
     'fields': <String, Object?>{},
   };
   int requests = 0;
+  int recommendationRequests = 0;
+  bool hasRecommendations = false;
+  String mode = 'gallery';
+  Future<Object?> Function() recommendationResponse = () async => {
+    'items': <Object?>[],
+  };
   Object? coverError;
+
+  @override
+  bool supports(String method) =>
+      method == 'getRecommendations' && hasRecommendations;
 
   @override
   Future<Uint8List> readCover(String url) async {
@@ -31,10 +41,14 @@ class _Source implements SourceInstance {
   }
 
   @override
-  String get readingMode => 'gallery';
+  String get readingMode => mode;
 
   @override
   Future<Object?> call(String method, [Map<String, Object?> args = const {}]) {
+    if (method == 'getRecommendations') {
+      recommendationRequests++;
+      return recommendationResponse();
+    }
     expect(method, 'getComic');
     requests++;
     return respond();
@@ -115,6 +129,71 @@ void main() {
   tearDown(() async {
     await cache.close();
   });
+
+  test('fresh details carry a complete reusable directory without another source call', () async {
+    source.mode = 'chapters';
+    source.respond = () async => {
+      'id': 'book',
+      'title': 'Fresh title',
+      'fields': <String, Object?>{},
+      'chapters': [
+        {'id': 'first', 'title': 'First', 'order': 1},
+        {'id': 'second', 'title': 'Second', 'order': 2},
+      ],
+    };
+    final details = await repository.details(_summary);
+    final directory = repository.directoryFromDetails(details);
+    expect(directory.complete, isTrue);
+    expect(await directory.first(), 'first');
+    expect(await directory.adjacent('first', 1), 'second');
+    await directory.loadAll();
+    expect(source.requests, 1);
+    expect(details.summary.toJson().containsKey('chapters'), isFalse);
+    final direct = repository.directory(_summary.identity);
+    await direct.loadAll();
+    expect(direct.items.length, 2);
+    expect(
+      source.requests,
+      2,
+      reason: 'Directory-only entry point uses one full detail request',
+    );
+  });
+
+  test(
+    'recommendations use an optional independent hook and never reload detail',
+    () async {
+      expect(
+        await repository.supportsRecommendations(_summary.identity),
+        isFalse,
+      );
+      source.hasRecommendations = true;
+      expect(
+        await repository.supportsRecommendations(_summary.identity),
+        isTrue,
+      );
+      source.recommendationResponse = () async => {
+        'items': [
+          {
+            'id': 'other',
+            'title': 'Other comic',
+            'fields': <String, Object?>{},
+            'readingMode': 'gallery',
+          },
+        ],
+      };
+      final result = await repository.recommendations(_summary.identity);
+      expect(result.single.id, 'other');
+      expect(source.requests, 0);
+      expect(source.recommendationRequests, 1);
+      final error = StateError('Recommendations unavailable');
+      source.recommendationResponse = () async => throw error;
+      await expectLater(
+        repository.recommendations(_summary.identity),
+        throwsA(same(error)),
+      );
+      expect(source.requests, 0);
+    },
+  );
 
   for (final code in ['notFound', 'requestFailed']) {
     test('$code remains an error when downloaded chapters exist', () async {

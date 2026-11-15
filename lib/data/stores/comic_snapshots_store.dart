@@ -98,7 +98,7 @@ class ComicSnapshotsStore {
     for (final entry in comic.entries) {
       if (entry.key == 'fields' ||
           entry.key == 'observed' ||
-          entry.key == 'related') {
+          entry.key == 'chapters') {
         continue;
       }
       accept(

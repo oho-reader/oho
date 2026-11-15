@@ -40,7 +40,15 @@ class _Comics extends ComicRepository {
   Future<ComicDetails> details(
     ComicSummary summary, {
     ComicDetails? previousDetails,
-  }) async => ComicDetails(summary);
+  }) async => ComicDetails(
+    summary,
+    chapters: summary.readingMode == 'gallery'
+        ? []
+        : const [
+            ChapterInfo(id: 'first', title: 'First', order: 0),
+            ChapterInfo(id: 'second', title: 'Second', order: 1),
+          ],
+  );
 
   @override
   ChapterDirectory directory(ComicIdentity comic, {bool gallery = false}) =>

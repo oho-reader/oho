@@ -36,7 +36,12 @@ void main() {
     );
     expect(display.fields['category']!.action, 'list');
     final result = await runtime.invoke('getComic', {'comicId': '1'});
-    validateSourceResult('getComic', result, display: display);
+    validateSourceResult(
+      'getComic',
+      result,
+      display: display,
+      readingMode: 'gallery',
+    );
     final projection = ComicProjection.from(
       ComicSummary.fromJson('fixture', result as Map),
       display,

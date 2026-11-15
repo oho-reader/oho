@@ -41,6 +41,7 @@ void main() {
           'fields': <String, Object?>{},
           'isLiked': false,
           'likesCount': count,
+          'chapters': <Object?>[],
         }, display: SourceDisplay.empty);
       }
       for (final state in [null, 1, 'true']) {

@@ -78,7 +78,13 @@ class _Comics extends ComicRepository {
     if (offline) {
       throw const SourceException('requestFailed', 'Source unavailable');
     }
-    return ComicDetails(summary);
+    return ComicDetails(
+      summary,
+      chapters: const [
+        ChapterInfo(id: 'long', title: _longTitle, order: 0),
+        ChapterInfo(id: 'short', title: 'Short title', order: 1),
+      ],
+    );
   }
 
   @override

@@ -43,7 +43,12 @@ void main() {
         expect(result['likesCount'], liked ? 1 : 0);
         final data =
             await runtime.invoke('getComic', {'comicId': 'comic'}) as Map;
-        validateSourceResult('getComic', data, display: SourceDisplay.empty);
+        validateSourceResult(
+          'getComic',
+          data,
+          display: SourceDisplay.empty,
+          readingMode: 'gallery',
+        );
         final details = ComicDetails.merge(
           ComicSummary.fromJson('site', data),
           data,

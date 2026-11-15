@@ -90,8 +90,6 @@ class _Detail extends ChangeNotifier implements ComicDetailViewModel {
   @override
   Object? get detailError => null;
   @override
-  bool get loadingChapters => false;
-  @override
   bool get descending => false;
   @override
   bool get hasChapterGroups => false;

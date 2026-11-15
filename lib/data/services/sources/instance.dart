@@ -271,12 +271,12 @@ class SourceInstance {
         value,
         pagination: pagination(method),
         display: display,
+        readingMode: readingMode,
       );
       if ({
             'search',
             'getList',
             'getFavoriteComics',
-            'getChapters',
             'getThumbnails',
           }.contains(method) &&
           value is Map &&
@@ -302,7 +302,12 @@ class SourceInstance {
         };
       }
 
-      if ({'search', 'getList', 'getFavoriteComics'}.contains(method)) {
+      if ({
+        'search',
+        'getList',
+        'getFavoriteComics',
+        'getRecommendations',
+      }.contains(method)) {
         final data = sourceObject(value, 'comic page');
         return {
           ...data,
@@ -339,13 +344,7 @@ class SourceInstance {
             'Comic detail ID does not match request',
           );
         }
-        return {
-          ...summary(data),
-          if (data['related'] != null)
-            'related': [
-              for (final item in data['related'] as List) summary(item),
-            ],
-        };
+        return summary(data);
       }
       return value;
     } on SourceException catch (error) {
@@ -355,9 +354,7 @@ class SourceInstance {
   }
 
   void _checkReadingMode(String mode) {
-    if (mode == 'gallery'
-        ? !supports('getGallery')
-        : !(supports('getChapters') && supports('getChapter'))) {
+    if (mode == 'gallery' ? !supports('getGallery') : !supports('getChapter')) {
       throw const SourceException(
         'invalidData',
         'Comic readingMode needs matching hooks',

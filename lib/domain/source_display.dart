@@ -4,6 +4,7 @@ import 'package:oho/domain/source_constraints.dart';
 
 const comicReturningMethods = {
   'getComic',
+  'getRecommendations',
   'getHome',
   'search',
   'getList',
@@ -131,17 +132,14 @@ class SourceDisplay {
     'capabilities': capabilities,
   };
 
-  void validateFields(Map data, {String? method, bool related = false}) {
+  void validateFields(Map data, {String? method}) {
     if (data.length != fields.length ||
         data.keys.any((key) => !fields.containsKey(key))) {
       _invalid('Comic fields must exactly match the display declaration');
     }
-    final hook = related && capabilities.containsKey('getList')
-        ? 'getList'
-        : method;
-    final supported = hook == null
+    final supported = method == null
         ? fields.keys
-        : capabilities[hook] ?? const <String>[];
+        : capabilities[method] ?? const <String>[];
     for (final entry in fields.entries) {
       if (!data.containsKey(entry.key)) _invalid('Missing comic field');
       final field = ComicField.fromJson(

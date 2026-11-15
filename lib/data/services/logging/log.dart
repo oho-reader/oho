@@ -78,7 +78,7 @@ class AppLog extends ChangeNotifier {
       'search',
       'getList',
       'getComic',
-      'getChapters',
+      'getRecommendations',
       'getChapter',
       'getGallery',
       'getThumbnails',

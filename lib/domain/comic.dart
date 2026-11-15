@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_constraints.dart';
 import 'package:oho/domain/source_display.dart';
@@ -116,7 +117,7 @@ class ComicDetails {
     this.likesCount,
     this.isLiked = false,
     this.canUnlike = true,
-    this.related = const [],
+    this.chapters = const [],
   });
 
   final ComicSummary summary;
@@ -127,13 +128,14 @@ class ComicDetails {
   final int? likesCount;
   final bool isLiked;
   final bool canUnlike;
-  final List<ComicSummary> related;
+  // Complete transient directory, never persisted in list/canonical metadata.
+  final List<ChapterInfo> chapters;
 
   ComicDetails withLike(ComicLike like) => ComicDetails(
     summary,
     description: description,
     status: status,
-    related: related,
+    chapters: chapters,
     likesCount: like.likesCount,
     isLiked: like.isLiked,
     canUnlike: canUnlike,
@@ -158,12 +160,10 @@ class ComicDetails {
       description: data.containsKey('description')
           ? data['description'] as String?
           : previousDetails?.description,
-      related: data.containsKey('related')
-          ? [
-              for (final item in data['related'] as List? ?? [])
-                ComicSummary.fromJson(previous.sourceId, item as Map),
-            ]
-          : previousDetails?.related ?? const [],
+      chapters: List.unmodifiable([
+        for (final item in data['chapters'] as List? ?? [])
+          ChapterInfo.fromJson(item as Map),
+      ]),
       status: data.containsKey('status')
           ? data['status'] as String?
           : previousDetails?.status,

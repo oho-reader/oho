@@ -52,11 +52,6 @@ class ComicSnapshotRepository {
 
     switch (method) {
       case 'getComic':
-        for (final related in result['related'] as List? ?? const []) {
-          await comic(related);
-        }
-        // The primary detail owns ties within this response if a source also
-        // includes that identity among its recommendations.
         await comic(result);
       case 'getHome':
         for (final section in result['sections'] as List? ?? const []) {
@@ -64,6 +59,7 @@ class ComicSnapshotRepository {
             await comic(item);
           }
         }
+      case 'getRecommendations':
       case 'search':
       case 'getList':
       case 'getFavoriteComics':

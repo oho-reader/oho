@@ -5,6 +5,13 @@ import 'package:oho/domain/source.dart';
 /// Invalid cursor/order/identity data fails without corrupting loaded pages.
 class ChapterDirectory {
   ChapterDirectory(this._fetch);
+  ChapterDirectory.fromItems(List<ChapterInfo> items)
+    : _fetch = ((_) async => throw StateError('Directory is complete')) {
+    _append({
+      'items': [for (final item in items) item.toJson()],
+      'nextCursor': null,
+    });
+  }
   final Future<Map> Function(String? cursor) _fetch;
   Future<void>? _pending;
   final List<ChapterInfo> _items = [];

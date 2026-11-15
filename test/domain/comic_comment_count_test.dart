@@ -20,6 +20,7 @@ void main() {
         'id': 'comic',
         'title': 'Comic',
         'commentCount': count,
+        'chapters': <Object?>[],
         'fields': <String, Object?>{},
       };
       validateSourceResult('getComic', data, display: SourceDisplay.empty);

@@ -248,7 +248,6 @@ class ComicCache extends ChangeNotifier {
       ...comic.toJson(),
       'description': details.description,
       'status': details.status,
-      'related': [for (final item in details.related) item.toJson()],
     };
     await _removeCover(key);
     if (bytes != null && bytes.length <= maxCoverBytes) {

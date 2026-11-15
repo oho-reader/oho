@@ -308,9 +308,7 @@ class _ComicDetailHeaderState extends ConsumerState<ComicDetailHeader>
                 ),
                 IconButton(
                   tooltip: widget.controller.descending ? '倒序' : '正序',
-                  onPressed: widget.controller.loadingChapters
-                      ? null
-                      : widget.controller.toggleOrder,
+                  onPressed: widget.controller.toggleOrder,
                   icon: Icon(
                     widget.controller.descending
                         ? Icons.arrow_upward

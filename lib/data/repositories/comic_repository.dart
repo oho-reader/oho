@@ -79,11 +79,7 @@ class ComicRepository implements Listenable {
     if (fresh.id != summary.id) {
       throw const SourceException('invalidData', '漫画详情 ID 不匹配');
     }
-    final directory = this.directory(
-      fresh.identity,
-      gallery: fresh.readingMode == 'gallery',
-    );
-    await directory.loadAll();
+    final directory = directoryFromDetails(details);
     final url = fresh.coverUrl;
     final bytes = url == null || url.isEmpty
         ? null
@@ -144,16 +140,13 @@ class ComicRepository implements Listenable {
           if (metadata.originalSource != null)
             '原始来源：${metadata.originalSource}',
         ].join('\n\n'),
-        related: [
-          if (metadata.originalSource != null &&
-              metadata.originalComicId != null &&
-              metadata.originalSource != 'local')
-            metadata.summary ??
-                ComicSummary(
-                  sourceId: metadata.originalSource!,
-                  id: metadata.originalComicId!,
-                  title: comic.title,
-                ),
+        chapters: [
+          for (var index = 0; index < comic.chapters.length; index++)
+            ChapterInfo(
+              id: comic.chapters[index].id,
+              title: comic.chapters[index].title,
+              order: index,
+            ),
         ],
       );
     }
@@ -240,6 +233,41 @@ class ComicRepository implements Listenable {
       }) as Map,
       read: plugin.readThumbnail,
     );
+  }
+
+  Future<bool> supportsRecommendations(ComicIdentity comic) async {
+    if (comic.source == 'local') return true;
+    try {
+      return (await _plugin(comic)).supports('getRecommendations');
+    } on SourceException catch (error) {
+      if ({'notFound', 'disabled'}.contains(error.code)) return false;
+      rethrow;
+    }
+  }
+
+  Future<List<ComicSummary>> recommendations(ComicIdentity comic) async {
+    if (comic.source == 'local') {
+      final record = await _findLocal(comic.id);
+      final metadata = record.metadata;
+      return [
+        if (metadata.originalSource != null &&
+            metadata.originalComicId != null &&
+            metadata.originalSource != 'local')
+          metadata.summary ??
+              ComicSummary(
+                sourceId: metadata.originalSource!,
+                id: metadata.originalComicId!,
+                title: record.title,
+              ),
+      ];
+    }
+    final plugin = await _plugin(comic);
+    final result =
+        await plugin.call('getRecommendations', {'comicId': comic.id}) as Map;
+    return [
+      for (final item in result['items'] as List)
+        ComicSummary.fromJson(comic.source, item as Map),
+    ];
   }
 
   Future<bool> supportsLikes(ComicIdentity comic) async {
@@ -339,7 +367,7 @@ class ComicRepository implements Listenable {
   /// Direct-input identities do not require a pre-existing list summary.
   Future<ComicDetails> detailsByIdentity(ComicIdentity comic) async {
     if (comic.source == 'local') {
-      return ComicDetails((await _findLocal(comic.id)).summary);
+      return details((await _findLocal(comic.id)).summary);
     }
     final epoch = _cache?.comicEpoch(comic);
     final plugin = await _plugin(comic);
@@ -417,6 +445,15 @@ class ComicRepository implements Listenable {
   /// source's cover resolver. Chapter caches alone only cover imported comics.
   Future<Uint8List?> thumbnail(ComicSummary summary) => cover(summary);
 
+  ChapterDirectory directoryFromDetails(ComicDetails details) =>
+      ChapterDirectory.fromItems(
+        details.readingMode == 'gallery'
+            ? [const ChapterInfo(id: galleryChapterId, title: '', order: 0)]
+            : details.chapters,
+      );
+
+  /// Non-detail entry points fetch one complete detail response; detail/read/download
+  /// callers reuse directoryFromDetails instead of requesting the source twice.
   ChapterDirectory directory(ComicIdentity comic, {bool gallery = false}) =>
       ChapterDirectory((cursor) async {
         if (gallery) {
@@ -441,9 +478,14 @@ class ComicRepository implements Listenable {
             'nextCursor': null,
           };
         }
-        return await (await _plugin(comic))
-                .call('getChapters', {'comicId': comic.id, 'cursor': cursor})
-            as Map;
+        final details = await detailsByIdentity(comic);
+        return {
+          'items': [
+            for (final chapter in directoryFromDetails(details).items)
+              chapter.toJson(),
+          ],
+          'nextCursor': null,
+        };
       });
 
   Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {

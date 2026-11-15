@@ -41,12 +41,10 @@ class ComicNavigation {
     );
     try {
       if (identity.source != 'local') {
-        final resolved =
-            summary ?? (await content?.detailsByIdentity(identity))?.summary;
-        if (!context.mounted) return;
+        // The detail page owns its single fresh detail/directory request.
         await openComicDetail(
           context,
-          resolved ??
+          summary ??
               ComicSummary(
                 sourceId: identity.source,
                 id: identity.id,

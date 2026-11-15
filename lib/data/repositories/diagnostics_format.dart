@@ -9,7 +9,7 @@ const _methods = {
   'search': 'Search comics',
   'getList': 'Load comic list',
   'getComic': 'Load comic details',
-  'getChapters': 'Load chapters',
+  'getRecommendations': 'Load recommendations',
   'getChapter': 'Load chapter',
   'getGallery': 'Load gallery',
   'getThumbnails': 'Load thumbnails',

@@ -63,6 +63,7 @@ Map<String, Object?> comic(Map<String, Object?> data) => {
   'id': '1',
   'title': 'Title',
   'fields': data,
+  'chapters': <Object?>[],
 };
 
 void main() {
@@ -229,8 +230,10 @@ void main() {
     }
   });
 
-  test('capabilities gate empty as well as value; related uses getList', () {
-    final display = SourceDisplay.fromJson(declaration());
+  test('capabilities gate empty as well as value; recommendations use their own hook', () {
+    final d = declaration();
+    (d['capabilities'] as Map)['getRecommendations'] = ['genre'];
+    final display = SourceDisplay.fromJson(d);
     final search = {
       ...fields(),
       'pages': unavailable(),
@@ -246,18 +249,17 @@ void main() {
       invalid,
     );
     expect(
-      () => display.validateFields(search, method: 'getComic', related: true),
+      () => display.validateFields(search, method: 'getRecommendations'),
       invalid,
     );
-    display.validateFields(
-      {...search, 'author': unavailable()},
-      method: 'getComic',
-      related: true,
+    display.validateFields({
+      ...search,
+      'author': unavailable(),
+    }, method: 'getRecommendations');
+    expect(
+      () => display.validateFields(fields(), method: 'getRecommendations'),
+      invalid,
     );
-    final d = declaration();
-    (d['capabilities'] as Map).remove('getList');
-    SourceDisplay.fromJson(d)
-        .validateFields(fields(), method: 'getComic', related: true);
   });
 
   test('projection preserves zero, translation and opaque target without enrichment', () {
@@ -405,7 +407,6 @@ void main() {
         'methods': [
           'getComic',
           'resolveImage',
-          'getChapters',
           'getChapter',
           'search',
           'getList',

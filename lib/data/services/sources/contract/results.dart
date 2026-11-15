@@ -14,7 +14,7 @@ const sourceMethods = {
   'getFavoriteStates',
   'setFavorite',
   'getComic',
-  'getChapters',
+  'getRecommendations',
   'getChapter',
   'getGallery',
   'getThumbnails',
@@ -44,6 +44,7 @@ void validateSourceResult(
   Object? result, {
   String pagination = 'page',
   SourceDisplay? display,
+  String readingMode = 'chapters',
 }) {
   if (!{'page', 'cursor'}.contains(pagination)) {
     throw const SourceException('invalidData', 'Invalid pagination mode');
@@ -76,7 +77,7 @@ void validateSourceResult(
       );
     }
   }
-  void comic(Object? value, {bool related = false}) {
+  void comic(Object? value) {
     final item = sourceObject(value, 'comic');
     sourceString(item['id'], 'comic.id');
     sourceString(item['title'], 'comic.title');
@@ -97,6 +98,7 @@ void validateSourceResult(
       'rating',
       'listSubtitleTagGroups',
       'listHiddenTagGroups',
+      'related',
     };
     if (item.keys.any(removed.contains)) {
       throw const SourceException(
@@ -117,7 +119,6 @@ void validateSourceResult(
     display.validateFields(
       sourceObject(item['fields'], 'comic.fields'),
       method: method,
-      related: related,
     );
   }
 
@@ -271,13 +272,55 @@ void validateSourceResult(
       sourceString(result, 'tag query');
     case 'getComic':
       comic(result);
-      final related = (result as Map)['related'];
-      if (related != null) {
-        for (final value in sourceList(related, 'related')) {
-          comic(value, related: true);
+      final detail = result as Map;
+      final mode = detail['readingMode'] ?? readingMode;
+      if (mode == 'chapters') {
+        final chapters = sourceList(detail['chapters'], 'chapters');
+        num? lastOrder;
+        final ids = <String>{};
+        final groups = <String, String>{};
+        for (final value in chapters) {
+          final chapter = sourceObject(value, 'chapter');
+          final id = sourceString(chapter['id'], 'chapter.id');
+          sourceString(chapter['title'], 'chapter.title');
+          final order = chapter['order'];
+          if (order is! num ||
+              !order.isFinite ||
+              (lastOrder != null && order < lastOrder) ||
+              !ids.add(id)) {
+            throw const SourceException(
+              'invalidData',
+              'Chapters need unique IDs and ascending finite order',
+            );
+          }
+          lastOrder = order;
+          if (chapter['group'] != null) {
+            final group = sourceObject(chapter['group'], 'group');
+            final groupId = sourceString(group['id'], 'group.id');
+            final title = sourceString(group['title'], 'group.title');
+            if (groups.containsKey(groupId) && groups[groupId] != title) {
+              throw const SourceException(
+                'invalidData',
+                'Inconsistent chapter group title',
+              );
+            }
+            groups[groupId] = title;
+          }
         }
+      } else if (mode != 'gallery' || detail.containsKey('chapters')) {
+        throw const SourceException(
+          'invalidData',
+          'Gallery details must omit chapters',
+        );
       }
-    case 'search' || 'getList' || 'getChapters':
+    case 'getRecommendations':
+      for (final item in sourceList(
+        sourceObject(result, 'recommendations')['items'],
+        'items',
+      )) {
+        comic(item);
+      }
+    case 'search' || 'getList':
       final page = sourceObject(result, 'page');
       final items = sourceList(page['items'], 'page.items');
       if (method == 'getList' && page.containsKey('singlePage')) {
@@ -296,36 +339,12 @@ void validateSourceResult(
           );
         }
       }
-      if (method == 'getChapters' || pagination == 'cursor') _cursor(page);
+      if (pagination == 'cursor') _cursor(page);
       if (pagination != 'cursor' && page['totalPages'] != null) {
         validatePositive(page['totalPages'], 'totalPages');
       }
-      num? lastOrder;
-      final chapterIds = <String>{};
       for (final item in items) {
-        if (method != 'getChapters') {
-          comic(item);
-        } else {
-          final chapter = sourceObject(item, 'chapter');
-          sourceString(chapter['id'], 'chapter.id');
-          sourceString(chapter['title'], 'chapter.title');
-          final order = chapter['order'];
-          if (order is! num ||
-              !order.isFinite ||
-              (lastOrder != null && order < lastOrder) ||
-              !chapterIds.add(chapter['id'] as String)) {
-            throw const SourceException(
-              'invalidData',
-              'Chapters need unique IDs and ascending finite order',
-            );
-          }
-          lastOrder = order;
-          if (chapter['group'] != null) {
-            final group = sourceObject(chapter['group'], 'group');
-            sourceString(group['id'], 'group.id');
-            sourceString(group['title'], 'group.title');
-          }
-        }
+        comic(item);
       }
     case 'getChapter' || 'getGallery':
       final chapter = sourceObject(result, 'chapter');
@@ -415,16 +434,10 @@ void validateSourceDescription(Map<String, Object?> description) {
     }
   }
   final readingMode = description['readingMode'] ?? 'chapters';
-  if (methods.contains('getChapters') != methods.contains('getChapter')) {
-    throw const SourceException(
-      'invalidPlugin',
-      'Chapter hooks must be paired',
-    );
-  }
   if (!{'chapters', 'gallery'}.contains(readingMode) ||
       (readingMode == 'gallery'
           ? !methods.contains('getGallery')
-          : !methods.toSet().containsAll({'getChapters', 'getChapter'}))) {
+          : !methods.contains('getChapter'))) {
     throw const SourceException('invalidPlugin', 'Missing reading mode hooks');
   }
   if (description['tagSystem'] != null && description['tagSystem'] != 'ehtag') {
