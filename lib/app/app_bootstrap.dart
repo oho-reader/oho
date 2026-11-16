@@ -137,6 +137,14 @@ class _AppBootstrapState extends State<AppBootstrap>
       }
       return MaterialApp(
         debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          brightness: Brightness.light,
+          scaffoldBackgroundColor: const Color(0xFFFFFFFF),
+        ),
+        darkTheme: ThemeData(
+          brightness: Brightness.dark,
+          scaffoldBackgroundColor: const Color(0xFF121212),
+        ),
         home: Scaffold(
           body: Center(
             child: snapshot.hasError
@@ -154,7 +162,12 @@ class _AppBootstrapState extends State<AppBootstrap>
                       if (_canExportLogs) ExportLogsButton(log: widget.log),
                     ],
                   )
-                : const CircularProgressIndicator(),
+                : Image.asset(
+                    'assets/images/logo.png',
+                    width: 144,
+                    height: 144,
+                    excludeFromSemantics: true,
+                  ),
           ),
         ),
       );
