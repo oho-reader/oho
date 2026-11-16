@@ -59,8 +59,6 @@ class LogFilter {
     Set<String> scopes = const {},
     Set<String> sources = const {},
     this.query = '',
-    this.problemsOnly = false,
-    this.includeContext = false,
   }) : levels = Set.unmodifiable(levels),
        scopes = Set.unmodifiable(scopes),
        sources = Set.unmodifiable(sources);
@@ -69,12 +67,8 @@ class LogFilter {
   final Set<String> scopes;
   final Set<String> sources;
   final String query;
-  final bool problemsOnly;
-  final bool includeContext;
 
   bool matches(LogEntry entry) =>
-      (!problemsOnly || entry.isProblem) &&
-      (includeContext || !entry.contextOnly || entry.isProblem) &&
       (levels.isEmpty || levels.contains(entry.level)) &&
       (scopes.isEmpty ||
           scopes.contains(entry.scope) ||

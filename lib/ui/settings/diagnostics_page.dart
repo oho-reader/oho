@@ -318,42 +318,14 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
           ),
           body: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
+              if (model.hasNewRecords)
+                TextButton(
+                  onPressed: () async {
+                    if (_scroll.hasClients) _scroll.jumpTo(0);
+                    await model.showNewRecords();
+                  },
+                  child: const Text('Show new records'),
                 ),
-                child: Text(
-                  model.storageAvailable
-                      ? 'Newest first · Up to 7 days / 10 MiB; older history may be removed.'
-                      : 'Storage unavailable. Recent memory history may be incomplete.',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-              Wrap(
-                spacing: 8,
-                children: [
-                  FilterChip(
-                    label: const Text('Problems only'),
-                    selected: model.filter.problemsOnly,
-                    onSelected: (value) => model.setFilter(problemsOnly: value),
-                  ),
-                  FilterChip(
-                    label: const Text('Technical records'),
-                    selected: model.filter.includeContext,
-                    onSelected: (value) =>
-                        model.setFilter(includeContext: value),
-                  ),
-                  if (model.hasNewRecords)
-                    TextButton(
-                      onPressed: () async {
-                        if (_scroll.hasClients) _scroll.jumpTo(0);
-                        await model.showNewRecords();
-                      },
-                      child: const Text('Show new records'),
-                    ),
-                ],
-              ),
               Expanded(
                 child: model.loading
                     ? const Center(child: CircularProgressIndicator())

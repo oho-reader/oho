@@ -99,8 +99,6 @@ class DiagnosticsRepository {
         'Categories: ${filter.scopes.join(', ')}',
         'Sources: ${filter.sources.join(', ')}',
         'Keyword: ${filter.query}',
-        'Problems only: ${filter.problemsOnly}',
-        'Include technical records: ${filter.includeContext}',
       ],
       'Operations: ${entries.length}',
       'Order: newest first; evidence within each operation: oldest first',

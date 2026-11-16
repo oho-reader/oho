@@ -240,13 +240,12 @@ void main() {
         },
       );
       final entries = (await DiagnosticsRepository(log).read()).entries;
-      expect(entries.where(LogFilter().matches), hasLength(1));
+      expect(entries.where(LogFilter().matches), hasLength(2));
       expect(
-        entries.where(LogFilter(includeContext: true).matches),
-        hasLength(2),
-      );
-      expect(
-        entries.where(LogFilter(problemsOnly: true).matches).single.heading,
+        entries
+            .where(LogFilter(levels: {LogLevel.warning}).matches)
+            .single
+            .heading,
         contains('failed'),
       );
       expect(entries.where(LogFilter(query: '503').matches), hasLength(1));
@@ -406,7 +405,7 @@ void main() {
       expect(model.entries, hasLength(1));
       await model.showNewRecords();
       expect(model.entries, hasLength(2));
-      model.setFilter(problemsOnly: true);
+      model.setFilter(levels: {LogLevel.warning, LogLevel.error});
       expect(model.visible, hasLength(1));
       model.dispose();
       log.record(LogLevel.info, 'app', 'starting');
@@ -438,7 +437,7 @@ void main() {
         StackTrace.current,
       );
       final file = await repository.export(
-        filter: LogFilter(problemsOnly: true),
+        filter: LogFilter(levels: {LogLevel.warning, LogLevel.error}),
       );
       final text = await file.readAsString();
       expect(text, contains('Operations: 1'));

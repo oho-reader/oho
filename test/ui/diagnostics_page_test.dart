@@ -45,6 +45,11 @@ void main() {
       ),
     );
     await waitForHistory(tester, log, 2);
+    expect(find.text('Problems only'), findsNothing);
+    expect(find.text('Technical records'), findsNothing);
+    expect(find.textContaining('Newest first'), findsNothing);
+    expect(find.textContaining('Storage unavailable'), findsNothing);
+    expect(find.byTooltip('过滤日志'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text('Latest failure')).dy,
       lessThan(tester.getTopLeft(find.text('Older failure')).dy),
