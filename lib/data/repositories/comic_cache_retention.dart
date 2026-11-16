@@ -4,6 +4,7 @@ import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/repositories/favorites_repository.dart';
 import 'package:oho/data/repositories/history_repository.dart';
 import 'package:oho/data/repositories/read_later_repository.dart';
+import 'package:oho/data/repositories/following_repository.dart';
 import 'package:oho/data/services/comic_cache.dart';
 import 'package:oho/domain/download.dart';
 import 'package:oho/domain/favorites.dart';
@@ -16,6 +17,7 @@ class ComicCacheRetention {
     FavoritesRepository? favorites,
     HistoryRepository? history,
     ReadLaterRepository? readLater,
+    FollowingRepository? following,
     DownloadRepository? downloads,
     required void Function(Object, StackTrace) onError,
   }) : _downloads = downloads {
@@ -47,6 +49,11 @@ class ComicCacheRetention {
       readLater?.watch(),
       (value) => {for (final comic in value) comic.identity.key},
     );
+    watch(
+      4,
+      following?.watch(),
+      (value) => {for (final entry in value) entry.comic.identity.key},
+    );
     downloads?.addListener(_downloadsChanged);
     _downloadsChanged();
   }
@@ -54,7 +61,7 @@ class ComicCacheRetention {
   final ComicCache cache;
   final DownloadRepository? _downloads;
   final _subscriptions = <StreamSubscription<dynamic>>[];
-  final _owners = <Set<String>?>[null, null, null, null];
+  final _owners = <Set<String>?>[null, null, null, null, null];
   bool _closed = false;
 
   void _downloadsChanged() {

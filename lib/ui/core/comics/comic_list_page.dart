@@ -40,9 +40,15 @@ class ComicListPage extends StatefulWidget {
     this.entryMenuActions,
     this.entryDeleteLabel = '删除',
     this.entryBuilder,
+    this.sectionTitle,
+    this.refreshInformationLabel = '刷新信息',
+    this.deleteLabel = '删除',
   });
 
   final String title;
+  final String? Function(ComicListEntry entry)? sectionTitle;
+  final String refreshInformationLabel;
+  final String deleteLabel;
   final List<ComicListEntry> entries;
   final Future<void> Function(Set<String>) onDelete;
   final String Function(int count) deleteTitle;
@@ -119,7 +125,10 @@ class _ComicListPageState extends State<ComicListPage> {
         .length;
     final failures = <String>[];
     var completed = 0;
-    setState(() => _refreshProgress = '正在刷新信息：0 / ${comics.length}');
+    setState(
+      () => _refreshProgress =
+          '正在${widget.refreshInformationLabel}：0 / ${comics.length}',
+    );
     for (final comic in comics) {
       try {
         await refresh(comic);
@@ -134,7 +143,8 @@ class _ComicListPageState extends State<ComicListPage> {
       completed++;
       if (mounted) {
         setState(
-          () => _refreshProgress = '正在刷新信息：$completed / ${comics.length}',
+          () => _refreshProgress =
+              '正在${widget.refreshInformationLabel}：$completed / ${comics.length}',
         );
       }
     }
@@ -142,7 +152,7 @@ class _ComicListPageState extends State<ComicListPage> {
     setState(() => _refreshProgress = null);
     _exitSelection();
     final message =
-        '刷新完成：成功 ${comics.length - failures.length}，失败 ${failures.length}'
+        '${widget.refreshInformationLabel}完成：成功 ${comics.length - failures.length}，失败 ${failures.length}'
         '${skipped == 0 ? '' : '，跳过 $skipped 部本地漫画'}';
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -154,7 +164,7 @@ class _ComicListPageState extends State<ComicListPage> {
                 onPressed: () => showDialog<void>(
                   context: context,
                   builder: (context) => AlertDialog(
-                    title: const Text('刷新失败'),
+                    title: Text('${widget.refreshInformationLabel}失败'),
                     content: SingleChildScrollView(
                       child: Text(failures.join('\n\n')),
                     ),
@@ -243,7 +253,7 @@ class _ComicListPageState extends State<ComicListPage> {
             context,
             title: widget.deleteTitle(ids.length),
             message: widget.deleteMessage,
-            confirmLabel: '删除',
+            confirmLabel: widget.deleteLabel,
             destructive: true,
           );
     if (confirmed != true || !mounted) return;
@@ -314,11 +324,14 @@ class _ComicListPageState extends State<ComicListPage> {
         if (widget.onAddToFavorites != null)
           const PopupMenuItem(value: 'favorite', child: Text('添加到收藏')),
         if (widget.onRefreshInformation != null && _refreshable.isNotEmpty)
-          const PopupMenuItem(value: 'refreshInformation', child: Text('刷新信息')),
+          PopupMenuItem(
+            value: 'refreshInformation',
+            child: Text(widget.refreshInformationLabel),
+          ),
         if (widget.canDelete)
-          const PopupMenuItem(
+          PopupMenuItem(
             value: 'delete',
-            child: DestructiveMenuLabel('删除'),
+            child: DestructiveMenuLabel(widget.deleteLabel),
           ),
       ],
     ),
@@ -355,6 +368,7 @@ class _ComicListPageState extends State<ComicListPage> {
     }
     return ComicList(
       entries: widget.entries,
+      sectionTitle: widget.sectionTitle,
       selectedIds: _selecting ? _selected : null,
       onSelect: _selecting ? _toggle : null,
       expandedIds: _expanded,
@@ -402,7 +416,7 @@ class _ComicListPageState extends State<ComicListPage> {
             _refreshableFor(ids).isNotEmpty)
           PopupMenuItem(
             value: () => _refreshInformation(ids),
-            child: const Text('刷新信息'),
+            child: Text(widget.refreshInformationLabel),
           ),
         if (widget.canDelete)
           PopupMenuItem(
@@ -416,7 +430,9 @@ class _ComicListPageState extends State<ComicListPage> {
 
   @override
   Widget build(BuildContext context) {
-    final busy = _refreshProgress ?? (_deleting ? '正在删除…' : widget.busyMessage);
+    final busy =
+        _refreshProgress ??
+        (_deleting ? '正在${widget.deleteLabel}…' : widget.busyMessage);
     final active = TickerMode.valuesOf(context).enabled;
     final selectionInAppBar =
         _selecting && widget.selectionHeaderBuilder == null;

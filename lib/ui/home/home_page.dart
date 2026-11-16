@@ -28,6 +28,14 @@ List<ComicSummary> _preview(Iterable<ComicSummary> comics) {
 final homePreviewProvider = StreamProvider.autoDispose
     .family<List<ComicSummary>, HomeCard>((ref, card) {
       switch (card) {
+        case HomeCard.following:
+          return ref
+                  .watch(followingRepositoryProvider)
+                  ?.watch()
+                  .map(
+                    (entries) => _preview(entries.map((entry) => entry.comic)),
+                  ) ??
+              Stream.value(const []);
         case HomeCard.imageFavorites:
           return Stream.value(const []);
         case HomeCard.history:
@@ -60,7 +68,13 @@ final homePreviewProvider = StreamProvider.autoDispose
       }
     });
 
-enum HomeDestination { history, readLater, localComics, imageFavorites }
+enum HomeDestination {
+  history,
+  readLater,
+  localComics,
+  imageFavorites,
+  following,
+}
 
 class HomePage extends ConsumerWidget {
   const HomePage({super.key, required this.onOpen});
@@ -103,6 +117,8 @@ class HomePage extends ConsumerWidget {
                                     horizontal: 16,
                                   ),
                                   leading: Icon(switch (card) {
+                                    HomeCard.following =>
+                                      Icons.notifications_none,
                                     HomeCard.imageFavorites =>
                                       Icons.collections_outlined,
                                     HomeCard.history => Icons.history_outlined,

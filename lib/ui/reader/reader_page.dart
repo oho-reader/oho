@@ -176,6 +176,27 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
       preloadAll: widget.preloadAll,
       ahead: ref.read(readerSettingsProvider).preloadPages,
     )..addListener(_changed);
+    _recordOpened();
+  }
+
+  void _recordOpened() {
+    final comic = widget.comic;
+    final chapterId = widget.chapterId;
+    if (comic == null || chapterId == null) return;
+    final following = ref.read(followingRepositoryProvider);
+    final log = ref.read(appLogProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      try {
+        await following?.opened(comic.identity, chapterId);
+      } catch (error, stack) {
+        log.failure('following', 'Mark chapter opened failed', error, stack);
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text('无法保存追更阅读状态：$error')));
+        }
+      }
+    });
   }
 
   void _changed() {
@@ -192,6 +213,10 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   @override
   void didUpdateWidget(ReaderPage oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.comic?.identity.key != widget.comic?.identity.key ||
+        oldWidget.chapterId != widget.chapterId) {
+      _recordOpened();
+    }
     _viewModel.update(
       chapter: widget.chapter,
       initialPosition: widget.initialPosition,

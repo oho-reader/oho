@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:oho/data/repositories/following_repository.dart';
 
 import 'package:oho/domain/chapter_directory.dart';
 import 'package:oho/data/services/images/comic_thumbnails.dart';
@@ -21,6 +22,7 @@ class ComicRepository implements Listenable {
     this._sources,
     this._downloads,
     this._cache,
+    this.following,
     Iterable<ImportedComic> localRecords = const [],
   }) : _localRecords = {for (final comic in localRecords) comic.id: comic};
 
@@ -28,6 +30,7 @@ class ComicRepository implements Listenable {
   final SourceRepository? _sources;
   final DownloadRepository? _downloads;
   final ComicCache? _cache;
+  final FollowingRepository? following;
 
   /// Observers borrow thumbnail invalidations, not cache or download ownership.
   @override
@@ -97,6 +100,7 @@ class ComicRepository implements Listenable {
     await _cache?.replaceDetails(details, revision, bytes);
     _refreshEpochs[fresh.identity.key] =
         (_refreshEpochs[fresh.identity.key] ?? 0) + 1;
+    await following?.observe(details.summary, directory.items);
     return (details: details, directory: directory);
   }
 
@@ -166,6 +170,10 @@ class ComicRepository implements Listenable {
     if (_cache?.comicEpoch(summary.identity) == epoch) {
       _cache?.rememberDetails(summary.sourceId, result.summary.toJson());
     }
+    await following?.observe(
+      result.summary,
+      directoryFromDetails(result).items,
+    );
     return result;
   }
 
@@ -383,6 +391,10 @@ class ComicRepository implements Listenable {
     if (_cache?.comicEpoch(comic) == epoch) {
       _cache?.rememberDetails(comic.source, result.summary.toJson());
     }
+    await following?.observe(
+      result.summary,
+      directoryFromDetails(result).items,
+    );
     return result;
   }
 

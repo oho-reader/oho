@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/following.dart';
 import 'package:oho/domain/image_favorite.dart';
 import 'package:oho/domain/source_display.dart';
 import 'package:oho/domain/favorites.dart' show FavoriteViewSettings;
@@ -18,10 +19,12 @@ class BackupRecords {
     required this.history,
     required this.readLater,
     this.images = const [],
+    this.following = const [],
     this.snapshots = const [],
     this.displays = const [],
   });
   final List<ImageFavorite> images;
+  final List<FollowingEntry> following;
   final List<FavoriteList> lists;
   final List<FavoriteComic> comics;
   final List<FavoriteMembership> memberships;
@@ -34,6 +37,7 @@ class BackupRecords {
 
   Map<String, Object?> toJson() => {
     'images': images.map((r) => r.toJson()).toList(),
+    'following': following.map((r) => r.toJson()).toList(),
     'lists': lists.map((r) => r.toJson()).toList(),
     'comics': comics.map((r) => r.toJson()).toList(),
     'memberships': memberships.map((r) => r.toJson()).toList(),
@@ -59,6 +63,9 @@ class BackupRecords {
     }
 
     final result = BackupRecords(
+      following: data.containsKey('following')
+          ? rows('following', FollowingEntry.fromJson)
+          : const [],
       images: data.containsKey('images')
           ? rows('images', ImageFavorite.fromJson)
           : const [],
@@ -79,6 +86,7 @@ class BackupRecords {
       }
     }
 
+    unique(result.following.map((r) => r.comic.identity.key));
     unique(result.images.map((r) => r.key));
     unique(result.snapshots.map((r) => ComicIdentity(r.source, r.comicId).key));
     unique(result.displays.map((r) => r.source));
@@ -198,7 +206,9 @@ class BackupRecords {
       summary(row.source, row.comicId, row.summaryJson);
     }
     if (favoritesOnly &&
-        (result.history.isNotEmpty || result.readLater.isNotEmpty)) {
+        (result.history.isNotEmpty ||
+            result.readLater.isNotEmpty ||
+            result.following.isNotEmpty)) {
       throw const FormatException('收藏文件不能包含历史或稍后再看');
     }
     return result;
@@ -266,7 +276,16 @@ class BackupStore {
     final readLater = favoritesOnly
         ? <ReadLaterEntry>[]
         : await _database.select(_database.readLaterComics).get();
+    final following = favoritesOnly
+        ? <FollowingEntry>[]
+        : (await _database.select(_database.followingComics).get())
+              .map(
+                (row) =>
+                    FollowingEntry.fromJson(jsonDecode(row.metadata) as Map),
+              )
+              .toList();
     final retained = {
+      for (final entry in following) entry.comic.identity.key,
       ...keys,
       for (final row in history) ComicIdentity(row.source, row.comicId).key,
       for (final row in readLater) ComicIdentity(row.source, row.comicId).key,
@@ -288,6 +307,7 @@ class BackupStore {
         .toList();
     return BackupRecords(
       images: images,
+      following: following,
       lists: lists,
       comics: [
         for (final row in comics) row.copyWith(metadata: const Value(null)),
@@ -351,6 +371,7 @@ class BackupStore {
       if (!favoritesOnly) {
         await _database.delete(_database.readingHistory).go();
         await _database.delete(_database.readLaterComics).go();
+        await _database.delete(_database.followingComics).go();
       }
     }
     for (final image in data.images) {
@@ -466,6 +487,18 @@ class BackupStore {
           );
     }
     if (!favoritesOnly) {
+      for (final entry in data.following) {
+        await _database
+            .into(_database.followingComics)
+            .insert(
+              FollowingRecord(
+                source: entry.comic.sourceId,
+                comicId: entry.comic.id,
+                metadata: jsonEncode(entry.toJson()),
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
       final history = {
         for (final row
             in await _database.select(_database.readingHistory).get())

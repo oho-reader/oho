@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:oho/domain/following.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/providers.dart';
@@ -49,6 +51,12 @@ final historyEntriesProvider = StreamProvider<List<HistoryEntry>>((ref) {
   return ref.watch(historyRepositoryProvider)?.watch() ??
       Stream.value(const []);
 }, dependencies: [historyRepositoryProvider]);
+
+final followingEntriesProvider = StreamProvider<List<FollowingEntry>>(
+  (ref) =>
+      ref.watch(followingRepositoryProvider)?.watch() ?? Stream.value(const []),
+  dependencies: [followingRepositoryProvider],
+);
 
 final readLaterEntriesProvider = StreamProvider<List<ComicSummary>>(
   (ref) =>

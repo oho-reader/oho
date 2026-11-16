@@ -97,8 +97,12 @@ class ComicList extends StatelessWidget {
     this.expandedIds = const {},
     this.onToggleExpanded,
     this.physics,
+    this.sectionTitle,
   });
 
+  /// A heading is rendered when the caller-provided section changes.
+  /// Callers keep entries from the same section contiguous.
+  final String? Function(ComicListEntry entry)? sectionTitle;
   final ScrollPhysics? physics;
   final List<ComicListEntry> entries;
   final Set<String>? selectedIds;
@@ -118,8 +122,21 @@ class ComicList extends StatelessWidget {
         final selected =
             selectedIds != null &&
             entry.selectionIds.every(selectedIds!.contains);
+        final section = sectionTitle?.call(entry);
+        final startsSection =
+            section != null &&
+            (index == 0 || sectionTitle?.call(entries[index - 1]) != section);
         return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (startsSection)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                child: Text(
+                  section,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
             ComicListItem(
               key: ValueKey(entry.id),
               entry: entry,

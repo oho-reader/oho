@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import 'package:oho/data/preferences/following_preferences.dart';
+import 'package:oho/data/repositories/following_repository.dart';
+import 'package:oho/data/repositories/following_check_coordinator.dart';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/repositories/category_repository.dart';
@@ -193,6 +197,7 @@ final sharedComicCacheProvider = Provider<ComicCache>((ref) {
     favorites: ref.watch(favoritesRepositoryProvider),
     history: ref.watch(historyRepositoryProvider),
     readLater: ref.watch(readLaterRepositoryProvider),
+    following: ref.watch(followingRepositoryProvider),
     downloads: ref.watch(downloadRepositoryProvider),
     onError: (error, stack) => FlutterError.reportError(
       FlutterErrorDetails(
@@ -289,12 +294,44 @@ final comicRepositoryProvider = Provider<ComicRepository>(
     sources: ref.watch(sourceRepositoryProvider),
     downloads: ref.watch(downloadRepositoryProvider),
     cache: ref.watch(sharedComicCacheProvider),
+    following: ref.watch(followingRepositoryProvider),
   ),
   dependencies: [
+    followingRepositoryProvider,
     importedComicsRepositoryProvider,
     sourceRepositoryProvider,
     downloadRepositoryProvider,
     sharedComicCacheProvider,
+  ],
+);
+
+final followingRepositoryProvider = Provider<FollowingRepository?>(
+  (ref) => null,
+);
+
+final followingPreferencesProvider = Provider<FollowingPreferences>(
+  (ref) => FollowingPreferences(ref.watch(preferencesStoreProvider)),
+);
+
+final followingCheckProvider = Provider<FollowingCheckCoordinator?>(
+  (ref) {
+    final following = ref.watch(followingRepositoryProvider);
+    if (following == null) return null;
+    final catalog = ref.watch(comicRepositoryProvider);
+    final coordinator = FollowingCheckCoordinator(
+      following,
+      ref.watch(followingPreferencesProvider),
+      (comic) async {
+        await catalog.details(comic);
+      },
+    );
+    ref.onDispose(coordinator.dispose);
+    return coordinator;
+  },
+  dependencies: [
+    followingRepositoryProvider,
+    comicRepositoryProvider,
+    followingPreferencesProvider,
   ],
 );
 

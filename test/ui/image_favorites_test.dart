@@ -547,7 +547,9 @@ void main() {
       HomeCard.history,
       HomeCard.readLater,
       HomeCard.imageFavorites,
+      HomeCard.following,
     ]);
+    expect(settings.isVisible(HomeCard.following), isTrue);
     expect(settings.isVisible(HomeCard.imageFavorites), isTrue);
     expect(settings.isVisible(HomeCard.history), isFalse);
     expect(settings.showsThumbnails(HomeCard.localComics), isFalse);

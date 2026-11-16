@@ -33,6 +33,7 @@ class BackupInspection {
   int get lists => _records.lists.length;
   int get history => _records.history.length;
   int get readLater => _records.readLater.length;
+  int get following => _records.following.length;
   int get settings => _preferences.length;
 }
 
@@ -63,6 +64,8 @@ class BackupRepository {
     'downloads.wifiOnly',
     'downloads.concurrency',
     'tagTranslation.enabled',
+    'following.autoCheck',
+    'following.lastAutomaticDay',
   };
   static const _listKeys = {
     'comments.keywords',
@@ -71,7 +74,11 @@ class BackupRepository {
     'category.order',
     'category.disabled',
   };
-  static const _boolKeys = {'downloads.wifiOnly', 'tagTranslation.enabled'};
+  static const _boolKeys = {
+    'downloads.wifiOnly',
+    'tagTranslation.enabled',
+    'following.autoCheck',
+  };
 
   Future<Uint8List> export(
     BackupKind kind, {
@@ -183,6 +190,13 @@ class BackupRepository {
             final count = int.tryParse(value);
             if (count == null || count < 1 || count > 6) {
               throw const FormatException('无效的下载并发设置');
+            }
+          } else if (key == 'following.lastAutomaticDay') {
+            final date = DateTime.tryParse(value);
+            if (date == null ||
+                value.length != 10 ||
+                date.toIso8601String().substring(0, 10) != value) {
+              throw const FormatException('无效的自动检查日期');
             }
           } else if (key != 'category.source' && jsonDecode(value) is! Map) {
             throw FormatException('无效的 JSON 设置：$key');

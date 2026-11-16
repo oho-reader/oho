@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/following/following_page.dart';
 import 'package:oho/ui/categories/categories_page.dart';
 import 'package:oho/ui/settings/appearance_settings_page.dart';
 import 'package:oho/ui/settings/browsing_settings_page.dart';
@@ -69,6 +70,7 @@ class _AppShellState extends State<AppShell> {
   void _openHomeDestination(HomeDestination destination) {
     final page = switch (destination) {
       HomeDestination.imageFavorites => const ImageFavoritesPage(),
+      HomeDestination.following => const FollowingPage(),
       HomeDestination.history => const HistoryPage(),
       HomeDestination.readLater => const ReadLaterPage(),
       HomeDestination.localComics => const LocalComicsPage(),

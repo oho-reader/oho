@@ -204,7 +204,7 @@ class _BackupContentState extends ConsumerState<BackupContent> {
             '备份时间：${backup.createdAt.toLocal()}\n'
             '收藏 ${backup.comics} 部，分组 ${backup.lists} 个，图片 ${backup.images} 张\n'
             '${backup.sources > 0 ? '包含 ${backup.sources} 个漫画源和登录信息\n' : ''}'
-            '${kind == BackupKind.app ? '历史 ${backup.history} 条，稍后再看 ${backup.readLater} 部，设置 ${backup.settings} 项' : ''}',
+            '${kind == BackupKind.app ? '历史 ${backup.history} 条，稍后再看 ${backup.readLater} 部，追更 ${backup.following} 部，设置 ${backup.settings} 项' : ''}',
           ),
           actions: [
             TextButton(

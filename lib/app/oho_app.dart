@@ -1,3 +1,6 @@
+import 'package:oho/app/following_check_lifecycle.dart';
+import 'package:oho/data/repositories/following_repository.dart';
+import 'package:oho/data/stores/following_store.dart';
 import 'package:oho/ui/core/comics/actions.dart';
 import 'package:oho/ui/navigation.dart';
 
@@ -138,6 +141,12 @@ class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
           widget.history ?? widget.localComics?.history,
         ),
         favoritesRepositoryProvider.overrideWithValue(widget.favorites),
+        followingRepositoryProvider.overrideWith((ref) {
+          final database = widget.database;
+          return database == null
+              ? null
+              : FollowingRepository(FollowingStore(database));
+        }),
         readLaterRepositoryProvider.overrideWith((ref) {
           final database = widget.database;
           return database == null
@@ -179,7 +188,7 @@ class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
                         ? null
                         : (context, child) =>
                               AppLockGate(lock: widget.appLock!, child: child!),
-                    home: const AppShell(),
+                    home: const FollowingCheckLifecycle(child: AppShell()),
                   );
                 },
               ),

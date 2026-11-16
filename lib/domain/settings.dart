@@ -2,7 +2,8 @@ enum HomeCard {
   history('历史'),
   readLater('稍后再看'),
   localComics('本地'),
-  imageFavorites('图片收藏');
+  imageFavorites('图片收藏'),
+  following('追更');
 
   const HomeCard(this.label);
   final String label;

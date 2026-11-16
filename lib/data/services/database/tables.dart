@@ -1,5 +1,14 @@
 import 'package:drift/drift.dart';
 
+@DataClassName('FollowingRecord')
+class FollowingComics extends Table {
+  TextColumn get source => text()();
+  TextColumn get comicId => text()();
+  TextColumn get metadata => text()();
+  @override
+  Set<Column> get primaryKey => {source, comicId};
+}
+
 @DataClassName('ImageFavoriteRecord')
 class ImageFavorites extends Table {
   TextColumn get key => text()();

@@ -66,6 +66,14 @@ class ComicDetailViewModel extends ChangeNotifier {
     }
   }
 
+  Future<void> toggleFollowing(bool included) async {
+    if (included) {
+      await catalog.following?.delete(identity);
+    } else {
+      await catalog.following?.add(details.summary, directory.items);
+    }
+  }
+
   final ComicRepository catalog;
   ComicDetails details;
   ComicIdentity get identity => details.summary.identity;

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:oho/ui/following/following_view_model.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/data/repositories/backup_coordinator.dart';
 
@@ -7,6 +8,8 @@ final backupCoordinatorProvider = Provider<BackupCoordinator>(
     ref.watch(backupRepositoryProvider),
     waitForPendingSaves: () async {
       await Future.wait([
+        if (ref.exists(followingPreferencesProvider))
+          ref.read(followingPreferencesProvider).saved,
         if (ref.exists(imageFavoritesRepositoryProvider))
           ref.read(imageFavoritesRepositoryProvider).saved,
         ref.read(themePreferencesProvider).saved,
@@ -52,6 +55,7 @@ final backupCoordinatorProvider = Provider<BackupCoordinator>(
     },
     invalidateLazySettings: () {
       // Replacement models remain lazy and own late-result cleanup.
+      ref.invalidate(followingViewModelProvider);
       ref.invalidate(favoritePreferencesProvider);
       ref.invalidate(searchFilterPreferencesProvider);
       ref.invalidate(commentFilterPreferencesProvider);
@@ -62,6 +66,7 @@ final backupCoordinatorProvider = Provider<BackupCoordinator>(
   ),
   dependencies: [
     backupRepositoryProvider,
+    followingViewModelProvider,
     sourceRepositoryProvider,
     imageFavoritesRepositoryProvider,
   ],

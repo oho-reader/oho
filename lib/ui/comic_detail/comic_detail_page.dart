@@ -44,6 +44,7 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
   late final AppLog _log;
   bool _editingFavorite = false;
   bool _editingReadLater = false;
+  bool _editingFollowing = false;
   bool _scrolled = false;
 
   ComicDetailViewModel get _controller =>
@@ -248,6 +249,22 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     }
   }
 
+  Future<void> _toggleFollowing(bool included) async {
+    if (_editingFollowing) return;
+    setState(() => _editingFollowing = true);
+    try {
+      await _controller.toggleFollowing(included);
+    } catch (error, stack) {
+      _log.failure('following', 'Toggle following failed', error, stack);
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('追更操作失败：$error')));
+      }
+    } finally {
+      if (mounted) setState(() => _editingFollowing = false);
+    }
+  }
+
   Future<void> _toggleReadLater(bool included) async {
     final store = ref.read(readLaterRepositoryProvider);
     if (store == null || _editingReadLater) return;
@@ -277,6 +294,16 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     final favorites = ref.watch(favoritesSnapshotProvider);
     final history = ref.watch(historyEntriesProvider);
     final readLater = ref.watch(readLaterEntriesProvider);
+    final following = ref.watch(followingEntriesProvider);
+    final followed =
+        following.asData?.value.any(
+          (entry) => entry.comic.identity.key == controller.identity.key,
+        ) ??
+        false;
+    final followingReady =
+        ref.watch(followingRepositoryProvider) != null &&
+        following.hasValue &&
+        !following.hasError;
     final queued =
         readLater.asData?.value.any(
           (comic) => comic.identity.key == controller.identity.key,
@@ -423,6 +450,13 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         onReadLater: () => _toggleReadLater(queued),
                         onFavorite: _favorite,
                         onLike: _like,
+                        following: followed,
+                        onFollowing:
+                            followingReady &&
+                                !_editingFollowing &&
+                                !controller.busy
+                            ? () => _toggleFollowing(followed)
+                            : null,
                         onComments: () => Navigator.of(context).push<void>(
                           MaterialPageRoute(
                             builder: (_) =>
