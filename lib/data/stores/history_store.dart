@@ -47,7 +47,8 @@ class HistoryStore {
 
   Stream<List<StoredHistoryEntry>> watch() => _database
       .customSelect(
-        'SELECT 1',
+        // Drift caches watches by SQL and arguments, not by readsFrom.
+        'SELECT 1 AS history_watch',
         readsFrom: {_database.readingHistory, _database.comicSnapshots},
       )
       .watch()

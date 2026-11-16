@@ -42,7 +42,8 @@ class FavoritesStore {
 
   Stream<FavoritesRecords> watch() => _database
       .customSelect(
-        'SELECT 1',
+        // Drift caches watches by SQL and arguments, not by readsFrom.
+        'SELECT 1 AS favorites_watch',
         readsFrom: {
           _database.favoriteLists,
           _database.favoriteComics,

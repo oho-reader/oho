@@ -21,7 +21,8 @@ class ReadLaterStore {
 
   Stream<List<StoredReadLaterEntry>> watch() => _database
       .customSelect(
-        'SELECT 1',
+        // Drift caches watches by SQL and arguments, not by readsFrom.
+        'SELECT 1 AS read_later_watch',
         readsFrom: {_database.readLaterComics, _database.comicSnapshots},
       )
       .watch()
