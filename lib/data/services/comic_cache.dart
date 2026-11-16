@@ -246,6 +246,7 @@ class ComicCache extends ChangeNotifier {
     _comicEpochs[key] = comicEpoch(comic.identity) + 1;
     _details[key] = {
       ...comic.toJson(),
+      'detailSubtitle': details.detailSubtitle,
       'description': details.description,
       'status': details.status,
     };

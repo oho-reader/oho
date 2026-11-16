@@ -250,6 +250,9 @@ void validateNonnegative(Object? value, String label) {
 }
 
 void validateComicMetadata(Map data) {
+  if (data['detailSubtitle'] != null) {
+    sourceString(data['detailSubtitle'], 'detailSubtitle');
+  }
   if (data['likesCount'] != null) {
     validateNonnegative(data['likesCount'], 'likesCount');
   }

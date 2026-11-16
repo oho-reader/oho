@@ -60,9 +60,10 @@ class _OfflineDownloads implements DownloadRepository {
 }
 
 class _Comics extends ComicRepository {
-  _Comics({this.offline = false})
+  _Comics({this.offline = false, this.detailSubtitle})
     : super(downloads: offline ? _OfflineDownloads() : null);
   bool offline;
+  final String? detailSubtitle;
 
   @override
   Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {
@@ -80,6 +81,7 @@ class _Comics extends ComicRepository {
     }
     return ComicDetails(
       summary,
+      detailSubtitle: detailSubtitle,
       chapters: const [
         ChapterInfo(id: 'long', title: _longTitle, order: 0),
         ChapterInfo(id: 'short', title: 'Short title', order: 1),
@@ -104,11 +106,14 @@ Future<void> _mount(
   WidgetTester tester, {
   bool offline = false,
   bool annotated = false,
+  String? detailSubtitle,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        comicRepositoryProvider.overrideWithValue(_Comics(offline: offline)),
+        comicRepositoryProvider.overrideWithValue(
+          _Comics(offline: offline, detailSubtitle: detailSubtitle),
+        ),
         readerSettingsProvider.overrideWith(_ReaderSettings.new),
         if (annotated) ...[
           downloadedChapterIdsProvider(_comic.identity.key)
@@ -140,6 +145,33 @@ Finder _titleParagraphs(String title) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets(
+    'detail renders an optional alternate title below its main title',
+    (tester) async {
+      await _mount(tester, detailSubtitle: 'Alternate title');
+      expect(
+        find.widgetWithText(SelectableText, 'Alternate title'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .getTopLeft(find.widgetWithText(SelectableText, 'Alternate title'))
+            .dy,
+        greaterThan(
+          tester.getTopLeft(find.widgetWithText(SelectableText, 'Comic')).dy,
+        ),
+      );
+    },
+  );
+
+  testWidgets('detail without an alternate title has no subtitle', (
+    tester,
+  ) async {
+    await _mount(tester);
+    expect(find.byType(SelectableText), findsOneWidget);
+    expect(find.widgetWithText(SelectableText, 'Comic'), findsOneWidget);
+  });
+
   testWidgets('chapter buttons do not highlight downloads or reading history', (
     tester,
   ) async {

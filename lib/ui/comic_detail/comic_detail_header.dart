@@ -120,6 +120,15 @@ class _ComicDetailHeaderState extends ConsumerState<ComicDetailHeader>
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (details.detailSubtitle?.trim().isNotEmpty == true) ...[
+                      const SizedBox(height: 8),
+                      SelectableText(
+                        details.detailSubtitle!,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 8),
                     Text(
                       summary.sourceId,

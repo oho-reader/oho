@@ -112,6 +112,7 @@ class ComicSummary {
 class ComicDetails {
   ComicDetails(
     this.summary, {
+    this.detailSubtitle,
     this.description,
     this.status,
     this.likesCount,
@@ -122,6 +123,7 @@ class ComicDetails {
 
   final ComicSummary summary;
   String get readingMode => summary.readingMode;
+  final String? detailSubtitle;
   final String? description;
   final String? status;
   // Account state belongs to fresh details, never persisted list summaries.
@@ -133,6 +135,7 @@ class ComicDetails {
 
   ComicDetails withLike(ComicLike like) => ComicDetails(
     summary,
+    detailSubtitle: detailSubtitle,
     description: description,
     status: status,
     chapters: chapters,
@@ -154,6 +157,9 @@ class ComicDetails {
         ...(previousDetails?.summary ?? previous).toJson(),
         ...data,
       }),
+      detailSubtitle: data.containsKey('detailSubtitle')
+          ? data['detailSubtitle'] as String?
+          : previousDetails?.detailSubtitle,
       likesCount: data['likesCount'] as int?,
       isLiked: data['isLiked'] as bool? ?? false,
       canUnlike: data['canUnlike'] as bool? ?? true,
