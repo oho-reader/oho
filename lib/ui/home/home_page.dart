@@ -1,5 +1,6 @@
 import 'package:oho/ui/core/comics/comic_providers.dart';
-import 'package:oho/ui/image_favorites/image_favorites_page.dart';
+import 'package:oho/ui/image_favorites/favorite_image.dart';
+import 'package:oho/ui/image_favorites/favorite_image_viewer.dart';
 import 'package:oho/ui/image_favorites/image_favorites_view_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/providers.dart';
@@ -155,10 +156,7 @@ class _ImageFavoritesPreview extends ConsumerWidget {
         ),
       ),
       data: (items) => items.isEmpty
-          ? const Padding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
-              child: Text('还没有收藏图片'),
-            )
+          ? const SizedBox.shrink()
           : Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: SizedBox(

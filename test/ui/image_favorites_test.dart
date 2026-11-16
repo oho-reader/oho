@@ -7,6 +7,9 @@ import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/data/preferences/home_preferences.dart';
+import 'package:oho/data/preferences/image_favorites_preferences.dart';
+import 'package:oho/data/services/images/save_image.dart';
+import 'package:oho/ui/image_favorites/image_favorites_view_model.dart';
 import 'package:oho/domain/settings.dart';
 import 'package:oho/ui/home/home_page.dart';
 
@@ -62,6 +65,8 @@ class _Comics extends ComicRepository {
 
 class _Images implements ImageFavoritesRepository {
   final items = <ImageFavorite>[];
+  final removeFailures = <String>{};
+  final imageBytes = <String, Uint8List>{};
   final changes = StreamController<List<ImageFavorite>>.broadcast();
   @override
   Stream<List<ImageFavorite>> watch() async* {
@@ -84,19 +89,46 @@ class _Images implements ImageFavoritesRepository {
 
   @override
   Future<void> remove(ImageFavorite value) async {
+    if (removeFailures.contains(value.key)) throw StateError('Remove failed');
     items.removeWhere((v) => v.key == value.key);
     changes.add(items.toList());
   }
 
   @override
-  Future<Uint8List> image(ImageFavorite value) async => _png;
+  Future<Uint8List> image(ImageFavorite value) async =>
+      imageBytes[value.key] ?? _png;
   @override
   Future<void> prune() async {}
   @override
   Future<void> get saved async {}
 }
 
+class _Destination implements ImageSaveDestination {
+  int calls = 0;
+  final failAt = <int>{};
+  @override
+  Future<void> save(Uint8List bytes) async {
+    calls++;
+    if (failAt.contains(calls)) throw StateError('Save failed');
+  }
+}
+
 const _comic = ComicSummary(sourceId: 'source', id: 'x', title: 'Comic X');
+ImageFavorite _favorite(int page, {ComicSummary comic = _comic}) =>
+    ImageFavorite(
+      comic: comic,
+      chapterId: 'chapter-2',
+      chapterTitle: 'Chapter 2',
+      pageIndex: page,
+      addedAt: DateTime.utc(2026),
+    );
+IconButton _button(WidgetTester tester, String tooltip) =>
+    tester.widget<IconButton>(
+      find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == tooltip,
+      ),
+    );
+
 Future<void> _settle(WidgetTester tester) async {
   // Engine image decoding needs real async turns, not only fake clock frames.
   for (var i = 0; i < 3; i++) {
@@ -113,6 +145,256 @@ void main() {
   setUp(() {
     images = _Images();
     addTearDown(images.changes.close);
+  });
+
+  test(
+    'layout persists and filters compose by source and comic identity',
+    () async {
+      final store = MemoryPreferences();
+      ImageFavoritesViewModel create() => ImageFavoritesViewModel(
+        repository: images,
+        preferences: ImageFavoritesPreferences(store),
+        pickDestination: () async => null,
+      );
+      final model = create();
+      addTearDown(model.dispose);
+      await model.ready;
+      expect(model.masonry, isFalse);
+      await model.toggleLayout();
+      final restored = create();
+      addTearDown(restored.dispose);
+      await restored.ready;
+      expect(restored.masonry, isTrue);
+      final a = _favorite(0);
+      final b = _favorite(
+        1,
+        comic: const ComicSummary(sourceId: 'other', id: 'x', title: 'Other X'),
+      );
+      final c = _favorite(
+        2,
+        comic: const ComicSummary(
+          sourceId: 'source',
+          id: 'y',
+          title: 'Comic Y',
+        ),
+      );
+      final items = [a, b, c];
+      model.setComic(a.comic.identity.key);
+      expect(model.filter(items), [a]);
+      model.setSource('other', items);
+      expect(model.comicKey, isNull);
+      expect(model.filter(items), [b]);
+      model.toggleSelecting();
+      model.selectAll(model.filter(items));
+      expect(model.selected, {b.key});
+      model.setSource(null, items);
+      expect(model.sourceId, 'other');
+      model.toggleSelecting();
+      expect(model.selected, isEmpty);
+    },
+  );
+
+  test(
+    'batch download picks once, continues failures and retains selection',
+    () async {
+      images.items.addAll([_favorite(0), _favorite(1), _favorite(2)]);
+      final destination = _Destination()..failAt.add(2);
+      var picks = 0;
+      final model = ImageFavoritesViewModel(
+        repository: images,
+        preferences: ImageFavoritesPreferences(MemoryPreferences()),
+        pickDestination: () async {
+          picks++;
+          return destination;
+        },
+      );
+      addTearDown(model.dispose);
+      model.toggleSelecting();
+      model.selectAll(images.items);
+      final progress = <int>[];
+      model.addListener(() {
+        if (model.busy) progress.add(model.completed);
+      });
+      final result = await model.runBatch(images.items, remove: false);
+      expect(picks, 1);
+      expect(destination.calls, 3);
+      expect(result!.succeeded, 2);
+      expect(result.failed, 1);
+      expect(model.completed, 3);
+      expect(progress, containsAllInOrder([0, 1, 2, 3]));
+      expect(model.selected.length, 3);
+      expect(model.selecting, isTrue);
+      expect(model.busy, isFalse);
+    },
+  );
+
+  test(
+    'cancelled destination preserves selection without processing',
+    () async {
+      images.items.add(_favorite(0));
+      final model = ImageFavoritesViewModel(
+        repository: images,
+        preferences: ImageFavoritesPreferences(MemoryPreferences()),
+        pickDestination: () async => null,
+      );
+      addTearDown(model.dispose);
+      model.toggleSelecting();
+      model.selectAll(images.items);
+      expect(await model.runBatch(images.items, remove: false), isNull);
+      expect(model.completed, 0);
+      expect(model.busy, isFalse);
+      expect(model.selected.length, 1);
+    },
+  );
+
+  test(
+    'batch removal retains only failures and exits selection after retry',
+    () async {
+      final items = [_favorite(0), _favorite(1), _favorite(2)];
+      images.items.addAll(items);
+      images.removeFailures.add(items[1].key);
+      final model = ImageFavoritesViewModel(
+        repository: images,
+        preferences: ImageFavoritesPreferences(MemoryPreferences()),
+        pickDestination: () async => null,
+      );
+      addTearDown(model.dispose);
+      model.toggleSelecting();
+      model.selectAll(items);
+      final result = await model.runBatch(items, remove: true);
+      expect(result!.succeeded, 2);
+      expect(result.failed, 1);
+      expect(images.items, [items[1]]);
+      expect(model.selected, {items[1].key});
+      expect(model.selecting, isTrue);
+      images.removeFailures.clear();
+      await model.runBatch(images.items, remove: true);
+      expect(model.selected, isEmpty);
+      expect(model.selecting, isFalse);
+      expect(images.items, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'gallery is square, masonry uses image ratios and selection disables filters',
+    (tester) async {
+      images.items.addAll([_favorite(0), _favorite(1)]);
+      images.imageBytes[images.items[1].key] = Uint8List.fromList(
+        img.encodePng(img.Image(width: 40, height: 20)),
+      );
+      final store = MemoryPreferences();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            imageFavoritesRepositoryProvider.overrideWithValue(images),
+            preferencesStoreProvider.overrideWithValue(store),
+          ],
+          child: const MaterialApp(home: ImageFavoritesPage()),
+        ),
+      );
+      await _settle(tester);
+      final first = find.byKey(ValueKey(images.items.first.key));
+      final second = find.byKey(ValueKey(images.items.last.key));
+      expect(tester.getSize(first).aspectRatio, closeTo(1, .01));
+      await tester.tap(find.byTooltip('切换为瀑布流'));
+      await _settle(tester);
+      expect(tester.getSize(first).aspectRatio, closeTo(20 / 30, .01));
+      expect(tester.getSize(second).aspectRatio, closeTo(2, .01));
+      expect(await store.getBool(ImageFavoritesPreferences.layoutKey), isTrue);
+      await tester.tap(find.byTooltip('多选'));
+      await _settle(tester);
+      for (final dropdown in tester.widgetList<DropdownButton<String>>(
+        find.byType(DropdownButton<String>),
+      )) {
+        expect(dropdown.onChanged, isNull);
+      }
+      await tester.tap(first);
+      await _settle(tester);
+      expect(find.byType(PageView), findsNothing);
+      expect(find.text('已选 1 张'), findsOneWidget);
+      await tester.tap(find.text('全选'));
+      await _settle(tester);
+      expect(find.text('已选 2 张'), findsOneWidget);
+      await tester.tap(find.byTooltip('取消收藏所选图片'));
+      await _settle(tester);
+      expect(
+        tester.widget<AlertDialog>(find.byType(AlertDialog)).content,
+        isNull,
+      );
+      await tester.tap(find.text('确认'));
+      await _settle(tester);
+      expect(images.items, isEmpty);
+      expect(find.text('还没有收藏图片'), findsNothing);
+      expect(find.byTooltip('多选'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('viewer zoom controls, double tap and paging reset zoom', (
+    tester,
+  ) async {
+    images.items.addAll([_favorite(0), _favorite(1)]);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          imageFavoritesRepositoryProvider.overrideWithValue(images),
+          preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+        ],
+        child: const MaterialApp(home: ImageFavoritesPage()),
+      ),
+    );
+    await _settle(tester);
+    await tester.tap(find.byKey(ValueKey(images.items.first.key)));
+    await _settle(tester);
+    double scale() => tester
+        .widget<InteractiveViewer>(find.byType(InteractiveViewer).first)
+        .transformationController!
+        .value
+        .getMaxScaleOnAxis();
+    await tester.tap(find.byTooltip('放大'));
+    await _settle(tester);
+    expect(scale(), 1.5);
+    expect(
+      tester.widget<PageView>(find.byType(PageView)).physics,
+      isA<NeverScrollableScrollPhysics>(),
+    );
+    await tester.tap(find.byTooltip('下一张'));
+    await _settle(tester);
+    expect(scale(), 1);
+    expect(_button(tester, '下一张').onPressed, isNull);
+    final viewport = find.byType(InteractiveViewer).first;
+    await tester.tap(viewport);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(viewport);
+    await _settle(tester);
+    expect(scale(), 2.5);
+    await tester.tap(find.byTooltip('重置缩放'));
+    await _settle(tester);
+    expect(scale(), 1);
+    final center = tester.getCenter(viewport);
+    final left = await tester.startGesture(
+      center - const Offset(40, 0),
+      pointer: 1,
+    );
+    final right = await tester.startGesture(
+      center + const Offset(40, 0),
+      pointer: 2,
+    );
+    await tester.pump();
+    await left.moveTo(center - const Offset(70, 0));
+    await right.moveTo(center + const Offset(70, 0));
+    await tester.pump();
+    await left.moveTo(center - const Offset(100, 0));
+    await right.moveTo(center + const Offset(100, 0));
+    await tester.pump();
+    expect(scale(), greaterThan(1));
+    await left.up();
+    await right.up();
+    await _settle(tester);
+    expect(find.text('Chapter 2'), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   test('old home settings append the new visible card without changing old choices', () async {
@@ -151,7 +433,7 @@ void main() {
       ),
     );
     await _settle(tester);
-    expect(find.text('还没有收藏图片'), findsOneWidget);
+    expect(find.text('还没有收藏图片'), findsNothing);
     await tester.tap(find.text('图片收藏'));
     expect(destinations, [HomeDestination.imageFavorites]);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -219,6 +501,55 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('source and comic filters constrain the viewer and select all', (
+    tester,
+  ) async {
+    final a = _favorite(0);
+    final b = _favorite(
+      1,
+      comic: const ComicSummary(sourceId: 'other', id: 'x', title: 'Other X'),
+    );
+    final c = _favorite(
+      2,
+      comic: const ComicSummary(sourceId: 'source', id: 'y', title: 'Comic Y'),
+    );
+    images.items.addAll([a, b, c]);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          imageFavoritesRepositoryProvider.overrideWithValue(images),
+          preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+        ],
+        child: const MaterialApp(home: ImageFavoritesPage()),
+      ),
+    );
+    await _settle(tester);
+    await tester.tap(find.byType(DropdownButton<String>).first);
+    await _settle(tester);
+    await tester.tap(find.text('source').last);
+    await _settle(tester);
+    expect(find.byKey(ValueKey(b.key)), findsNothing);
+    await tester.tap(find.byType(DropdownButton<String>).last);
+    await _settle(tester);
+    expect(find.text('Other X'), findsNothing);
+    await tester.tap(find.text('Comic Y').last);
+    await _settle(tester);
+    expect(find.byKey(ValueKey(a.key)), findsNothing);
+    await tester.tap(find.byKey(ValueKey(c.key)));
+    await _settle(tester);
+    expect(_button(tester, '上一张').onPressed, isNull);
+    expect(_button(tester, '下一张').onPressed, isNull);
+    await tester.tap(find.byType(BackButton).last);
+    await _settle(tester);
+    await tester.tap(find.byTooltip('多选'));
+    await _settle(tester);
+    await tester.tap(find.text('全选'));
+    await _settle(tester);
+    expect(find.text('已选 1 张'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('viewer swipes between collected images', (tester) async {
     for (final page in [0, 1]) {
       images.items.add(
@@ -233,17 +564,25 @@ void main() {
     }
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [imageFavoritesRepositoryProvider.overrideWithValue(images)],
+        overrides: [
+          imageFavoritesRepositoryProvider.overrideWithValue(images),
+          preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+        ],
         child: const MaterialApp(home: ImageFavoritesPage()),
       ),
     );
     await _settle(tester);
-    await tester.tap(find.text('Comic X').first);
+    expect(find.text('Comic X'), findsNothing);
+    expect(find.text('Chapter 2'), findsNothing);
+    await tester.tap(find.byKey(ValueKey(images.items.first.key)));
     await _settle(tester);
-    expect(find.text('1 / 2'), findsOneWidget);
+    expect(find.text('Comic X'), findsOneWidget);
+    expect(find.text('1 / 2'), findsNothing);
+    expect(_button(tester, '上一张').onPressed, isNull);
     await tester.drag(find.byType(PageView), const Offset(-700, 0));
     await _settle(tester);
-    expect(find.text('2 / 2'), findsOneWidget);
+    expect(_button(tester, '下一张').onPressed, isNull);
+    expect(_button(tester, '上一张').onPressed, isNotNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -263,6 +602,7 @@ void main() {
         ProviderScope(
           overrides: [
             imageFavoritesRepositoryProvider.overrideWithValue(images),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
             comicRepositoryProvider.overrideWithValue(_Comics()),
             readerSettingsProvider.overrideWith(_Settings.new),
           ],
@@ -270,7 +610,7 @@ void main() {
         ),
       );
       await _settle(tester);
-      await tester.tap(find.text('Comic X'));
+      await tester.tap(find.byKey(ValueKey(images.items.single.key)));
       await _settle(tester);
       expect(find.byType(InteractiveViewer), findsOneWidget);
       await tester.tap(find.byType(PopupMenuButton<String>));
@@ -285,7 +625,11 @@ void main() {
       await _settle(tester);
       await tester.tap(find.text('取消收藏'));
       await _settle(tester);
-      expect(find.text('还没有收藏图片'), findsOneWidget);
+      expect(find.text('确定取消收藏吗？'), findsOneWidget);
+      await tester.tap(find.text('确认'));
+      await _settle(tester);
+      expect(find.text('还没有收藏图片'), findsNothing);
+      expect(find.byType(InteractiveViewer), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
