@@ -172,6 +172,7 @@ class _ImageFavoritesPreview extends ConsumerWidget {
                       child: FavoriteImage(
                         value: items[index],
                         fit: BoxFit.cover,
+                        thumbnail: true,
                       ),
                     ),
                   ),

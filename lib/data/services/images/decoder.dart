@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -65,6 +66,63 @@ Future<ui.Image> decodeComicImage(Uint8List bytes, {int? targetWidth}) async {
     return (await codec.getNextFrame()).image;
   } finally {
     codec.dispose();
+  }
+}
+
+/// Thumbnail decoding preserves aspect ratio without upscaling. Tall pages are
+/// height-bounded too, so webtoon previews cannot fill the decoded-image cache.
+Future<ui.Image> decodeComicThumbnail(Uint8List bytes) async {
+  const maxWidth = 384;
+  const maxHeight = 2048;
+  (int, int) dimensions(int width, int height) {
+    final scale = math.min(1.0, math.min(maxWidth / width, maxHeight / height));
+    return (
+      math.max(1, (width * scale).round()),
+      math.max(1, (height * scale).round()),
+    );
+  }
+
+  if (!_isAvif(bytes) && !_isJxl(bytes)) {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    try {
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        final (width, height) = dimensions(descriptor.width, descriptor.height);
+        final codec = await descriptor.instantiateCodec(
+          targetWidth: width,
+          targetHeight: height,
+        );
+        try {
+          return (await codec.getNextFrame()).image;
+        } finally {
+          codec.dispose();
+        }
+      } finally {
+        descriptor.dispose();
+      }
+    } finally {
+      buffer.dispose();
+    }
+  }
+
+  // These formats use plugin decoders instead of Flutter's encoded descriptor.
+  final image = await decodeComicImage(bytes, targetWidth: maxWidth);
+  final (width, height) = dimensions(image.width, image.height);
+  if (image.width == width && image.height == height) return image;
+  ui.Picture? picture;
+  try {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawImageRect(
+      image,
+      ui.Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble()),
+      ui.Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      ui.Paint()..filterQuality = ui.FilterQuality.medium,
+    );
+    picture = recorder.endRecording();
+    return await picture.toImage(width, height);
+  } finally {
+    picture?.dispose();
+    image.dispose();
   }
 }
 

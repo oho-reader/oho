@@ -13,12 +13,6 @@ final imageFavoritesProvider = StreamProvider.autoDispose<List<ImageFavorite>>(
   dependencies: [imageFavoritesRepositoryProvider],
 );
 
-final favoriteImageProvider = FutureProvider.autoDispose
-    .family<Uint8List, ImageFavorite>(
-      (ref, value) => ref.watch(imageFavoritesRepositoryProvider).image(value),
-      dependencies: [imageFavoritesRepositoryProvider],
-    );
-
 final imageSaveDestinationProvider =
     Provider<Future<ImageSaveDestination?> Function()>(
       (ref) => ImageSaveDestination.pick,
@@ -135,12 +129,25 @@ class ImageFavoritesViewModel extends ChangeNotifier {
 
   void selectAll(List<ImageFavorite> items) {
     if (busy) return;
-    final keys = items.map((item) => item.key).toSet();
-    if (keys.every(_selected.contains)) {
-      _selected.clear();
-    } else {
-      _selected.addAll(keys);
-    }
+    _selected.addAll(items.map((item) => item.key));
+    _changed();
+  }
+
+  void clearSelection() {
+    if (busy) return;
+    _selected.clear();
+    _changed();
+  }
+
+  void invertSelection(List<ImageFavorite> items) {
+    if (busy) return;
+    final inverted = items
+        .map((item) => item.key)
+        .where((key) => !_selected.contains(key))
+        .toSet();
+    _selected
+      ..clear()
+      ..addAll(inverted);
     _changed();
   }
 

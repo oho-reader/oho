@@ -67,6 +67,7 @@ class _Images implements ImageFavoritesRepository {
   final items = <ImageFavorite>[];
   final removeFailures = <String>{};
   final imageBytes = <String, Uint8List>{};
+  final imageReads = <String, int>{};
   final changes = StreamController<List<ImageFavorite>>.broadcast();
   @override
   Stream<List<ImageFavorite>> watch() async* {
@@ -95,8 +96,11 @@ class _Images implements ImageFavoritesRepository {
   }
 
   @override
-  Future<Uint8List> image(ImageFavorite value) async =>
-      imageBytes[value.key] ?? _png;
+  Future<Uint8List> image(ImageFavorite value) async {
+    imageReads.update(value.key, (count) => count + 1, ifAbsent: () => 1);
+    return Uint8List.fromList(imageBytes[value.key] ?? _png);
+  }
+
   @override
   Future<void> prune() async {}
   @override
@@ -131,8 +135,8 @@ IconButton _button(WidgetTester tester, String tooltip) =>
 
 Future<void> _settle(WidgetTester tester) async {
   // Engine image decoding needs real async turns, not only fake clock frames.
-  for (var i = 0; i < 3; i++) {
-    await tester.pump();
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 30)),
     );
@@ -276,7 +280,7 @@ void main() {
   );
 
   testWidgets(
-    'gallery is square, masonry uses image ratios and selection disables filters',
+    'gallery uses portrait thumbnails, masonry uses image ratios and selection disables filters',
     (tester) async {
       images.items.addAll([_favorite(0), _favorite(1)]);
       images.imageBytes[images.items[1].key] = Uint8List.fromList(
@@ -295,7 +299,7 @@ void main() {
       await _settle(tester);
       final first = find.byKey(ValueKey(images.items.first.key));
       final second = find.byKey(ValueKey(images.items.last.key));
-      expect(tester.getSize(first).aspectRatio, closeTo(1, .01));
+      expect(tester.getSize(first).aspectRatio, closeTo(3 / 4, .01));
       await tester.tap(find.byTooltip('切换为瀑布流'));
       await _settle(tester);
       expect(tester.getSize(first).aspectRatio, closeTo(20 / 30, .01));
@@ -303,19 +307,50 @@ void main() {
       expect(await store.getBool(ImageFavoritesPreferences.layoutKey), isTrue);
       await tester.tap(find.byTooltip('多选'));
       await _settle(tester);
-      for (final dropdown in tester.widgetList<DropdownButton<String>>(
-        find.byType(DropdownButton<String>),
-      )) {
-        expect(dropdown.onChanged, isNull);
-      }
+      expect(find.byTooltip('筛选'), findsNothing);
+      expect(find.byTooltip('全选'), findsOneWidget);
+      expect(find.byTooltip('全不选'), findsOneWidget);
+      expect(find.byTooltip('反选'), findsOneWidget);
       await tester.tap(first);
       await _settle(tester);
       expect(find.byType(PageView), findsNothing);
       expect(find.text('已选 1 张'), findsOneWidget);
-      await tester.tap(find.text('全选'));
+      await tester.tap(find.byTooltip('全选'));
       await _settle(tester);
       expect(find.text('已选 2 张'), findsOneWidget);
-      await tester.tap(find.byTooltip('取消收藏所选图片'));
+      await tester.tap(find.byTooltip('全选'));
+      await _settle(tester);
+      expect(find.text('已选 2 张'), findsOneWidget);
+      await tester.tap(find.byTooltip('反选'));
+      await _settle(tester);
+      expect(find.text('已选 0 张'), findsOneWidget);
+      await tester.tap(first);
+      await _settle(tester);
+      await tester.tap(find.byTooltip('反选'));
+      await _settle(tester);
+      expect(find.text('已选 1 张'), findsOneWidget);
+      expect(
+        tester
+            .widget<Semantics>(
+              find.ancestor(of: second, matching: find.byType(Semantics)).first,
+            )
+            .properties
+            .selected,
+        isTrue,
+      );
+      await tester.tap(find.byTooltip('全不选'));
+      await _settle(tester);
+      expect(find.text('已选 0 张'), findsOneWidget);
+      await tester.tap(find.byTooltip('全选'));
+      await _settle(tester);
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold)).bottomNavigationBar,
+        isNull,
+      );
+      await tester.tap(find.byTooltip('操作'));
+      await _settle(tester);
+      expect(find.text('下载图片'), findsOneWidget);
+      await tester.tap(find.text('取消收藏'));
       await _settle(tester);
       expect(
         tester.widget<AlertDialog>(find.byType(AlertDialog)).content,
@@ -326,6 +361,108 @@ void main() {
       expect(images.items, isEmpty);
       expect(find.text('还没有收藏图片'), findsNothing);
       expect(find.byTooltip('多选'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('gallery shows three portrait thumbnails per row on mobile', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    images.items.addAll(List.generate(4, _favorite));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          imageFavoritesRepositoryProvider.overrideWithValue(images),
+          preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+        ],
+        child: const MaterialApp(home: ImageFavoritesPage()),
+      ),
+    );
+    await _settle(tester);
+    final tiles = [
+      for (final item in images.items) find.byKey(ValueKey(item.key)),
+    ];
+    for (final tile in tiles) {
+      expect(tester.getSize(tile).aspectRatio, closeTo(3 / 4, .01));
+      expect(tester.getSize(tile).width, closeTo((390 - 32 - 24) / 3, .01));
+    }
+    final top = tester.getTopLeft(tiles[0]).dy;
+    expect(tester.getTopLeft(tiles[1]).dy, top);
+    expect(tester.getTopLeft(tiles[2]).dy, top);
+    expect(tester.getTopLeft(tiles[3]).dy, greaterThan(top));
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'selection app bar menu downloads images and disables with no selection',
+    (tester) async {
+      images.items.addAll([_favorite(0), _favorite(1)]);
+      final destination = _Destination();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            imageFavoritesRepositoryProvider.overrideWithValue(images),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            imageSaveDestinationProvider.overrideWithValue(
+              () async => destination,
+            ),
+          ],
+          child: const MaterialApp(home: ImageFavoritesPage()),
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.byTooltip('多选'));
+      await _settle(tester);
+      expect(
+        tester
+            .widget<PopupMenuButton<String>>(
+              find.byType(PopupMenuButton<String>),
+            )
+            .enabled,
+        isFalse,
+      );
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold)).bottomNavigationBar,
+        isNull,
+      );
+      expect(find.byTooltip('下载所选图片'), findsNothing);
+      expect(find.byTooltip('取消收藏所选图片'), findsNothing);
+      await tester.tap(find.byTooltip('全选'));
+      await _settle(tester);
+      expect(
+        tester
+            .widget<PopupMenuButton<String>>(
+              find.byType(PopupMenuButton<String>),
+            )
+            .enabled,
+        isTrue,
+      );
+      await tester.tap(find.byTooltip('操作'));
+      await _settle(tester);
+      expect(find.text('下载图片'), findsOneWidget);
+      expect(find.text('取消收藏'), findsOneWidget);
+      await tester.tap(find.text('下载图片'));
+      await _settle(tester);
+      expect(destination.calls, 2);
+      expect(images.items.length, 2);
+      expect(find.text('已选 2 张'), findsOneWidget);
+      expect(find.text('成功 2 张，失败 0 张'), findsOneWidget);
+      await tester.tap(find.byTooltip('全不选'));
+      await _settle(tester);
+      expect(
+        tester
+            .widget<PopupMenuButton<String>>(
+              find.byType(PopupMenuButton<String>),
+            )
+            .enabled,
+        isFalse,
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     },
@@ -524,16 +661,25 @@ void main() {
       ),
     );
     await _settle(tester);
-    await tester.tap(find.byType(DropdownButton<String>).first);
+    expect(find.byType(DropdownButton<String>), findsNothing);
+    expect(find.text('全部来源'), findsNothing);
+    await tester.tap(find.byTooltip('筛选'));
     await _settle(tester);
-    await tester.tap(find.text('source').last);
-    await _settle(tester);
-    expect(find.byKey(ValueKey(b.key)), findsNothing);
-    await tester.tap(find.byType(DropdownButton<String>).last);
+    await tester.tap(find.text('source'));
     await _settle(tester);
     expect(find.text('Other X'), findsNothing);
-    await tester.tap(find.text('Comic Y').last);
+    await tester.scrollUntilVisible(
+      find.text('Comic Y'),
+      150,
+      scrollable: find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.tap(find.text('Comic Y'));
+    await tester.tap(find.text('应用'));
     await _settle(tester);
+    expect(find.byKey(ValueKey(b.key)), findsNothing);
     expect(find.byKey(ValueKey(a.key)), findsNothing);
     await tester.tap(find.byKey(ValueKey(c.key)));
     await _settle(tester);
@@ -543,12 +689,124 @@ void main() {
     await _settle(tester);
     await tester.tap(find.byTooltip('多选'));
     await _settle(tester);
-    await tester.tap(find.text('全选'));
+    await tester.tap(find.byTooltip('全选'));
     await _settle(tester);
     expect(find.text('已选 1 张'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'filter dialog wraps long titles on mobile and stages changes until applied',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const title =
+          'A very long comic title that should remain fully readable across multiple lines in the image favorites filter dialog';
+      final a = _favorite(
+        0,
+        comic: const ComicSummary(sourceId: 'source', id: 'long', title: title),
+      );
+      final b = _favorite(
+        1,
+        comic: const ComicSummary(
+          sourceId: 'other',
+          id: 'other',
+          title: 'Other',
+        ),
+      );
+      images.items.addAll([a, b]);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            imageFavoritesRepositoryProvider.overrideWithValue(images),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+          ],
+          child: const MaterialApp(home: ImageFavoritesPage()),
+        ),
+      );
+      await _settle(tester);
+      await tester.tap(find.byTooltip('筛选'));
+      await _settle(tester);
+      await tester.tap(find.text('source'));
+      await _settle(tester);
+      await tester.ensureVisible(find.text(title));
+      final text = tester.widget<Text>(find.text(title));
+      expect(text.maxLines, isNull);
+      expect(text.overflow, isNot(TextOverflow.ellipsis));
+      expect(tester.getSize(find.text(title)).width, greaterThan(240));
+      expect(tester.getSize(find.text(title)).height, greaterThan(40));
+      await tester.tap(find.text('取消'));
+      await _settle(tester);
+      expect(find.byKey(ValueKey(a.key)), findsOneWidget);
+      expect(find.byKey(ValueKey(b.key)), findsOneWidget);
+      await tester.tap(find.byTooltip('筛选'));
+      await _settle(tester);
+      await tester.tap(find.text('source'));
+      await tester.tap(find.text('应用'));
+      await _settle(tester);
+      expect(find.byKey(ValueKey(b.key)), findsNothing);
+      expect((_button(tester, '筛选').icon as Icon).icon, Icons.filter_alt);
+      await tester.tap(find.byTooltip('筛选'));
+      await _settle(tester);
+      await tester.tap(find.text('重置'));
+      await tester.tap(find.text('应用'));
+      await _settle(tester);
+      expect(find.byKey(ValueKey(b.key)), findsOneWidget);
+      expect(
+        (_button(tester, '筛选').icon as Icon).icon,
+        Icons.filter_alt_outlined,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'warm thumbnails survive filtering and layout changes without rereading or loading frames',
+    (tester) async {
+      final a = _favorite(0);
+      final b = _favorite(
+        1,
+        comic: const ComicSummary(
+          sourceId: 'other',
+          id: 'other',
+          title: 'Other',
+        ),
+      );
+      images.items.addAll([a, b]);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            imageFavoritesRepositoryProvider.overrideWithValue(images),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+          ],
+          child: const MaterialApp(home: ImageFavoritesPage()),
+        ),
+      );
+      await _settle(tester);
+      expect(images.imageReads, {a.key: 1, b.key: 1});
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ImageFavoritesPage)),
+      );
+      final model = container.read(imageFavoritesViewModelProvider);
+      model.setSource('other', images.items);
+      await _settle(tester);
+      expect(find.byKey(ValueKey(a.key)), findsNothing);
+      model.setSource(null, images.items);
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(images.imageReads, {a.key: 1, b.key: 1});
+      await model.toggleLayout();
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(images.imageReads, {a.key: 1, b.key: 1});
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('viewer swipes between collected images', (tester) async {
     for (final page in [0, 1]) {

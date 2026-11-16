@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/domain/image_favorite.dart';
 import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
+import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
 import 'package:oho/ui/image_favorites/favorite_image.dart';
 import 'package:oho/ui/image_favorites/favorite_image_viewer.dart';
+import 'package:oho/ui/image_favorites/image_favorites_filter_dialog.dart';
 import 'package:oho/ui/image_favorites/image_favorites_view_model.dart';
 
 class ImageFavoritesPage extends ConsumerWidget {
@@ -64,40 +66,124 @@ class ImageFavoritesPage extends ConsumerWidget {
           },
           child: Scaffold(
             appBar: AppBar(
-              title: const Text('图片收藏'),
-              actions: [
-                IconButton(
-                  tooltip: model.masonry ? '切换为画廊' : '切换为瀑布流',
-                  icon: Icon(
-                    model.masonry ? Icons.grid_view : Icons.view_quilt_outlined,
-                  ),
-                  onPressed: model.busy
-                      ? null
-                      : () async {
-                          try {
-                            await model.toggleLayout();
-                          } catch (_) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(content: Text('未能保存布局设置')),
-                              );
-                            }
-                          }
-                        },
-                ),
-                IconButton(
-                  tooltip: model.selecting ? '取消选择' : '多选',
-                  icon: Icon(model.selecting ? Icons.close : Icons.checklist),
-                  onPressed: model.busy ? null : model.toggleSelecting,
-                ),
-              ],
+              leading: model.selecting
+                  ? IconButton(
+                      tooltip: '取消选择',
+                      onPressed: model.busy ? null : model.toggleSelecting,
+                      icon: const Icon(Icons.close),
+                    )
+                  : null,
+              title: Text(model.selecting ? '已选 $selectedCount 张' : '图片收藏'),
+              actions: model.selecting
+                  ? [
+                      IconButton(
+                        tooltip: '全选',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: model.busy || visible.isEmpty
+                            ? null
+                            : () => model.selectAll(visible),
+                        icon: const Icon(Icons.select_all),
+                      ),
+                      IconButton(
+                        tooltip: '全不选',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: model.busy ? null : model.clearSelection,
+                        icon: const Icon(Icons.deselect),
+                      ),
+                      IconButton(
+                        tooltip: '反选',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: model.busy || visible.isEmpty
+                            ? null
+                            : () => model.invertSelection(visible),
+                        icon: const Icon(Icons.flip_to_back),
+                      ),
+                      PopupMenuButton<String>(
+                        tooltip: '操作',
+                        enabled: !model.busy && selectedCount > 0,
+                        icon: const Icon(Icons.more_vert),
+                        onSelected: (action) => _batch(
+                          context,
+                          model,
+                          visible,
+                          remove: action == 'remove',
+                        ),
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'download', child: Text('下载图片')),
+                          PopupMenuItem(
+                            value: 'remove',
+                            child: DestructiveMenuLabel('取消收藏'),
+                          ),
+                        ],
+                      ),
+                    ]
+                  : [
+                      IconButton(
+                        tooltip: '筛选',
+                        icon: Icon(
+                          model.sourceId != null || model.comicKey != null
+                              ? Icons.filter_alt
+                              : Icons.filter_alt_outlined,
+                        ),
+                        onPressed: model.selecting || model.busy
+                            ? null
+                            : () async {
+                                final registry = ref.read(
+                                  sourceRegistryProvider,
+                                );
+                                final filter =
+                                    await showImageFavoritesFilterDialog(
+                                      context,
+                                      items: items,
+                                      sourceNames: {
+                                        for (final item in items)
+                                          item.comic.sourceId:
+                                              registry
+                                                  ?.records[item.comic.sourceId]
+                                                  ?.manifest
+                                                  .name ??
+                                              item.comic.sourceId,
+                                      },
+                                      initial: (
+                                        sourceId: model.sourceId,
+                                        comicKey: model.comicKey,
+                                      ),
+                                    );
+                                if (filter == null || !context.mounted) return;
+                                model.setSource(filter.sourceId, items);
+                                model.setComic(filter.comicKey);
+                              },
+                      ),
+                      IconButton(
+                        tooltip: model.masonry ? '切换为画廊' : '切换为瀑布流',
+                        icon: Icon(
+                          model.masonry
+                              ? Icons.grid_view
+                              : Icons.view_quilt_outlined,
+                        ),
+                        onPressed: model.busy
+                            ? null
+                            : () async {
+                                try {
+                                  await model.toggleLayout();
+                                } catch (_) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(content: Text('未能保存布局设置')),
+                                    );
+                                  }
+                                }
+                              },
+                      ),
+                      IconButton(
+                        tooltip: '多选',
+                        icon: const Icon(Icons.checklist),
+                        onPressed: model.busy ? null : model.toggleSelecting,
+                      ),
+                    ],
             ),
             body: Column(
               children: [
-                if (items.isNotEmpty ||
-                    model.sourceId != null ||
-                    model.comicKey != null)
-                  _Filters(items: items, model: model),
                 if (model.busy) ...[
                   LinearProgressIndicator(
                     value: model.total == 0
@@ -124,128 +210,9 @@ class ImageFavoritesPage extends ConsumerWidget {
                 ),
               ],
             ),
-            bottomNavigationBar: !model.selecting
-                ? null
-                : SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Wrap(
-                        alignment: WrapAlignment.spaceAround,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        spacing: 8,
-                        children: [
-                          Text('已选 $selectedCount 张'),
-                          TextButton(
-                            onPressed: model.busy || visible.isEmpty
-                                ? null
-                                : () => model.selectAll(visible),
-                            child: Text(
-                              visible.isNotEmpty &&
-                                      selectedCount == visible.length
-                                  ? '取消全选'
-                                  : '全选',
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: '下载所选图片',
-                            icon: const Icon(Icons.download_outlined),
-                            onPressed: model.busy || selectedCount == 0
-                                ? null
-                                : () => _batch(
-                                    context,
-                                    model,
-                                    visible,
-                                    remove: false,
-                                  ),
-                          ),
-                          IconButton(
-                            tooltip: '取消收藏所选图片',
-                            icon: const Icon(Icons.favorite_border),
-                            onPressed: model.busy || selectedCount == 0
-                                ? null
-                                : () => _batch(
-                                    context,
-                                    model,
-                                    visible,
-                                    remove: true,
-                                  ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
           ),
         );
       },
-    );
-  }
-}
-
-class _Filters extends ConsumerWidget {
-  const _Filters({required this.items, required this.model});
-  final List<ImageFavorite> items;
-  final ImageFavoritesViewModel model;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final registry = ref.watch(sourceRegistryProvider);
-    final sources = items.map((v) => v.comic.sourceId).toSet().toList()..sort();
-    final comics = {
-      for (final item in items)
-        if (model.sourceId == null || item.comic.sourceId == model.sourceId)
-          item.comic.identity.key: item.comic,
-    };
-    final enabled = !model.selecting && !model.busy;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: DropdownButton<String>(
-              isExpanded: true,
-              hint: const Text('全部来源'),
-              value: sources.contains(model.sourceId) ? model.sourceId : null,
-              items: [
-                const DropdownMenuItem(value: '', child: Text('全部来源')),
-                for (final id in sources)
-                  DropdownMenuItem(
-                    value: id,
-                    child: Text(
-                      registry?.records[id]?.manifest.name ?? id,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: !enabled
-                  ? null
-                  : (value) =>
-                        model.setSource(value == '' ? null : value, items),
-            ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: DropdownButton<String>(
-              isExpanded: true,
-              hint: const Text('全部作品'),
-              value: comics.containsKey(model.comicKey) ? model.comicKey : null,
-              items: [
-                const DropdownMenuItem(value: '', child: Text('全部作品')),
-                for (final entry in comics.entries)
-                  DropdownMenuItem(
-                    value: entry.key,
-                    child: Text(
-                      entry.value.title,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: !enabled
-                  ? null
-                  : (value) => model.setComic(value == '' ? null : value),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -278,11 +245,15 @@ class _ImageGrid extends StatelessWidget {
           child: Stack(
             children: [
               if (model.masonry)
-                FavoriteImage(value: value)
+                FavoriteImage(value: value, thumbnail: true)
               else
                 AspectRatio(
-                  aspectRatio: 1,
-                  child: FavoriteImage(value: value, fit: BoxFit.cover),
+                  aspectRatio: 3 / 4,
+                  child: FavoriteImage(
+                    value: value,
+                    fit: BoxFit.cover,
+                    thumbnail: true,
+                  ),
                 ),
               if (model.selecting)
                 Positioned(
@@ -321,8 +292,9 @@ class _ImageGrid extends StatelessWidget {
     return GridView.builder(
       key: const PageStorageKey('favorite-gallery'),
       padding: const EdgeInsets.all(16),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 240,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        childAspectRatio: 3 / 4,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
       ),
