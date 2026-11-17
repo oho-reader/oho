@@ -55,6 +55,12 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
   late final ReaderViewModel _viewModel;
   List<int> _visiblePages = [];
   bool _imageBusy = false;
+  Map<String, Object?> get _diagnostic => {
+    'sourceId': widget.comic?.sourceId,
+    'comicId': widget.comic?.id,
+    'comicTitle': widget.comic?.title,
+    'chapterId': widget.chapterId,
+  };
 
   Future<void> _imageActions() async {
     if (_imageBusy || widget.switchingChapter) return;
@@ -170,6 +176,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     super.initState();
     _viewModel = ReaderViewModel(
       log: ref.read(appLogProvider),
+      diagnostic: _diagnostic,
       chapter: widget.chapter,
       initialPosition: widget.initialPosition,
       onPositionChanged: widget.onPositionChanged,
@@ -190,7 +197,18 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
       try {
         await following?.opened(comic.identity, chapterId);
       } catch (error, stack) {
-        log.failure('following', 'Mark chapter opened failed', error, stack);
+        log.failure(
+          'following',
+          'Mark chapter opened failed',
+          error,
+          stack,
+          sourceId: comic.sourceId,
+          fields: {
+            'comicId': comic.id,
+            'comicTitle': comic.title,
+            'chapterId': chapterId,
+          },
+        );
         if (mounted) {
           ScaffoldMessenger.of(context)
               .showSnackBar(SnackBar(content: Text('无法保存追更阅读状态：$error')));
@@ -218,6 +236,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
       _recordOpened();
     }
     _viewModel.update(
+      diagnostic: _diagnostic,
       chapter: widget.chapter,
       initialPosition: widget.initialPosition,
       onPositionChanged: widget.onPositionChanged,

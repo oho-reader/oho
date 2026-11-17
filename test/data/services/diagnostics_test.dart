@@ -13,7 +13,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/repositories/diagnostics_format.dart';
 import 'package:oho/data/repositories/diagnostics_repository.dart';
 import 'package:oho/data/services/logging/log.dart';
-import 'package:oho/data/services/logging/redaction.dart';
 import 'package:oho/domain/diagnostics.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/ui/settings/diagnostics_view_model.dart';
@@ -77,7 +76,7 @@ void main() {
       expect(entries, hasLength(1));
       expect(entries.single.evidence, hasLength(4));
       expect(entries.single.text, contains('TimeoutException'));
-      expect(entries.single.text, isNot(contains('query=private')));
+      expect(entries.single.text, contains('query=private'));
     }, _RealHttpOverrides()),
   );
 
@@ -156,6 +155,7 @@ void main() {
       expect(entry.text, contains('SourceException'));
       expect(entry.text, contains('causeOperation: $request'));
       expect(entry.text, isNot(contains('token=secret')));
+      expect(entry.text, contains('REDACTED'));
     },
   );
 
@@ -252,7 +252,7 @@ void main() {
     },
   );
 
-  test('cancellation is not recorded as a user-visible failure', () async {
+  test('cancellation is retained with a non-failure outcome', () async {
     final log = logger();
     log.failure(
       'reader',
@@ -260,58 +260,67 @@ void main() {
       const SourceException('cancelled', 'Closed'),
       StackTrace.current,
     );
-    expect((await DiagnosticsRepository(log).read()).entries, isEmpty);
-  });
-
-  test('redaction removes all query values, credentials and token paths', () {
-    final url = LogRedaction.url(
-      'https://user:pass@example.org/token/pathsecret/chapter?q=private&api_key=secret#fragment',
-    );
-    expect(url, contains('example.org'));
-    for (final secret in [
-      'user',
-      'pass',
-      'pathsecret',
-      'private',
-      '=secret',
-      'fragment',
-    ]) {
-      expect(url, isNot(contains(secret)));
-    }
-    expect(
-      LogRedaction.text(
-        'Authorization: Bearer credential\nCookie: session=abc',
-      ),
-      isNot(contains('credential')),
-    );
+    final entry = (await DiagnosticsRepository(log).read()).entries.single;
+    expect(entry.level, LogLevel.info);
+    expect(entry.event, 'operation_cancelled');
   });
 
   test(
-    'legacy records are redacted again and malformed records are isolated',
-    () {
-      final entries = decodeDiagnostics((
-        debug: false,
-        lines: [
-          '{interrupted',
-          jsonEncode({
-            'id': 'old-1',
-            'session': 'old',
-            'time': DateTime.now().toUtc().toIso8601String(),
-            'level': 'warning',
-            'scope': 'http',
-            'event': 'request_finished',
-            'fields': {
-              'url': 'https://example.org/path?q=privateSearch',
-              'status': 500,
-            },
-          }),
-        ],
-      ));
-      expect(entries, hasLength(1));
-      expect(entries.single.text, isNot(contains('privateSearch')));
-      expect(entries.single.text, contains('/path'));
+    'local evidence preserves browsing details but removes credentials',
+    () async {
+      final log = logger();
+      log.record(
+        LogLevel.info,
+        'http',
+        'request_started',
+        fields: {
+          'url': 'https://user:pass@example.org/token/pathsecret/chapter?q=private&api_key=secret#fragment',
+          'headers': 'Authorization: Bearer credential\nCookie: session=abc',
+        },
+      );
+      final text = (await log.snapshot()).lines.join();
+      for (final value in [
+        'user:pass',
+        'pathsecret',
+        'api_key=secret',
+        'credential',
+        'session=abc',
+      ]) {
+        expect(text, isNot(contains(value)));
+      }
+      expect(text, contains('q=private'));
+      expect(text, contains('fragment'));
     },
   );
+
+  test('legacy records retain available evidence and malformed records are isolated', () {
+    final entries = decodeDiagnostics((
+      debug: false,
+      lines: [
+        '{interrupted',
+        jsonEncode({
+          'id': 'old-1',
+          'session': 'old',
+          'time': DateTime.now().toUtc().toIso8601String(),
+          'level': 'warning',
+          'scope': 'http',
+          'event': 'request_finished',
+          'fields': {
+            'url': 'https://example.org/path?q=privateSearch',
+            'status': 500,
+          },
+        }),
+      ],
+    ));
+    expect(entries, hasLength(2));
+    final http = entries.firstWhere((e) => e.scope == 'http');
+    expect(http.text, contains('privateSearch'));
+    expect(http.text, contains('/path'));
+    expect(
+      entries.firstWhere((e) => e.scope == 'logging').rawText,
+      contains('{interrupted'),
+    );
+  });
 
   test(
     'multi-byte oversized evidence is truncated, not silently discarded',
@@ -321,7 +330,7 @@ void main() {
         LogLevel.error,
         'source',
         'call_failed',
-        message: '字' * 12000,
+        message: '字' * (1024 * 1024),
         error: Exception('字' * 12000),
         stack: StackTrace.fromString('字' * 15000),
         fields: {'url': 'https://example.org/${'字' * 12000}'},
@@ -330,7 +339,7 @@ void main() {
       expect(snapshot.lines, hasLength(1));
       expect(
         utf8.encode(snapshot.lines.single).length,
-        lessThanOrEqualTo(64 * 1024),
+        lessThanOrEqualTo(16 * 1024 * 1024),
       );
       expect(snapshot.lines.single, contains('truncated'));
     },
@@ -364,7 +373,7 @@ void main() {
     final log = logger();
     await log.start(directory: directory);
     expect(await old.exists(), isFalse);
-    for (var i = 0; i < 6; i++) {
+    for (var i = 0; i < AppLog.maxFiles + 1; i++) {
       await File(
         '${directory.path}/oho-${DateTime.now().millisecondsSinceEpoch + i}-aaaa-$i.jsonl',
       ).writeAsString('fixture');
@@ -414,7 +423,7 @@ void main() {
   );
 
   test(
-    'exports preserve complete context, filters, privacy and clear epoch',
+    'exports preserve complete context, filters, raw events and clear epoch',
     () async {
       final directory = await Directory.systemTemp.createTemp(
         'oho-export-test-',
@@ -430,21 +439,61 @@ void main() {
       final log = logger();
       final repository = DiagnosticsRepository(log);
       log.record(LogLevel.info, 'app', 'initialized');
-      log.failure(
-        'reader',
-        'Read chapter failed',
-        StateError('https://example.org/comic?q=private'),
-        StackTrace.current,
+      final shared = log.newOperation();
+      log.record(
+        LogLevel.info,
+        'http',
+        'request_finished',
+        operation: shared,
+        fields: {
+          'url': 'https://example.org/shared-evidence',
+          'status': 200,
+          'responseBody': 'original shared response',
+        },
+      );
+      final failure = StateError('https://example.org/comic?q=private');
+      log.failure('reader', 'Read chapter failed', failure, StackTrace.current);
+      log.record(
+        LogLevel.info,
+        'source',
+        'script_message',
+        operation: log.operationFor(failure),
+        message: 'Reusing shared data',
+        fields: {'relatedOperation': shared, 'relatedSession': log.sessionId},
+      );
+      log.record(
+        LogLevel.warning,
+        'logging',
+        'records_dropped',
+        fields: {'dropped': 3},
       );
       final file = await repository.export(
-        filter: LogFilter(levels: {LogLevel.warning, LogLevel.error}),
+        filter: LogFilter(
+          levels: {LogLevel.warning, LogLevel.error},
+          scopes: {'reader'},
+        ),
       );
       final text = await file.readAsString();
-      expect(text, contains('Operations: 1'));
+      expect(text, contains('Diagnostic entries: 1'));
       expect(text, contains('Read chapter failed'));
-      expect(text, contains('Evidence (1 events'));
-      expect(text, contains('Privacy:'));
-      expect(text, isNot(contains('q=private')));
+      expect(text, contains('Raw events (JSONL)'));
+      expect(text, isNot(contains('Privacy:')));
+      expect(text, contains('q=private'));
+      expect(text, contains('original shared response'));
+      expect(text, contains('Completeness notices'));
+      final rawEvents = text
+          .split('Raw events (JSONL)\n')
+          .last
+          .trim()
+          .split('\n')
+          .map((line) => jsonDecode(line) as Map)
+          .toList();
+      expect(rawEvents.where((e) => e['scope'] == 'http'), hasLength(1));
+      expect(
+        rawEvents.where((e) => e['event'] == 'records_dropped'),
+        hasLength(1),
+      );
+      expect(rawEvents.any((e) => e['event'] == 'initialized'), isFalse);
       final snapshot = await log.snapshot();
       await repository.clear();
       expect((await repository.read()).entries, isEmpty);

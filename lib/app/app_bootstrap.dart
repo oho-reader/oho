@@ -60,9 +60,11 @@ class _AppBootstrapState extends State<AppBootstrap>
     });
   }
 
-  Future<AppDependencies> _initialize() async {
+  Future<AppDependencies> _initialize() =>
+      widget.log.run('app', 'initialize', _performInitialize);
+
+  Future<AppDependencies> _performInitialize() async {
     try {
-      widget.log.record(LogLevel.info, 'app', 'initializing');
       // Diagnostics may include private data. A failed startup must not expose
       // log export when the device-local lock is enabled or cannot be read.
       _canExportLogs = false;
@@ -73,7 +75,6 @@ class _AppBootstrapState extends State<AppBootstrap>
         await dependencies.close();
         throw StateError('应用已关闭');
       }
-      widget.log.record(LogLevel.info, 'app', 'initialized');
       return _dependencies = dependencies;
     } catch (error, stack) {
       widget.log.record(

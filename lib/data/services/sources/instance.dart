@@ -8,6 +8,7 @@ import 'package:oho/data/services/sources/contract/settings.dart';
 import 'package:oho/data/services/sources/host.dart';
 import 'package:oho/data/services/sources/host_storage.dart';
 import 'package:oho/data/services/sources/secrets.dart';
+import 'package:oho/data/services/sources/source_diagnostics.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_display.dart';
 import 'package:oho/domain/source_constraints.dart';
@@ -44,8 +45,6 @@ class SourceInstance {
     var ready = false;
     final sourceReference = log?.reference(id);
     final activeOperations = <String>{};
-    var logWindow = DateTime.now();
-    var sourceLogs = 0;
     final host = SourceHost(
       log: log,
       sourceReference: sourceReference,
@@ -56,26 +55,9 @@ class SourceInstance {
           ? null
           : (_, args, cancelled) => interact(id, args, cancelled),
       composeImage: composeImage,
-      onLog: (message) {
-        if (DateTime.now().difference(logWindow) >=
-            const Duration(minutes: 1)) {
-          logWindow = DateTime.now();
-          sourceLogs = 0;
-        }
-        sourceLogs++;
-        if (sourceLogs > 101) return;
-        log?.record(
-          sourceLogs == 101 ? LogLevel.warning : LogLevel.info,
-          'source',
-          sourceLogs == 101 ? 'script_log_rate_limited' : 'script_message',
-          reference: sourceReference,
-          sourceId: id,
-          sourceName: manifest.name,
-          message: sourceLogs == 101 ? '源日志超过每分钟 100 条，后续输出已限流' : message,
-        );
-      },
       read: storage.read,
       write: storage.write,
+      isSecretSetting: (key) => storage.declarations[key]?['secret'] == true,
     );
     SourceRuntime? runtime;
     try {
@@ -83,9 +65,11 @@ class SourceInstance {
         if (!ready) {
           throw const SourceException('notReady', 'Source is not active');
         }
-        // ReceivePort callbacks do not inherit the invoking call's Zone.
-        // Attribute only when unambiguous; never guess under concurrency.
-        if (log != null && activeOperations.length == 1) {
+        // Updated runtimes restore the explicitly supplied source-call context.
+        // Keep single-call attribution only for older sources without context.
+        if (log != null &&
+            log.currentOperation == null &&
+            activeOperations.length == 1) {
           return log.inOperation(
             activeOperations.single,
             () => host.call(method, args),
@@ -177,6 +161,27 @@ class SourceInstance {
     return mode == 'cursor' ? {'cursor': cursor} : {'page': page};
   }
 
+  Map<String, Object?> diagnosticSettings(Map<String, Object?> values) => {
+    for (final entry in values.entries)
+      entry.key: _storage.declarations[entry.key]?['secret'] == true
+          ? log?.secret(entry.value) ?? '[REDACTED]'
+          : entry.value,
+  };
+
+  Map<String, Object?> _diagnosticArguments(
+    String method,
+    Map<String, Object?> args,
+  ) {
+    if (method == 'onAction' && args['values'] is Map) {
+      // Login forms may use arbitrary field names. Never inherit their values.
+      log?.secret(args['values']);
+    }
+    if (method == 'onSettingChanged' && args['key'] is String) {
+      diagnosticSettings({args['key']! as String: args['value']});
+    }
+    return SourceDiagnostics.arguments(method, args);
+  }
+
   bool supports(String method) =>
       (_runtime.description['methods'] as List).contains(method);
 
@@ -189,58 +194,83 @@ class SourceInstance {
     final operation = logger.newOperation();
     final parent = logger.currentOperation;
     final watch = Stopwatch()..start();
+    final page = args['page'] is int
+        ? args['page']
+        : args['pageIndex'] is int
+        ? (args['pageIndex'] as int) + 1
+        : null;
+    final diagnosticArguments = _diagnosticArguments(method, args);
     _activeOperations.add(operation);
-    return logger.inOperation(operation, () async {
-      logger.record(
-        LogLevel.info,
-        'source',
-        'call_started',
-        sourceId: manifest.id,
-        sourceName: manifest.name,
-        reference: _sourceReference,
-        parent: parent,
-        fields: {'method': method, 'page': args['page']},
-      );
-      try {
-        final result = await _invoke(method, args);
+    return logger.withContext(
+      {
+        'sourceVersion': manifest.version,
+        if (diagnosticArguments.isNotEmpty) 'arguments': diagnosticArguments,
+        if (logger.context['credentialFlow'] == true ||
+            method == 'onAction' ||
+            method == 'onSettingChanged' &&
+                _storage.declarations[args['key']]?['secret'] == true)
+          'credentialFlow': true,
+        for (final key in ['comicId', 'chapterId', 'pageIndex', 'query', 'url'])
+          if (diagnosticArguments[key] != null) key: diagnosticArguments[key],
+      },
+      () => logger.inOperation(operation, () async {
         logger.record(
           LogLevel.info,
           'source',
-          'call_completed',
+          'call_started',
           sourceId: manifest.id,
           sourceName: manifest.name,
           reference: _sourceReference,
-          fields: {
-            'method': method,
-            'durationMs': watch.elapsedMilliseconds,
-            'page': args['page'],
-          },
+          parent: parent,
+          fields: {'method': method, 'page': page},
         );
-        return result;
-      } catch (error, stack) {
-        final cancelled =
-            error is SourceException &&
-            {'cancelled', 'runtimeClosed'}.contains(error.code);
-        logger.record(
-          cancelled ? LogLevel.info : LogLevel.warning,
-          'source',
-          cancelled ? 'call_cancelled' : 'call_failed',
-          sourceId: manifest.id,
-          sourceName: manifest.name,
-          reference: _sourceReference,
-          fields: {
-            'method': method,
-            'durationMs': watch.elapsedMilliseconds,
-            'page': args['page'],
-          },
-          error: cancelled ? null : error,
-          stack: cancelled ? null : stack,
-        );
-        rethrow;
-      } finally {
-        _activeOperations.remove(operation);
-      }
-    });
+        try {
+          final result = await _invoke(method, args);
+          logger.record(
+            LogLevel.info,
+            'source',
+            'call_completed',
+            sourceId: manifest.id,
+            sourceName: manifest.name,
+            reference: _sourceReference,
+            fields: {
+              'method': method,
+              'durationMs': watch.elapsedMilliseconds,
+              'page': page,
+              if (method == 'getComic' && result is Map)
+                'comicTitle': result['title'],
+              if ((method == 'getChapter' || method == 'getGallery') &&
+                  result is Map)
+                'chapterTitle': result['title'],
+              ...SourceDiagnostics.result(method, result),
+            },
+          );
+          return result;
+        } catch (error, stack) {
+          final cancelled =
+              error is SourceException &&
+              {'cancelled', 'runtimeClosed'}.contains(error.code);
+          logger.record(
+            cancelled ? LogLevel.info : LogLevel.warning,
+            'source',
+            cancelled ? 'call_cancelled' : 'call_failed',
+            sourceId: manifest.id,
+            sourceName: manifest.name,
+            reference: _sourceReference,
+            fields: {
+              'method': method,
+              'durationMs': watch.elapsedMilliseconds,
+              'page': page,
+            },
+            error: error,
+            stack: stack,
+          );
+          rethrow;
+        } finally {
+          _activeOperations.remove(operation);
+        }
+      }),
+    );
   }
 
   Future<Object?> _invoke(String method, Map<String, Object?> args) async {
@@ -263,9 +293,13 @@ class SourceInstance {
     if (!sourceMethods.contains(method) || !supports(method)) {
       throw SourceException('unsupported', 'Source does not implement $method');
     }
+    Object? returned;
+    var received = false;
     try {
       validateSourceListRequest(method, args, pagination: pagination(method));
       final value = await _runtime.invoke(method, args);
+      returned = value;
+      received = true;
       validateSourceResult(
         method,
         value,
@@ -347,7 +381,23 @@ class SourceInstance {
         return summary(data);
       }
       return value;
-    } on SourceException catch (error) {
+    } on SourceException catch (error, stack) {
+      if (received) {
+        log?.record(
+          LogLevel.warning,
+          'source',
+          'result_validation_failed',
+          sourceId: manifest.id,
+          sourceName: manifest.name,
+          fields: {
+            'method': method,
+            'resultStructure': SourceDiagnostics.structure(returned),
+            ...SourceDiagnostics.result(method, returned),
+          },
+          error: error,
+          stack: stack,
+        );
+      }
       if ({'runtimeClosed', 'timeout'}.contains(error.code)) await close();
       rethrow;
     }

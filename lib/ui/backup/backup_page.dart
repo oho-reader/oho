@@ -134,7 +134,15 @@ class _BackupContentState extends ConsumerState<BackupContent> {
     );
   }
 
-  Future<void> _export(BackupKind kind, {bool selected = false}) async {
+  Future<void> _export(BackupKind kind, {bool selected = false}) {
+    final log = ref.read(appLogProvider);
+    return log.inOperation(
+      log.newOperation(),
+      () => _performExport(kind, selected: selected),
+    );
+  }
+
+  Future<void> _performExport(BackupKind kind, {bool selected = false}) async {
     setState(() => _selecting = true);
     try {
       final password = kind == BackupKind.app
@@ -163,6 +171,14 @@ class _BackupContentState extends ConsumerState<BackupContent> {
             : 'application/zip',
         dialogTitle: '保存备份',
       );
+      ref
+          .read(appLogProvider)
+          .record(
+            LogLevel.info,
+            'backup',
+            saved == null ? 'export_cancelled' : 'export_completed',
+            fields: {'kind': kind.name, 'path': saved, 'bytes': bytes.length},
+          );
       if (saved != null) _message('备份已导出');
     } catch (error, stack) {
       ref
@@ -171,6 +187,7 @@ class _BackupContentState extends ConsumerState<BackupContent> {
             LogLevel.error,
             'backup',
             'export_failed',
+            fields: {'kind': kind.name, 'selected': selected},
             error: error,
             stack: stack,
           );
@@ -180,21 +197,31 @@ class _BackupContentState extends ConsumerState<BackupContent> {
     }
   }
 
-  Future<void> _import(BackupKind kind) async {
+  Future<void> _import(BackupKind kind) {
     final log = ref.read(appLogProvider);
+    return log.inOperation(log.newOperation(), () => _performImport(kind));
+  }
+
+  Future<void> _performImport(BackupKind kind) async {
+    final log = ref.read(appLogProvider);
+    String? inputName;
     setState(() => _selecting = true);
     try {
       // System MIME filters do not recognize Oho's custom extensions.
       // Validate the archive contents and backup kind after selection instead.
       final file = await FilePicker.pickFile();
       if (file == null || !mounted) return;
-      final backup = await ref
-          .read(backupViewModelProvider.notifier)
-          .inspect(
-            file.readAsByteStream(),
-            kind,
-            requestPassword: () => _password(),
-          );
+      inputName = file.name;
+      final backup = await log.withContext(
+        {'path': file.name},
+        () => ref
+            .read(backupViewModelProvider.notifier)
+            .inspect(
+              file.readAsByteStream(),
+              kind,
+              requestPassword: () => _password(),
+            ),
+      );
       if (!mounted) return;
       final replace = await showDialog<bool>(
         context: context,
@@ -235,9 +262,12 @@ class _BackupContentState extends ConsumerState<BackupContent> {
         return;
       }
       if (!mounted) return;
-      final warning = await ref
-          .read(backupViewModelProvider.notifier)
-          .restore(backup, replace: replace);
+      final warning = await log.withContext(
+        {'path': file.name},
+        () => ref
+            .read(backupViewModelProvider.notifier)
+            .restore(backup, replace: replace),
+      );
       if (warning != null) {
         log.record(
           LogLevel.warning,
@@ -254,6 +284,7 @@ class _BackupContentState extends ConsumerState<BackupContent> {
         LogLevel.error,
         'backup',
         'import_failed',
+        fields: {'kind': kind.name, 'path': inputName},
         error: error,
         stack: stack,
       );

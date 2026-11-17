@@ -6,7 +6,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:oho/data/services/images/decoder.dart';
 import 'package:oho/data/services/logging/log.dart';
-import 'package:oho/domain/source.dart';
 import 'package:oho/domain/chapter.dart';
 
 /// Decoded pages belong to the reading session, never to viewport widgets.
@@ -18,6 +17,7 @@ class ChapterImageCache extends ChangeNotifier {
     int ahead = 3,
     PageDecoder? decode,
     this.log,
+    this.diagnostic = const {},
   }) : _ahead = _checkAhead(ahead),
        _decode = decode ?? _decodeImage,
        _pages = List.generate(chapter.pageCount, (_) => PageSlot());
@@ -25,6 +25,7 @@ class ChapterImageCache extends ChangeNotifier {
   static const _parallelLoads = 2;
   final ChapterContent chapter;
   final AppLog? log;
+  final Map<String, Object?> diagnostic;
   final PageDecoder _decode;
   final List<PageSlot> _pages;
   final _queue = ListQueue<int>();
@@ -111,7 +112,8 @@ class ChapterImageCache extends ChangeNotifier {
 
   Future<void> _load(int index) async {
     final slot = _pages[index];
-    try {
+    Future<void> read() async {
+      slot._operation = log?.currentOperation;
       final bytes = await chapter.readPage(index);
       if (_disposed) return;
       final image = await _decode(bytes);
@@ -120,21 +122,32 @@ class ChapterImageCache extends ChangeNotifier {
         return;
       }
       slot._image = image;
-    } catch (error, stack) {
+    }
+
+    try {
+      final logger = log;
+      if (logger == null) {
+        await read();
+      } else {
+        await logger.run(
+          'reading',
+          'page_load',
+          read,
+          sourceId: diagnostic['sourceId'] as String?,
+          fields: {
+            ...diagnostic,
+            'chapterTitle': chapter.title,
+            'page': index + 1,
+            'retryOf': slot._operation,
+          },
+          resultFields: (_) => {
+            'state': _disposed ? 'superseded' : 'completed',
+          },
+        );
+      }
+    } catch (error) {
       if (!_disposed) {
         slot._error = error;
-        if (!(error is SourceException &&
-            {'cancelled', 'runtimeClosed'}.contains(error.code))) {
-          log?.record(
-            LogLevel.warning,
-            'reading',
-            'page_load_failed',
-            title: 'Load reading page ${index + 1} failed',
-            fields: {'page': index + 1},
-            error: error,
-            stack: stack,
-          );
-        }
       }
     } finally {
       _active--;
@@ -175,6 +188,7 @@ class ChapterImageCache extends ChangeNotifier {
 
 /// Page-local notifications avoid rebuilding the chapter when a neighbor loads.
 class PageSlot extends ChangeNotifier {
+  String? _operation;
   ui.Image? _image;
   Object? _error;
   Completer<void>? _task;

@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/diagnostics_format.dart';
-import 'package:oho/data/services/logging/redaction.dart';
 import 'package:oho/domain/diagnostics.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -42,9 +41,10 @@ class DiagnosticsRepository {
       return _cached!;
     }
     final snapshot = await log.snapshot();
-    final entries = await compute(decodeDiagnostics, (
+    final entries = await compute(_decodeSnapshot, (
       lines: snapshot.lines,
       debug: log.debugBuild,
+      session: log.sessionId,
     ));
     final result = (
       epoch: snapshot.epoch,
@@ -75,6 +75,12 @@ class DiagnosticsRepository {
     final entries = history.entries
         .where((entry) => filter == null || filter.matches(entry))
         .toList();
+    final sessions = entries.map((e) => e.session).toSet();
+    final sourceIds = entries
+        .expand((e) => [e, ...e.allEvidence])
+        .map((e) => e.sourceId)
+        .nonNulls
+        .toSet();
     String version;
     try {
       final info = await PackageInfo.fromPlatform();
@@ -99,20 +105,49 @@ class DiagnosticsRepository {
         'Categories: ${filter.scopes.join(', ')}',
         'Sources: ${filter.sources.join(', ')}',
         'Keyword: ${filter.query}',
+        'Include background events: ${filter.includeContext}',
       ],
-      'Operations: ${entries.length}',
-      'Order: newest first; evidence within each operation: oldest first',
-      'Local history: up to 7 days / approximately 10 MiB. Older history may have been removed.',
-      'Privacy: redacted logs may still contain source names and URL paths.',
+      'Diagnostic entries: ${entries.length}',
+      'Local history: up to 7 days / 200 MiB. Older history may have been removed.',
+      'HTTP: selected headers, business parameters, response structure/counts and targeted error evidence; no full payload dumps.',
+      'Authentication payloads: omitted. Invalid JSON: bounded syntax excerpts with scalar values masked. HTML: title and login/challenge indicators.',
+      'Source arguments: explicit business fields only. Source messages: up to 1 MiB; larger messages retain both ends with byte ranges.',
+      'Stacks: retained within the 16 MiB record limit. Binary payloads: type, size and URL only.',
+      'Completeness: inspect logging events, truncation markers and unfinished operations.',
     ];
     final text = await compute(_formatExport, (
-      metadata: metadata.map((line) => LogRedaction.text(line)).toList(),
+      metadata: metadata,
       entries: entries,
+      environment: history.entries
+          .expand((e) => e.allEvidence)
+          .where(
+            (e) =>
+                (sessions.contains(e.session) ||
+                    entries.isNotEmpty && e.event == 'record_unreadable') &&
+                (e.sourceId == null || sourceIds.contains(e.sourceId)) &&
+                (e.event == 'environment' ||
+                    e.event == 'configuration' ||
+                    e.scope == 'logging'),
+          )
+          .toList(),
     ));
     return log.saveExport(text, epoch: epoch);
   }
 }
 
-String _formatExport(({List<String> metadata, List<LogEntry> entries}) input) =>
+List<LogEntry> _decodeSnapshot(
+  ({List<String> lines, bool debug, String session}) input,
+) => decodeDiagnostics((
+  lines: input.lines,
+  debug: input.debug,
+), currentSession: input.session);
+
+String _formatExport(
+  ({List<String> metadata, List<LogEntry> entries, List<LogEntry> environment})
+  input,
+) =>
     '${input.metadata.join('\n')}\n\n'
-    '${input.entries.map((entry) => entry.text).join('\n\n${'-' * 72}\n\n')}\n';
+    '${input.entries.map((entry) => entry.overview).join('\n\n${'-' * 72}\n\n')}\n\n'
+    '${input.environment.any((e) => e.scope == 'logging') ? 'Completeness notices\n${input.environment.where((e) => e.scope == 'logging').map((e) => e.overview).join('\n\n')}\n\n' : ''}'
+    'Raw events (JSONL)\n'
+    '${{...input.environment.expand((e) => e.rawText.split('\n')), ...input.entries.expand((e) => e.rawText.split('\n'))}.where((line) => line.isNotEmpty).join('\n')}\n';

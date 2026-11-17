@@ -82,6 +82,45 @@ class ComicExportCoordinator {
     List<ComicExportItem> items,
     ImportCancellation cancellation, {
     void Function(int, int)? onProgress,
+  }) =>
+      log?.run(
+        'comic_export',
+        'export',
+        () => _export(items, cancellation, onProgress: onProgress),
+        fields: {
+          'items': [
+            for (final item in items)
+              {
+                'comicKey': item.key,
+                'comicTitle': item.title,
+                'chapterIds': item.chapterIds,
+              },
+          ],
+        },
+        isCancellation: (error) => error is ImportCancelled,
+        resultFields: (batch) => {
+          'state': cancellation.cancelled
+              ? 'cancelled'
+              : batch.results.any((r) => r.error != null)
+              ? 'partial'
+              : 'completed',
+          'results': [
+            for (final result in batch.results)
+              {
+                'comicKey': result.item.key,
+                'comicTitle': result.item.title,
+                'path': result.file?.path,
+                'error': result.error,
+              },
+          ],
+        },
+      ) ??
+      _export(items, cancellation, onProgress: onProgress);
+
+  Future<ComicExportBatch> _export(
+    List<ComicExportItem> items,
+    ImportCancellation cancellation, {
+    void Function(int, int)? onProgress,
   }) async {
     final workspace = await ComicExportWorkspace.create();
     try {
@@ -102,6 +141,52 @@ class ComicExportCoordinator {
 
   /// Borrows the selected destination; owns and always closes the export batch.
   Future<({int saved, List<String> failed})> exportTo(
+    List<ComicExportItem> items,
+    ExportFiles destination,
+    ImportCancellation cancellation, {
+    void Function(int, int)? onProgress,
+    void Function(String title)? onSaving,
+  }) =>
+      log?.run(
+        'comic_export',
+        'save',
+        () => _exportTo(
+          items,
+          destination,
+          cancellation,
+          onProgress: onProgress,
+          onSaving: onSaving,
+        ),
+        fields: {
+          'items': [
+            for (final item in items)
+              {
+                'comicKey': item.key,
+                'comicTitle': item.title,
+                'chapterIds': item.chapterIds,
+              },
+          ],
+        },
+        isCancellation: (error) => error is ImportCancelled,
+        resultFields: (result) => {
+          'state': cancellation.cancelled
+              ? 'cancelled'
+              : result.failed.isEmpty
+              ? 'completed'
+              : 'partial',
+          'saved': result.saved,
+          'failedTitles': result.failed,
+        },
+      ) ??
+      _exportTo(
+        items,
+        destination,
+        cancellation,
+        onProgress: onProgress,
+        onSaving: onSaving,
+      );
+
+  Future<({int saved, List<String> failed})> _exportTo(
     List<ComicExportItem> items,
     ExportFiles destination,
     ImportCancellation cancellation, {
@@ -129,6 +214,12 @@ class ComicExportCoordinator {
             'comic_export',
             'save_failed',
             message: result.item.title,
+            fields: {
+              'comicKey': result.item.key,
+              'comicTitle': result.item.title,
+              'chapterIds': result.item.chapterIds,
+              'path': file.path,
+            },
             error: error,
             stack: stack,
           );
@@ -245,6 +336,12 @@ class ComicExportCoordinator {
           'comic_export',
           'package_failed',
           message: item.title,
+          fields: {
+            'comicKey': item.key,
+            'comicTitle': item.title,
+            'chapterIds': item.chapterIds,
+            'path': output.path,
+          },
           error: error,
           stack: stack,
         );

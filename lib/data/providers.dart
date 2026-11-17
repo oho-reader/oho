@@ -67,8 +67,10 @@ final backupRepositoryProvider = Provider<BackupRepository>(
     BackupStore(ref.watch(databaseProvider)),
     ref.watch(preferencesStoreProvider),
     sources: ref.watch(sourceRepositoryProvider),
+    log: ref.watch(appLogProvider),
   ),
   dependencies: [
+    appLogProvider,
     databaseProvider,
     preferencesStoreProvider,
     sourceRepositoryProvider,
@@ -159,7 +161,7 @@ final commentFilterPreferencesProvider =
     });
 
 final preferencesStoreProvider = Provider<PreferencesStore>(
-  (ref) => PreferencesStore(),
+  (ref) => PreferencesStore.logged(ref.watch(appLogProvider)),
 );
 
 final tagTranslationProvider = Provider<TagTranslationRepository?>(
@@ -290,6 +292,7 @@ final downloadRepositoryProvider = Provider<DownloadRepository?>((ref) => null);
 /// The same comic interface is used by local lists, Explore and details.
 final comicRepositoryProvider = Provider<ComicRepository>(
   (ref) => ComicRepository(
+    log: ref.watch(appLogProvider),
     local: ref.watch(importedComicsRepositoryProvider),
     sources: ref.watch(sourceRepositoryProvider),
     downloads: ref.watch(downloadRepositoryProvider),
@@ -297,6 +300,7 @@ final comicRepositoryProvider = Provider<ComicRepository>(
     following: ref.watch(followingRepositoryProvider),
   ),
   dependencies: [
+    appLogProvider,
     followingRepositoryProvider,
     importedComicsRepositoryProvider,
     sourceRepositoryProvider,

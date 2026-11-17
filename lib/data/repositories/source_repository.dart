@@ -73,6 +73,33 @@ class SourceRepository implements Listenable {
   }
 
   final AppLog? log;
+  Future<T> _trace<T>(
+    String id,
+    String action,
+    Future<T> Function() work, {
+    Map<String, Object?> fields = const {},
+  }) =>
+      log?.run(
+        'source',
+        action,
+        work,
+        sourceId: id,
+        fields: fields,
+        resultFields: (_) {
+          if (!{'install', 'enable'}.contains(action)) return const {};
+          final state = installed
+              .where((entry) => entry.manifest.id == id)
+              .firstOrNull;
+          return {
+            'enabled': state?.enabled,
+            if (state?.error != null) ...{
+              'state': 'partial',
+              'loadError': state!.error,
+            },
+          };
+        },
+      ) ??
+      work();
   final _generations = <String, int>{};
   final SourceRuntimeFactory runtimeFactory;
   final SourceInteraction? interact;
@@ -175,7 +202,15 @@ class SourceRepository implements Listenable {
           'Installed manifest does not match script',
         );
       }
-      final plugin = await _create(manifest, script);
+      final plugin = await _trace(
+        record.id,
+        'load',
+        () => _create(manifest, script),
+        fields: {
+          'sourceVersion': manifest.version,
+          'path': _script(record.scriptName).path,
+        },
+      );
       await registry.retainDisplay(
         record.id,
         Map<String, Object?>.from(plugin.description['display'] as Map),
@@ -264,6 +299,21 @@ class SourceRepository implements Listenable {
   }
 
   Future<void> install(
+    SourceImport candidate, {
+    bool replace = false,
+    bool? enabled,
+  }) => _trace(
+    candidate.manifest.id,
+    'install',
+    () => _install(candidate, replace: replace, enabled: enabled),
+    fields: {
+      'sourceVersion': candidate.manifest.version,
+      'replace': replace,
+      'enabled': enabled,
+    },
+  );
+
+  Future<void> _install(
     SourceImport candidate, {
     bool replace = false,
     bool? enabled,
@@ -454,7 +504,14 @@ class SourceRepository implements Listenable {
     }
   }
 
-  Future<void> setEnabled(String id, bool enabled) => _serialize(() async {
+  Future<void> setEnabled(String id, bool enabled) => _trace(
+    id,
+    'enable',
+    () => _setEnabled(id, enabled),
+    fields: {'enabled': enabled},
+  );
+
+  Future<void> _setEnabled(String id, bool enabled) => _serialize(() async {
     final record = _records[id];
     if (record == null) {
       throw const SourceException('notFound', 'Source is not installed');
@@ -475,7 +532,9 @@ class SourceRepository implements Listenable {
     notifyListeners();
   });
 
-  Future<void> remove(String id) => _serialize(() async {
+  Future<void> remove(String id) => _trace(id, 'uninstall', () => _remove(id));
+
+  Future<void> _remove(String id) => _serialize(() async {
     final record = _records[id];
     if (record == null) return;
     _generations.update(id, (value) => value + 1, ifAbsent: () => 1);
@@ -499,7 +558,14 @@ class SourceRepository implements Listenable {
   Future<void> setSetting(String id, String key, Object? value) =>
       applySettings(id, {key: value});
 
-  Future<void> applySettings(String id, Map<String, Object?> values) =>
+  Future<void> applySettings(String id, Map<String, Object?> values) => _trace(
+    id,
+    'setting_save',
+    () => _applySettings(id, values),
+    fields: {'keys': values.keys.toList()},
+  );
+
+  Future<void> _applySettings(String id, Map<String, Object?> values) =>
       _serialize(() async {
         final record = _records[id];
         if (record == null) {
@@ -510,6 +576,13 @@ class SourceRepository implements Listenable {
         }
         final plugin = await _load(record);
         final settings = await _settings(plugin);
+        log?.record(
+          LogLevel.info,
+          'source',
+          'setting_values',
+          sourceId: id,
+          fields: {'values': plugin.diagnosticSettings(values)},
+        );
         if (values.isEmpty) return;
         final savedValues = await registry.saveDeclaredSettings(
           id,

@@ -215,6 +215,7 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                             levels: levels,
                             scopes: scopes,
                             sources: sources,
+                            includeContext: model.filter.includeContext,
                           ),
                         ),
                         child: const Text('应用'),
@@ -303,12 +304,24 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                       unawaited(_export(true));
                     case 'clear':
                       unawaited(_clear());
+                    case 'context':
+                      model.setFilter(
+                        includeContext: !model.filter.includeContext,
+                      );
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'all', child: Text('导出全部日志')),
-                  PopupMenuItem(value: 'filtered', child: Text('导出当前筛选结果')),
-                  PopupMenuItem(
+                itemBuilder: (_) => [
+                  CheckedPopupMenuItem(
+                    value: 'context',
+                    checked: model.filter.includeContext,
+                    child: const Text('Show background events'),
+                  ),
+                  const PopupMenuItem(value: 'all', child: Text('导出全部日志')),
+                  const PopupMenuItem(
+                    value: 'filtered',
+                    child: Text('导出当前筛选结果'),
+                  ),
+                  const PopupMenuItem(
                     value: 'clear',
                     child: DestructiveMenuLabel('清空全部日志'),
                   ),
@@ -368,6 +381,7 @@ class _LogTile extends StatefulWidget {
 
 class _LogTileState extends State<_LogTile> {
   bool _expanded = false;
+  bool _raw = false;
 
   @override
   Widget build(BuildContext context) {
@@ -405,17 +419,20 @@ class _LogTileState extends State<_LogTile> {
           Text(entry.heading, style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 4),
           if (_expanded)
-            SelectableText(
-              entry.text,
-              style: const TextStyle(fontFamily: 'monospace'),
-            )
+            SelectableText(entry.summary)
           else
-            Text(
-              entry.summary,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
+            Text(entry.summary, maxLines: 2, overflow: TextOverflow.ellipsis),
+          if (_expanded) ...[
+            const SizedBox(height: 8),
+            SelectableText(
+              _raw ? entry.rawText : entry.timeline,
               style: const TextStyle(fontFamily: 'monospace'),
             ),
+            TextButton(
+              onPressed: () => setState(() => _raw = !_raw),
+              child: Text(_raw ? 'Show timeline' : 'Show raw events'),
+            ),
+          ],
           Row(
             children: [
               TextButton(
@@ -427,7 +444,12 @@ class _LogTileState extends State<_LogTile> {
                 label: const Text('复制'),
                 onPressed: () async {
                   try {
-                    await Clipboard.setData(ClipboardData(text: entry.text));
+                    await Clipboard.setData(
+                      ClipboardData(
+                        text:
+                            '${entry.text}\n\nRaw events (JSONL)\n${entry.rawText}',
+                      ),
+                    );
                     if (context.mounted) _message(context, '日志已复制');
                   } catch (_) {
                     if (context.mounted) _message(context, '无法复制日志');
@@ -451,13 +473,6 @@ Future<void> _saveLogs(
   LogFilter? filter,
 }) async {
   try {
-    final confirmed = await showConfirmationDialog(
-      context,
-      title: 'Export diagnostic logs?',
-      message: 'Logs are redacted but may contain source names, URL paths and error details. Review before sharing.',
-      confirmLabel: 'Export',
-    );
-    if (confirmed != true) return;
     final file = await repository.export(filter: filter);
     final bytes = await file.readAsBytes();
     if (!context.mounted) return;

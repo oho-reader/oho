@@ -7,12 +7,14 @@ const sourceBootstrap = r'''
   let plugin;
   let loading = true;
   const diagnosticOrigins = new WeakMap();
+  const diagnosticCalls = new WeakMap();
+  const diagnosticIdentities = new WeakMap();
   class SourceError extends Error {
     constructor(code, message) { super(message); this.name = 'SourceError'; this.code = code; }
   }
-  async function host(method, args = {}) {
+  async function host(method, args = {}, context) {
     if (loading) throw new SourceError('notReady', 'Host calls are not allowed at module scope');
-    const response = await bridge(method, args);
+    const response = await bridge(method, args, context ? diagnosticCalls.get(context) : null);
     if (!response.ok) {
       const error = new SourceError(response.error.code, response.error.message);
       if (typeof response.error.diagnosticOperation === 'string') {
@@ -30,7 +32,7 @@ const sourceBootstrap = r'''
   Object.defineProperty(globalThis, 'oho', {value: Object.freeze({
     apiVersion: 1,
     Error: SourceError,
-    http: Object.freeze({request: request => host('http.request', request)}),
+    http: Object.freeze({request: (request, context) => host('http.request', request, context)}),
     html: Object.freeze({select: (html, selector) => host('html.select', {html, selector})}),
     settings: Object.freeze({get: key => host('settings.get', {key})}),
     storage: store('state'),
@@ -53,7 +55,17 @@ const sourceBootstrap = r'''
       info: bytes => host('image.info', {bytes}),
       compose: options => host('image.compose', options),
     }),
-    log: (message) => host('log', {message: String(message)}),
+    log: (message, context, fields = {}) => {
+      const {related, ...data} = fields;
+      if (related) {
+        const identity = diagnosticIdentities.get(related);
+        if (identity) {
+          data.relatedOperation = identity.operation;
+          data.relatedSession = identity.session;
+        } else data.relatedUnavailable = true;
+      }
+      return host('log', {message: String(message), fields: data}, context);
+    },
   }), writable: false, configurable: false});
   globalThis.defineSource = value => {
     if (plugin) throw new SourceError('invalidPlugin', 'Call defineSource exactly once');
@@ -93,10 +105,13 @@ const sourceBootstrap = r'''
     loading = false;
     return description;
   };
-  globalThis.__ohoInvoke = async (method, args) => {
+  globalThis.__ohoInvoke = async (method, args, invocation, diagnostic) => {
+    const context = Object.freeze({});
+    diagnosticCalls.set(context, invocation);
+    if (diagnostic) diagnosticIdentities.set(context, diagnostic);
     try {
       if (typeof plugin[method] !== 'function') throw new SourceError('unsupported', 'Unsupported method: ' + method);
-      const value = await plugin[method](args);
+      const value = await plugin[method](args, context);
       return {ok: true, value: value === undefined ? null : value};
     } catch (error) {
       return {ok: false, error: {

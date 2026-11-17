@@ -13,6 +13,7 @@ class ReaderViewModel extends ChangeNotifier {
     required bool preloadAll,
     required int ahead,
     AppLog? log,
+    Map<String, Object?> diagnostic = const {},
   }) => ReaderViewModel._(
     chapter,
     initialPosition,
@@ -20,6 +21,7 @@ class ReaderViewModel extends ChangeNotifier {
     preloadAll,
     ahead,
     log,
+    diagnostic,
   );
   ReaderViewModel._(
     this._chapter,
@@ -28,6 +30,7 @@ class ReaderViewModel extends ChangeNotifier {
     this._preloadAll,
     int ahead,
     this.log,
+    this.diagnostic,
   ) {
     _restore(initialPosition);
     onPositionChanged?.call(
@@ -40,6 +43,7 @@ class ReaderViewModel extends ChangeNotifier {
     _startCache(ahead);
   }
   final AppLog? log;
+  Map<String, Object?> diagnostic;
   ChapterContent _chapter;
   ValueChanged<ReadingPosition>? onPositionChanged;
   bool _preloadAll;
@@ -62,7 +66,12 @@ class ReaderViewModel extends ChangeNotifier {
   }
 
   void _startCache(int ahead) {
-    cache = ChapterImageCache(_chapter, ahead: ahead, log: log);
+    cache = ChapterImageCache(
+      _chapter,
+      ahead: ahead,
+      log: log,
+      diagnostic: diagnostic,
+    );
     if (_preloadAll) {
       _prepare();
     } else {
@@ -88,7 +97,9 @@ class ReaderViewModel extends ChangeNotifier {
     required ValueChanged<ReadingPosition>? onPositionChanged,
     required bool preloadAll,
     required int ahead,
+    Map<String, Object?>? diagnostic,
   }) {
+    if (diagnostic != null) this.diagnostic = diagnostic;
     this.onPositionChanged = onPositionChanged;
     final previousPreload = _preloadAll;
     _preloadAll = preloadAll;

@@ -9,6 +9,7 @@ import 'package:html/parser.dart' as html;
 import 'package:oho/data/services/sources/contract/runtime.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/sources/runtime/crypto.dart';
+import 'package:oho/data/services/sources/source_diagnostics.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_constraints.dart';
 
@@ -41,6 +42,7 @@ class SourceHost {
     this.sourceReference,
     this.sourceId,
     this.sourceName,
+    this.isSecretSetting,
   }) {
     _crypto = _sharedCrypto ??= SourceCryptoHost();
     _cryptoUsers++;
@@ -50,6 +52,7 @@ class SourceHost {
   final String? sourceReference;
   final String? sourceId;
   final String? sourceName;
+  final bool Function(String key)? isSecretSetting;
   final SourceReadValue read;
   final SourceWriteValue write;
   final CookieJar cookies;
@@ -72,16 +75,77 @@ class SourceHost {
   final _pending = <Future<Object?>>{};
   Future<void>? _closing;
   int _requests = 0;
+  final _loggedSettings = <String, String>{};
   static const maxBodyBytes = 8 * 1024 * 1024;
   // Original chapter images can exceed the text/API response budget.
   static const maxBinaryBodyBytes = 64 * 1024 * 1024;
 
   Future<Object?> call(String method, Map<String, Object?> args) async {
     if (_closed) throw const SourceException('cancelled', 'Source host closed');
+    if (args['namespace'] == 'secret') log?.secret(args['value']);
     final work = _dispatch(method, args);
     _pending.add(work);
     try {
       return await work;
+    } catch (error, stack) {
+      // Describe invalid inputs without dumping credentials, HTML or crypto data.
+      // The error carries its causal ID back through JS.
+      if (log != null &&
+          !(error is SourceException && error.diagnosticOperation != null)) {
+        final operation = log!.newOperation();
+        final cancelled = error is SourceException && error.code == 'cancelled';
+        log!.record(
+          cancelled ? LogLevel.info : LogLevel.warning,
+          method == 'http.request' ? 'http' : 'source',
+          method == 'http.request' ? 'request_rejected' : 'host_call_failed',
+          operation: operation,
+          parent: log!.currentOperation,
+          sourceId: sourceId,
+          sourceName: sourceName,
+          fields: {
+            'method': method == 'http.request'
+                ? args['method'] == null
+                      ? 'GET'
+                      : args['method'] is String
+                      ? args['method']
+                      : '[invalid method]'
+                : method,
+            if (method == 'http.request')
+              'url': args['url'] is String
+                  ? args['url']
+                  : SourceDiagnostics.structure(args['url']),
+            ...SourceDiagnostics.hostFailure(method, args),
+            if (method == 'http.request') ...{
+              'requestHeaders': SourceDiagnostics.headers(
+                args['headers'] is Map ? args['headers'] as Map : null,
+              ),
+              'requestSummary': SourceDiagnostics.requestBody(
+                args['body'],
+                authentication:
+                    log!.context['credentialFlow'] == true ||
+                    SourceDiagnostics.authentication(
+                      Uri.tryParse('${args['url']}') ?? Uri(),
+                      log!.context,
+                      body: args['body'],
+                    ),
+              ),
+            },
+            'state': cancelled ? 'cancelled' : 'rejected',
+          },
+          error: error,
+          stack: stack,
+        );
+        Error.throwWithStackTrace(
+          SourceException(
+            error is SourceException ? error.code : 'hostError',
+            _errorMessage(error),
+            stack: error is SourceException ? error.stack : null,
+            diagnosticOperation: operation,
+          ),
+          stack,
+        );
+      }
+      rethrow;
     } finally {
       _pending.remove(work);
     }
@@ -113,7 +177,24 @@ class SourceHost {
             )
             .toList();
       case 'settings.get':
-        return read('settings', _key(args));
+        final key = _key(args);
+        final value = await read('settings', key);
+        final diagnosticValue = isSecretSetting?.call(key) == true
+            ? log?.secret(value) ?? '[REDACTED]'
+            : value;
+        final encoded = jsonEncode(diagnosticValue);
+        if (_loggedSettings[key] != encoded) {
+          _loggedSettings[key] = encoded;
+          log?.record(
+            LogLevel.info,
+            'source',
+            'configuration',
+            sourceId: sourceId,
+            sourceName: sourceName,
+            fields: {'key': key, 'value': diagnosticValue},
+          );
+        }
+        return value;
       case 'store.get' || 'store.set' || 'store.remove':
         final namespace = args['namespace'];
         if (namespace != 'state' && namespace != 'secret') {
@@ -123,7 +204,11 @@ class SourceHost {
           );
         }
         final key = _key(args);
-        if (method == 'store.get') return read(namespace as String, key);
+        if (method == 'store.get') {
+          final value = await read(namespace as String, key);
+          if (namespace == 'secret') log?.secret(value);
+          return value;
+        }
         final value = method == 'store.remove' ? null : args['value'];
         if (value != null &&
             utf8.encode(jsonEncode(value)).length > 256 * 1024) {
@@ -229,14 +314,30 @@ class SourceHost {
         return composeImage!(method, args);
       case 'log':
         final message = '${args['message']}';
-        onLog?.call(
-          message.substring(0, message.length > 4096 ? 4096 : message.length),
+        log?.record(
+          LogLevel.info,
+          'source',
+          'script_message',
+          sourceId: sourceId,
+          sourceName: sourceName,
+          reference: sourceReference,
+          message: message,
+          fields: args['fields'] is Map
+              ? Map<String, Object?>.from(args['fields'] as Map)
+              : const {},
         );
+        onLog?.call(message);
         return null;
       default:
         throw SourceException('unsupported', 'Unknown host method: $method');
     }
   }
+
+  static String _errorMessage(Object error) => switch (error) {
+    SourceException() => error.message,
+    FormatException() => '${error.message} (offset ${error.offset})',
+    _ => '$error',
+  };
 
   String _key(Map<String, Object?> args) {
     final key = sourceString(args['key'], 'key');
@@ -312,6 +413,18 @@ class SourceHost {
     var finalUri = uri;
     Object? failure;
     StackTrace? failureStack;
+    Map<String, dynamic>? responseHeaders;
+    Map<String, dynamic>? sentHeaders;
+    String? responseText;
+    Object? responseValue;
+    var credentialFlow = SourceDiagnostics.authentication(
+      uri,
+      log?.context ?? const {},
+      body: body,
+    );
+    BytesBuilder? responseBuffer;
+    var responseComplete = false;
+    var responseBytes = 0;
     log?.record(
       LogLevel.info,
       'http',
@@ -320,7 +433,20 @@ class SourceHost {
       parent: parent,
       sourceId: sourceId,
       sourceName: sourceName,
-      fields: {'method': method, 'url': uri.toString()},
+      fields: {
+        'method': method,
+        'url': uri.toString(),
+        'requestHeaders': SourceDiagnostics.headers(headers),
+        ...SourceDiagnostics.authPresence(headers),
+        'requestSummary': SourceDiagnostics.requestBody(
+          body,
+          authentication: credentialFlow,
+        ),
+        'responseType': type,
+        'timeoutMs': timeoutMs,
+        if (parent == null)
+          'attribution': 'Source did not provide an operation context',
+      },
     );
     _requests++;
     try {
@@ -343,6 +469,8 @@ class SourceHost {
           );
           final status = response.statusCode;
           httpStatus = status;
+          sentHeaders = response.requestOptions.headers;
+          responseHeaders = response.headers.map;
           final location = response.headers.value('location');
           if (!{301, 302, 303, 307, 308}.contains(status) || location == null) {
             break;
@@ -352,6 +480,9 @@ class SourceHost {
             throw const SourceException('networkError', 'Too many redirects');
           }
           final next = _uri(current.resolve(location).toString());
+          credentialFlow =
+              credentialFlow ||
+              SourceDiagnostics.authentication(next, log?.context ?? const {});
           if (current.origin != next.origin) {
             headers.removeWhere(
               (key, _) => {
@@ -384,7 +515,14 @@ class SourceHost {
               'url': current.toString(),
               'finalUrl': next.toString(),
               'status': status,
-              'method': currentMethod,
+              'method': response.requestOptions.method,
+              'nextMethod': currentMethod,
+              'requestHeaders': SourceDiagnostics.headers(sentHeaders),
+              ...SourceDiagnostics.authPresence(sentHeaders),
+              'responseHeaders': SourceDiagnostics.headers(
+                responseHeaders,
+                response: true,
+              ),
             },
           );
           current = next;
@@ -393,6 +531,7 @@ class SourceHost {
         httpStatus = response.statusCode;
         final limit = type == 'bytes' ? maxBinaryBodyBytes : maxBodyBytes;
         final bytes = BytesBuilder(copy: false);
+        responseBuffer = bytes;
         await for (final chunk in response.data!.stream) {
           if (bytes.length + chunk.length > limit) {
             throw const SourceException(
@@ -401,16 +540,21 @@ class SourceHost {
             );
           }
           bytes.add(chunk);
+          responseBytes = bytes.length;
         }
         final data = bytes.takeBytes();
+        responseComplete = true;
         final text = type == 'bytes'
             ? null
             : utf8.decode(data, allowMalformed: true);
+        responseText = text;
+        responseValue = text;
         final responseBody = type == 'bytes'
             ? data
             : type == 'json'
             ? jsonDecode(text!)
             : text;
+        responseValue = responseBody;
         outcome = 'completed';
         return {
           'status': response.statusCode,
@@ -429,6 +573,8 @@ class SourceHost {
         diagnosticOperation: operation,
       );
     } on DioException catch (error, stack) {
+      sentHeaders = error.requestOptions.headers;
+      responseHeaders = error.response?.headers.map;
       failure = SourceException(
         'networkError',
         '${error.type.name}: ${error.message}',
@@ -445,11 +591,17 @@ class SourceHost {
       failureStack = stack;
       throw SourceException(
         error is SourceException ? error.code : 'hostError',
-        error is SourceException ? error.message : '$error',
+        _errorMessage(error),
         stack: error is SourceException ? error.stack : null,
         diagnosticOperation: operation,
       );
     } finally {
+      if (!responseComplete && responseBytes > 0 && responseBuffer != null) {
+        responseText = type == 'bytes'
+            ? null
+            : utf8.decode(responseBuffer!.toBytes(), allowMalformed: true);
+        responseValue = responseText;
+      }
       log?.record(
         outcome == 'cancelled' ||
                 (outcome == 'completed' && (httpStatus ?? 0) < 400)
@@ -471,6 +623,23 @@ class SourceHost {
           'state': outcome,
           'status': httpStatus,
           'durationMs': watch.elapsedMilliseconds,
+          'requestHeaders': SourceDiagnostics.headers(sentHeaders ?? headers),
+          ...SourceDiagnostics.authPresence(sentHeaders ?? headers),
+          'responseHeaders': SourceDiagnostics.headers(
+            responseHeaders,
+            response: true,
+          ),
+          'responseSummary': SourceDiagnostics.response(
+            text: responseText,
+            value: responseValue,
+            contentType: responseHeaders?['content-type']?.toString(),
+            status: httpStatus,
+            authentication: credentialFlow,
+            parseError: failure is FormatException ? failure : null,
+          ),
+          'responseBytes': responseBytes,
+          if (!responseComplete && responseBytes > 0)
+            'responseIncomplete': true,
         },
       );
       cancel.cancel('Request finished');

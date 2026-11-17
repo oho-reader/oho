@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/following_repository.dart';
 
 import 'package:oho/domain/chapter_directory.dart';
@@ -23,6 +24,7 @@ class ComicRepository implements Listenable {
     this._downloads,
     this._cache,
     this.following,
+    this.log,
     Iterable<ImportedComic> localRecords = const [],
   }) : _localRecords = {for (final comic in localRecords) comic.id: comic};
 
@@ -31,6 +33,40 @@ class ComicRepository implements Listenable {
   final DownloadRepository? _downloads;
   final ComicCache? _cache;
   final FollowingRepository? following;
+  final AppLog? log;
+  final _titles = <String, String>{};
+
+  Future<T> _trace<T>(
+    ComicIdentity comic,
+    String action,
+    Future<T> Function() work, {
+    String? title,
+    Map<String, Object?> fields = const {},
+  }) {
+    if (title != null) {
+      _titles.remove(comic.key);
+      _titles[comic.key] = title;
+      if (_titles.length > 256) _titles.remove(_titles.keys.first);
+    }
+    final name = title ?? _titles[comic.key];
+    return log?.run(
+          'comic',
+          action,
+          work,
+          sourceId: comic.source,
+          fields: {'comicId': comic.id, 'comicTitle': ?name, ...fields},
+          resultFields: (value) => {
+            if (value is ChapterContent) ...{
+              'chapterTitle': value.title,
+              'pages': value.pageCount,
+            },
+            if (value is ComicDetails) 'comicTitle': value.summary.title,
+            if (value is Uint8List) 'bytes': value.length,
+            if (value is List && value is! Uint8List) 'count': value.length,
+          },
+        ) ??
+        work();
+  }
 
   /// Observers borrow thumbnail invalidations, not cache or download ownership.
   @override
@@ -56,7 +92,12 @@ class ComicRepository implements Listenable {
     final key = summary.identity.key;
     return _refreshes.putIfAbsent(key, () async {
       try {
-        return await _refreshInformation(summary);
+        return await _trace(
+          summary.identity,
+          'refresh_information',
+          () => _refreshInformation(summary),
+          title: summary.title,
+        );
       } finally {
         _refreshes.remove(key);
       }
@@ -130,7 +171,14 @@ class ComicRepository implements Listenable {
   Future<ComicDetails> details(
     ComicSummary summary, {
     ComicDetails? previousDetails,
-  }) async {
+  }) => _trace(
+    summary.identity,
+    'load_details',
+    () => _details(summary),
+    title: summary.title,
+  );
+
+  Future<ComicDetails> _details(ComicSummary summary) async {
     if (summary.sourceId == 'local') {
       final comic = await _findLocal(summary.id);
       final metadata = comic.metadata;
@@ -239,7 +287,13 @@ class ComicRepository implements Listenable {
         'comicId': comic.id,
         'cursor': cursor,
       }) as Map,
-      read: plugin.readThumbnail,
+      read: (request) => _trace(
+        comic,
+        'load_thumbnail',
+        () => plugin.readThumbnail(request),
+        title: summary.title,
+        fields: {'url': request['url'], 'crop': request['crop']},
+      ),
     );
   }
 
@@ -253,7 +307,10 @@ class ComicRepository implements Listenable {
     }
   }
 
-  Future<List<ComicSummary>> recommendations(ComicIdentity comic) async {
+  Future<List<ComicSummary>> recommendations(ComicIdentity comic) =>
+      _trace(comic, 'load_recommendations', () => _recommendations(comic));
+
+  Future<List<ComicSummary>> _recommendations(ComicIdentity comic) async {
     if (comic.source == 'local') {
       final record = await _findLocal(comic.id);
       final metadata = record.metadata;
@@ -373,7 +430,10 @@ class ComicRepository implements Listenable {
   }
 
   /// Direct-input identities do not require a pre-existing list summary.
-  Future<ComicDetails> detailsByIdentity(ComicIdentity comic) async {
+  Future<ComicDetails> detailsByIdentity(ComicIdentity comic) =>
+      _trace(comic, 'load_details', () => _detailsByIdentity(comic));
+
+  Future<ComicDetails> _detailsByIdentity(ComicIdentity comic) async {
     if (comic.source == 'local') {
       return details((await _findLocal(comic.id)).summary);
     }
@@ -398,11 +458,29 @@ class ComicRepository implements Listenable {
     return result;
   }
 
-  Future<Uint8List> sourceImage(String sourceId, String url) async =>
-      (await _plugin(ComicIdentity(sourceId, ''))).readCover(url);
+  Future<Uint8List> sourceImage(String sourceId, String url) {
+    Future<Uint8List> read() async =>
+        (await _plugin(ComicIdentity(sourceId, ''))).readCover(url);
+    return log?.run(
+          'source',
+          'read_image',
+          read,
+          sourceId: sourceId,
+          fields: {'url': url},
+          resultFields: (bytes) => {'bytes': bytes.length},
+        ) ??
+        read();
+  }
 
   /// Missing optional cover metadata is normal, not a source failure.
-  Future<Uint8List?> cover(ComicSummary summary) async {
+  Future<Uint8List?> cover(ComicSummary summary) => _trace(
+    summary.identity,
+    'load_cover',
+    () => _cover(summary),
+    title: summary.title,
+  );
+
+  Future<Uint8List?> _cover(ComicSummary summary) async {
     if (summary.sourceId == 'local') {
       if (_local != null) return _local.cover(summary.id);
       return (await chapter(
@@ -500,12 +578,44 @@ class ComicRepository implements Listenable {
         };
       });
 
-  Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {
+  Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) =>
+      _trace(
+        comic,
+        'load_chapter',
+        () => _chapter(comic, chapterId),
+        fields: {'chapterId': chapterId},
+      );
+
+  Future<ChapterContent> _chapter(ComicIdentity comic, String chapterId) async {
     if (_downloads?.contains(comic, chapterId) == true) {
+      log?.record(
+        LogLevel.info,
+        'comic',
+        'offline_chapter',
+        sourceId: comic.source,
+        fields: {
+          'comicId': comic.id,
+          'chapterId': chapterId,
+          'cacheHit': true,
+          'storage': 'download',
+        },
+      );
       return _downloads!.chapter(comic, chapterId);
     }
     if (comic.source == 'local') {
       final record = await _findLocal(comic.id);
+      log?.record(
+        LogLevel.info,
+        'comic',
+        'offline_chapter',
+        sourceId: 'local',
+        fields: {
+          'comicId': comic.id,
+          'comicTitle': record.title,
+          'chapterId': chapterId,
+          'storage': 'import',
+        },
+      );
       return _local!.chapter(record, chapterId);
     }
     final sources = _sources;

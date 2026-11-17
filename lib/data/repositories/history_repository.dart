@@ -64,6 +64,26 @@ class HistoryRepository {
         position.pageOffset > 1) {
       throw ArgumentError('无效的阅读位置');
     }
+    final operation = log?.newOperation();
+    final watch = Stopwatch()..start();
+    final fields = <String, Object?>{
+      'comicId': comic.id,
+      'comicTitle': summary?.title,
+      'chapterId': chapterId,
+      'chapterTitle': title,
+      'pageIndex': position.pageIndex,
+      'pageOffset': position.pageOffset,
+      'completed': position.completed,
+      'pageCount': pageCount,
+    };
+    log?.record(
+      LogLevel.info,
+      'reading',
+      'progress_save_started',
+      operation: operation,
+      sourceId: comic.source,
+      fields: fields,
+    );
     try {
       final snapshotJson = summary == null
           ? (await _repository.find(comic.source, comic.id))?.summaryJson
@@ -84,19 +104,35 @@ class HistoryRepository {
         completed: position.completed,
       );
       if (_saveFailed) {
-        log?.record(LogLevel.info, 'reading', 'progress_save_recovered');
-      }
-      _saveFailed = false;
-    } catch (error, stack) {
-      if (!_saveFailed) {
         log?.record(
-          LogLevel.error,
+          LogLevel.info,
           'reading',
-          'progress_save_failed',
-          error: error,
-          stack: stack,
+          'progress_save_recovered',
+          operation: operation,
+          sourceId: comic.source,
+          fields: fields,
         );
       }
+      _saveFailed = false;
+      log?.record(
+        LogLevel.info,
+        'reading',
+        'progress_save_completed',
+        operation: operation,
+        sourceId: comic.source,
+        fields: {...fields, 'durationMs': watch.elapsedMilliseconds},
+      );
+    } catch (error, stack) {
+      log?.record(
+        LogLevel.error,
+        'reading',
+        'progress_save_failed',
+        operation: operation,
+        sourceId: comic.source,
+        fields: {...fields, 'durationMs': watch.elapsedMilliseconds},
+        error: error,
+        stack: stack,
+      );
       _saveFailed = true;
       rethrow;
     }

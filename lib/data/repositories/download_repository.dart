@@ -42,6 +42,18 @@ class DownloadRepository implements Listenable {
   static const wifiKey = DownloadQueue.wifiKey;
   final AppLog? log;
   final _loggedStates = Expando<DownloadState>();
+  final _taskOperations = Expando<String>();
+  String? _operation(DownloadTask task) =>
+      _taskOperations[task] ??= log?.newOperation();
+  Map<String, Object?> _taskFields(DownloadTask task) => {
+    'taskId': task.id,
+    'comicId': task.content.comic.id,
+    'comicTitle': task.content.comic.title,
+    'chapterId': task.content.chapter.id,
+    'chapterTitle': task.content.chapter.title,
+    'concurrency': concurrency,
+    'wifiOnly': wifiOnly,
+  };
   final DownloadFiles _files;
   final SourceRepository sources;
   late final _covers = DownloadCovers(
@@ -192,7 +204,8 @@ class DownloadRepository implements Listenable {
         'state_changed',
         sourceId: task.content.comic.sourceId,
         reference: log?.reference(task.id),
-        fields: {'state': task.state.name},
+        operation: _operation(task),
+        fields: {..._taskFields(task), 'state': task.state.name},
       );
     }
   }
@@ -313,6 +326,9 @@ class DownloadRepository implements Listenable {
       sourceId: comic.sourceId,
       reference: log?.reference(comic.identity.key),
       fields: {
+        'comicId': comic.id,
+        'comicTitle': comic.title,
+        'chapters': ordered.map((c) => c.toJson()).toList(),
         'added': added,
         'alreadyQueued': alreadyQueued,
         'alreadyDownloaded': alreadyDownloaded,
@@ -345,6 +361,18 @@ class DownloadRepository implements Listenable {
     final tasks = await queue.control(pause, matches);
     for (final task in tasks) {
       _invalidate(task);
+      if (!pause) {
+        final previous = _taskOperations[task];
+        _taskOperations[task] = log?.newOperation();
+        log?.record(
+          LogLevel.info,
+          'download',
+          'resumed',
+          operation: _operation(task),
+          sourceId: task.content.comic.sourceId,
+          fields: {..._taskFields(task), 'retryOf': previous},
+        );
+      }
       _logState(task);
     }
     if (!pause) _pump();
@@ -398,6 +426,8 @@ class DownloadRepository implements Listenable {
       LogLevel.info,
       'download',
       'cancelled',
+      operation: _operation(task),
+      fields: _taskFields(task),
       sourceId: task.content.comic.sourceId,
       reference: log?.reference(task.id),
     );
@@ -497,7 +527,10 @@ class DownloadRepository implements Listenable {
     Future<void> run() => _runDownload(task, prepareOnly: prepareOnly);
     return logger == null
         ? run()
-        : logger.inOperation(logger.newOperation(), run);
+        : logger.withContext(
+            _taskFields(task),
+            () => logger.inOperation(_operation(task)!, run),
+          );
   }
 
   Future<void> _runDownload(
@@ -593,6 +626,7 @@ class DownloadRepository implements Listenable {
           sourceId: task.content.comic.sourceId,
           reference: log?.reference(task.id),
           fields: {
+            ..._taskFields(task),
             'pages': chapter.pageCount,
             'durationMs': watch.elapsedMilliseconds,
           },
@@ -617,7 +651,10 @@ class DownloadRepository implements Listenable {
             'failed',
             sourceId: task.content.comic.sourceId,
             reference: log?.reference(task.id),
-            fields: {'durationMs': watch.elapsedMilliseconds},
+            fields: {
+              ..._taskFields(task),
+              'durationMs': watch.elapsedMilliseconds,
+            },
             error: error,
             stack: stack,
           );
@@ -691,7 +728,19 @@ class DownloadRepository implements Listenable {
       work =
           (() async {
             try {
-              final bytes = await chapter.readPage(index);
+              final bytes =
+                  await (log?.run(
+                        'download',
+                        'page_read',
+                        () => chapter.readPage(index),
+                        sourceId: task.content.comic.sourceId,
+                        fields: {
+                          ..._taskFields(task),
+                          'page': index + 1,
+                          'attempt': attempt,
+                        },
+                      ) ??
+                      chapter.readPage(index));
               if (!_valid(task, revision)) return;
               await _validateImage(bytes);
               await _serialize(() async {
@@ -793,7 +842,7 @@ class DownloadRepository implements Listenable {
           'retries',
           sourceId: task.content.comic.sourceId,
           reference: log?.reference(task.id),
-          fields: {'count': retries},
+          fields: {..._taskFields(task), 'count': retries},
         );
       }
       _wakePages = null;

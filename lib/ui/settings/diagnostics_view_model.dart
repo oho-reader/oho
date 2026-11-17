@@ -68,7 +68,7 @@ class DiagnosticsViewModel extends ChangeNotifier {
 
   Map<String, String> get sources {
     final names = <String, String>{'': '应用（无漫画源）'};
-    for (final entry in entries) {
+    for (final entry in entries.expand((e) => [e, ...e.allEvidence])) {
       final id = entry.sourceId;
       if (id == null) continue;
       names.putIfAbsent(id, () => id);
@@ -81,7 +81,9 @@ class DiagnosticsViewModel extends ChangeNotifier {
   }
 
   Set<String> get scopes => {
-    ...entries.map((entry) => entry.scope),
+    ...entries.expand(
+      (entry) => [entry.scope, ...entry.allEvidence.map((e) => e.scope)],
+    ),
     ...filter.scopes,
   };
 
@@ -140,12 +142,14 @@ class DiagnosticsViewModel extends ChangeNotifier {
     Set<String>? scopes,
     Set<String>? sources,
     String? query,
+    bool? includeContext,
   }) {
     filter = LogFilter(
       levels: levels ?? filter.levels,
       scopes: scopes ?? filter.scopes,
       sources: sources ?? filter.sources,
       query: query ?? filter.query,
+      includeContext: includeContext ?? filter.includeContext,
     );
     _filter();
     notifyListeners();

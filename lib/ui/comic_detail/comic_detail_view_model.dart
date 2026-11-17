@@ -130,7 +130,18 @@ class ComicDetailViewModel extends ChangeNotifier {
     await _loadRecommendations();
   }
 
-  Future<void> _loadRecommendations() async {
+  Future<void> _loadRecommendations() {
+    final logger = log;
+    if (logger == null) return _performLoadRecommendations();
+    final previous = recommendationError;
+    return logger.withContext({
+      'comicId': identity.id,
+      'comicTitle': details.summary.title,
+      if (previous != null) 'retryOf': logger.operationFor(previous),
+    }, _performLoadRecommendations);
+  }
+
+  Future<void> _performLoadRecommendations() async {
     final generation = ++_recommendationGeneration;
     recommendations = const [];
     recommendationError = null;

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:oho/data/services/backup_archive.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/backup_encryption.dart';
 import 'package:oho/data/models/source_backup.dart';
 import 'package:oho/data/repositories/source_repository.dart';
@@ -40,7 +41,8 @@ class BackupInspection {
 /// Portable exports, complete validation, and database/prefs restore coordination.
 /// Source credentials only leave the app inside a password-encrypted container.
 class BackupRepository {
-  BackupRepository(this._store, this._preferences, {this.sources});
+  BackupRepository(this._store, this._preferences, {this.sources, this.log});
+  final AppLog? log;
   final SourceRepository? sources;
   final BackupStore _store;
   final PreferencesStore _preferences;
@@ -85,6 +87,30 @@ class BackupRepository {
     Set<String>? comicKeys,
     Set<int>? listIds,
     String? password,
+  }) =>
+      log?.run(
+        'backup',
+        'export',
+        () => _export(
+          kind,
+          comicKeys: comicKeys,
+          listIds: listIds,
+          password: password,
+        ),
+        fields: {
+          'kind': kind.name,
+          'comicKeys': comicKeys?.toList(),
+          'listIds': listIds?.toList(),
+        },
+        resultFields: (bytes) => {'bytes': bytes.length},
+      ) ??
+      _export(kind, comicKeys: comicKeys, listIds: listIds, password: password);
+
+  Future<Uint8List> _export(
+    BackupKind kind, {
+    Set<String>? comicKeys,
+    Set<int>? listIds,
+    String? password,
   }) async {
     if (kind == BackupKind.app && password == null) {
       throw const FormatException('应用备份需要设置密码');
@@ -120,6 +146,36 @@ class BackupRepository {
   }
 
   Future<BackupInspection> inspect(
+    Stream<List<int>> stream, {
+    BackupKind? expected,
+    Future<String?> Function()? requestPassword,
+    String? password,
+  }) =>
+      log?.run(
+        'backup',
+        'inspect',
+        () => _inspect(
+          stream,
+          expected: expected,
+          requestPassword: requestPassword,
+          password: password,
+        ),
+        fields: {'kind': expected?.name},
+        isCancellation: (error) => error is BackupCancelled,
+        resultFields: (backup) => {
+          'kind': backup.kind.name,
+          'comics': backup.comics,
+          'sources': backup.sources,
+        },
+      ) ??
+      _inspect(
+        stream,
+        expected: expected,
+        requestPassword: requestPassword,
+        password: password,
+      );
+
+  Future<BackupInspection> _inspect(
     Stream<List<int>> stream, {
     BackupKind? expected,
     Future<String?> Function()? requestPassword,
@@ -219,7 +275,26 @@ class BackupRepository {
     }
   }
 
-  Future<void> restore(BackupInspection backup, {required bool replace}) async {
+  Future<void> restore(BackupInspection backup, {required bool replace}) =>
+      log?.run(
+        'backup',
+        'restore',
+        () => _restore(backup, replace: replace),
+        fields: {
+          'kind': backup.kind.name,
+          'replace': replace,
+          'createdAt': backup.createdAt.toIso8601String(),
+          'comics': backup.comics,
+          'sources': backup.sources,
+          'settings': backup.settings,
+        },
+      ) ??
+      _restore(backup, replace: replace);
+
+  Future<void> _restore(
+    BackupInspection backup, {
+    required bool replace,
+  }) async {
     if (_restoring) throw StateError('已有恢复操作正在进行');
     _restoring = true;
     final settings = replace && backup.kind == BackupKind.app;
@@ -241,7 +316,14 @@ class BackupRepository {
         favoritesOnly: backup.kind == BackupKind.favorites,
         replace: replace,
       );
-    } catch (_) {
+    } catch (error, stack) {
+      log?.record(
+        LogLevel.error,
+        'backup',
+        'restore_step_failed',
+        error: error,
+        stack: stack,
+      );
       var rollbackFailed = false;
       if (previousSources != null) {
         try {
@@ -252,14 +334,30 @@ class BackupRepository {
             }
           }
           await sources!.restoreBackups(previousSources, replace: true);
-        } catch (_) {
+        } catch (error, stack) {
+          log?.record(
+            LogLevel.error,
+            'backup',
+            'rollback_failed',
+            fields: {'phase': 'sources'},
+            error: error,
+            stack: stack,
+          );
           rollbackFailed = true;
         }
       }
       if (previous != null) {
         try {
           await _preferences.replaceAllowed(previous, preferenceKeys);
-        } catch (_) {
+        } catch (error, stack) {
+          log?.record(
+            LogLevel.error,
+            'backup',
+            'rollback_failed',
+            fields: {'phase': 'preferences'},
+            error: error,
+            stack: stack,
+          );
           rollbackFailed = true;
         }
       }

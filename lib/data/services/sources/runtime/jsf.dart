@@ -3,6 +3,7 @@ import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:jsf/jsf.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/sources/contract/results.dart';
 import 'package:oho/data/services/sources/contract/runtime.dart';
 import 'package:oho/data/services/sources/runtime/bootstrap.dart';
@@ -21,6 +22,7 @@ class JsfSourceRuntime implements SourceRuntime {
   final _terminated = Completer<void>();
   Future<void>? _shutdownFuture;
   final _pending = <int, Completer<Object?>>{};
+  final _callZones = <int, Zone>{};
   final _budgets = <int, SourceCallBudget>{};
   int _interactions = 0;
   Isolate? _worker;
@@ -105,10 +107,13 @@ class JsfSourceRuntime implements SourceRuntime {
       }
     }
     try {
-      value = await _host(
+      Future<Object?> call() => _host(
         message['method'] as String,
         sourceObject(message['args'], 'host arguments'),
       );
+      final zone = _callZones[message['invocation']];
+      // The source explicitly forwards its invocation context across awaits.
+      value = await (zone == null ? call() : zone.run(call));
     } catch (failure) {
       error = failure is SourceException
           ? failure.toJson()
@@ -138,6 +143,7 @@ class JsfSourceRuntime implements SourceRuntime {
       pending.completeError(error);
     }
     _pending.clear();
+    _callZones.clear();
     for (final budget in _budgets.values) {
       budget.dispose();
     }
@@ -195,7 +201,14 @@ class JsfSourceRuntime implements SourceRuntime {
     final id = ++_nextId;
     final result = Completer<Object?>();
     _pending[id] = result;
-    _send!.send({'type': 'invoke', 'id': id, 'method': method, 'args': args});
+    _callZones[id] = Zone.current;
+    _send!.send({
+      'type': 'invoke',
+      'id': id,
+      'method': method,
+      'args': args,
+      'diagnostic': AppLog.currentIdentity,
+    });
     _budgets[id] = SourceCallBudget(_timeout, () {
       _fail(
         const SourceException(
@@ -208,6 +221,7 @@ class JsfSourceRuntime implements SourceRuntime {
       return await result.future;
     } finally {
       _budgets.remove(id)?.dispose();
+      _callZones.remove(id);
     }
   }
 
@@ -387,6 +401,7 @@ Future<void> _sourceWorker((SendPort, String) arguments) async {
         'id': id,
         'method': method,
         'args': arguments,
+        'invocation': args.length > 2 ? args[2].toDart() : null,
       });
       return result.future;
     });
@@ -396,8 +411,8 @@ Future<void> _sourceWorker((SendPort, String) arguments) async {
     // awaitValue snapshots its resolved value through transfer JSON. Keep the
     // actual result in an owned holder and await only the completion signal.
     final invoke = runtime.evalValue('''
-      (async (method, args, holder) => {
-        holder.value = await __ohoInvoke(method, args);
+      (async (method, args, holder, invocation, diagnostic) => {
+        holder.value = await __ohoInvoke(method, args, invocation, diagnostic);
         return null;
       })
     ''');
@@ -443,6 +458,8 @@ Future<void> _sourceWorker((SendPort, String) arguments) async {
                   message['method'],
                   args,
                   holder,
+                  message['id'],
+                  message['diagnostic'],
                 ]);
               } finally {
                 args.dispose();

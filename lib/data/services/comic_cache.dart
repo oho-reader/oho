@@ -406,7 +406,23 @@ class ComicCache extends ChangeNotifier {
           return null;
         }
       });
-      if (cached != null) return cached;
+      if (cached != null) {
+        log?.record(
+          LogLevel.info,
+          'comic_cache',
+          'cover_hit',
+          sourceId: comic.sourceId,
+          fields: {
+            'comicId': comic.id,
+            'comicTitle': comic.title,
+            'url': comic.coverUrl,
+            'cacheHit': true,
+            'bytes': cached.length,
+            'sourceRevision': revision,
+          },
+        );
+        return cached;
+      }
       final bytes = await fetch();
       await _exclusive(() async {
         // Do not publish a response invalidated while transport was in flight.

@@ -57,8 +57,53 @@ void main() {
     expect(find.textContaining('operation: op-'), findsNothing);
     await tester.tap(find.text('展开').first);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Evidence (1 events'), findsOneWidget);
+    expect(find.text('Show raw events'), findsOneWidget);
+    expect(find.textContaining('oldest first'), findsNothing);
     expect(find.textContaining('stack:'), findsOneWidget);
+    await tester.tap(find.text('Show raw events'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('"scope":"reader"'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    final closing = log.close();
+    await tester.pump();
+    await closing;
+  });
+
+  testWidgets('long comic names stay in a two-line summary, not the heading', (
+    tester,
+  ) async {
+    final log = AppLog(console: false);
+    final title = 'A very long comic name ' * 80;
+    await log.run(
+      'comic',
+      'load_details',
+      () async {},
+      sourceId: 'fixture',
+      fields: {'comicId': 'original-id', 'comicTitle': title},
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appLogProvider.overrideWithValue(log)],
+        child: MaterialApp(home: DiagnosticsPage(log: log)),
+      ),
+    );
+    await waitForHistory(tester, log, 1);
+    expect(find.text('Load comic details completed'), findsOneWidget);
+    final summary = tester.widget<Text>(
+      find.byWidgetPredicate(
+        (widget) => widget is Text && widget.data?.contains(title) == true,
+      ),
+    );
+    expect(summary.maxLines, 2);
+    await tester.tap(find.text('展开'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SelectableText && widget.data?.contains(title) == true,
+      ),
+      findsWidgets,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
     final closing = log.close();
     await tester.pump();

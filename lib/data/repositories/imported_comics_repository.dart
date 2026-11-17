@@ -172,6 +172,44 @@ class ImportedComicsRepository {
     Stream<List<int>>? contents,
     required bool multiple,
     required ImportCancellation cancellation,
+  }) =>
+      log?.run(
+        'import',
+        'prepare',
+        () => _prepareImport(
+          directory: directory,
+          name: name,
+          contents: contents,
+          multiple: multiple,
+          cancellation: cancellation,
+        ),
+        fields: {'path': directory?.path ?? name, 'multiple': multiple},
+        isCancellation: (error) => error is ImportCancelled,
+        resultFields: (prepared) => {
+          'comics': [
+            for (final comic in prepared.comics)
+              {
+                'comicTitle': comic.title,
+                'pages': comic.pageCount,
+                'error': comic.error,
+              },
+          ],
+        },
+      ) ??
+      _prepareImport(
+        directory: directory,
+        name: name,
+        contents: contents,
+        multiple: multiple,
+        cancellation: cancellation,
+      );
+
+  Future<PreparedComicImport> _prepareImport({
+    ImportEntry? directory,
+    String? name,
+    Stream<List<int>>? contents,
+    required bool multiple,
+    required ImportCancellation cancellation,
   }) async {
     final session = await ComicImportSession.create(cancellation);
     try {
@@ -223,7 +261,6 @@ class ImportedComicsRepository {
   }) async {
     final operation = log?.newOperation();
     final watch = Stopwatch()..start();
-    log?.record(LogLevel.info, 'import', 'started', operation: operation);
     final random = Random.secure();
     final id =
         stableId ??
@@ -231,6 +268,20 @@ class ImportedComicsRepository {
           16,
           (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
         ).join();
+    final fields = <String, Object?>{
+      'comicId': id,
+      'comicTitle': title,
+      'replacing': replacing,
+    };
+    log?.record(
+      LogLevel.info,
+      'import',
+      'started',
+      operation: operation,
+      parent: log?.currentOperation,
+      sourceId: 'local',
+      fields: fields,
+    );
     var published = false;
     var backedUp = false;
     try {
@@ -272,7 +323,9 @@ class ImportedComicsRepository {
         'import',
         'completed',
         operation: operation,
+        sourceId: 'local',
         fields: {
+          ...fields,
           'durationMs': watch.elapsedMilliseconds,
           'pages': comic.pageCount,
         },
@@ -280,11 +333,12 @@ class ImportedComicsRepository {
       return comic;
     } catch (error, stack) {
       log?.record(
-        LogLevel.error,
+        error is ImportCancelled ? LogLevel.info : LogLevel.error,
         'import',
-        'failed',
+        error is ImportCancelled ? 'cancelled' : 'failed',
         operation: operation,
-        fields: {'durationMs': watch.elapsedMilliseconds},
+        sourceId: 'local',
+        fields: {...fields, 'durationMs': watch.elapsedMilliseconds},
         error: error,
         stack: stack,
       );
@@ -298,6 +352,8 @@ class ImportedComicsRepository {
           'import',
           'cleanup_failed',
           operation: operation,
+          sourceId: 'local',
+          fields: fields,
           error: cleanupError,
           stack: cleanupStack,
         );

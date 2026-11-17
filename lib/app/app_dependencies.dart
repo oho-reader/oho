@@ -35,6 +35,7 @@ import 'package:oho/data/stores/sources_store.dart';
 import 'package:oho/ui/sources/source_webview_navigation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 /// The composition root owns loaded resources and the shared SQLite connection.
 class AppDependencies {
@@ -77,8 +78,28 @@ class AppDependencies {
     final database = AppDatabase();
     resources.own(database.close);
     try {
-      await database.open();
-      final preferences = PreferencesStore();
+      String appVersion;
+      try {
+        final info = await PackageInfo.fromPlatform();
+        appVersion = '${info.version} (${info.buildNumber})';
+      } catch (_) {
+        appVersion = 'unavailable';
+      }
+      log.record(
+        LogLevel.info,
+        'app',
+        'environment',
+        fields: {
+          'appVersion': appVersion,
+          'system': Platform.operatingSystem,
+          'systemVersion': Platform.operatingSystemVersion,
+          'dartVersion': Platform.version,
+          'processors': Platform.numberOfProcessors,
+          'debug': log.debugBuild,
+        },
+      );
+      await log.run('app', 'database_open', database.open);
+      final preferences = PreferencesStore.logged(log);
       final appLock = await AppLockRepository.load(
         authentication: LocalAuthentication(),
         privacy: AppPrivacy(),
@@ -95,7 +116,7 @@ class AppDependencies {
         history: history,
         log: log,
       );
-      await local.initialize();
+      await log.run('app', 'local_comics_initialize', local.initialize);
       final sourceWebView = SourceWebViewNavigation(log: log);
       final snapshots = ComicSnapshotRepository(ComicSnapshotsStore(database));
       final sources = SourceRepository(
@@ -111,13 +132,13 @@ class AppDependencies {
         log: log,
       );
       resources.own(sources.close);
-      await sources.initialize();
+      await log.run('app', 'sources_initialize', sources.initialize);
       final comicCache = ComicCache(
         directory: Directory(p.join(support.path, 'comic_cache')),
         log: log,
       );
       resources.own(comicCache.close);
-      await comicCache.initialize();
+      await log.run('app', 'comic_cache_initialize', comicCache.initialize);
       final downloads = DownloadRepository(
         DownloadQueue(DownloadsStore(database), preferences: preferences),
         Directory(p.join(support.path, 'downloads')),
@@ -125,7 +146,7 @@ class AppDependencies {
         log: log,
       );
       resources.own(downloads.close);
-      await downloads.initialize();
+      await log.run('app', 'downloads_initialize', downloads.initialize);
       final readerSettings = await ReaderPreferences.load(
         store: preferences,
         log: log,
