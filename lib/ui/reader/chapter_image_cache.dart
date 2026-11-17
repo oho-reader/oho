@@ -133,6 +133,7 @@ class ChapterImageCache extends ChangeNotifier {
           'reading',
           'page_load',
           read,
+          policy: LogPolicy.diagnostic,
           sourceId: diagnostic['sourceId'] as String?,
           fields: {
             ...diagnostic,

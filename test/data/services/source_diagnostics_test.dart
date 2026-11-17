@@ -183,116 +183,201 @@ void main() {
     );
   });
 
-  test('shape and parameter summaries exclude unknown scalar values and bound large collections', () {
-    final body = {
-      'query': 'comic title',
-      'page': 4,
-      'custom': 'opaque-credential',
-    };
-    final evidence = SourceDiagnostics.requestBody(
-      jsonEncode(body),
-      authentication: false,
-    );
-    expect(evidence['parameters'], {'query': 'comic title', 'page': 4});
-    expect(jsonEncode(evidence), contains('custom'));
-    expect(jsonEncode(evidence), isNot(contains('opaque-credential')));
-    expect(SourceDiagnostics.requestBody(body, authentication: true), {
-      'omitted': 'Authentication payload',
-    });
-    expect(body['custom'], 'opaque-credential');
-    final data = {
-      'items': List.generate(
-        1000,
-        (_) => {'id': 'opaque-item', 'title': 'unneeded-item-title'},
-      ),
-      'unusual': 'opaque-credential',
-    };
-    final structure = jsonEncode(SourceDiagnostics.structure(data));
-    expect(structure, contains('1000'));
-    expect(structure, contains('title'));
-    expect(structure, isNot(contains('opaque')));
-    expect(structure.length, lessThan(3000));
-    expect(
-      SourceDiagnostics.result('search', {
-        'items': [1, 2],
-        'totalPages': 5,
-        'nextCursor': 'page-2',
-      }),
-      {'count': 2, 'totalPages': 5, 'nextCursor': 'page-2'},
-    );
-    expect(SourceDiagnostics.structure(Uint8List(1024)), {
-      'type': 'binary',
-      'bytes': 1024,
-    });
-  });
+  test(
+    'source metadata bounds large collections without copying runtime payloads',
+    () {
+      final data = {
+        'items': List.generate(
+          1000,
+          (_) => {'id': 'opaque-item', 'title': 'unneeded-item-title'},
+        ),
+        'unusual': 'opaque-credential',
+      };
+      final structure = jsonEncode(SourceDiagnostics.structure(data));
+      expect(structure, contains('1000'));
+      expect(structure, contains('title'));
+      expect(structure, isNot(contains('opaque')));
+      expect(structure.length, lessThan(3000));
+      expect(
+        SourceDiagnostics.result('search', {
+          'items': [1, 2],
+          'totalPages': 5,
+          'nextCursor': 'page-2',
+        }),
+        {'count': 2, 'totalPages': 5, 'nextCursor': 'page-2'},
+      );
+      expect(SourceDiagnostics.structure(Uint8List(1024)), {
+        'type': 'binary',
+        'bytes': 1024,
+      });
+    },
+  );
 
-  test('failure evidence explains server errors, HTML challenges and JSON syntax without full bodies', () {
-    final error = SourceDiagnostics.response(
-      text: '{"code":"RATE_LIMIT","message":"Try later","data":"opaque-credential"}',
-      value: {
-        'code': 'RATE_LIMIT',
-        'message': 'Try later',
-        'data': 'opaque-credential',
-      },
-      contentType: 'application/json',
-      status: 200,
-      authentication: false,
+  for (final response in [
+    (
+      name: 'JSON',
+      type: 'json',
+      body: '{"items":[{"title":"Actual title","score":4.5}],"token":"body-secret"}',
+      fails: false,
+    ),
+    (
+      name: 'malformed JSON',
+      type: 'json',
+      body: '{"items":[{"title":"Actual title","score":4.5}],"token":"body-secret" broken}',
+      fails: true,
+    ),
+    (
+      name: 'HTML',
+      type: 'text',
+      body: '<html><body><h1>Actual title</h1><input name="password" value="body-secret"></body></html>',
+      fails: false,
+    ),
+    (
+      name: 'plain text',
+      type: 'text',
+      body: 'Actual title: unexpected endpoint /api/comic/42',
+      fails: false,
+    ),
+    (
+      name: 'binary',
+      type: 'bytes',
+      body: 'unlogged binary bytes',
+      fails: false,
+    ),
+    (
+      name: 'oversized text',
+      type: 'text',
+      body: 'Actual title${'中' * (600 * 1024)}tail-marker',
+      fails: false,
+    ),
+  ]) {
+    test(
+      'HTTP ${response.name} body is attached to the business outcome, not summarized',
+      () => HttpOverrides.runWithHttpOverrides(() async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((request) async {
+          request.response.write(response.body);
+          await request.response.close();
+        });
+        addTearDown(() => server.close(force: true));
+        final directory = await Directory.systemTemp.createTemp(
+          'oho-http-body-',
+        );
+        addTearDown(() => directory.delete(recursive: true));
+        var log = AppLog(console: false, debugBuild: false);
+        addTearDown(() => log.close());
+        await log.start(directory: directory);
+        final host = SourceHost(
+          log: log,
+          cookies: CookieJar(),
+          read: (_, _) async => null,
+          write: (_, _, _) async {},
+        );
+        addTearDown(host.close);
+        final work = log.run(
+          'comic',
+          'load_details',
+          () => host.call('http.request', {
+            'url': 'http://127.0.0.1:${server.port}/comic',
+            'responseType': response.type,
+          }),
+        );
+        if (response.fails) {
+          await expectLater(work, throwsA(isA<SourceException>()));
+        } else {
+          await work;
+        }
+        final entry = (await DiagnosticsRepository(log).read()).entries.single;
+        expect(entry.level, response.fails ? LogLevel.error : LogLevel.info);
+        final request = entry.evidence.singleWhere(
+          (e) => e.event == 'request_finished',
+        );
+        expect(request.parent, entry.operation);
+        expect(
+          request.level,
+          response.fails ? LogLevel.warning : LogLevel.trace,
+        );
+        final body = request.fields['responseBody'];
+        if (response.type == 'bytes') {
+          expect(body, {'omitted': 'Binary payload'});
+          expect(entry.rawText, isNot(contains(response.body)));
+        } else if (response.name == 'oversized text') {
+          final truncated = body as Map;
+          expect(truncated['truncated'], isTrue);
+          expect(truncated['originalBytes'], utf8.encode(response.body).length);
+          expect(truncated['head'], startsWith('Actual title'));
+          expect(truncated['tail'], endsWith('tail-marker'));
+          expect(truncated['headRange'], isNotNull);
+          expect(truncated['tailRange'], isNotNull);
+        } else {
+          expect(body, contains('Actual title'));
+          expect(body, isNot(contains('body-secret')));
+          if (response.name.contains('JSON')) expect(body, contains('4.5'));
+          if (response.body.contains('body-secret')) {
+            expect(body, contains('REDACTED'));
+          }
+          if (response.name == 'plain text') expect(body, response.body);
+        }
+        expect(entry.rawText, isNot(contains('responseSummary')));
+        expect(entry.rawText, isNot(contains('syntaxExcerpt')));
+        if (response.fails) {
+          await log.close();
+          log = AppLog(console: false, debugBuild: false);
+          await log.start(directory: directory);
+          final restored = (await DiagnosticsRepository(
+            log,
+          ).read()).entries.singleWhere((e) => e.scope == 'comic');
+          expect(restored.event, 'load_details_failed');
+          expect(restored.rawText, contains('Actual title'));
+          expect(restored.rawText, isNot(contains('body-secret')));
+        }
+      }, _RealHttp()),
     );
-    expect(error['serverError'], {
-      'code': 'RATE_LIMIT',
-      'message': 'Try later',
-    });
-    expect(jsonEncode(error), isNot(contains('opaque-credential')));
-    final page = SourceDiagnostics.response(
-      text: '<html><head><title>Login required</title></head><body><input type="password" value="opaque-credential">captcha</body></html>',
-      value: '',
-      contentType: 'text/html',
-      status: 200,
-      authentication: false,
-    );
-    expect(page['title'], 'Login required');
-    expect(page['loginForm'], true);
-    expect(page['challengePage'], true);
-    expect(jsonEncode(page), isNot(contains('opaque-credential')));
-    final malformed = '{"items":[],"opaque":"unexpected-secret" "other":123}';
-    late FormatException failure;
-    try {
-      jsonDecode(malformed);
-    } on FormatException catch (error) {
-      failure = error;
-    }
-    final syntax = SourceDiagnostics.response(
-      text: malformed,
-      value: malformed,
-      contentType: 'application/json',
-      status: 200,
-      authentication: false,
-      parseError: failure,
-    );
-    expect(syntax['errorOffset'], failure.offset);
-    expect(syntax['syntaxExcerpt'], isNotNull);
-    expect(jsonEncode(syntax), contains('opaque'));
-    expect(jsonEncode(syntax), isNot(contains('unexpected-secret')));
-    expect(jsonEncode(syntax), isNot(contains('123')));
-    final inferred = SourceDiagnostics.response(
-      text: '{"data":未加引号的凭据}',
-      value: '{"data":未加引号的凭据}',
-      contentType: 'application/json',
-      status: 200,
-      authentication: false,
-    );
-    expect(inferred['syntaxExcerpt'], isNotNull);
-    expect(jsonEncode(inferred), isNot(contains('未加引号的凭据')));
-    final hidden = SourceDiagnostics.response(
-      text: malformed,
-      value: malformed,
-      contentType: 'application/json',
-      status: 401,
-      authentication: true,
-      parseError: failure,
-    );
-    expect(hidden, {'omitted': 'Authentication payload'});
-  });
+  }
+
+  test(
+    'timed-out HTTP retains the received body prefix and marks it incomplete',
+    () => HttpOverrides.runWithHttpOverrides(() async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        request.response.bufferOutput = false;
+        request.response.write('Actual partial body: upstream stalled');
+        await request.response.flush();
+      });
+      addTearDown(() => server.close(force: true));
+      final log = AppLog(console: false, debugBuild: false);
+      addTearDown(log.close);
+      final host = SourceHost(
+        log: log,
+        cookies: CookieJar(),
+        read: (_, _) async => null,
+        write: (_, _, _) async {},
+      );
+      addTearDown(host.close);
+      await expectLater(
+        log.run(
+          'comic',
+          'load_details',
+          () => host.call('http.request', {
+            'url': 'http://127.0.0.1:${server.port}/comic',
+            'timeoutMs': 500,
+          }),
+        ),
+        throwsA(isA<SourceException>()),
+      );
+      final entry = (await DiagnosticsRepository(log).read()).entries.single;
+      final response = entry.evidence.singleWhere(
+        (e) => e.event == 'request_finished',
+      );
+      expect(
+        response.fields['responseBody'],
+        'Actual partial body: upstream stalled',
+        reason: response.raw,
+      );
+      expect(response.fields['responseIncomplete'], isTrue);
+      expect(response.fields['responseBytes'], greaterThan(0));
+    }, _RealHttp()),
+  );
 
   test(
     'failed host calls describe types without dumping HTML or WebView scripts',
@@ -331,7 +416,7 @@ void main() {
   );
 
   test(
-    'real HTTP logs enough to reproduce a request without keeping headers or payload dumps',
+    'real HTTP retains actual request and response bodies while removing credentials',
     () => HttpOverrides.runWithHttpOverrides(() async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((request) async {
@@ -360,6 +445,10 @@ void main() {
               ],
             },
             'unusual': 'opaque-response',
+            'accessToken': 'opaque-response-token',
+            'headerEcho': 'opaque-authorization',
+            'clientCookieEcho': 'opaque-request-cookie',
+            'serverCookieEcho': 'opaque-response-cookie',
           }),
         );
         await request.response.close();
@@ -397,21 +486,35 @@ void main() {
       }) as Map;
       expect((response['body'] as Map)['unusual'], 'opaque-response');
       final text = (await log.snapshot()).lines.join();
-      expect(text, isNot(contains('opaque-')));
+      for (final credential in [
+        'opaque-authorization',
+        'opaque-header',
+        'opaque-response-header',
+        'opaque-response-cookie',
+        'opaque-request-cookie',
+        'opaque-response-token',
+      ]) {
+        expect(text, isNot(contains(credential)));
+      }
       for (final detail in [
         'comic title',
         'request-123',
         'application/json',
         'https://example.org/catalog',
-        'responseSummary',
-        'fieldCount',
+        'requestBody',
+        'responseBody',
+        'opaque-item',
+        'opaque-title',
+        'opaque-response',
+        'opaque-request',
+        'REDACTED',
         'authorizationPresent',
         'cookieCount',
       ]) {
         expect(text, contains(detail), reason: detail);
       }
-      expect(text, isNot(contains('requestBody')));
-      expect(text, isNot(contains('responseBody')));
+      expect(text, isNot(contains('requestSummary')));
+      expect(text, isNot(contains('responseSummary')));
     }, _RealHttp()),
   );
 

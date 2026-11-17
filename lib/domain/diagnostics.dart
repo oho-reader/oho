@@ -1,4 +1,4 @@
-enum LogLevel { debug, info, warning, error }
+enum LogLevel { trace, debug, info, warning, error }
 
 /// A readable operation with its original diagnostic evidence.
 class LogEntry {
@@ -17,7 +17,6 @@ class LogEntry {
     this.operation,
     this.parent,
     this.causeOperation,
-    this.contextOnly = false,
     this.evidence = const [],
     this.supportingEvidence = const [],
     this.raw = '',
@@ -37,7 +36,6 @@ class LogEntry {
   final String? operation;
   final String? parent;
   final String? causeOperation;
-  final bool contextOnly;
   final String details;
   final List<LogEntry> evidence;
   final List<LogEntry> supportingEvidence;
@@ -83,11 +81,10 @@ class DiagnosticsHistory {
 
 class LogFilter {
   LogFilter({
-    Set<LogLevel> levels = const {},
+    Set<LogLevel> levels = defaultLevels,
     Set<String> scopes = const {},
     Set<String> sources = const {},
     this.query = '',
-    this.includeContext = false,
   }) : levels = Set.unmodifiable(levels),
        scopes = Set.unmodifiable(scopes),
        sources = Set.unmodifiable(sources);
@@ -96,14 +93,13 @@ class LogFilter {
   final Set<String> scopes;
   final Set<String> sources;
   final String query;
-  final bool includeContext;
+  static const defaultLevels = {
+    LogLevel.info,
+    LogLevel.warning,
+    LogLevel.error,
+  };
 
   bool matches(LogEntry entry) =>
-      (includeContext ||
-          scopes.isNotEmpty ||
-          query.trim().isNotEmpty ||
-          entry.isProblem ||
-          !entry.contextOnly) &&
       (levels.isEmpty || levels.contains(entry.level)) &&
       (scopes.isEmpty ||
           scopes.contains(entry.scope) ||

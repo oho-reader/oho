@@ -15,7 +15,27 @@ import 'package:oho/data/services/logging/redaction.dart';
 
 export 'package:oho/domain/diagnostics.dart' show LogLevel;
 
-typedef _Record = ({String line, LogLevel level, DateTime time, int bytes});
+/// Business outcomes are durable; routine work is retained only as bounded
+/// context. Attempts defer even failures until their owning operation fails.
+enum LogPolicy {
+  operation,
+  diagnostic,
+
+  /// The owning operation must record its final outcome. Without an owner,
+  /// [run] falls back to diagnostic policy so standalone failures are not lost.
+  attempt,
+}
+
+typedef _Record = ({
+  String id,
+  String line,
+  LogLevel level,
+  DateTime time,
+  int bytes,
+  String? operation,
+  List<String> links,
+  bool contextual,
+});
 
 /// Causal local diagnostic evidence with bounded storage and memory fallback.
 class AppLog extends ChangeNotifier {
@@ -29,6 +49,7 @@ class AppLog extends ChangeNotifier {
   static const _maxMemoryBytes = 16 * 1024 * 1024;
   static final _operationKey = Object();
   static final _sessionKey = Object();
+  static final _policyKey = Object();
   static Map<String, String>? get currentIdentity {
     final operation = Zone.current[_operationKey] as String?;
     final session = Zone.current[_sessionKey] as String?;
@@ -51,6 +72,10 @@ class AppLog extends ChangeNotifier {
   final _failures = Expando<String>('diagnostic operation');
   final _pending = Queue<_Record>();
   final _recent = Queue<_Record>();
+  final _promoted = <String>{};
+  int _contextEvictedThrough = 0;
+  LogPolicy get _policy =>
+      Zone.current[_policyKey] as LogPolicy? ?? LogPolicy.operation;
   List<_Record>? _writing;
   int _writingBytes = 0;
   Future<void> _io = Future.value();
@@ -89,8 +114,17 @@ class AppLog extends ChangeNotifier {
         (error is SourceException ? error.diagnosticOperation : null);
   }
 
-  T inOperation<T>(String id, T Function() action) =>
-      runZoned(action, zoneValues: {_operationKey: id, _sessionKey: sessionId});
+  T inOperation<T>(String id, T Function() action, {LogPolicy? policy}) =>
+      runZoned(
+        action,
+        zoneValues: {
+          _operationKey: id,
+          _sessionKey: sessionId,
+          _policyKey: _policy == LogPolicy.attempt
+              ? _policy
+              : policy ?? _policy,
+        },
+      );
   T withContext<T>(Map<String, Object?> fields, T Function() action) =>
       runZoned(
         action,
@@ -109,63 +143,80 @@ class AppLog extends ChangeNotifier {
     String? sourceName,
     Map<String, Object?> Function(T value)? resultFields,
     bool Function(Object error)? isCancellation,
+    LogPolicy policy = LogPolicy.operation,
   }) {
     final operation = newOperation();
     final parent = currentOperation;
     final watch = Stopwatch()..start();
-    return withContext(
-      fields,
-      () => inOperation(operation, () async {
-        record(
-          LogLevel.info,
-          scope,
-          '${action}_started',
-          parent: parent,
-          sourceId: sourceId,
-          sourceName: sourceName,
-        );
-        try {
-          final value = await work();
-          Map<String, Object?> result = const {};
+    final effectivePolicy = _policy == LogPolicy.attempt
+        ? LogPolicy.attempt
+        : policy == LogPolicy.operation
+        ? _policy
+        : policy == LogPolicy.attempt && parent == null
+        ? LogPolicy.diagnostic
+        : policy;
+    return runZoned(
+      () => withContext(
+        fields,
+        () => inOperation(operation, () async {
+          record(
+            LogLevel.info,
+            scope,
+            '${action}_started',
+            parent: parent,
+            sourceId: sourceId,
+            sourceName: sourceName,
+          );
           try {
-            result = resultFields?.call(value) ?? const {};
-          } catch (error, stack) {
+            final value = await work();
+            Map<String, Object?> result = const {};
+            try {
+              result = resultFields?.call(value) ?? const {};
+            } catch (error, stack) {
+              record(
+                LogLevel.warning,
+                'logging',
+                'result_description_failed',
+                error: error,
+                stack: stack,
+              );
+            }
+            final state = result['state'];
+            final outcome = state == 'cancelled' || state == 'superseded'
+                ? state
+                : 'completed';
             record(
-              LogLevel.warning,
-              'logging',
-              'result_description_failed',
+              outcome != 'completed'
+                  ? LogLevel.trace
+                  : state == 'partial'
+                  ? LogLevel.warning
+                  : LogLevel.info,
+              scope,
+              '${action}_$outcome',
+              parent: parent,
+              sourceId: sourceId,
+              sourceName: sourceName,
+              fields: {'durationMs': watch.elapsedMilliseconds, ...result},
+            );
+            return value;
+          } catch (error, stack) {
+            final cancelled = isCancellation?.call(error) ?? _cancelled(error);
+            record(
+              cancelled ? LogLevel.trace : LogLevel.error,
+              scope,
+              '${action}_${cancelled ? 'cancelled' : 'failed'}',
+              parent: parent,
+              sourceId: sourceId,
+              sourceName: sourceName,
+              fields: {'durationMs': watch.elapsedMilliseconds},
               error: error,
               stack: stack,
             );
+            rethrow;
           }
-          final state = result['state'];
-          final outcome = state == 'cancelled' || state == 'superseded'
-              ? state
-              : 'completed';
-          record(
-            state == 'partial' ? LogLevel.warning : LogLevel.info,
-            scope,
-            '${action}_$outcome',
-            sourceId: sourceId,
-            sourceName: sourceName,
-            fields: {'durationMs': watch.elapsedMilliseconds, ...result},
-          );
-          return value;
-        } catch (error, stack) {
-          final cancelled = isCancellation?.call(error) ?? _cancelled(error);
-          record(
-            cancelled ? LogLevel.info : LogLevel.error,
-            scope,
-            '${action}_${cancelled ? 'cancelled' : 'failed'}',
-            sourceId: sourceId,
-            sourceName: sourceName,
-            fields: {'durationMs': watch.elapsedMilliseconds},
-            error: error,
-            stack: stack,
-          );
-          rethrow;
-        }
-      }),
+        }),
+      ),
+      zoneValues: {_policyKey: effectivePolicy},
     );
   }
 
@@ -183,9 +234,10 @@ class AppLog extends ChangeNotifier {
     Map<String, Object?> fields = const {},
   }) {
     record(
-      _cancelled(error) ? LogLevel.info : LogLevel.error,
+      _cancelled(error) ? LogLevel.trace : LogLevel.error,
       scope,
       _cancelled(error) ? 'operation_cancelled' : 'operation_failed',
+      policy: _cancelled(error) ? LogPolicy.diagnostic : null,
       title: _cancelled(error)
           ? title.replaceFirst(RegExp(r'failed$'), 'cancelled')
           : title,
@@ -219,6 +271,7 @@ class AppLog extends ChangeNotifier {
     Map<String, Object?> fields = const {},
     Object? error,
     StackTrace? stack,
+    LogPolicy? policy,
   }) {
     if (_closed || level == LogLevel.debug && !debugBuild) return;
     try {
@@ -226,7 +279,9 @@ class AppLog extends ChangeNotifier {
       final trackable =
           error != null && error is! String && error is! num && error is! bool;
       final previous = trackable ? _failures[error] : null;
-      final cause = error is SourceException ? error.diagnosticOperation : null;
+      final cause =
+          previous ??
+          (error is SourceException ? error.diagnosticOperation : null);
       final effective =
           operation ??
           currentOperation ??
@@ -234,10 +289,18 @@ class AppLog extends ChangeNotifier {
           cause ??
           (error == null ? null : newOperation());
       if (trackable && effective != null) _failures[error] = effective;
+      final effectivePolicy = _policy == LogPolicy.attempt
+          ? LogPolicy.attempt
+          : policy ?? _policy;
+      final problem = level.index >= LogLevel.warning.index;
+      final contextual =
+          effectivePolicy == LogPolicy.attempt ||
+          effectivePolicy == LogPolicy.diagnostic && !problem;
+      final recordedLevel = contextual ? LogLevel.trace : level;
       final raw = <String, Object?>{
         'schema': 3,
         'time': DateTime.now().toUtc().toIso8601String(),
-        'level': level.name,
+        'level': recordedLevel.name,
         'scope': scope,
         'event': event,
         'id': '$sessionId-${++_records}',
@@ -249,7 +312,18 @@ class AppLog extends ChangeNotifier {
         'sourceName': ?sourceName,
         'message': ?message,
         'title': ?title,
-        'fields': {...context, ...fields},
+        'fields': {
+          ...context,
+          ...fields,
+          if (contextual && problem) 'attemptLevel': level.name,
+          if (problem &&
+              !contextual &&
+              <String>[?effective, ?parent, ?cause].any((id) {
+                final sequence = _operationSequence(id);
+                return sequence > 0 && sequence <= _contextEvictedThrough;
+              }))
+            'contextMayBeIncomplete': true,
+        },
         if (error != null)
           'error': error is FormatException
               ? 'FormatException: ${error.message}'
@@ -324,26 +398,48 @@ class AppLog extends ChangeNotifier {
         line = '${jsonEncode(data)}\n';
       }
       final item = (
+        id: raw['id'] as String,
         line: line,
-        level: level,
+        level: recordedLevel,
         time: DateTime.now(),
         bytes: utf8.encode(line).length,
+        operation: effective,
+        links: <String>[
+          ?parent,
+          ?cause,
+          if (fields['relatedSession'] == sessionId &&
+              fields['relatedOperation'] is String)
+            fields['relatedOperation'] as String,
+        ],
+        contextual: contextual,
       );
+      if (problem && !contextual) _retainContext(item);
       _recent.add(item);
       _recentBytes += item.bytes;
       while (_recent.length > 128 || _recentBytes > _maxMemoryBytes) {
-        _recentBytes -= _recent.removeFirst().bytes;
+        final removed = _recent.removeFirst();
+        _recentBytes -= removed.bytes;
+        _promoted.remove(removed.id);
+        if (removed.contextual) {
+          // New, unrelated operations cannot have lost earlier evidence. Older
+          // operations may have, without keeping unbounded per-operation state.
+          _contextEvictedThrough = max(
+            _contextEvictedThrough,
+            _operationSequence(removed.operation),
+          );
+        }
       }
       _revision++;
       _changed();
-      if (console) {
-        // Full payloads remain on disk; avoid flooding the IDE with megabyte bodies.
+      if (console && recordedLevel != LogLevel.trace) {
+        // Avoid flooding the IDE with routine work or megabyte bodies.
         developer.log(
           line.length <= 8192
               ? line.trimRight()
               : '${line.substring(0, 8192)}\n[Console preview truncated; full event retained in local diagnostics]',
           name: 'oho.$scope',
-          level: switch (level) {
+          level: switch (recordedLevel) {
+            LogLevel.trace => 300,
             LogLevel.debug => 500,
             LogLevel.info => 800,
             LogLevel.warning => 900,
@@ -351,27 +447,66 @@ class AppLog extends ChangeNotifier {
           },
         );
       }
-      while (_pending.length >= _maxQueue ||
-          _pendingBytes + _writingBytes + item.bytes > _maxMemoryBytes) {
-        if (level.index < LogLevel.warning.index || _pending.isEmpty) {
-          _dropped++;
-          return;
-        }
-        final low = _pending
-            .where((r) => r.level.index < LogLevel.warning.index)
-            .firstOrNull;
-        final removed = low ?? _pending.first;
-        _pending.remove(removed);
-        _pendingBytes -= removed.bytes;
-        _dropped++;
-      }
-      _pending.add(item);
-      _pendingBytes += item.bytes;
-      _scheduleDrain();
+      if (!contextual) _enqueue(item);
     } catch (_) {
       // Logging must not replace the original exception.
       _dropped++;
     }
+  }
+
+  static int _operationSequence(String? operation) =>
+      operation != null && operation.startsWith('op-')
+      ? int.tryParse(operation.substring(3)) ?? 0
+      : 0;
+
+  void _retainContext(_Record failure) {
+    final operations = <String>{?failure.operation, ...failure.links};
+    if (operations.isEmpty) return;
+    // Follow explicit causal links only, including successful shared work.
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (final record in _recent) {
+        if (operations.contains(record.operation) ||
+            record.links.any(operations.contains)) {
+          for (final operation in <String>[
+            ?record.operation,
+            ...record.links,
+          ]) {
+            if (operations.add(operation)) changed = true;
+          }
+        }
+      }
+    }
+    for (final record in _recent) {
+      if (record.contextual &&
+          operations.contains(record.operation) &&
+          !_promoted.contains(record.id) &&
+          _enqueue(record)) {
+        _promoted.add(record.id);
+      }
+    }
+  }
+
+  bool _enqueue(_Record item) {
+    while (_pending.length >= _maxQueue ||
+        _pendingBytes + _writingBytes + item.bytes > _maxMemoryBytes) {
+      if (item.level.index < LogLevel.warning.index || _pending.isEmpty) {
+        _dropped++;
+        return false;
+      }
+      final low = _pending
+          .where((r) => r.level.index < LogLevel.warning.index)
+          .firstOrNull;
+      final removed = low ?? _pending.first;
+      _pending.remove(removed);
+      _pendingBytes -= removed.bytes;
+      _dropped++;
+    }
+    _pending.add(item);
+    _pendingBytes += item.bytes;
+    _scheduleDrain();
+    return true;
   }
 
   Future<T> _exclusive<T>(Future<T> Function() action) {
@@ -601,6 +736,8 @@ class AppLog extends ChangeNotifier {
     _revision++;
     _pending.clear();
     _recent.clear();
+    _promoted.clear();
+    _contextEvictedThrough = 0;
     _pendingBytes = _recentBytes = _dropped = 0;
     _active = null;
     _activeBytes = 0;

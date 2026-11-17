@@ -201,7 +201,9 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                     children: [
                       TextButton(
                         onPressed: () => update(() {
-                          levels.clear();
+                          levels
+                            ..clear()
+                            ..addAll(LogFilter.defaultLevels);
                           scopes.clear();
                           sources.clear();
                         }),
@@ -215,7 +217,6 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                             levels: levels,
                             scopes: scopes,
                             sources: sources,
-                            includeContext: model.filter.includeContext,
                           ),
                         ),
                         child: const Text('应用'),
@@ -245,8 +246,11 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
     return ListenableBuilder(
       listenable: model,
       builder: (context, _) {
+        final defaultLevels =
+            model.filter.levels.length == LogFilter.defaultLevels.length &&
+            model.filter.levels.containsAll(LogFilter.defaultLevels);
         final filterCount =
-            model.filter.levels.length +
+            (defaultLevels ? 0 : 1) +
             model.filter.scopes.length +
             model.filter.sources.length;
         return Scaffold(
@@ -304,18 +308,9 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                       unawaited(_export(true));
                     case 'clear':
                       unawaited(_clear());
-                    case 'context':
-                      model.setFilter(
-                        includeContext: !model.filter.includeContext,
-                      );
                   }
                 },
                 itemBuilder: (_) => [
-                  CheckedPopupMenuItem(
-                    value: 'context',
-                    checked: model.filter.includeContext,
-                    child: const Text('Show background events'),
-                  ),
                   const PopupMenuItem(value: 'all', child: Text('导出全部日志')),
                   const PopupMenuItem(
                     value: 'filtered',
@@ -390,6 +385,7 @@ class _LogTileState extends State<_LogTile> {
       LogLevel.error => Theme.of(context).colorScheme.error,
       LogLevel.warning => Colors.orange,
       LogLevel.info => Theme.of(context).colorScheme.primary,
+      LogLevel.trace ||
       LogLevel.debug => Theme.of(context).colorScheme.onSurfaceVariant,
     };
     return Padding(

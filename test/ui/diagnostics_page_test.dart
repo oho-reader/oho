@@ -69,6 +69,58 @@ void main() {
     await closing;
   });
 
+  testWidgets(
+    'trace events use the existing level filter without a background toggle',
+    (tester) async {
+      final log = AppLog(console: false, debugBuild: false);
+      await log.run(
+        'comic',
+        'load_cover',
+        () async {},
+        policy: LogPolicy.diagnostic,
+      );
+      log.record(LogLevel.info, 'app', 'starting');
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [appLogProvider.overrideWithValue(log)],
+          child: MaterialApp(home: DiagnosticsPage(log: log)),
+        ),
+      );
+      await waitForHistory(tester, log, 2);
+      expect(find.text('Load comic cover completed'), findsNothing);
+      expect(find.text('Application starting'), findsOneWidget);
+      await tester.tap(find.byTooltip('过滤日志'));
+      await tester.pumpAndSettle();
+      final trace = find.widgetWithText(FilterChip, 'trace');
+      expect(tester.widget<FilterChip>(trace).selected, isFalse);
+      expect(find.widgetWithText(FilterChip, 'debug'), findsNothing);
+      expect(
+        tester
+            .widget<FilterChip>(find.widgetWithText(FilterChip, 'info'))
+            .selected,
+        isTrue,
+      );
+      await tester.tap(trace);
+      await tester.tap(find.text('应用'));
+      await tester.pumpAndSettle();
+      expect(find.text('Load comic cover completed'), findsOneWidget);
+      await tester.tap(find.byTooltip('过滤日志'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('重置筛选'));
+      await tester.tap(find.text('应用'));
+      await tester.pumpAndSettle();
+      expect(find.text('Load comic cover completed'), findsNothing);
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      expect(find.text('Show background events'), findsNothing);
+      expect(find.text('导出全部日志'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      final closing = log.close();
+      await tester.pump();
+      await closing;
+    },
+  );
+
   testWidgets('long comic names stay in a two-line summary, not the heading', (
     tester,
   ) async {

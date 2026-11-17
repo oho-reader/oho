@@ -105,7 +105,6 @@ class DiagnosticsRepository {
         'Categories: ${filter.scopes.join(', ')}',
         'Sources: ${filter.sources.join(', ')}',
         'Keyword: ${filter.query}',
-        'Include background events: ${filter.includeContext}',
       ],
       'Diagnostic entries: ${entries.length}',
       'Local history: up to 7 days / 200 MiB. Older history may have been removed.',

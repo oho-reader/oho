@@ -6,6 +6,9 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/repositories/comic_repository.dart';
+import 'package:oho/data/repositories/diagnostics_format.dart';
+import 'package:oho/data/services/logging/log.dart';
+import 'package:oho/domain/diagnostics.dart';
 import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/services/comic_cache.dart';
 import 'package:oho/data/repositories/imported_comics_repository.dart';
@@ -269,7 +272,9 @@ void main() {
     final imports = _Imports();
     final summary = (await imports.list()).first.summary;
     // Warm the shared cache as on the first visit to Home.
-    final content = ComicRepository(local: imports);
+    final log = AppLog(debugBuild: false, console: false);
+    addTearDown(log.close);
+    final content = ComicRepository(local: imports, log: log);
     final bytes = await content.thumbnail(summary);
     Widget page(bool active) => MaterialApp(
       home: TickerMode(
@@ -297,6 +302,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<Image>(find.byType(Image)).image, firstImage);
     expect(imports.reads, 1);
+    final snapshot = await tester.runAsync(log.snapshot);
+    final entries = decodeDiagnostics((lines: snapshot!.lines, debug: false));
+    expect(entries.where(LogFilter().matches), isEmpty);
+    expect(entries.where((e) => e.event == 'load_cover_completed'), isNotEmpty);
     expect(tester.takeException(), isNull);
   });
 }

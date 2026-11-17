@@ -142,14 +142,12 @@ class DiagnosticsViewModel extends ChangeNotifier {
     Set<String>? scopes,
     Set<String>? sources,
     String? query,
-    bool? includeContext,
   }) {
     filter = LogFilter(
       levels: levels ?? filter.levels,
       scopes: scopes ?? filter.scopes,
       sources: sources ?? filter.sources,
       query: query ?? filter.query,
-      includeContext: includeContext ?? filter.includeContext,
     );
     _filter();
     notifyListeners();

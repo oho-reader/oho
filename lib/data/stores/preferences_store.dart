@@ -22,12 +22,13 @@ class PreferencesStore {
         LogLevel.info,
         'preferences',
         'configuration',
+        policy: LogPolicy.diagnostic,
         fields: {'key': key, 'value': value},
       );
       return value;
     } catch (error, stack) {
       _log?.record(
-        LogLevel.error,
+        LogLevel.warning,
         'preferences',
         'load_failed',
         fields: {'key': key},
@@ -46,12 +47,13 @@ class PreferencesStore {
         LogLevel.info,
         'preferences',
         'configuration',
+        policy: LogPolicy.diagnostic,
         fields: {'values': values},
       );
       return values;
     } catch (error, stack) {
       _log?.record(
-        LogLevel.error,
+        LogLevel.warning,
         'preferences',
         'load_failed',
         fields: {'keys': allowList?.toList()},
@@ -78,6 +80,7 @@ class PreferencesStore {
       'preferences',
       'save',
       save,
+      policy: LogPolicy.diagnostic,
       fields: {
         'key': key,
         'before': _known.containsKey(key) ? _known[key] : {'unknown': true},

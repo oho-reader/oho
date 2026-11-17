@@ -202,6 +202,7 @@ class DownloadRepository implements Listenable {
         LogLevel.info,
         'download',
         'state_changed',
+        policy: LogPolicy.diagnostic,
         sourceId: task.content.comic.sourceId,
         reference: log?.reference(task.id),
         operation: _operation(task),
@@ -733,6 +734,7 @@ class DownloadRepository implements Listenable {
                         'download',
                         'page_read',
                         () => chapter.readPage(index),
+                        policy: LogPolicy.attempt,
                         sourceId: task.content.comic.sourceId,
                         fields: {
                           ..._taskFields(task),

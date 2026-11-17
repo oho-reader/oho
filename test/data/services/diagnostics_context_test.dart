@@ -210,13 +210,10 @@ void main() {
       expect(entry.rawText, contains('exact-input'));
       expect(entry.rawText, isNot(contains('actual-token')));
       expect(entry.rawText, isNot(contains('server-cookie-secret')));
-      expect(entry.rawText, isNot(contains('reproduce-me')));
+      expect(entry.rawText, contains('reproduce-me'));
       expect(entry.rawText, contains('server-request-id'));
       expect(entry.rawText, isNot(contains('unneeded-header-value')));
-      expect(
-        entry.rawText,
-        isNot(contains('invalid JSON with useful details')),
-      );
+      expect(entry.rawText, contains('invalid JSON with useful details'));
       expect(entry.rawText, contains('Unexpected character'));
       expect(entry.rawText, contains('errorOffset'));
       expect(entry.rawText, contains('authorizationPresent'));
@@ -230,17 +227,27 @@ void main() {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final gate = Completer<void>();
       var requests = 0;
+      var recommendationAttempts = 0;
       server.listen((request) async {
         if (++requests == 2) gate.complete();
         await gate.future;
+        if (request.uri.path.endsWith('/recommendation') &&
+            ++recommendationAttempts == 1) {
+          request.response.statusCode = 503;
+        }
         request.response.write('response for ${request.uri.path}');
         await request.response.close();
       });
       addTearDown(() => server.close(force: true));
       final database = AppDatabase.withExecutor(NativeDatabase.memory());
       addTearDown(database.close);
-      final log = AppLog(console: false);
+      final directory = await Directory.systemTemp.createTemp(
+        'oho-source-policy-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final log = AppLog(debugBuild: false, console: false);
       addTearDown(log.close);
+      await log.start(directory: directory);
       final source = await SourceInstance.create(
         const SourceManifest({
           'id': 'fixture',
@@ -260,7 +267,9 @@ void main() {
             },
             async getRecommendations({comicId}, context) {
               await oho.crypto.encode(comicId);
-              await oho.http.request({url: base + '/comics/' + comicId + '/recommendation'}, context);
+              const url = base + '/comics/' + comicId + '/recommendation';
+              const first = await oho.http.request({url}, context);
+              if (first.status === 503) await oho.http.request({url}, context);
               return {items: []};
             },
             getGallery() {return {title: 'Gallery', pages: [{id: '1'}]};},
@@ -281,7 +290,18 @@ void main() {
       final entries = (await DiagnosticsRepository(log).read()).entries;
       expect(entries, hasLength(2));
       for (final entry in entries) {
-        expect(entry.evidence, hasLength(4));
+        expect(
+          entry.evidence,
+          hasLength(
+            entry.event == 'call_completed' &&
+                    entry.evidence.any(
+                      (e) => e.fields['method'] == 'getRecommendations',
+                    )
+                ? 6
+                : 4,
+          ),
+        );
+        expect(entry.level, LogLevel.info);
         expect(entry.summary, contains('original-comic-id'));
         expect(entry.rawText, contains('0.1.0'));
       }
@@ -294,10 +314,26 @@ void main() {
       expect(details.summary, contains('Actual comic title'));
       expect(details.rawText, isNot(contains('/recommendation')));
       expect(recommendations.rawText, contains('/recommendation'));
+      await log.flush();
+      final persisted = [
+        await for (final file in directory.list())
+          if (file is File && file.path.endsWith('.jsonl'))
+            for (final line in const LineSplitter().convert(
+              await file.readAsString(),
+            ))
+              jsonDecode(line) as Map,
+      ];
+      expect(recommendationAttempts, 2);
+      expect(persisted.where((e) => e['scope'] == 'http'), isEmpty);
+      expect(persisted.where((e) => e['level'] == 'warning'), isEmpty);
+      expect(
+        persisted.where((e) => e['event'] == 'call_completed'),
+        hasLength(2),
+      );
     }, _RealHttp()),
   );
 
-  test('rejected requests retain input types and causal identity, not arbitrary values', () async {
+  test('rejected requests retain input types, body and causal identity without credentials', () async {
     final log = AppLog(console: false);
     addTearDown(log.close);
     final host = SourceHost(
@@ -325,7 +361,7 @@ void main() {
     final entry = (await DiagnosticsRepository(log).read()).entries.single;
     expect(entry.event, 'request_rejected');
     expect(entry.rawText, contains('exact-input'));
-    expect(entry.rawText, isNot(contains('original-body')));
+    expect(entry.rawText, contains('original-body'));
     expect(entry.rawText, contains('inputStructure'));
     expect(entry.rawText, contains('number'));
     expect(entry.rawText, isNot(contains('actual-token')));

@@ -240,7 +240,8 @@ void main() {
         },
       );
       final entries = (await DiagnosticsRepository(log).read()).entries;
-      expect(entries.where(LogFilter().matches), hasLength(2));
+      expect(entries.where(LogFilter().matches), hasLength(1));
+      expect(entries.where(LogFilter(levels: {}).matches), hasLength(2));
       expect(
         entries
             .where(LogFilter(levels: {LogLevel.warning}).matches)
@@ -261,7 +262,7 @@ void main() {
       StackTrace.current,
     );
     final entry = (await DiagnosticsRepository(log).read()).entries.single;
-    expect(entry.level, LogLevel.info);
+    expect(entry.level, LogLevel.trace);
     expect(entry.event, 'operation_cancelled');
   });
 

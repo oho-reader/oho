@@ -121,7 +121,7 @@ List<LogEntry> decodeDiagnostics(
   for (final line in input.lines) {
     try {
       final data = jsonDecode(line) as Map<String, dynamic>;
-      final level = LogLevel.values.byName(data['level'] as String);
+      var level = LogLevel.values.byName(data['level'] as String);
       if (level == LogLevel.debug && !input.debug) continue;
       final time = DateTime.parse(data['time'] as String);
       if (time.isBefore(cutoff)) continue;
@@ -133,6 +133,41 @@ List<LogEntry> decodeDiagnostics(
       final method = fields['method'] is String
           ? fields['method'] as String
           : null;
+      // Normalize retained records from builds predating the trace level.
+      final routine =
+          level.index < LogLevel.warning.index &&
+          (event.endsWith('_cancelled') ||
+              event.endsWith('_superseded') ||
+              scope == 'http' ||
+              scope == 'preferences' ||
+              event == 'environment' ||
+              event == 'configuration' ||
+              event == 'script_message' ||
+              scope == 'reading' &&
+                  event.startsWith('progress_save') &&
+                  event != 'progress_save_recovered' ||
+              scope == 'download' && event == 'state_changed' ||
+              scope == 'comic_cache' && event == 'cover_hit' ||
+              scope == 'comic' &&
+                  (event.startsWith('load_cover_') ||
+                      event.startsWith('load_thumbnail_') ||
+                      event == 'offline_chapter') ||
+              scope == 'reading' && event.startsWith('page_load_') ||
+              scope == 'download' && event.startsWith('page_read_') ||
+              scope == 'source' &&
+                  (event.startsWith('read_image_') ||
+                      event.startsWith('call_') &&
+                          (data['parent'] != null ||
+                              {
+                                'resolveCover',
+                                'resolveImage',
+                                'transformImage',
+                                'onImageError',
+                                'getThumbnails',
+                                'getSettings',
+                                'getListFilters',
+                              }.contains(method))));
+      if (data['contextOnly'] == true || routine) level = LogLevel.trace;
       final problem = level.index >= LogLevel.warning.index;
       final reason = data['errorCode'] ?? data['errorType'] ?? fields['state'];
       final suffix = RegExp(
@@ -195,6 +230,8 @@ List<LogEntry> decodeDiagnostics(
         if (fields['dropped'] != null) '${fields['dropped']} records dropped',
         if (fields['page'] != null) 'Page ${fields['page']}',
         if (data['truncated'] == true) '[Content truncated]',
+        if (fields['contextMayBeIncomplete'] == true)
+          'Earlier diagnostic context may have expired',
         if (data['message'] != null) '${data['message']}',
         if (data['error'] != null) '${data['error']}',
       ].join(' · ');
@@ -249,19 +286,6 @@ List<LogEntry> decodeDiagnostics(
           operation: data['operation'] as String?,
           parent: data['parent'] as String?,
           causeOperation: data['causeOperation'] as String?,
-          contextOnly:
-              (scope == 'http' && data['parent'] != null) ||
-              scope == 'preferences' ||
-              event == 'environment' ||
-              event == 'configuration' ||
-              (scope == 'reading' && event.startsWith('progress_save')) ||
-              (scope == 'source' &&
-                  {'getSettings', 'getListFilters'}.contains(method)) ||
-              event.endsWith('_started') ||
-              event == 'started' ||
-              event == 'script_message' ||
-              level == LogLevel.debug ||
-              (scope == 'download' && event == 'state_changed'),
         ),
       );
     } catch (_) {
@@ -355,7 +379,6 @@ List<LogEntry> decodeDiagnostics(
     }
     supporting.sort(_chronological);
     final problems = group.where((e) => e.isProblem).toList();
-    final businessProblems = problems.where((e) => !e.contextOnly).toList();
     final operationParents = {
       for (final e in group)
         if (e.operation != null && e.parent != null) e.operation!: e.parent!,
@@ -379,10 +402,8 @@ List<LogEntry> decodeDiagnostics(
         .toList();
     final candidates = terminals.isNotEmpty
         ? terminals
-        : businessProblems.isNotEmpty
-        ? businessProblems
         : problems.isEmpty
-        ? group.where((e) => !e.contextOnly).toList()
+        ? group.where((e) => e.level.index >= LogLevel.info.index).toList()
         : problems;
     if (candidates.isEmpty) candidates.addAll(group);
     final severity = candidates
@@ -390,6 +411,10 @@ List<LogEntry> decodeDiagnostics(
         .reduce((a, b) => a > b ? a : b);
     // Prefer business context and never let a cleanup warning hide a failure.
     final lastTerminal = terminals.lastOrNull;
+    // A recovery notice is the meaningful outcome of an otherwise quiet save.
+    final recovery = rootEvents
+        .where((e) => e.event == 'progress_save_recovered')
+        .lastOrNull;
     final resolved =
         lastTerminal != null &&
         (lastTerminal.event.endsWith('_completed') ||
@@ -406,7 +431,7 @@ List<LogEntry> decodeDiagnostics(
             (e) => e.event.endsWith('_started') || e.event == 'started',
           )
         : resolved
-        ? lastTerminal
+        ? recovery ?? lastTerminal
         : candidates.lastWhere((e) => e.level.index == severity);
     final level = unfinished && problems.isNotEmpty
         ? LogLevel.warning
@@ -476,7 +501,6 @@ List<LogEntry> decodeDiagnostics(
         sourceName:
             primary.sourceName ??
             group.map((e) => e.sourceName).nonNulls.firstOrNull,
-        contextOnly: !unfinished && group.every((e) => e.contextOnly),
         evidence: List.unmodifiable(group),
         supportingEvidence: List.unmodifiable(supporting),
       ),

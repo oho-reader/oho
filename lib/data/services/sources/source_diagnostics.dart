@@ -1,10 +1,9 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:html/parser.dart' as html;
 import 'package:oho/data/services/logging/redaction.dart';
 
-/// Selects evidence needed to reproduce source failures, never raw payload dumps.
+/// Selects source-call metadata and safe HTTP headers. HTTP bodies are captured
+/// directly by the host and sanitized by the logger.
 abstract final class SourceDiagnostics {
   static const _pagination = {'page', 'cursor', 'seek'};
   static const _image = {'comicId', 'chapterId', 'pageIndex'};
@@ -36,28 +35,6 @@ abstract final class SourceDiagnostics {
     'formatTagQuery': {'namespace', 'name'},
     'onAction': {'key'},
     'onSettingChanged': {'key'},
-  };
-  static const _businessParameters = {
-    'q',
-    'query',
-    'keyword',
-    'search',
-    'page',
-    'pageIndex',
-    'offset',
-    'limit',
-    'cursor',
-    'seek',
-    'filters',
-    'sort',
-    'order',
-    'category',
-    'tag',
-    'id',
-    'comicId',
-    'chapterId',
-    'folderId',
-    'commentId',
   };
 
   static Map<String, Object?> arguments(
@@ -275,37 +252,6 @@ abstract final class SourceDiagnostics {
     };
   }
 
-  static Map<String, Object?> requestBody(
-    Object? body, {
-    required bool authentication,
-  }) {
-    if (body == null) return {'kind': 'none'};
-    if (authentication) return {'omitted': 'Authentication payload'};
-    Object? value = body;
-    if (body is String) {
-      try {
-        value = jsonDecode(body);
-      } on FormatException {
-        // Only parse form-like bodies; arbitrary request text is never retained.
-        if (body.contains('=') && !body.contains('<')) {
-          try {
-            value = Uri.splitQueryString(body);
-          } on FormatException {
-            value = null;
-          }
-        }
-      }
-    }
-    return {
-      'structure': structure(value),
-      if (value is Map)
-        'parameters': {
-          for (final key in _businessParameters)
-            if (value.containsKey(key)) key: _business(value[key]),
-        },
-    };
-  }
-
   /// Describes field names/types/counts without retaining scalar payload values.
   static Object structure(Object? value) {
     var budget = 160;
@@ -341,147 +287,6 @@ abstract final class SourceDiagnostics {
     }
 
     return describe(value, 0);
-  }
-
-  static Map<String, Object?> response({
-    required String? text,
-    required Object? value,
-    required String? contentType,
-    required int? status,
-    required bool authentication,
-    FormatException? parseError,
-  }) {
-    if (authentication) return {'omitted': 'Authentication payload'};
-    if (text == null) {
-      return {'kind': status == null ? 'unavailable' : 'binary'};
-    }
-    final trimmed = text.trimLeft();
-    final isHtml =
-        contentType?.contains('text/html') == true ||
-        RegExp(
-          r'^<(?:!doctype|html|head|body)\b',
-          caseSensitive: false,
-        ).hasMatch(trimmed);
-    if (isHtml) {
-      final sample = text.substring(0, text.length.clamp(0, 64 * 1024));
-      final document = html.parse(sample);
-      return {
-        'kind': 'html',
-        'title': _clip(document.querySelector('title')?.text ?? '', 256),
-        'loginForm': document.querySelector('input[type="password"]') != null,
-        'challengePage': RegExp(
-          r'captcha|cf-chl-|challenge-platform|verify you are human',
-          caseSensitive: false,
-        ).hasMatch(sample),
-        ..._errorIndicators(sample),
-        if (text.length > sample.length) 'sampledCharacters': sample.length,
-      };
-    }
-    Object? decoded = value;
-    var decodedJson = value is! String && parseError == null;
-    if (decoded is String &&
-        parseError == null &&
-        (contentType?.contains('json') == true ||
-            trimmed.startsWith('{') ||
-            trimmed.startsWith('['))) {
-      try {
-        decoded = jsonDecode(text);
-        decodedJson = true;
-      } on FormatException catch (error) {
-        parseError = error;
-      }
-    }
-    if (decoded is Map || decoded is List || decodedJson) {
-      return {
-        'kind': 'json',
-        'structure': structure(decoded),
-        if (decoded is Map) ..._serverError(decoded, status),
-      };
-    }
-    return {
-      'kind': 'text',
-      'characters': text.length,
-      ..._errorIndicators(text.substring(0, text.length.clamp(0, 64 * 1024))),
-      if (parseError != null) ...{
-        'parseError': parseError.message,
-        'errorOffset': parseError.offset,
-        if (trimmed.startsWith('{') || trimmed.startsWith('['))
-          'syntaxExcerpt': _syntaxExcerpt(text, parseError.offset ?? 0),
-      },
-    };
-  }
-
-  static Map<String, Object?> _errorIndicators(String text) => {
-    if (RegExp(
-      r'access denied|forbidden|ip.{0,40}blocked',
-      caseSensitive: false,
-    ).hasMatch(text))
-      'accessDenied': true,
-    if (RegExp(
-      r'rate.?limit|too many requests',
-      caseSensitive: false,
-    ).hasMatch(text))
-      'rateLimited': true,
-  };
-
-  static Map<String, Object?> _serverError(Map value, int? status) {
-    final code = value['code'] ?? value['status'];
-    final failed =
-        (status ?? 0) >= 400 ||
-        value['success'] == false ||
-        value['error'] != null && value['error'] != false ||
-        code != null &&
-            !{0, 200, '0', '200', 'ok', 'success', true}.contains(code);
-    final details = {
-      if (code is num || code is String || code is bool)
-        'serverStatus': _business(code),
-    };
-    if (!failed) return details;
-    final error = value['error'];
-    return {
-      ...details,
-      'serverError': {
-        for (final object in [value, if (error is Map) error])
-          for (final key in [
-            'code',
-            'errorCode',
-            'message',
-            'msg',
-            'reason',
-            'detail',
-          ])
-            if (object[key] is String ||
-                object[key] is num ||
-                object[key] is bool)
-              key: object[key] is String
-                  ? _clip(object[key] as String, 512)
-                  : object[key],
-        if (error is String) 'error': _clip(error, 512),
-      },
-    };
-  }
-
-  // Preserve JSON syntax around an error, but not string/numeric payload values.
-  static Map<String, Object?> _syntaxExcerpt(String text, int offset) {
-    final start = (offset - 80).clamp(0, text.length);
-    final end = (offset + 80).clamp(start, text.length);
-    final prefix = text.substring(0, end);
-    final masked = prefix.replaceAllMapped(
-      RegExp(
-        r'''"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)|[^\s{}\[\]:,."'\\]+''',
-      ),
-      (match) {
-        final token = match[0]!;
-        if (token.startsWith('"') || token.startsWith("'")) {
-          final isKey = prefix.substring(match.end).trimLeft().startsWith(':');
-          if (isKey) return token;
-          final closed = token.length > 1 && token.endsWith(token[0]);
-          return '${token[0]}${'*' * (token.length - (closed ? 2 : 1))}${closed ? token[0] : ''}';
-        }
-        return '?' * token.length;
-      },
-    );
-    return {'start': start, 'end': end, 'text': masked.substring(start, end)};
   }
 
   static String _clip(String value, int limit) =>

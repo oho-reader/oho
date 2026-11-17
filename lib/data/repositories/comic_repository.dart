@@ -42,6 +42,7 @@ class ComicRepository implements Listenable {
     Future<T> Function() work, {
     String? title,
     Map<String, Object?> fields = const {},
+    LogPolicy policy = LogPolicy.operation,
   }) {
     if (title != null) {
       _titles.remove(comic.key);
@@ -54,6 +55,7 @@ class ComicRepository implements Listenable {
           action,
           work,
           sourceId: comic.source,
+          policy: policy,
           fields: {'comicId': comic.id, 'comicTitle': ?name, ...fields},
           resultFields: (value) => {
             if (value is ChapterContent) ...{
@@ -465,6 +467,7 @@ class ComicRepository implements Listenable {
           'source',
           'read_image',
           read,
+          policy: LogPolicy.diagnostic,
           sourceId: sourceId,
           fields: {'url': url},
           resultFields: (bytes) => {'bytes': bytes.length},
@@ -478,6 +481,7 @@ class ComicRepository implements Listenable {
     'load_cover',
     () => _cover(summary),
     title: summary.title,
+    policy: LogPolicy.diagnostic,
   );
 
   Future<Uint8List?> _cover(ComicSummary summary) async {
@@ -592,6 +596,7 @@ class ComicRepository implements Listenable {
         LogLevel.info,
         'comic',
         'offline_chapter',
+        policy: LogPolicy.diagnostic,
         sourceId: comic.source,
         fields: {
           'comicId': comic.id,
@@ -608,6 +613,7 @@ class ComicRepository implements Listenable {
         LogLevel.info,
         'comic',
         'offline_chapter',
+        policy: LogPolicy.diagnostic,
         sourceId: 'local',
         fields: {
           'comicId': comic.id,

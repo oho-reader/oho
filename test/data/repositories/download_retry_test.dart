@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/data/repositories/download_queue.dart';
+import 'package:oho/data/services/logging/log.dart';
+import 'package:oho/data/repositories/diagnostics_format.dart';
+import 'package:oho/domain/diagnostics.dart';
 import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/services/database/app_database.dart';
@@ -68,9 +72,14 @@ void main() {
   late List<Duration> delays;
   late List<Completer<void>> timers;
   late List<int> reads;
+  late AppLog log;
+  late Directory logs;
 
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('download-retry-');
+    logs = await Directory.systemTemp.createTemp('download-retry-logs-');
+    log = AppLog(debugBuild: false, console: false);
+    await log.start(directory: logs);
     database = AppDatabase.withExecutor(NativeDatabase.memory());
     sources = _Sources();
     delays = [];
@@ -82,6 +91,7 @@ void main() {
       DownloadQueue(DownloadsStore(database), preferences: preferences),
       directory,
       sources: sources,
+      log: log,
       validateImage: (bytes) async {
         if (bytes.isEmpty) throw StateError('Empty image');
       },
@@ -98,9 +108,23 @@ void main() {
 
   tearDown(() async {
     await repository.close();
+    await log.close();
+    await logs.delete(recursive: true);
     await database.close();
     await directory.delete(recursive: true);
   });
+
+  Future<List<Map<String, dynamic>>> persisted() async {
+    await log.flush();
+    return [
+      await for (final file in logs.list())
+        if (file is File && file.path.endsWith('.jsonl'))
+          for (final line in const LineSplitter().convert(
+            await file.readAsString(),
+          ))
+            jsonDecode(line) as Map<String, dynamic>,
+    ];
+  }
 
   Future<void> start(int pages, Future<Uint8List> Function(int) read) async {
     sources.content = _Chapter(pages, (index) {
@@ -214,6 +238,12 @@ void main() {
 
     expect(repository.chapters, hasLength(1));
     expect(sources.coverRequests, 1);
+    final records = await persisted();
+    expect(
+      records.where((e) => '${e['event']}'.startsWith('page_read')),
+      isEmpty,
+    );
+    expect(records.where((e) => e['event'] == 'completed'), hasLength(1));
   });
 
   test(
@@ -338,6 +368,19 @@ void main() {
     expect(delays.length, 5);
     expect(repository.tasks.single.state, DownloadState.failed);
     expect(repository.tasks.single.error, contains('503'));
+    final records = await persisted();
+    expect(
+      records.where((e) => e['event'] == 'page_read_failed'),
+      hasLength(6),
+    );
+    final entries = decodeDiagnostics((
+      lines: (await log.snapshot()).lines,
+      debug: false,
+    ));
+    expect(
+      entries.where(LogFilter().matches).where((e) => e.isProblem),
+      hasLength(1),
+    );
   });
 
   test('simultaneous 503s wait for all cooldowns', () async {
@@ -357,6 +400,20 @@ void main() {
     await repository.idle;
     expect(repository.chapters.single.pageCount, 5);
     expect(reads.length, 9);
+    final records = await persisted();
+    expect(
+      records.where((e) => '${e['event']}'.startsWith('page_read')),
+      isEmpty,
+    );
+    expect(records.where((e) => e['event'] == 'retries'), hasLength(1));
+    final entries = decodeDiagnostics((
+      lines: (await log.snapshot()).lines,
+      debug: false,
+    ));
+    expect(
+      entries.where(LogFilter().matches).where((e) => e.isProblem),
+      isEmpty,
+    );
   });
 
   test(

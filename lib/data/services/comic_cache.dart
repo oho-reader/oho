@@ -411,6 +411,7 @@ class ComicCache extends ChangeNotifier {
           LogLevel.info,
           'comic_cache',
           'cover_hit',
+          policy: LogPolicy.diagnostic,
           sourceId: comic.sourceId,
           fields: {
             'comicId': comic.id,

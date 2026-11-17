@@ -8,6 +8,7 @@ import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:html/parser.dart' as html;
 import 'package:oho/data/services/sources/contract/runtime.dart';
 import 'package:oho/data/services/logging/log.dart';
+import 'package:oho/data/services/logging/redaction.dart';
 import 'package:oho/data/services/sources/runtime/crypto.dart';
 import 'package:oho/data/services/sources/source_diagnostics.dart';
 import 'package:oho/domain/source.dart';
@@ -83,6 +84,9 @@ class SourceHost {
   Future<Object?> call(String method, Map<String, Object?> args) async {
     if (_closed) throw const SourceException('cancelled', 'Source host closed');
     if (args['namespace'] == 'secret') log?.secret(args['value']);
+    if (method == 'http.request' && args['headers'] is Map) {
+      _protectHeaders(args['headers'] as Map);
+    }
     final work = _dispatch(method, args);
     _pending.add(work);
     try {
@@ -98,6 +102,7 @@ class SourceHost {
           cancelled ? LogLevel.info : LogLevel.warning,
           method == 'http.request' ? 'http' : 'source',
           method == 'http.request' ? 'request_rejected' : 'host_call_failed',
+          policy: cancelled ? LogPolicy.diagnostic : null,
           operation: operation,
           parent: log!.currentOperation,
           sourceId: sourceId,
@@ -119,16 +124,14 @@ class SourceHost {
               'requestHeaders': SourceDiagnostics.headers(
                 args['headers'] is Map ? args['headers'] as Map : null,
               ),
-              'requestSummary': SourceDiagnostics.requestBody(
-                args['body'],
-                authentication:
-                    log!.context['credentialFlow'] == true ||
-                    SourceDiagnostics.authentication(
-                      Uri.tryParse('${args['url']}') ?? Uri(),
-                      log!.context,
-                      body: args['body'],
-                    ),
-              ),
+              'requestBody':
+                  SourceDiagnostics.authentication(
+                    Uri.tryParse('${args['url']}') ?? Uri(),
+                    log!.context,
+                    body: args['body'],
+                  )
+                  ? {'omitted': 'Authentication payload'}
+                  : args['body'],
             },
             'state': cancelled ? 'cancelled' : 'rejected',
           },
@@ -318,6 +321,7 @@ class SourceHost {
           LogLevel.info,
           'source',
           'script_message',
+          policy: LogPolicy.diagnostic,
           sourceId: sourceId,
           sourceName: sourceName,
           reference: sourceReference,
@@ -330,6 +334,46 @@ class SourceHost {
         return null;
       default:
         throw SourceException('unsupported', 'Unknown host method: $method');
+    }
+  }
+
+  // Remember transport credentials before logging bodies that may echo them
+  // under arbitrary field names. Never include the original headers in logs.
+  void _protectHeaders(Map? headers) {
+    final logger = log;
+    if (logger == null) return;
+    for (final entry in (headers ?? const {}).entries) {
+      final key = '${entry.key}'.toLowerCase();
+      if (!LogRedaction.sensitive(key)) continue;
+      final values = entry.value is Iterable
+          ? entry.value as Iterable
+          : [entry.value];
+      for (final value in values) {
+        if (value is! String) continue;
+        logger.secret(value);
+        if (key == 'authorization' || key == 'proxy-authorization') {
+          final separator = value.indexOf(' ');
+          if (separator >= 0) {
+            logger.secret(value.substring(separator + 1).trim());
+          }
+        }
+        if (key == 'cookie' || key == 'set-cookie') {
+          final pairs = key == 'cookie'
+              ? value.split(';')
+              : [value.split(';').first];
+          for (final pair in pairs) {
+            final separator = pair.indexOf('=');
+            if (separator < 0) continue;
+            var secret = pair.substring(separator + 1).trim();
+            if (secret.length >= 2 &&
+                secret.startsWith('"') &&
+                secret.endsWith('"')) {
+              secret = secret.substring(1, secret.length - 1);
+            }
+            logger.secret(secret);
+          }
+        }
+      }
     }
   }
 
@@ -416,7 +460,6 @@ class SourceHost {
     Map<String, dynamic>? responseHeaders;
     Map<String, dynamic>? sentHeaders;
     String? responseText;
-    Object? responseValue;
     var credentialFlow = SourceDiagnostics.authentication(
       uri,
       log?.context ?? const {},
@@ -429,6 +472,7 @@ class SourceHost {
       LogLevel.info,
       'http',
       'request_started',
+      policy: LogPolicy.diagnostic,
       operation: operation,
       parent: parent,
       sourceId: sourceId,
@@ -438,10 +482,6 @@ class SourceHost {
         'url': uri.toString(),
         'requestHeaders': SourceDiagnostics.headers(headers),
         ...SourceDiagnostics.authPresence(headers),
-        'requestSummary': SourceDiagnostics.requestBody(
-          body,
-          authentication: credentialFlow,
-        ),
         'responseType': type,
         'timeoutMs': timeoutMs,
         if (parent == null)
@@ -507,6 +547,7 @@ class SourceHost {
             LogLevel.info,
             'http',
             'redirect',
+            policy: LogPolicy.diagnostic,
             operation: operation,
             parent: parent,
             sourceId: sourceId,
@@ -548,13 +589,11 @@ class SourceHost {
             ? null
             : utf8.decode(data, allowMalformed: true);
         responseText = text;
-        responseValue = text;
         final responseBody = type == 'bytes'
             ? data
             : type == 'json'
             ? jsonDecode(text!)
             : text;
-        responseValue = responseBody;
         outcome = 'completed';
         return {
           'status': response.statusCode,
@@ -600,8 +639,9 @@ class SourceHost {
         responseText = type == 'bytes'
             ? null
             : utf8.decode(responseBuffer!.toBytes(), allowMalformed: true);
-        responseValue = responseText;
       }
+      _protectHeaders(sentHeaders ?? headers);
+      _protectHeaders(responseHeaders);
       log?.record(
         outcome == 'cancelled' ||
                 (outcome == 'completed' && (httpStatus ?? 0) < 400)
@@ -609,6 +649,11 @@ class SourceHost {
             : LogLevel.warning,
         'http',
         'request_finished',
+        policy:
+            outcome == 'cancelled' ||
+                (outcome == 'completed' && (httpStatus ?? 0) < 400)
+            ? LogPolicy.diagnostic
+            : null,
         operation: operation,
         parent: parent,
         reference: sourceReference,
@@ -629,14 +674,14 @@ class SourceHost {
             responseHeaders,
             response: true,
           ),
-          'responseSummary': SourceDiagnostics.response(
-            text: responseText,
-            value: responseValue,
-            contentType: responseHeaders?['content-type']?.toString(),
-            status: httpStatus,
-            authentication: credentialFlow,
-            parseError: failure is FormatException ? failure : null,
-          ),
+          'requestBody': credentialFlow
+              ? {'omitted': 'Authentication payload'}
+              : body,
+          'responseBody': credentialFlow
+              ? {'omitted': 'Authentication payload'}
+              : type == 'bytes'
+              ? {'omitted': 'Binary payload'}
+              : responseText,
           'responseBytes': responseBytes,
           if (!responseComplete && responseBytes > 0)
             'responseIncomplete': true,

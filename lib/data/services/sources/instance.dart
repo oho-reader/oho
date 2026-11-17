@@ -200,6 +200,21 @@ class SourceInstance {
         ? (args['pageIndex'] as int) + 1
         : null;
     final diagnosticArguments = _diagnosticArguments(method, args);
+    // Standalone searches/lists/actions remain business outcomes. Nested calls
+    // and per-image mechanisms are evidence, not additional user operations.
+    final policy =
+        parent != null ||
+            {
+              'resolveCover',
+              'resolveImage',
+              'transformImage',
+              'onImageError',
+              'getThumbnails',
+              'getSettings',
+              'getListFilters',
+            }.contains(method)
+        ? LogPolicy.diagnostic
+        : LogPolicy.operation;
     _activeOperations.add(operation);
     return logger.withContext(
       {
@@ -218,6 +233,7 @@ class SourceInstance {
           LogLevel.info,
           'source',
           'call_started',
+          policy: policy,
           sourceId: manifest.id,
           sourceName: manifest.name,
           reference: _sourceReference,
@@ -225,11 +241,19 @@ class SourceInstance {
           fields: {'method': method, 'page': page},
         );
         try {
-          final result = await _invoke(method, args);
+          // A source may recover from HTTP failures itself. Keep those attempts
+          // as evidence until this source call has a definitive outcome.
+          final result = await logger.inOperation(
+            operation,
+            () => _invoke(method, args),
+            policy: LogPolicy.attempt,
+          );
           logger.record(
             LogLevel.info,
             'source',
             'call_completed',
+            parent: parent,
+            policy: policy,
             sourceId: manifest.id,
             sourceName: manifest.name,
             reference: _sourceReference,
@@ -251,9 +275,15 @@ class SourceInstance {
               error is SourceException &&
               {'cancelled', 'runtimeClosed'}.contains(error.code);
           logger.record(
-            cancelled ? LogLevel.info : LogLevel.warning,
+            cancelled ? LogLevel.trace : LogLevel.warning,
             'source',
             cancelled ? 'call_cancelled' : 'call_failed',
+            parent: parent,
+            policy: cancelled
+                ? policy
+                : parent == null
+                ? null
+                : LogPolicy.attempt,
             sourceId: manifest.id,
             sourceName: manifest.name,
             reference: _sourceReference,
