@@ -56,13 +56,14 @@ class SearchRepository implements Listenable {
     SearchSource source,
     String query,
     Map<String, Object?> filters,
-  ) => _cache?.cursorList([
-    source.id,
-    source.revision,
-    'search',
-    query,
-    filters,
-  ]);
+  ) => _cache?.cursorList(
+    CursorListKey.search(
+      sourceId: source.id,
+      revision: source.revision,
+      query: query,
+      filters: filters,
+    ),
+  );
 
   void _check(SearchSource source) {
     if (!_entries.any(

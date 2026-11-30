@@ -24,31 +24,21 @@ class ExploreRepository implements Listenable {
     entry.sourceId,
     entry.key,
     entry.revision,
-    _canonical(query),
+    canonicalCacheValue(query),
   ]);
-
-  Object? _canonical(Object? value) {
-    if (value is Map) {
-      return {
-        for (final key in value.keys.cast<String>().toList()..sort())
-          key: _canonical(value[key]),
-      };
-    }
-    if (value is List) return value.map(_canonical).toList();
-    return value;
-  }
 
   ComicCursorCache listCache(
     SourceExplore entry,
     Map<String, Object?> filters,
-  ) => _cache.cursorList([
-    entry.sourceId,
-    entry.revision,
-    'list',
-    entry.target,
-    entry.filters,
-    filters,
-  ]);
+  ) => _cache.cursorList(
+    CursorListKey.list(
+      sourceId: entry.sourceId,
+      revision: entry.revision,
+      target: entry.target,
+      baseFilters: entry.filters,
+      filters: filters,
+    ),
+  );
 
   String _homeKey(SourceExplore entry) => _key(entry, ['home', entry.target]);
   bool homeStale(SourceExplore entry) => _cache.stale(_homeKey(entry));

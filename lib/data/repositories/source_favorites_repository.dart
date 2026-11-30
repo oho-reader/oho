@@ -1,4 +1,6 @@
+import 'package:oho/data/models/comic_cursor_cache.dart';
 import 'package:oho/data/repositories/source_repository.dart';
+import 'package:oho/data/services/comic_cache.dart';
 import 'package:oho/data/services/sources/instance.dart';
 import 'package:oho/domain/favorites.dart';
 import 'package:oho/domain/pagination.dart';
@@ -6,15 +8,45 @@ import 'package:oho/domain/source.dart';
 
 /// Source-owned favorite records stay distinct from the comics they reference.
 class SourceFavoritesRepository {
-  SourceFavoritesRepository._(this.sources, this._declaration);
+  SourceFavoritesRepository._(
+    this.sources,
+    this._declaration,
+    this._revision,
+    this._cache,
+  );
   final SourceRepository sources;
   final SourceInstance _declaration;
+  final String _revision;
+  final ComicCache? _cache;
   static Future<SourceFavoritesRepository> load(
     SourceRepository sources,
-    String sourceId,
-  ) async => SourceFavoritesRepository._(sources, await sources.load(sourceId));
+    String sourceId, {
+    ComicCache? cache,
+  }) async => SourceFavoritesRepository._(
+    sources,
+    await sources.load(sourceId),
+    sources.registry.favoriteSources
+            .where((entry) => entry.id == sourceId)
+            .firstOrNull
+            ?.revision ??
+        '',
+    cache,
+  );
   Map get _options => _declaration.description['favorites'] as Map;
   String get sourceId => _declaration.manifest.id;
+
+  ComicCursorCache? listCache(String folderId) => _cache?.cursorList(
+    CursorListKey.favorites(
+      sourceId: sourceId,
+      revision: _revision,
+      folderId: folderId,
+    ),
+  );
+
+  void refreshListHeads() {
+    _cache?.refreshCursorHeads(sourceId, kind: CursorListKind.favorites);
+  }
+
   String get pagination => _declaration.pagination('getFavoriteComics');
   bool get hasFolders => _options['folders'] as bool;
   bool get singleMembership => _options['membership'] == 'single';
@@ -97,6 +129,7 @@ class SourceFavoritesRepository {
     _writes[key] = settled;
     try {
       await result;
+      refreshListHeads();
     } finally {
       if (identical(_writes[key], settled)) _writes.remove(key);
     }
@@ -230,8 +263,10 @@ class SourceFavoritesRepository {
     'renameFavoriteFolder',
     {'name': name.trim()},
   );
-  Future<void> delete(NetworkFavoriteFolder folder) =>
-      _folderCall(folder, 'delete', 'deleteFavoriteFolder');
+  Future<void> delete(NetworkFavoriteFolder folder) async {
+    await _folderCall(folder, 'delete', 'deleteFavoriteFolder');
+    refreshListHeads();
+  }
 
   Future<void> add(NetworkFavoriteFolder folder, List<String> ids) async {
     if (singleMembership) {
@@ -240,6 +275,7 @@ class SourceFavoritesRepository {
       }
     } else {
       await _folderCall(folder, 'add', 'addFavorite', {'comicIds': ids});
+      refreshListHeads();
     }
   }
 
@@ -253,6 +289,7 @@ class SourceFavoritesRepository {
       }
     } else {
       await _folderCall(folder, 'remove', 'removeFavorite', {'comicIds': ids});
+      refreshListHeads();
     }
   }
 
@@ -265,6 +302,7 @@ class SourceFavoritesRepository {
       await _folderCall(folder, 'remove', 'removeFavoriteRecords', {
         'favoriteIds': entries.map((entry) => entry.favoriteId).toList(),
       });
+      refreshListHeads();
     } else {
       await remove(folder, entries.map((entry) => entry.summary.id).toList());
     }

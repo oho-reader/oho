@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/data/models/comic_cursor_cache.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/data/repositories/comic_repository.dart';
 import 'package:oho/data/repositories/source_favorites_repository.dart';
+import 'package:oho/data/services/comic_cache.dart';
 import 'package:oho/domain/chapter_directory.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/favorites.dart';
@@ -33,6 +35,22 @@ class _Favorites implements SourceFavoritesRepository {
   });
   final bool duplicateRecords;
   final deletedRecords = <String>[];
+  final _cache = ComicCache();
+
+  @override
+  ComicCursorCache? listCache(String folderId) => _cache.cursorList(
+    CursorListKey.favorites(
+      sourceId: 'site',
+      revision: 'test',
+      folderId: folderId,
+    ),
+  );
+
+  @override
+  void refreshListHeads() {
+    _cache.refreshCursorHeads('site', kind: CursorListKind.favorites);
+  }
+
   @override
   Future<void> removeEntries(
     NetworkFavoriteFolder folder,

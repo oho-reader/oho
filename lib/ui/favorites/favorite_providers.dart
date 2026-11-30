@@ -39,13 +39,11 @@ final networkFavoriteSourcesProvider =
       return stream.stream;
     });
 
-typedef NetworkFolderKey = ({String source, String revision});
+typedef NetworkFolderKey = SourceFavoritesKey;
 final networkFavoriteServiceProvider = FutureProvider.autoDispose
-    .family<SourceFavoritesRepository, NetworkFolderKey>((ref, key) async {
-      final catalog = ref.watch(sourceRepositoryProvider);
-      if (catalog == null) throw StateError('漫画源不可用');
-      return SourceFavoritesRepository.load(catalog, key.source);
-    });
+    .family<SourceFavoritesRepository, NetworkFolderKey>(
+      (ref, key) => ref.watch(sourceFavoritesRepositoryProvider(key).future),
+    );
 
 final networkFavoriteFoldersProvider = FutureProvider.autoDispose
     .family<
@@ -137,12 +135,7 @@ class NetworkFavoriteBrowser extends Notifier<NetworkBrowserState> {
         sourceId: key.source,
       ),
       retainOnRefresh: true,
-      cursorCache: ref.watch(sharedComicCacheProvider).cursorList([
-        key.source,
-        key.revision,
-        'favorites',
-        key.folder,
-      ]),
+      cursorCache: service.listCache(key.folder),
       fetchSeek: service.pagination == 'cursor'
           ? (seek) => fetch(1, seek: seek)
           : null,

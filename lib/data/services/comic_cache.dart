@@ -10,6 +10,77 @@ import 'package:oho/data/models/comic_cursor_cache.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/comic.dart';
 
+enum CursorListKind { list, search, favorites }
+
+/// Typed key for session-scoped cursor pagination caches.
+final class CursorListKey {
+  const CursorListKey._({
+    required this.sourceId,
+    required this.revision,
+    required this.kind,
+    required this.scope,
+  });
+
+  factory CursorListKey.list({
+    required String sourceId,
+    required String revision,
+    required Map<String, Object?> target,
+    Map<String, Object?>? baseFilters,
+    Map<String, Object?> filters = const {},
+  }) => CursorListKey._(
+    sourceId: sourceId,
+    revision: revision,
+    kind: CursorListKind.list,
+    scope: [target, baseFilters, filters],
+  );
+
+  factory CursorListKey.search({
+    required String sourceId,
+    required String revision,
+    required String query,
+    Map<String, Object?> filters = const {},
+  }) => CursorListKey._(
+    sourceId: sourceId,
+    revision: revision,
+    kind: CursorListKind.search,
+    scope: [query, filters],
+  );
+
+  factory CursorListKey.favorites({
+    required String sourceId,
+    required String revision,
+    required String folderId,
+  }) => CursorListKey._(
+    sourceId: sourceId,
+    revision: revision,
+    kind: CursorListKind.favorites,
+    scope: [folderId],
+  );
+
+  final String sourceId;
+  final String revision;
+  final CursorListKind kind;
+  final List<Object?> scope;
+}
+
+Object? canonicalCacheValue(Object? value) {
+  if (value is Map) {
+    return {
+      for (final key in value.keys.cast<String>().toList()..sort())
+        key: canonicalCacheValue(value[key]),
+    };
+  }
+  if (value is List) return value.map(canonicalCacheValue).toList();
+  return value;
+}
+
+class _CursorListEntry {
+  _CursorListEntry(this.sourceId, this.kind) : cache = ComicCursorCache();
+  final String sourceId;
+  final CursorListKind kind;
+  final ComicCursorCache cache;
+}
+
 /// Independent list and detail snapshots, plus demand-loaded covers.
 /// Cached metadata never replaces a caller's list snapshot. Only comics
 /// retained by library records have durable metadata and sliding-expiry covers.
@@ -41,22 +112,28 @@ class ComicCache extends ChangeNotifier {
   final DateTime Function() _now;
   final _details = <String, Map<String, Object?>>{};
   final _lists = <String, Map<String, Object?>>{};
-  final _cursorLists = <String, ComicCursorCache>{};
+  final _cursorLists = <String, _CursorListEntry>{};
 
   /// Cursor snapshots have session lifetime, no TTL or list-count eviction.
   /// Include source revision and complete list context in the key.
-  ComicCursorCache cursorList(List<Object?> context) =>
-      _cursorLists.putIfAbsent(
-        jsonEncode([...context, sourceEpoch(context.first as String)]),
-        () => ComicCursorCache(),
-      );
+  ComicCursorCache cursorList(CursorListKey key) {
+    final encoded = jsonEncode([
+      key.sourceId,
+      key.revision,
+      key.kind.name,
+      canonicalCacheValue(key.scope),
+      sourceEpoch(key.sourceId),
+    ]);
+    return _cursorLists
+        .putIfAbsent(encoded, () => _CursorListEntry(key.sourceId, key.kind))
+        .cache;
+  }
 
   /// Mutations/manual refresh invalidate head freshness, not session contents.
-  void refreshCursorHeads(String source, {required String kind}) {
-    for (final entry in _cursorLists.entries) {
-      final context = jsonDecode(entry.key) as List;
-      if (context[0] == source && context[2] == kind) {
-        entry.value.refreshHead = true;
+  void refreshCursorHeads(String sourceId, {required CursorListKind kind}) {
+    for (final entry in _cursorLists.values) {
+      if (entry.sourceId == sourceId && entry.kind == kind) {
+        entry.cache.refreshHead = true;
       }
     }
   }
@@ -283,6 +360,7 @@ class ComicCache extends ChangeNotifier {
       _sourceEpochs[source] = (_sourceEpochs[source] ?? 0) + 1;
     }
     _lists.removeWhere((_, value) => changed.contains(value['source']));
+    _cursorLists.removeWhere((_, entry) => changed.contains(entry.sourceId));
     unawaited(
       _exclusive(() async {
         for (final key in _covers.keys.toList()) {

@@ -115,9 +115,10 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
       _networkWriteError = null;
     });
     try {
-      ref
-          .read(sharedComicCacheProvider)
-          .refreshCursorHeads(sourceId, kind: 'favorites');
+      final service =
+          data?.service ??
+          ref.read(networkFavoriteServiceProvider(folderKey)).value;
+      service?.refreshListHeads();
       final refreshComics = browserKey == null
           ? Future<void>.value()
           : ref

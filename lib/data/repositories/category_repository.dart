@@ -43,13 +43,14 @@ class CategoryRepository implements Listenable {
   ComicCursorCache? listCache(
     CategoryEntry entry,
     Map<String, Object?> filters,
-  ) => _cache?.cursorList([
-    entry.source.id,
-    entry.source.revision,
-    'list',
-    entry.target,
-    filters,
-  ]);
+  ) => _cache?.cursorList(
+    CursorListKey.list(
+      sourceId: entry.source.id,
+      revision: entry.source.revision,
+      target: entry.target,
+      filters: filters,
+    ),
+  );
 
   void _check(CategorySource source) {
     if (!_entries.any(

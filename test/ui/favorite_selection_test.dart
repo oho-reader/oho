@@ -7,6 +7,7 @@ import 'package:oho/data/repositories/favorites_repository.dart';
 import 'package:oho/data/repositories/source_favorites_repository.dart';
 import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/repositories/source_repository.dart';
+import 'package:oho/data/services/comic_cache.dart';
 import 'package:oho/data/services/sources/instance.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/favorites.dart';
@@ -584,5 +585,31 @@ void main() {
     ];
     final service = await SourceFavoritesRepository.load(sources, 'site');
     await expectLater(service.page('a', 1), throwsA(isA<SourceException>()));
+  });
+
+  test('SourceFavoritesRepository owns cursor list cache and invalidates heads on mutations', () async {
+    final cache = ComicCache();
+    addTearDown(cache.close);
+    final service = await SourceFavoritesRepository.load(
+      sources,
+      'site',
+      cache: cache,
+    );
+    final folders = await service.folders();
+    final folderCache = service.listCache('a')!;
+    final otherCache = service.listCache('b')!;
+    expect(identical(service.listCache('a'), folderCache), isTrue);
+    expect(identical(folderCache, otherCache), isFalse);
+    expect(folderCache.refreshHead, isFalse);
+
+    await service.add(folders.first, ['one']);
+    expect(folderCache.refreshHead, isTrue);
+    expect(otherCache.refreshHead, isTrue);
+
+    folderCache.refreshHead = false;
+    otherCache.refreshHead = false;
+    service.refreshListHeads();
+    expect(folderCache.refreshHead, isTrue);
+    expect(otherCache.refreshHead, isTrue);
   });
 }

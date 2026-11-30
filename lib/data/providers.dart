@@ -34,6 +34,7 @@ import 'package:oho/data/preferences/search_filter_preferences.dart';
 import 'package:oho/data/preferences/theme_preferences.dart';
 import 'package:oho/data/repositories/read_later_repository.dart';
 import 'package:oho/data/repositories/search_repository.dart';
+import 'package:oho/data/repositories/source_favorites_repository.dart';
 import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/repositories/tag_translation_repository.dart';
@@ -265,6 +266,19 @@ final searchRepositoryProvider = FutureProvider<SearchRepository?>((ref) async {
   ref.onDispose(service.dispose);
   return service;
 });
+
+typedef SourceFavoritesKey = ({String source, String revision});
+
+final sourceFavoritesRepositoryProvider = FutureProvider.autoDispose
+    .family<SourceFavoritesRepository, SourceFavoritesKey>((ref, key) async {
+      final catalog = ref.watch(sourceRepositoryProvider);
+      if (catalog == null) throw StateError('漫画源不可用');
+      return SourceFavoritesRepository.load(
+        catalog,
+        key.source,
+        cache: ref.watch(sharedComicCacheProvider),
+      );
+    });
 final comicExportProvider = Provider<ComicExportCoordinator>(
   (ref) => ComicExportCoordinator(
     ref.watch(importedComicsRepositoryProvider),

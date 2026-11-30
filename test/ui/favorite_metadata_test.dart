@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/data/models/comic_cursor_cache.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/data/repositories/comic_repository.dart';
 import 'package:oho/data/repositories/source_favorites_repository.dart';
@@ -114,6 +115,10 @@ class _NetworkFavorites implements SourceFavoritesRepository {
   bool get canCreate => false;
   @override
   String get pagination => 'page';
+  @override
+  ComicCursorCache? listCache(String folderId) => null;
+  @override
+  void refreshListHeads() {}
 
   @override
   Future<NetworkFavoritePage> page(
