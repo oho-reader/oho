@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/domain/settings.dart';
-import 'package:oho/ui/settings/home_settings_page.dart';
 import 'package:oho/ui/app_theme.dart';
+import 'package:oho/ui/settings/category_settings_page.dart';
+import 'package:oho/ui/settings/explore_settings_page.dart';
+import 'package:oho/ui/settings/home_settings_page.dart';
 
 class AppearanceSettingsPage extends ConsumerWidget {
   const AppearanceSettingsPage({super.key});
@@ -19,34 +21,6 @@ class AppearanceSettingsPage extends ConsumerWidget {
         appBar: AppBar(title: const Text('外观与布局')),
         body: ListView(
           children: [
-            ListTile(
-              leading: const Icon(Icons.home_outlined),
-              title: const Text('首页栏目'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(builder: (_) => const HomeSettingsPage()),
-              ),
-            ),
-            const Divider(),
-            SwitchListTile(
-              title: const Text('显示收藏角标'),
-              value: cards.showFavoriteBadge,
-              onChanged: cards.setShowFavoriteBadge,
-            ),
-            SwitchListTile(
-              title: const Text('显示阅读进度角标'),
-              value: cards.showProgressBadge,
-              onChanged: cards.setShowProgressBadge,
-            ),
-            if (cards.errorMessage case final message?)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  message,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-              ),
-            const Divider(),
             Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -115,6 +89,47 @@ class AppearanceSettingsPage extends ConsumerWidget {
                     },
                   ),
                 ],
+              ),
+            ),
+            const Divider(),
+            SwitchListTile(
+              title: const Text('显示收藏角标'),
+              value: cards.showFavoriteBadge,
+              onChanged: cards.setShowFavoriteBadge,
+            ),
+            SwitchListTile(
+              title: const Text('显示阅读进度角标'),
+              value: cards.showProgressBadge,
+              onChanged: cards.setShowProgressBadge,
+            ),
+            if (cards.errorMessage case final message?)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  message,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+            const Divider(),
+            ListTile(
+              title: const Text('首页栏目'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const HomeSettingsPage()),
+              ),
+            ),
+            ListTile(
+              title: const Text('探索栏目'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const ExploreSettingsPage()),
+              ),
+            ),
+            ListTile(
+              title: const Text('分类栏目'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const CategorySettingsPage()),
               ),
             ),
           ],

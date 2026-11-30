@@ -34,7 +34,7 @@ class SearchFilterSettingsPage extends ConsumerWidget {
         .watch(searchFilterPreferencesProvider)
         .unwrapPrevious();
     return Scaffold(
-      appBar: AppBar(title: const Text('过滤规则')),
+      appBar: AppBar(title: const Text('搜索过滤规则')),
       body: settings.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (error, _) => PageError(

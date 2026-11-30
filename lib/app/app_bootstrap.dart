@@ -5,7 +5,7 @@ import 'package:oho/app/app_dependencies.dart';
 import 'package:oho/app/oho_app.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/app_privacy.dart';
-import 'package:oho/ui/settings/diagnostics_page.dart';
+import 'package:oho/ui/diagnostics/diagnostics_page.dart';
 
 /// Gates the UI until application dependencies have finished loading.
 class AppBootstrap extends StatefulWidget {

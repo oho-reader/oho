@@ -1,23 +1,20 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/providers.dart';
-import 'package:oho/ui/backup/backup_page.dart';
-import 'package:oho/ui/settings/diagnostics_page.dart';
+import 'package:oho/ui/diagnostics/diagnostics_page.dart';
 
-class ApplicationSettingsPage extends ConsumerWidget {
-  const ApplicationSettingsPage({super.key});
+class SecurityDiagnosticsPage extends ConsumerWidget {
+  const SecurityDiagnosticsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Scaffold(
-    appBar: AppBar(title: const Text('应用')),
-    body: BackupContent(
-      additionalActions: [
-        const Divider(),
+    appBar: AppBar(title: const Text('安全与诊断')),
+    body: ListView(
+      children: [
         if (ref.watch(appLockProvider) case final lock?)
           ListenableBuilder(
             listenable: lock,
             builder: (context, _) => SwitchListTile(
-              secondary: const Icon(Icons.lock_outline),
               title: const Text('应用锁'),
               value: lock.enabled,
               onChanged: lock.busy
@@ -33,7 +30,6 @@ class ApplicationSettingsPage extends ConsumerWidget {
             ),
           ),
         ListTile(
-          leading: const Icon(Icons.article_outlined),
           title: const Text('日志'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push<void>(

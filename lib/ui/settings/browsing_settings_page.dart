@@ -1,10 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/domain/settings.dart';
-import 'package:oho/ui/settings/category_settings_page.dart';
+import 'package:oho/ui/core/settings/selection_list_tile.dart';
 import 'package:oho/ui/settings/comment_filter_settings_page.dart';
-import 'package:oho/ui/settings/explore_settings_page.dart';
 import 'package:oho/ui/settings/search_filter_settings_page.dart';
 import 'package:oho/ui/settings/search_source_order_page.dart';
 
@@ -24,35 +25,96 @@ class _FavoriteOpenSetting extends ConsumerWidget {
       ),
       data: (settings) => ListenableBuilder(
         listenable: settings,
-        builder: (context, _) => ListTile(
-          leading: const Icon(Icons.bookmarks_outlined),
-          title: const Text('点击收藏项时'),
-          subtitle: Text(
-            settings.errorMessage ?? '${settings.openAction.label} · 长按始终显示菜单',
-          ),
-          onTap: () async {
-            final action = await showDialog<FavoriteOpenAction>(
-              context: context,
-              builder: (context) => SimpleDialog(
-                title: const Text('点击收藏项时'),
-                children: [
-                  for (final action in FavoriteOpenAction.values)
-                    ListTile(
-                      title: Text(action.label),
-                      trailing: action == settings.openAction
-                          ? const Icon(Icons.check)
-                          : null,
-                      onTap: () => Navigator.pop(context, action),
-                    ),
-                ],
-              ),
-            );
-            if (action != null && context.mounted) {
-              await settings.setOpenAction(action);
-            }
-          },
+        builder: (context, _) => SelectionListTile<FavoriteOpenAction>(
+          title: '点击收藏项时',
+          value: settings.openAction,
+          errorMessage: settings.errorMessage,
+          options: [
+            for (final action in FavoriteOpenAction.values)
+              SelectionOption(value: action, label: action.label),
+          ],
+          onSelected: (action) => unawaited(settings.setOpenAction(action)),
         ),
       ),
+    );
+  }
+}
+
+class _FollowingAutoCheckSetting extends ConsumerStatefulWidget {
+  const _FollowingAutoCheckSetting();
+
+  @override
+  ConsumerState<_FollowingAutoCheckSetting> createState() =>
+      _FollowingAutoCheckSettingState();
+}
+
+class _FollowingAutoCheckSettingState
+    extends ConsumerState<_FollowingAutoCheckSetting> {
+  bool? _enabled;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final enabled = await ref.read(followingPreferencesProvider).enabled;
+      if (!mounted) return;
+      setState(() {
+        _enabled = enabled;
+        _error = null;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = '读取设置失败，点击重试');
+    }
+  }
+
+  Future<void> _setEnabled(bool value) async {
+    if (_saving) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await ref.read(followingPreferencesProvider).setEnabled(value);
+      if (!mounted) return;
+      setState(() => _enabled = value);
+      if (value) {
+        final checks = ref.read(followingCheckProvider);
+        if (checks != null) unawaited(checks.checkAutomatically());
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _error = '保存设置失败');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_enabled == null && _error != null) {
+      return ListTile(
+        title: const Text('追更自动检查'),
+        subtitle: Text(_error!),
+        onTap: _load,
+      );
+    }
+    return SwitchListTile(
+      title: const Text('追更自动检查'),
+      subtitle: _error == null
+          ? null
+          : Text(
+              _error!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+      value: _enabled ?? false,
+      onChanged: _enabled == null || _saving ? null : _setEnabled,
     );
   }
 }
@@ -64,27 +126,10 @@ class BrowsingSettingsPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final model = ref.watch(tagTranslationProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('内容与浏览')),
+      appBar: AppBar(title: const Text('浏览与搜索')),
       body: ListView(
         children: [
           ListTile(
-            leading: const Icon(Icons.explore_outlined),
-            title: const Text('探索栏目'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const ExploreSettingsPage()),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.category_outlined),
-            title: const Text('分类栏目'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const CategorySettingsPage()),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.search),
             title: const Text('搜索源'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push<void>(
@@ -92,7 +137,6 @@ class BrowsingSettingsPage extends ConsumerWidget {
             ),
           ),
           ListTile(
-            leading: const Icon(Icons.filter_alt_outlined),
             title: const Text('搜索过滤规则'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push<void>(
@@ -102,7 +146,6 @@ class BrowsingSettingsPage extends ConsumerWidget {
             ),
           ),
           ListTile(
-            leading: const Icon(Icons.comments_disabled_outlined),
             title: const Text('评论过滤'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push<void>(
@@ -111,7 +154,9 @@ class BrowsingSettingsPage extends ConsumerWidget {
               ),
             ),
           ),
+          const Divider(),
           const _FavoriteOpenSetting(),
+          const _FollowingAutoCheckSetting(),
           const Divider(),
           if (model == null)
             const ListTile(title: Text('标签翻译服务未初始化'))
@@ -122,13 +167,11 @@ class BrowsingSettingsPage extends ConsumerWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   SwitchListTile(
-                    secondary: const Icon(Icons.translate),
                     title: const Text('启用标签翻译'),
                     value: model.enabled,
                     onChanged: (value) => model.setEnabled(value),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.system_update_alt),
                     title: const Text('更新翻译数据库'),
                     enabled: model.enabled && !model.busy,
                     onTap: model.enabled && !model.busy

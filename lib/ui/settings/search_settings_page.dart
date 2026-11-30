@@ -20,7 +20,7 @@ class SearchSettingsPage extends StatelessWidget {
           ),
         ),
         ListTile(
-          title: const Text('过滤规则'),
+          title: const Text('搜索过滤规则'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(

@@ -10,7 +10,7 @@ import 'package:oho/domain/diagnostics.dart';
 import 'package:oho/ui/core/comics/comic_providers.dart';
 import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
-import 'package:oho/ui/settings/diagnostics_view_model.dart';
+import 'package:oho/ui/diagnostics/diagnostics_view_model.dart';
 import 'package:path/path.dart' as p;
 
 class DiagnosticsPage extends ConsumerStatefulWidget {

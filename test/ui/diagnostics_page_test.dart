@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/data/services/logging/log.dart';
-import 'package:oho/ui/settings/diagnostics_page.dart';
-import 'package:oho/ui/settings/diagnostics_view_model.dart';
+import 'package:oho/ui/diagnostics/diagnostics_page.dart';
+import 'package:oho/ui/diagnostics/diagnostics_view_model.dart';
 
 Future<void> waitForHistory(WidgetTester tester, AppLog log, int count) async {
   final container = ProviderScope.containerOf(

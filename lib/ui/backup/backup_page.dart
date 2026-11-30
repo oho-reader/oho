@@ -104,13 +104,11 @@ class BackupContent extends ConsumerStatefulWidget {
     this.favoritesOnly = false,
     this.comicKeys,
     this.listIds,
-    this.additionalActions = const [],
   });
 
   final bool favoritesOnly;
   final Set<String>? comicKeys;
   final Set<int>? listIds;
-  final List<Widget> additionalActions;
 
   @override
   ConsumerState<BackupContent> createState() => _BackupContentState();
@@ -294,19 +292,16 @@ class _BackupContentState extends ConsumerState<BackupContent> {
                 if (!widget.favoritesOnly) ...[
                   ListTile(
                     title: const Text('导出 App 数据'),
-                    leading: const Icon(Icons.backup_outlined),
                     onTap: busy ? null : () => _export(BackupKind.app),
                   ),
                   ListTile(
                     title: const Text('导入 App 数据'),
-                    leading: const Icon(Icons.restore),
                     onTap: busy ? null : () => _import(BackupKind.app),
                   ),
                   const Divider(),
                 ],
                 ListTile(
                   title: const Text('导出全部本地收藏'),
-                  leading: const Icon(Icons.file_upload_outlined),
                   onTap: busy ? null : () => _export(BackupKind.favorites),
                 ),
                 if (widget.comicKeys != null || widget.listIds != null)
@@ -316,17 +311,14 @@ class _BackupContentState extends ConsumerState<BackupContent> {
                           ? '导出所选 ${widget.comicKeys!.length} 部收藏'
                           : '导出当前收藏分组',
                     ),
-                    leading: const Icon(Icons.checklist),
                     onTap: busy
                         ? null
                         : () => _export(BackupKind.favorites, selected: true),
                   ),
                 ListTile(
                   title: const Text('导入本地收藏'),
-                  leading: const Icon(Icons.file_download_outlined),
                   onTap: busy ? null : () => _import(BackupKind.favorites),
                 ),
-                ...widget.additionalActions,
               ],
             ),
           ),

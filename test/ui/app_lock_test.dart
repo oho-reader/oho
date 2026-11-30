@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/app/app_lock_gate.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/data/repositories/app_lock_repository.dart';
+import 'package:oho/ui/settings/security_diagnostics_page.dart';
 import 'package:oho/ui/settings/settings_page.dart';
 
 import '../helpers/app_lock.dart';
@@ -117,23 +118,31 @@ void main() {
       ProviderScope(
         overrides: [appLockProvider.overrideWithValue(lock)],
         child: MaterialApp(
-          home: SettingsPage(
-            onOpenAppearanceSettings: noop,
-            onOpenBrowsingSettings: noop,
-            onOpenReaderSettings: noop,
-            onOpenDownloadSettings: noop,
-            onOpenSources: noop,
-            onOpenAbout: noop,
+          home: Builder(
+            builder: (context) => SettingsPage(
+              onOpenAppearanceSettings: noop,
+              onOpenBrowsingSettings: noop,
+              onOpenReaderSettings: noop,
+              onOpenDownloadSettings: noop,
+              onOpenSources: noop,
+              onOpenBackup: noop,
+              onOpenSecurityDiagnostics: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => const SecurityDiagnosticsPage(),
+                ),
+              ),
+              onOpenAbout: noop,
+            ),
           ),
         ),
       ),
     );
-    expect(find.text('备份与恢复'), findsNothing);
+    expect(find.text('备份与恢复'), findsOneWidget);
+    expect(find.text('安全与诊断'), findsOneWidget);
     expect(find.text('应用锁'), findsNothing);
-    await tester.tap(find.text('应用'));
+    await tester.tap(find.text('安全与诊断'));
     await tester.pumpAndSettle();
-    expect(find.text('导出 App 数据'), findsOneWidget);
-    expect(find.text('导入 App 数据'), findsOneWidget);
+    expect(find.text('导出 App 数据'), findsNothing);
     expect(find.text('日志'), findsOneWidget);
     final toggle = find.widgetWithText(SwitchListTile, '应用锁');
     expect(tester.widget<SwitchListTile>(toggle).value, isFalse);

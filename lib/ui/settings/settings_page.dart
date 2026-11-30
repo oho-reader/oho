@@ -1,5 +1,4 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/ui/settings/application_settings_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({
@@ -9,6 +8,8 @@ class SettingsPage extends StatelessWidget {
     required this.onOpenReaderSettings,
     required this.onOpenDownloadSettings,
     required this.onOpenSources,
+    required this.onOpenBackup,
+    required this.onOpenSecurityDiagnostics,
     required this.onOpenAbout,
   });
 
@@ -17,6 +18,8 @@ class SettingsPage extends StatelessWidget {
   final VoidCallback onOpenReaderSettings;
   final VoidCallback onOpenDownloadSettings;
   final VoidCallback onOpenSources;
+  final VoidCallback onOpenBackup;
+  final VoidCallback onOpenSecurityDiagnostics;
   final VoidCallback onOpenAbout;
 
   @override
@@ -32,7 +35,7 @@ class SettingsPage extends StatelessWidget {
         ),
         ListTile(
           leading: const Icon(Icons.explore_outlined),
-          title: const Text('内容与浏览'),
+          title: const Text('浏览与搜索'),
           trailing: const Icon(Icons.chevron_right),
           onTap: onOpenBrowsingSettings,
         ),
@@ -54,13 +57,18 @@ class SettingsPage extends StatelessWidget {
           trailing: const Icon(Icons.chevron_right),
           onTap: onOpenSources,
         ),
+        const Divider(),
         ListTile(
-          leading: const Icon(Icons.settings_applications_outlined),
-          title: const Text('应用'),
+          leading: const Icon(Icons.backup_outlined),
+          title: const Text('备份与恢复'),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (_) => const ApplicationSettingsPage()),
-          ),
+          onTap: onOpenBackup,
+        ),
+        ListTile(
+          leading: const Icon(Icons.security_outlined),
+          title: const Text('安全与诊断'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onOpenSecurityDiagnostics,
         ),
         ListTile(
           leading: const Icon(Icons.info_outline),

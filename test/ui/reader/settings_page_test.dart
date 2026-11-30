@@ -39,5 +39,7 @@ void main() {
     expect(tester.widget<SwitchListTile>(switches.at(0)).value, isTrue);
     expect(tester.widget<SwitchListTile>(switches.at(1)).value, isFalse);
     expect(tester.widget<SwitchListTile>(switches.at(2)).value, isTrue);
+    expect(tester.widget<SwitchListTile>(switches.at(0)).subtitle, isNull);
+    expect(tester.widget<SwitchListTile>(switches.at(2)).subtitle, isNull);
   });
 }

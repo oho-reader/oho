@@ -205,6 +205,8 @@ void main() {
         onOpenReaderSettings: _noop,
         onOpenDownloadSettings: _noop,
         onOpenSources: _noop,
+        onOpenBackup: _noop,
+        onOpenSecurityDiagnostics: _noop,
         onOpenAbout: _noop,
       ),
     );

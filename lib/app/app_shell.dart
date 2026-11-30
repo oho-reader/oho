@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/following/following_page.dart';
 import 'package:oho/ui/categories/categories_page.dart';
+import 'package:oho/ui/backup/backup_page.dart';
 import 'package:oho/ui/settings/appearance_settings_page.dart';
 import 'package:oho/ui/settings/browsing_settings_page.dart';
 import 'package:oho/ui/settings/download_settings_page.dart';
@@ -13,6 +14,7 @@ import 'package:oho/ui/local/local_page.dart';
 import 'package:oho/ui/read_later/read_later_page.dart';
 import 'package:oho/ui/settings/reader_settings_page.dart';
 import 'package:oho/ui/settings/about_page.dart';
+import 'package:oho/ui/settings/security_diagnostics_page.dart';
 import 'package:oho/ui/settings/settings_page.dart';
 import 'package:oho/ui/navigation.dart';
 import 'package:oho/ui/sources/sources_page.dart';
@@ -61,10 +63,12 @@ class _AppShellState extends State<AppShell> {
   Widget _settingsPage() => SettingsPage(
     onOpenAppearanceSettings: () => _openPage(const AppearanceSettingsPage()),
     onOpenBrowsingSettings: () => _openPage(const BrowsingSettingsPage()),
-    onOpenAbout: () => _openPage(const AboutPage()),
-    onOpenSources: () => _openPage(const SourcesPage()),
     onOpenReaderSettings: () => _openPage(const ReaderSettingsPage()),
     onOpenDownloadSettings: () => _openPage(const DownloadSettingsPage()),
+    onOpenSources: () => _openPage(const SourcesPage()),
+    onOpenBackup: () => _openPage(const BackupPage()),
+    onOpenSecurityDiagnostics: () => _openPage(const SecurityDiagnosticsPage()),
+    onOpenAbout: () => _openPage(const AboutPage()),
   );
 
   void _openHomeDestination(HomeDestination destination) {
