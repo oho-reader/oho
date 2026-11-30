@@ -6,10 +6,11 @@ import 'package:oho/data/repositories/comic_snapshot_repository.dart';
 import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/stores/backup_store.dart';
 import 'package:oho/data/stores/comic_snapshots_store.dart';
-import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/services/database/app_database.dart' show AppDatabase;
 import 'package:oho/data/stores/favorites_store.dart';
 import 'package:oho/data/stores/sources_store.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/favorites.dart';
 import 'package:oho/domain/source_display.dart';
 
 void main() {
@@ -46,7 +47,7 @@ void main() {
     final favorites = FavoritesStore(original);
     final folder = await favorites.createList('Saved');
     await favorites.add(
-      [(source: 'site', id: 'comic', title: 'Old title')],
+      const [FavoriteItem(ComicIdentity('site', 'comic'), 'Old title')],
       {folder},
     );
     // Unrelated online observations are not portable library records.
@@ -66,11 +67,9 @@ void main() {
     expect(decoded.displays.single.source, 'site');
     await BackupStore(restored)
         .restore(decoded, favoritesOnly: true, replace: true);
-    final row = (await FavoritesStore(restored).load()).comics.single;
-    final summary = ComicSummary.fromJson(
-      'site',
-      jsonDecode(row.metadata!) as Map,
-    );
+    final restoredFavorites = await FavoritesStore(restored).load();
+    final row = restoredFavorites.comics.single;
+    final summary = restoredFavorites.summary(row);
     final registry = SourceRegistry(
       SourcesStore(restored),
       snapshots: ComicSnapshotRepository(ComicSnapshotsStore(restored)),

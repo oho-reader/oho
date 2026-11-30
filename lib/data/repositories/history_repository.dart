@@ -1,48 +1,18 @@
-import 'dart:convert';
-
-import 'package:oho/data/stores/history_store.dart';
 import 'package:oho/data/services/logging/log.dart';
+import 'package:oho/data/stores/history_store.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/history.dart';
 import 'package:oho/domain/reader.dart';
 
 /// HistoryRepository and progress share one business record.
 class HistoryRepository {
-  HistoryRepository(this._repository, {this.log});
-  final HistoryStore _repository;
+  HistoryRepository(this._store, {this.log});
+  final HistoryStore _store;
   final AppLog? log;
   bool _saveFailed = false;
 
-  HistoryEntry _entry(StoredHistoryEntry row) => HistoryEntry(
-    identity: ComicIdentity(row.source, row.comicId),
-    chapterId: row.chapterId,
-    chapterNumber: row.chapterNumber,
-    hasMultipleChapters: row.hasMultipleChapters,
-    title: row.title,
-    comicTitle: row.comicTitle,
-    coverUrl: row.coverUrl,
-    snapshot: row.summaryJson == null
-        ? null
-        : ComicSummary.fromJson(
-            row.source,
-            jsonDecode(row.summaryJson!) as Map,
-          ),
-    pageCount: row.pageCount,
-    position: ReadingPosition(
-      pageIndex: row.pageIndex,
-      pageOffset: row.pageOffset,
-      completed: row.completed,
-    ),
-    lastReadAt: DateTime.fromMicrosecondsSinceEpoch(row.lastReadAtMicros),
-  );
-
-  Stream<List<HistoryEntry>> watch() =>
-      _repository.watch().map((rows) => rows.map(_entry).toList());
-
-  Future<HistoryEntry?> find(ComicIdentity comic) async {
-    final row = await _repository.find(comic.source, comic.id);
-    return row == null ? null : _entry(row);
-  }
+  Stream<List<HistoryEntry>> watch() => _store.watch();
+  Future<HistoryEntry?> find(ComicIdentity comic) => _store.find(comic);
 
   Future<void> save({
     required ComicIdentity comic,
@@ -86,23 +56,15 @@ class HistoryRepository {
       fields: fields,
     );
     try {
-      final snapshotJson = summary == null
-          ? (await _repository.find(comic.source, comic.id))?.summaryJson
-          : jsonEncode(summary.toJson());
-      await _repository.save(
-        source: comic.source,
-        comicId: comic.id,
+      await _store.save(
+        comic: comic,
         chapterId: chapterId,
         chapterNumber: chapterNumber,
         hasMultipleChapters: hasMultipleChapters,
         title: title,
-        comicTitle: summary?.title,
-        coverUrl: summary?.coverUrl,
-        summaryJson: snapshotJson,
+        summary: summary,
         pageCount: pageCount,
-        pageIndex: position.pageIndex,
-        pageOffset: position.pageOffset,
-        completed: position.completed,
+        position: position,
       );
       if (_saveFailed) {
         log?.record(
@@ -140,7 +102,5 @@ class HistoryRepository {
     }
   }
 
-  Future<void> delete(Iterable<ComicIdentity> comics) => _repository.delete(
-    comics.map((comic) => (source: comic.source, id: comic.id)),
-  );
+  Future<void> delete(Iterable<ComicIdentity> comics) => _store.delete(comics);
 }

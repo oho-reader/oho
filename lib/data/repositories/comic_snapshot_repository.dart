@@ -19,10 +19,7 @@ class ComicSnapshotRepository {
     return _store.displays();
   }
 
-  Future<ComicSummary?> load(ComicIdentity identity) async {
-    final json = await _store.load(identity.source, identity.id);
-    return json == null ? null : ComicSummary.fromJson(identity.source, json);
-  }
+  Future<ComicSummary?> load(ComicIdentity identity) => _store.load(identity);
 
   Future<void> observe(
     String source,

@@ -1,21 +1,26 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/data/repositories/comic_snapshot_repository.dart';
 import 'package:oho/data/repositories/source_registry.dart';
+import 'package:oho/data/services/database/app_database.dart' show AppDatabase;
 import 'package:oho/data/stores/comic_snapshots_store.dart';
-import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/stores/favorites_store.dart';
+import 'package:oho/data/stores/following_store.dart';
 import 'package:oho/data/stores/history_store.dart';
 import 'package:oho/data/stores/read_later_store.dart';
 import 'package:oho/data/stores/sources_store.dart';
+import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/favorites.dart';
+import 'package:oho/domain/following.dart';
+import 'package:oho/domain/reader.dart';
 
 void main() {
   late AppDatabase database;
   late ComicSnapshotsStore store;
   late ComicSnapshotRepository content;
+  const identity = ComicIdentity('source', 'comic');
   setUp(() {
     database = AppDatabase.withExecutor(NativeDatabase.memory());
     store = ComicSnapshotsStore(database);
@@ -44,71 +49,69 @@ void main() {
       comic(value('old'), value('older but available')),
       10,
     );
-    var saved = await store.load('source', 'comic');
-    expect((saved!['fields'] as Map)['a'], value('new'));
-    expect((saved['fields'] as Map)['b'], value('older but available'));
+    var saved = await store.load(identity);
+    expect(saved!.fields['a']!.toJson(), value('new'));
+    expect(saved.fields['b']!.toJson(), value('older but available'));
     await content.observe(
       'source',
       comic(value('cache'), value('cache'), observed: false),
       100,
     );
     await content.observe('source', comic({'state': 'empty'}, unavailable), 30);
-    saved = await store.load('source', 'comic');
-    expect((saved!['fields'] as Map)['a'], {'state': 'empty'});
-    expect((saved['fields'] as Map)['b'], value('older but available'));
+    saved = await store.load(identity);
+    expect(saved!.fields['a']!.toJson(), {'state': 'empty'});
+    expect(saved.fields['b']!.toJson(), value('older but available'));
     expect(content.beginRequest(), greaterThan(30));
   });
 
   test('all local relationships read shared content and cannot overwrite it with cached seeds', () async {
-    final favorites = FavoritesStore(database);
-    final history = HistoryStore(database);
-    final later = ReadLaterStore(database);
+    final favorites = FavoritesStore(database, store);
+    final history = HistoryStore(database, store);
+    final later = ReadLaterStore(database, store);
+    final following = FollowingStore(database, store);
     final list = await favorites.createList('List');
-    final cached = jsonEncode(comic(value('cached'), unavailable));
+    final cached = ComicSummary.fromJson(
+      'source',
+      comic(value('cached'), unavailable),
+    );
     await favorites.add(
-      [(source: 'source', id: 'comic', title: 'Cached')],
+      [FavoriteItem(identity, 'Cached', summary: cached)],
       {list},
-      metadata: {
-        jsonEncode(['source', 'comic']): cached,
-      },
     );
-    await later.add(
-      source: 'source',
-      comicId: 'comic',
-      title: 'Cached',
-      summaryJson: cached,
-    );
+    await later.add(cached);
     await history.save(
-      source: 'source',
-      comicId: 'comic',
+      comic: identity,
       chapterId: 'one',
       chapterNumber: 1,
       hasMultipleChapters: false,
       title: 'Chapter',
-      summaryJson: cached,
+      summary: cached,
       pageCount: 4,
-      pageIndex: 2,
-      pageOffset: 0,
-      completed: false,
+      position: const ReadingPosition(pageIndex: 2),
+    );
+    await following.add(
+      FollowingEntry(comic: cached, addedAt: 1, known: const {}),
     );
     await content.observe('source', comic(value('fresh'), unavailable), 10);
-    await later.add(
-      source: 'source',
-      comicId: 'comic',
-      title: 'Cached',
-      summaryJson: cached,
-    );
-    final favoriteJson =
-        jsonDecode((await favorites.load()).comics.single.metadata!) as Map;
-    final laterJson =
-        jsonDecode((await later.watch().first).single.summaryJson!) as Map;
+    await later.add(cached);
+    final favoriteSnap = await favorites.load();
+    final favoriteSummary = favoriteSnap.summary(favoriteSnap.comics.single);
+    final laterSummary = (await later.watch().first).single;
     final historyRow = (await history.watch().first).single;
-    expect(favoriteJson['fields'], laterJson['fields']);
+    final followingRow = (await following.watch().first).single;
     expect(
-      (jsonDecode(historyRow.summaryJson!) as Map)['fields'],
-      laterJson['fields'],
+      favoriteSummary.fields['a']!.toJson(),
+      laterSummary.fields['a']!.toJson(),
     );
-    expect((laterJson['fields'] as Map)['a'], value('fresh'));
+    expect(
+      historyRow.snapshot!.fields['a']!.toJson(),
+      laterSummary.fields['a']!.toJson(),
+    );
+    expect(
+      followingRow.comic.fields['a']!.toJson(),
+      laterSummary.fields['a']!.toJson(),
+    );
+    expect(laterSummary.fields['a']!.toJson(), value('fresh'));
     expect(historyRow.pageIndex, 2);
   });
 
@@ -150,20 +153,17 @@ void main() {
     final favorites = FavoritesStore(old);
     final list = await favorites.createList('Preserved');
     await favorites.add(
-      [(source: 'source', id: 'comic', title: 'Comic')],
+      const [FavoriteItem(ComicIdentity('source', 'comic'), 'Comic')],
       {list},
     );
     await HistoryStore(old).save(
-      source: 'source',
-      comicId: 'comic',
+      comic: identity,
       chapterId: 'one',
       chapterNumber: 1,
       hasMultipleChapters: false,
       title: 'Chapter',
       pageCount: 5,
-      pageIndex: 3,
-      pageOffset: 0.5,
-      completed: false,
+      position: const ReadingPosition(pageIndex: 3, pageOffset: 0.5),
     );
     await old.customStatement('DROP TABLE comic_snapshots');
     await old.customStatement('DROP TABLE source_displays');
@@ -176,10 +176,7 @@ void main() {
         (await FavoritesStore(upgraded).load()).memberships.single.listId,
         list,
       );
-      expect(
-        (await HistoryStore(upgraded).find('source', 'comic'))!.pageIndex,
-        3,
-      );
+      expect((await HistoryStore(upgraded).find(identity))!.pageIndex, 3);
       expect(await ComicSnapshotsStore(upgraded).displays(), isEmpty);
     } finally {
       await upgraded.close();
@@ -194,12 +191,12 @@ void main() {
       comic(value('ignored'), unavailable),
       100,
     );
-    expect(await store.load('source', 'comic'), isNull);
+    expect(await store.load(identity), isNull);
     await content.observeResult('source', 'search', {
       'items': [comic(value('search'), unavailable)],
     }, 1);
     expect(
-      ((await store.load('source', 'comic'))!['fields'] as Map)['a'],
+      (await store.load(identity))!.fields['a']!.toJson(),
       value('search'),
     );
   });

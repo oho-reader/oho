@@ -1,83 +1,43 @@
-import 'dart:convert';
-
 import 'package:drift/drift.dart';
-import 'package:oho/data/stores/comic_snapshots_store.dart';
 import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/stores/comic_snapshots_store.dart';
 import 'package:oho/domain/comic.dart';
 
-typedef StoredReadLaterEntry = ({
-  String source,
-  String comicId,
-  String title,
-  String? coverUrl,
-  String? summaryJson,
-  int addedAtMicros,
-});
-
 class ReadLaterStore {
-  ReadLaterStore(this._database);
+  ReadLaterStore(this._database, [ComicSnapshotsStore? snapshots])
+    : _snapshots = snapshots ?? ComicSnapshotsStore(_database);
+
   final AppDatabase _database;
+  final ComicSnapshotsStore _snapshots;
   int _lastAddedAtMicros = 0;
 
-  Stream<List<StoredReadLaterEntry>> watch() => _database
-      .customSelect(
-        // Drift caches watches by SQL and arguments, not by readsFrom.
-        'SELECT 1 AS read_later_watch',
-        readsFrom: {_database.readLaterComics, _database.comicSnapshots},
-      )
-      .watch()
-      .asyncMap((_) async {
-        final rows =
-            await (_database.select(_database.readLaterComics)..orderBy([
-                  (t) => OrderingTerm.desc(t.addedAtMicros),
-                  (t) => OrderingTerm.desc(t.rowId),
-                ]))
-                .get();
-        final content = await ComicSnapshotsStore(
-          _database,
-        ).loadMany(rows.map((row) => ComicIdentity(row.source, row.comicId)));
-        return [
-          for (final row in rows)
-            (
-              source: row.source,
-              comicId: row.comicId,
-              addedAtMicros: row.addedAtMicros,
-              title:
-                  content[ComicIdentity(row.source, row.comicId).key]?['title']
-                      as String? ??
-                  row.title,
-              coverUrl:
-                  content[ComicIdentity(
-                        row.source,
-                        row.comicId,
-                      ).key]?['coverUrl']
-                      as String?,
-              summaryJson:
-                  content.containsKey(
-                    ComicIdentity(row.source, row.comicId).key,
-                  )
-                  ? jsonEncode(
-                      content[ComicIdentity(row.source, row.comicId).key],
-                    )
-                  : null,
-            ),
-        ];
-      });
+  Stream<List<ComicSummary>> watch() =>
+      _snapshots.watch({_database.readLaterComics}, _load);
 
-  Future<void> add({
-    required String source,
-    required String comicId,
-    required String title,
-    String? coverUrl,
-    String? summaryJson,
-  }) => _database.transaction(() async {
-    await ComicSnapshotsStore(_database).seed(
-      source,
-      comicId,
-      summaryJson == null
-          ? {'id': comicId, 'title': title, 'coverUrl': coverUrl, 'fields': {}}
-          : Map<String, Object?>.from(jsonDecode(summaryJson) as Map),
+  Future<List<ComicSummary>> _load() async {
+    final rows =
+        await (_database.select(_database.readLaterComics)..orderBy([
+              (t) => OrderingTerm.desc(t.addedAtMicros),
+              (t) => OrderingTerm.desc(t.rowId),
+            ]))
+            .get();
+    final summaries = await _snapshots.loadMany(
+      rows.map((row) => ComicIdentity(row.source, row.comicId)),
     );
+    return [
+      for (final row in rows)
+        summaries[ComicIdentity(row.source, row.comicId).key] ??
+            ComicSummary(
+              sourceId: row.source,
+              id: row.comicId,
+              title: row.title,
+              coverUrl: row.coverUrl,
+            ),
+    ];
+  }
+
+  Future<void> add(ComicSummary comic) => _database.transaction(() async {
+    await _snapshots.seed(comic);
     final now = DateTime.now().microsecondsSinceEpoch;
     _lastAddedAtMicros = now > _lastAddedAtMicros
         ? now
@@ -86,9 +46,9 @@ class ReadLaterStore {
         .into(_database.readLaterComics)
         .insert(
           ReadLaterEntry(
-            source: source,
-            comicId: comicId,
-            title: title,
+            source: comic.sourceId,
+            comicId: comic.id,
+            title: comic.title,
             coverUrl: null,
             summaryJson: null,
             addedAtMicros: _lastAddedAtMicros,
@@ -97,7 +57,7 @@ class ReadLaterStore {
         );
   });
 
-  Future<void> delete(Iterable<({String source, String id})> comics) =>
+  Future<void> delete(Iterable<ComicIdentity> comics) =>
       _database.transaction(() async {
         for (final comic in comics) {
           await (_database.delete(_database.readLaterComics)..where(

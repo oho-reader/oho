@@ -1,126 +1,79 @@
-import 'dart:convert';
-
 import 'package:drift/drift.dart';
+import 'package:oho/data/services/database/app_database.dart' as db;
 import 'package:oho/data/stores/comic_snapshots_store.dart';
-import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/domain/comic.dart';
-
-typedef StoredHistoryEntry = ({
-  String source,
-  String comicId,
-  String chapterId,
-  int chapterNumber,
-  bool hasMultipleChapters,
-  String title,
-  String? comicTitle,
-  String? coverUrl,
-  String? summaryJson,
-  int pageCount,
-  int pageIndex,
-  double pageOffset,
-  bool completed,
-  int lastReadAtMicros,
-});
+import 'package:oho/domain/history.dart';
+import 'package:oho/domain/reader.dart';
 
 class HistoryStore {
-  HistoryStore(this._database);
+  HistoryStore(this._database, [ComicSnapshotsStore? snapshots])
+    : _snapshots = snapshots ?? ComicSnapshotsStore(_database);
 
-  final AppDatabase _database;
+  final db.AppDatabase _database;
+  final ComicSnapshotsStore _snapshots;
   int _lastReadAtMicros = 0;
 
-  static StoredHistoryEntry _record(HistoryEntry row) => (
-    source: row.source,
-    comicId: row.comicId,
-    chapterId: row.chapterId,
-    chapterNumber: row.chapterNumber,
-    hasMultipleChapters: row.hasMultipleChapters,
-    title: row.title,
-    comicTitle: row.comicTitle,
-    coverUrl: row.coverUrl,
-    summaryJson: row.summaryJson,
-    pageCount: row.pageCount,
-    pageIndex: row.pageIndex,
-    pageOffset: row.pageOffset,
-    completed: row.completed,
-    lastReadAtMicros: row.lastReadAtMicros,
-  );
+  static HistoryEntry _entry(db.HistoryEntry row, ComicSummary? summary) =>
+      HistoryEntry(
+        identity: ComicIdentity(row.source, row.comicId),
+        chapterId: row.chapterId,
+        chapterNumber: row.chapterNumber,
+        hasMultipleChapters: row.hasMultipleChapters,
+        title: row.title,
+        comicTitle: summary?.title ?? row.comicTitle,
+        coverUrl: summary?.coverUrl ?? row.coverUrl,
+        snapshot: summary,
+        pageCount: row.pageCount,
+        position: ReadingPosition(
+          pageIndex: row.pageIndex,
+          pageOffset: row.pageOffset,
+          completed: row.completed,
+        ),
+        lastReadAt: DateTime.fromMicrosecondsSinceEpoch(row.lastReadAtMicros),
+      );
 
-  Stream<List<StoredHistoryEntry>> watch() => _database
-      .customSelect(
-        // Drift caches watches by SQL and arguments, not by readsFrom.
-        'SELECT 1 AS history_watch',
-        readsFrom: {_database.readingHistory, _database.comicSnapshots},
-      )
-      .watch()
-      .asyncMap((_) async {
-        final rows =
-            await (_database.select(_database.readingHistory)..orderBy([
-                  (t) => OrderingTerm.desc(t.lastReadAtMicros),
-                  (t) => OrderingTerm.desc(t.rowId),
-                ]))
-                .get();
-        final content = await ComicSnapshotsStore(
-          _database,
-        ).loadMany(rows.map((row) => ComicIdentity(row.source, row.comicId)));
-        return [
-          for (final row in rows)
-            _record(
-              _withContent(
-                row,
-                content[ComicIdentity(row.source, row.comicId).key],
-              ),
-            ),
-        ];
-      });
+  Stream<List<HistoryEntry>> watch() =>
+      _snapshots.watch({_database.readingHistory}, _load);
 
-  Future<StoredHistoryEntry> _canonical(HistoryEntry row) async {
-    final json = await ComicSnapshotsStore(_database)
-        .load(row.source, row.comicId);
-    return _record(_withContent(row, json));
-  }
-
-  HistoryEntry _withContent(HistoryEntry row, Map<String, Object?>? json) {
-    return row.copyWith(
-      comicTitle: Value(json?['title'] as String?),
-      coverUrl: Value(json?['coverUrl'] as String?),
-      summaryJson: Value(json == null ? null : jsonEncode(json)),
+  Future<List<HistoryEntry>> _load() async {
+    final rows =
+        await (_database.select(_database.readingHistory)..orderBy([
+              (t) => OrderingTerm.desc(t.lastReadAtMicros),
+              (t) => OrderingTerm.desc(t.rowId),
+            ]))
+            .get();
+    final summaries = await _snapshots.loadMany(
+      rows.map((row) => ComicIdentity(row.source, row.comicId)),
     );
+    return [
+      for (final row in rows)
+        _entry(row, summaries[ComicIdentity(row.source, row.comicId).key]),
+    ];
   }
 
-  Future<StoredHistoryEntry?> find(String source, String id) async {
+  Future<HistoryEntry?> find(ComicIdentity comic) async {
     final row =
-        await (_database.select(_database.readingHistory)
-              ..where((t) => t.source.equals(source) & t.comicId.equals(id)))
+        await (_database.select(_database.readingHistory)..where(
+              (t) => t.source.equals(comic.source) & t.comicId.equals(comic.id),
+            ))
             .getSingleOrNull();
-    return row == null ? null : _canonical(row);
+    if (row == null) return null;
+    return _entry(row, await _snapshots.load(comic));
   }
 
   Future<void> save({
-    required String source,
-    required String comicId,
+    required ComicIdentity comic,
     required String chapterId,
     required int chapterNumber,
     required bool hasMultipleChapters,
     required String title,
-    String? comicTitle,
-    String? coverUrl,
-    String? summaryJson,
+    ComicSummary? summary,
     required int pageCount,
-    required int pageIndex,
-    required double pageOffset,
-    required bool completed,
+    required ReadingPosition position,
   }) => _database.transaction(() async {
-    await ComicSnapshotsStore(_database).seed(
-      source,
-      comicId,
-      summaryJson == null
-          ? {
-              'id': comicId,
-              'title': comicTitle ?? title,
-              'coverUrl': coverUrl,
-              'fields': {},
-            }
-          : Map<String, Object?>.from(jsonDecode(summaryJson) as Map),
+    await _snapshots.seed(
+      summary ??
+          ComicSummary(sourceId: comic.source, id: comic.id, title: title),
     );
     final now = DateTime.now().microsecondsSinceEpoch;
     // Keep rapid reads ordered even when the platform clock has low resolution.
@@ -128,9 +81,9 @@ class HistoryStore {
     await _database
         .into(_database.readingHistory)
         .insertOnConflictUpdate(
-          HistoryEntry(
-            source: source,
-            comicId: comicId,
+          db.HistoryEntry(
+            source: comic.source,
+            comicId: comic.id,
             chapterId: chapterId,
             chapterNumber: chapterNumber,
             hasMultipleChapters: hasMultipleChapters,
@@ -139,15 +92,15 @@ class HistoryStore {
             coverUrl: null,
             summaryJson: null,
             pageCount: pageCount,
-            pageIndex: pageIndex,
-            pageOffset: pageOffset,
-            completed: completed,
+            pageIndex: position.pageIndex,
+            pageOffset: position.pageOffset,
+            completed: position.completed,
             lastReadAtMicros: _lastReadAtMicros,
           ),
         );
   });
 
-  Future<void> delete(Iterable<({String source, String id})> comics) =>
+  Future<void> delete(Iterable<ComicIdentity> comics) =>
       _database.transaction(() async {
         for (final comic in comics) {
           await (_database.delete(_database.readingHistory)..where(

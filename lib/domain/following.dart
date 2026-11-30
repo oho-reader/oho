@@ -44,6 +44,14 @@ class FollowingEntry {
     unread: unread.where((chapter) => chapter.id != chapterId).toList(),
   );
 
+  FollowingEntry withComic(ComicSummary next) => FollowingEntry(
+    comic: next,
+    addedAt: addedAt,
+    known: known,
+    opened: opened,
+    unread: unread,
+  );
+
   Map<String, Object?> toJson() => {
     'source': comic.sourceId,
     'comic': comic.toJson(),

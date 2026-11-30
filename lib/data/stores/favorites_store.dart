@@ -1,38 +1,16 @@
-import 'dart:convert';
-
 import 'package:drift/drift.dart';
-import 'package:oho/data/services/database/app_database.dart';
+import 'package:oho/data/services/database/app_database.dart' as db;
 import 'package:oho/data/stores/comic_snapshots_store.dart';
 import 'package:oho/domain/comic.dart';
-
-typedef StoredFavoriteList = ({int id, String name, int sortOrder});
-typedef StoredFavoriteComic = ({
-  String source,
-  String comicId,
-  String title,
-  String? metadata,
-  int addedAt,
-});
-typedef StoredFavoriteMembership = ({
-  int listId,
-  String source,
-  String comicId,
-  int addedAt,
-  int sortOrder,
-});
-
-typedef FavoritesRecords = ({
-  List<StoredFavoriteList> lists,
-  List<StoredFavoriteComic> comics,
-  List<StoredFavoriteMembership> memberships,
-  int? lastVisitedListId,
-});
+import 'package:oho/domain/favorites.dart';
 
 /// SQLite access for favorites. Business validation belongs to the favorites model.
 class FavoritesStore {
-  FavoritesStore(this._database);
+  FavoritesStore(this._database, [ComicSnapshotsStore? snapshots])
+    : _snapshots = snapshots ?? ComicSnapshotsStore(_database);
 
-  final AppDatabase _database;
+  final db.AppDatabase _database;
+  final ComicSnapshotsStore _snapshots;
   int _lastTime = 0;
 
   int _timestamp() {
@@ -40,22 +18,16 @@ class FavoritesStore {
     return _lastTime = now > _lastTime ? now : _lastTime + 1;
   }
 
-  Stream<FavoritesRecords> watch() => _database
-      .customSelect(
-        // Drift caches watches by SQL and arguments, not by readsFrom.
-        'SELECT 1 AS favorites_watch',
-        readsFrom: {
-          _database.favoriteLists,
-          _database.favoriteComics,
-          _database.favoriteMemberships,
-          _database.favoriteSettings,
-          _database.comicSnapshots,
-        },
-      )
-      .watch()
-      .asyncMap((_) => load());
+  Stream<FavoritesSnapshot> watch() => _snapshots.watch({
+    _database.favoriteLists,
+    _database.favoriteComics,
+    _database.favoriteMemberships,
+    _database.favoriteSettings,
+  }, _load);
 
-  Future<FavoritesRecords> load() => _database.transaction(() async {
+  Future<FavoritesSnapshot> load() => _database.transaction(_load);
+
+  Future<FavoritesSnapshot> _load() async {
     final lists =
         await (_database.select(_database.favoriteLists)..orderBy([
               (t) => OrderingTerm.asc(t.sortOrder),
@@ -75,14 +47,22 @@ class FavoritesStore {
     final settings = await _database
         .select(_database.favoriteSettings)
         .getSingleOrNull();
-    final content = await ComicSnapshotsStore(_database)
-        .loadMany(comics.map((row) => ComicIdentity(row.source, row.comicId)));
-    return (
-      lists: [
-        for (final row in lists)
-          (id: row.id, name: row.name, sortOrder: row.sortOrder),
+    final summaries = await _snapshots.loadMany(
+      comics.map((row) => ComicIdentity(row.source, row.comicId)),
+    );
+    return FavoritesSnapshot(
+      lists: [for (final row in lists) (id: row.id, name: row.name)],
+      comics: [
+        for (final row in comics)
+          (
+            source: row.source,
+            comicId: row.comicId,
+            title:
+                summaries[ComicIdentity(row.source, row.comicId).key]?.title ??
+                row.title,
+            addedAt: row.addedAt,
+          ),
       ],
-      comics: [for (final row in comics) _canonical(row, content)],
       memberships: [
         for (final row in memberships)
           (
@@ -90,24 +70,18 @@ class FavoritesStore {
             source: row.source,
             comicId: row.comicId,
             addedAt: row.addedAt,
-            sortOrder: row.sortOrder,
           ),
       ],
+      summaries: summaries,
+      customOrders: {
+        for (final list in lists)
+          list.id:
+              (memberships.where((m) => m.listId == list.id).toList()
+                    ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)))
+                  .map((m) => ComicIdentity(m.source, m.comicId).key)
+                  .toList(),
+      },
       lastVisitedListId: settings?.lastVisitedListId,
-    );
-  });
-
-  StoredFavoriteComic _canonical(
-    FavoriteComic row,
-    Map<String, Map<String, Object?>> content,
-  ) {
-    final json = content[ComicIdentity(row.source, row.comicId).key];
-    return (
-      source: row.source,
-      comicId: row.comicId,
-      title: json?['title'] as String? ?? row.title,
-      metadata: json == null ? null : jsonEncode(json),
-      addedAt: row.addedAt,
     );
   }
 
@@ -119,7 +93,7 @@ class FavoritesStore {
     return _database
         .into(_database.favoriteLists)
         .insert(
-          FavoriteListsCompanion.insert(name: name, sortOrder: Value(order)),
+          db.FavoriteListsCompanion.insert(name: name, sortOrder: Value(order)),
         );
   });
 
@@ -133,7 +107,7 @@ class FavoritesStore {
     for (final (index, id) in ids.indexed) {
       await (_database.update(_database.favoriteLists)
             ..where((t) => t.id.equals(id)))
-          .write(FavoriteListsCompanion(sortOrder: Value(index)));
+          .write(db.FavoriteListsCompanion(sortOrder: Value(index)));
     }
   });
 
@@ -144,7 +118,8 @@ class FavoritesStore {
           _database.favoriteMemberships,
         )..where((t) => t.listId.equals(listId))).get();
         final identities = {
-          for (final row in rows) _key(row.source, row.comicId): row,
+          for (final row in rows)
+            ComicIdentity(row.source, row.comicId).key: row,
         };
         if (keys.toSet().length != keys.length ||
             keys.length != rows.length ||
@@ -159,34 +134,32 @@ class FavoritesStore {
                     t.source.equals(row.source) &
                     t.comicId.equals(row.comicId),
               ))
-              .write(FavoriteMembershipsCompanion(sortOrder: Value(index)));
+              .write(db.FavoriteMembershipsCompanion(sortOrder: Value(index)));
         }
       });
-
-  String _key(String source, String id) => jsonEncode([source, id]);
 
   Future<String?> view(String key) async => (await (_database.select(
     _database.favoriteViews,
   )..where((t) => t.key.equals(key))).getSingleOrNull())?.data;
+
   Future<void> saveView(String key, String data) => _database
       .into(_database.favoriteViews)
-      .insertOnConflictUpdate(FavoriteView(key: key, data: data));
+      .insertOnConflictUpdate(db.FavoriteView(key: key, data: data));
 
   Future<int> copyToLocal(
-    Iterable<({String source, String id, String title})> items, {
+    Iterable<FavoriteItem> items, {
     int? listId,
     String? name,
-    Map<String, String> metadata = const {},
   }) => _database.transaction(() async {
     final target = listId ?? await createList(name!);
-    await add(items, {target}, metadata: metadata);
+    await add(items, {target});
     return target;
   });
 
   Future<void> renameList(int id, String name) async {
     await (_database.update(_database.favoriteLists)
           ..where((t) => t.id.equals(id)))
-        .write(FavoriteListsCompanion(name: Value(name)));
+        .write(db.FavoriteListsCompanion(name: Value(name)));
   }
 
   Future<void> _checkLists(Set<int> ids) async {
@@ -201,83 +174,79 @@ class FavoritesStore {
     await _database
         .into(_database.favoriteSettings)
         .insertOnConflictUpdate(
-          FavoriteSettingsCompanion(
+          db.FavoriteSettingsCompanion(
             id: const Value(0),
             lastVisitedListId: Value(listId),
           ),
         );
   });
 
-  Future<void> add(
-    Iterable<({String source, String id, String title})> items,
-    Set<int> listIds, {
-    Map<String, String> metadata = const {},
-  }) => _database.transaction(() async {
-    await _checkLists(listIds);
-    final members = await _database.select(_database.favoriteMemberships).get();
-    final next = <int, int>{};
-    for (final member in members) {
-      final value = member.sortOrder + 1;
-      if (value > (next[member.listId] ?? 0)) next[member.listId] = value;
-    }
-    for (final item in items) {
-      final raw = metadata[_key(item.source, item.id)];
-      await ComicSnapshotsStore(_database).seed(
-        item.source,
-        item.id,
-        raw == null
-            ? {'id': item.id, 'title': item.title, 'fields': {}}
-            : Map<String, Object?>.from(jsonDecode(raw) as Map),
-      );
-      await _database
-          .into(_database.favoriteComics)
-          .insert(
-            FavoriteComic(
-              source: item.source,
-              comicId: item.id,
-              title: item.title,
-              metadata: null,
-              addedAt: _timestamp(),
-            ),
-            mode: InsertMode.insertOrIgnore,
-          );
-      for (final listId in listIds) {
-        await _database
-            .into(_database.favoriteMemberships)
-            .insert(
-              FavoriteMembership(
-                listId: listId,
-                sortOrder: next.update(
-                  listId,
-                  (value) => value + 1,
-                  ifAbsent: () => 0,
+  Future<void> add(Iterable<FavoriteItem> items, Set<int> listIds) =>
+      _database.transaction(() async {
+        await _checkLists(listIds);
+        final members = await _database
+            .select(_database.favoriteMemberships)
+            .get();
+        final next = <int, int>{};
+        for (final member in members) {
+          final value = member.sortOrder + 1;
+          if (value > (next[member.listId] ?? 0)) next[member.listId] = value;
+        }
+        for (final item in items) {
+          await _snapshots.seed(
+            item.summary ??
+                ComicSummary(
+                  sourceId: item.identity.source,
+                  id: item.identity.id,
+                  title: item.title,
                 ),
-                source: item.source,
-                comicId: item.id,
-                addedAt: _timestamp(),
-              ),
-              mode: InsertMode.insertOrIgnore,
-            );
-      }
-    }
-  });
+          );
+          await _database
+              .into(_database.favoriteComics)
+              .insert(
+                db.FavoriteComic(
+                  source: item.identity.source,
+                  comicId: item.identity.id,
+                  title: item.title,
+                  metadata: null,
+                  addedAt: _timestamp(),
+                ),
+                mode: InsertMode.insertOrIgnore,
+              );
+          for (final listId in listIds) {
+            await _database
+                .into(_database.favoriteMemberships)
+                .insert(
+                  db.FavoriteMembership(
+                    listId: listId,
+                    sortOrder: next.update(
+                      listId,
+                      (value) => value + 1,
+                      ifAbsent: () => 0,
+                    ),
+                    source: item.identity.source,
+                    comicId: item.identity.id,
+                    addedAt: _timestamp(),
+                  ),
+                  mode: InsertMode.insertOrIgnore,
+                );
+          }
+        }
+      });
 
-  Future<void> setLists(
-    ({String source, String id, String title}) item,
-    Set<int> listIds, {
-    Map<String, String> metadata = const {},
-  }) => _database.transaction(() async {
-    await _checkLists(listIds);
-    await (_database.delete(_database.favoriteMemberships)..where(
-          (t) =>
-              t.source.equals(item.source) &
-              t.comicId.equals(item.id) &
-              t.listId.isNotIn(listIds),
-        ))
-        .go();
-    if (listIds.isNotEmpty) await add([item], listIds, metadata: metadata);
-    await _cleanOrphans();
-  });
+  Future<void> setLists(FavoriteItem item, Set<int> listIds) =>
+      _database.transaction(() async {
+        await _checkLists(listIds);
+        await (_database.delete(_database.favoriteMemberships)..where(
+              (t) =>
+                  t.source.equals(item.identity.source) &
+                  t.comicId.equals(item.identity.id) &
+                  t.listId.isNotIn(listIds),
+            ))
+            .go();
+        if (listIds.isNotEmpty) await add([item], listIds);
+        await _cleanOrphans();
+      });
 
   Future<void> _cleanOrphans() async {
     await _database.customUpdate(
@@ -288,23 +257,21 @@ class FavoritesStore {
   }
 
   /// Null removes every membership, including those in other lists.
-  Future<void> remove(
-    Iterable<({String source, String id})> comics, {
-    int? listId,
-  }) => _database.transaction(() async {
-    for (final comic in comics) {
-      await (_database.delete(_database.favoriteMemberships)..where(
-            (t) =>
-                t.source.equals(comic.source) &
-                t.comicId.equals(comic.id) &
-                (listId == null
-                    ? const Constant(true)
-                    : t.listId.equals(listId)),
-          ))
-          .go();
-    }
-    await _cleanOrphans();
-  });
+  Future<void> remove(Iterable<ComicIdentity> comics, {int? listId}) =>
+      _database.transaction(() async {
+        for (final comic in comics) {
+          await (_database.delete(_database.favoriteMemberships)..where(
+                (t) =>
+                    t.source.equals(comic.source) &
+                    t.comicId.equals(comic.id) &
+                    (listId == null
+                        ? const Constant(true)
+                        : t.listId.equals(listId)),
+              ))
+              .go();
+        }
+        await _cleanOrphans();
+      });
 
   Future<void> deleteList(int id) => _database.transaction(() async {
     await (_database.delete(

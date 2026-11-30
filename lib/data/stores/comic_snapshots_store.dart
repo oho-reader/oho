@@ -4,27 +4,51 @@ import 'package:drift/drift.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/domain/comic.dart';
 
-/// Shared content storage. Relationship stores only seed missing identities.
+/// Shared content storage and snapshot-aware watches.
+/// Relationship stores only seed missing identities.
 class ComicSnapshotsStore {
   ComicSnapshotsStore(this.database);
   final AppDatabase database;
 
-  Future<Map<String, Object?>?> load(String source, String id) async {
+  Stream<T> watch<T>(
+    Set<TableInfo<Table, Object?>> tables,
+    Future<T> Function() load,
+  ) {
+    final readsFrom = {...tables, database.comicSnapshots};
+    final key =
+        (readsFrom.map((table) => table.actualTableName).toList()..sort()).join(
+          ',',
+        );
+    return database
+        .customSelect(
+          // Drift caches watches by SQL and variables, not by readsFrom.
+          'SELECT ? AS snapshot_watch',
+          variables: [Variable.withString(key)],
+          readsFrom: readsFrom,
+        )
+        .watch()
+        .asyncMap((_) => database.transaction(load));
+  }
+
+  Future<ComicSummary?> load(ComicIdentity identity) async {
     final row =
-        await (database.select(database.comicSnapshots)
-              ..where((t) => t.source.equals(source) & t.comicId.equals(id)))
+        await (database.select(database.comicSnapshots)..where(
+              (t) =>
+                  t.source.equals(identity.source) &
+                  t.comicId.equals(identity.id),
+            ))
             .getSingleOrNull();
     return row == null
         ? null
-        : Map<String, Object?>.from(jsonDecode(row.contentJson) as Map);
+        : ComicSummary.fromJson(row.source, jsonDecode(row.contentJson) as Map);
   }
 
-  Future<Map<String, Map<String, Object?>>> loadMany(
+  Future<Map<String, ComicSummary>> loadMany(
     Iterable<ComicIdentity> identities,
   ) async {
     final unique = {for (final identity in identities) identity.key: identity};
     final values = unique.values.toList();
-    final result = <String, Map<String, Object?>>{};
+    final result = <String, ComicSummary>{};
     // Stay below SQLite's conservative parameter and expression limits.
     for (var start = 0; start < values.length; start += 400) {
       final batch = values.skip(start).take(400).toList();
@@ -40,8 +64,13 @@ class ComicSnapshotsStore {
               ))
               .get();
       for (final row in rows) {
-        result[ComicIdentity(row.source, row.comicId).key] =
-            Map<String, Object?>.from(jsonDecode(row.contentJson) as Map);
+        result[ComicIdentity(
+          row.source,
+          row.comicId,
+        ).key] = ComicSummary.fromJson(
+          row.source,
+          jsonDecode(row.contentJson) as Map,
+        );
       }
     }
     return result;
@@ -57,18 +86,17 @@ class ComicSnapshotsStore {
     return latest;
   }
 
-  Future<void> seed(String source, String id, Map<String, Object?> comic) =>
-      database
-          .into(database.comicSnapshots)
-          .insert(
-            ComicSnapshotsCompanion.insert(
-              source: source,
-              comicId: id,
-              contentJson: jsonEncode(comic),
-              sequencesJson: '{}',
-            ),
-            mode: InsertMode.insertOrIgnore,
-          );
+  Future<void> seed(ComicSummary summary) => database
+      .into(database.comicSnapshots)
+      .insert(
+        ComicSnapshotsCompanion.insert(
+          source: summary.sourceId,
+          comicId: summary.id,
+          contentJson: jsonEncode(summary.toJson()),
+          sequencesJson: '{}',
+        ),
+        mode: InsertMode.insertOrIgnore,
+      );
 
   Future<void> observe(
     String source,

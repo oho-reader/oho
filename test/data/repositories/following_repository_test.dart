@@ -5,10 +5,12 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/data/preferences/following_preferences.dart';
 import 'package:oho/data/repositories/backup_repository.dart';
+import 'package:oho/data/repositories/comic_snapshot_repository.dart';
 import 'package:oho/data/repositories/following_check_coordinator.dart';
 import 'package:oho/data/repositories/following_repository.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/stores/backup_store.dart';
+import 'package:oho/data/stores/comic_snapshots_store.dart';
 import 'package:oho/data/stores/following_store.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
@@ -249,4 +251,22 @@ void main() {
       expect((await following.watch().first).single.comic.id, comic.id);
     },
   );
+
+  test('following hydrates canonical snapshots and falls back when snapshot is missing', () async {
+    final snapshots = ComicSnapshotRepository(ComicSnapshotsStore(database));
+    await following.add(comic, [chapter('old', 0)]);
+    await snapshots.observe('source', {
+      'id': 'comic',
+      'title': 'Canonical Title',
+      'coverUrl': 'https://example.test/cover.jpg',
+      'fields': {},
+    }, 10);
+    final hydrated = (await following.watch().first).single;
+    expect(hydrated.comic.title, 'Canonical Title');
+    expect(hydrated.comic.coverUrl, 'https://example.test/cover.jpg');
+
+    await database.delete(database.comicSnapshots).go();
+    final fallback = (await following.watch().first).single;
+    expect(fallback.comic.title, comic.title);
+  });
 }
