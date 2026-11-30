@@ -13,7 +13,9 @@ import 'package:oho/ui/core/comics/comic_list.dart';
 import 'package:oho/ui/core/comics/comic_list_item.dart';
 import 'package:oho/ui/favorites/favorite_selection_page.dart';
 import 'package:oho/domain/following.dart';
-import 'package:oho/data/stores/preferences_store.dart';
+
+import '../helpers/memory_preferences.dart';
+
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/reader.dart';
@@ -85,22 +87,7 @@ class _Favorites implements FavoritesRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _Preferences implements PreferencesStore {
-  bool enabled = false;
-  @override
-  Future<bool?> getBool(String key) async => enabled;
-  @override
-  Future<String?> getString(String key) async => null;
-  @override
-  Future<void> setBool(String key, bool value) async {
-    enabled = value;
-  }
-
-  @override
-  Future<void> setString(String key, String value) async {}
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+typedef _Preferences = MemoryPreferences;
 
 class _Settings extends ReaderPreferencesNotifier {
   @override
@@ -205,7 +192,7 @@ void main() {
     expect(checkbox.subtitle, isNull);
     await tester.tap(find.text('自动检查'));
     await tester.pumpAndSettle();
-    expect(preferences.enabled, isTrue);
+    expect(preferences.bools['following.autoCheck'], isTrue);
     expect(
       tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
       isTrue,

@@ -8,7 +8,9 @@ import 'package:oho/data/repositories/comic_repository.dart';
 import 'package:oho/domain/chapter_directory.dart';
 import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/repositories/read_later_repository.dart';
-import 'package:oho/data/stores/preferences_store.dart';
+
+import '../helpers/memory_preferences.dart';
+
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/reader.dart';
@@ -84,10 +86,7 @@ class _ReaderSettings extends ReaderPreferencesNotifier {
   ReaderSettings build() => const ReaderSettings();
 }
 
-class _Preferences implements PreferencesStore {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+typedef _Preferences = MemoryPreferences;
 
 void main() {
   test('previews contain only the first ten distinct comics', () async {

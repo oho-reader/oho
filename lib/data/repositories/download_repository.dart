@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:oho/domain/chapter_directory.dart';
 import 'package:oho/data/repositories/download_queue.dart';
 import 'package:oho/data/repositories/source_repository.dart';
+import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/data/services/downloads/covers.dart';
 import 'package:oho/data/services/downloads/files.dart';
 import 'package:oho/data/services/logging/log.dart';
@@ -30,7 +31,14 @@ class DownloadRepository implements Listenable {
     Future<void> Function(Duration)? retryDelay,
   }) : _files = DownloadFiles(directory),
        _validateImage = validateImage ?? validateDownloadedImage,
-       _retryDelay = retryDelay ?? Future<void>.delayed;
+       _retryDelay = retryDelay ?? Future<void>.delayed {
+    _unsubscribePreferences = queue.preferences.subscribe(const {
+      PrefKeys.downloadsWifiOnly,
+      PrefKeys.downloadsConcurrency,
+    }, reloadPreferences);
+  }
+
+  late final PreferenceUnsubscribe _unsubscribePreferences;
 
   /// Owned by this service; disposed only after workers and mutations settle.
   final DownloadQueue queue;
@@ -865,6 +873,7 @@ class DownloadRepository implements Listenable {
 
   Future<void> _close() async {
     _closed = true;
+    _unsubscribePreferences();
     for (final task in _tasks) {
       _invalidate(task);
     }

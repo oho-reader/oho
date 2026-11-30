@@ -13,21 +13,10 @@ import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/stores/sources_store.dart';
 import 'package:oho/ui/search/search_page.dart';
 import 'package:oho/ui/app_theme.dart';
-import 'package:oho/data/stores/preferences_store.dart';
 
-class _MemoryPreferences implements PreferencesStore {
-  final _values = <String, String>{};
+import '../helpers/memory_preferences.dart';
 
-  @override
-  Future<String?> getString(String key) async => _values[key];
-
-  @override
-  Future<void> setString(String key, String value) async =>
-      _values[key] = value;
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+typedef _MemoryPreferences = MemoryPreferences;
 
 Future<void> _pumpPage(WidgetTester tester) async {
   final database = AppDatabase.withExecutor(NativeDatabase.memory());

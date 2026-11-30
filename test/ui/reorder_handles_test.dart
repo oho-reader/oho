@@ -7,7 +7,6 @@ import 'package:oho/data/providers.dart';
 import 'package:oho/data/preferences/home_preferences.dart';
 import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/repositories/source_repository.dart';
-import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/ui/favorites/favorite_management.dart';
 import 'package:oho/ui/settings/home_settings_page.dart';
@@ -15,13 +14,9 @@ import 'package:oho/ui/sources/sources_page.dart';
 import 'package:oho/ui/sources/source_settings.dart';
 import 'package:oho/ui/app_theme.dart';
 
-class _Preferences implements PreferencesStore {
-  @override
-  Future<void> setString(String key, String value) async {}
+import '../helpers/memory_preferences.dart';
 
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+typedef _Preferences = MemoryPreferences;
 
 class _Registry extends ChangeNotifier implements SourceRegistry {
   @override

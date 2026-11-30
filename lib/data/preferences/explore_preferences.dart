@@ -14,8 +14,15 @@ class ExplorePreferences extends ChangeNotifier {
     this._order,
     this._filters,
     this._disabled,
-  );
-  final SourceFilterSelections _filters;
+  ) {
+    _unsubscribe = _store.subscribe(const {
+      PrefKeys.exploreOrder,
+      PrefKeys.exploreDisabled,
+      PrefKeys.exploreFilters,
+    }, reload);
+  }
+  late final PreferenceUnsubscribe _unsubscribe;
+  SourceFilterSelections _filters;
   static const filtersStorageKey = 'explore.filters';
 
   Map<String, Object?> filtersFor(
@@ -82,20 +89,40 @@ class ExplorePreferences extends ChangeNotifier {
   ]) async {
     store ??= PreferencesStore();
     await sources.restoreFilters();
-    final raw = await store.getStringList(storageKey) ?? [];
+    final raw = await store.get(PrefKeys.exploreOrder) ?? [];
     final catalog = ExplorePreferences._(
       sources,
       store,
       raw.toSet().toList(),
-      SourceFilterSelections(await store.getString(filtersStorageKey)),
-      (await store.getStringList(disabledStorageKey) ?? []).toSet(),
+      SourceFilterSelections(await store.get(PrefKeys.exploreFilters)),
+      (await store.get(PrefKeys.exploreDisabled) ?? []).toSet(),
     );
     catalog._sync();
     sources.addListener(catalog._sync);
     return catalog;
   }
 
-  void _sync() {
+  Future<void> reload() async {
+    await saved;
+    if (_disposed) return;
+    final raw = await _store.get(PrefKeys.exploreOrder) ?? [];
+    final filters = SourceFilterSelections(
+      await _store.get(PrefKeys.exploreFilters),
+    );
+    final disabled = (await _store.get(PrefKeys.exploreDisabled) ?? []).toSet();
+    if (_disposed) return;
+    _order
+      ..clear()
+      ..addAll(raw.toSet());
+    _filters = filters;
+    _disabled
+      ..clear()
+      ..addAll(disabled);
+    _error = null;
+    _sync(forceNotify: true);
+  }
+
+  void _sync({bool forceNotify = false}) {
     final available = _sources.explore;
     final added = syncSourceOrder(
       available,
@@ -113,7 +140,7 @@ class ExplorePreferences extends ChangeNotifier {
     _filterVersion = _sources.filterVersion;
     _entries = available;
     if (added) unawaited(_save());
-    if (changed) notifyListeners();
+    if (changed || forceNotify) notifyListeners();
   }
 
   Future<void> reorder(int oldIndex, int newIndex) {
@@ -135,9 +162,11 @@ class ExplorePreferences extends ChangeNotifier {
     return _pendingWrite = _pendingWrite.then((_) async {
       try {
         await _sources.filtersSaved;
-        await _store.setStringList(storageKey, snapshot);
-        await _store.setStringList(disabledStorageKey, disabled);
-        await _store.setString(filtersStorageKey, filters);
+        await _store.runAtomic((tx) async {
+          await tx.set(PrefKeys.exploreOrder, snapshot);
+          await tx.set(PrefKeys.exploreDisabled, disabled);
+          await tx.set(PrefKeys.exploreFilters, filters);
+        });
         if (!_disposed) {
           _error = null;
           notifyListeners();
@@ -153,8 +182,11 @@ class ExplorePreferences extends ChangeNotifier {
 
   @override
   void dispose() {
-    _disposed = true;
-    _sources.removeListener(_sync);
+    if (!_disposed) {
+      _disposed = true;
+      _unsubscribe();
+      _sources.removeListener(_sync);
+    }
     super.dispose();
   }
 }

@@ -3,8 +3,9 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/data/repositories/tag_translation_repository.dart';
-import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/data/services/tags/dictionary.dart';
+
+import '../../helpers/memory_preferences.dart';
 
 final _index = TranslationIndex(
   {'release': 'new'},
@@ -13,13 +14,7 @@ final _index = TranslationIndex(
   },
 );
 
-class _Preferences implements PreferencesStore {
-  @override
-  Future<void> setString(String key, String value) async {}
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+typedef _Preferences = MemoryPreferences;
 
 class _Cache extends TranslationCache {
   _Cache() : super(Directory('unused'));

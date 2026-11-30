@@ -8,14 +8,12 @@ import 'package:oho/data/providers.dart';
 import 'package:oho/data/repositories/backup_repository.dart';
 import 'package:oho/data/services/backup_archive.dart';
 import 'package:oho/data/services/database/app_database.dart';
-import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/ui/backup/backup_page.dart';
 import 'package:oho/ui/backup/backup_view_model.dart';
 
-class _Preferences implements PreferencesStore {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+import '../helpers/memory_preferences.dart';
+
+typedef _Preferences = MemoryPreferences;
 
 final class _BackupFile extends PlatformFile {
   _BackupFile(this.name, this.bytes);

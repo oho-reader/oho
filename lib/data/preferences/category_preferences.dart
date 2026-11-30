@@ -16,8 +16,16 @@ class CategoryPreferences extends ChangeNotifier {
     this._order,
     this._filters,
     this._disabled,
-  );
-  final SourceFilterSelections _filters;
+  ) {
+    _unsubscribe = _store.subscribe(const {
+      PrefKeys.categorySource,
+      PrefKeys.categoryOrder,
+      PrefKeys.categoryDisabled,
+      PrefKeys.categoryFilters,
+    }, reload);
+  }
+  late final PreferenceUnsubscribe _unsubscribe;
+  SourceFilterSelections _filters;
   static const filtersStorageKey = 'category.filters';
 
   Map<String, Object?> filtersFor(
@@ -99,17 +107,40 @@ class CategoryPreferences extends ChangeNotifier {
     final catalog = CategoryPreferences._(
       sources,
       store,
-      await store.getString(storageKey),
-      (await store.getStringList(orderStorageKey) ?? []).toSet().toList(),
-      SourceFilterSelections(await store.getString(filtersStorageKey)),
-      (await store.getStringList(disabledStorageKey) ?? []).toSet(),
+      await store.get(PrefKeys.categorySource),
+      (await store.get(PrefKeys.categoryOrder) ?? []).toSet().toList(),
+      SourceFilterSelections(await store.get(PrefKeys.categoryFilters)),
+      (await store.get(PrefKeys.categoryDisabled) ?? []).toSet(),
     );
     catalog._sync();
     sources.addListener(catalog._sync);
     return catalog;
   }
 
-  void _sync() {
+  Future<void> reload() async {
+    await saved;
+    if (_disposed) return;
+    final selectedId = await _store.get(PrefKeys.categorySource);
+    final order = (await _store.get(PrefKeys.categoryOrder) ?? []).toSet();
+    final filters = SourceFilterSelections(
+      await _store.get(PrefKeys.categoryFilters),
+    );
+    final disabled = (await _store.get(PrefKeys.categoryDisabled) ?? [])
+        .toSet();
+    if (_disposed) return;
+    _selectedId = selectedId;
+    _order
+      ..clear()
+      ..addAll(order);
+    _filters = filters;
+    _disabled
+      ..clear()
+      ..addAll(disabled);
+    error = null;
+    _sync(forceNotify: true);
+  }
+
+  void _sync({bool forceNotify = false}) {
     final entries = _sources.categorySources;
     final added = syncSourceOrder(entries, _order, keyOf: (entry) => entry.id);
     final changed =
@@ -124,7 +155,7 @@ class CategoryPreferences extends ChangeNotifier {
     _entries = entries;
     if (selected == null) _selectedId = this.entries.firstOrNull?.id;
     if (added) unawaited(_saveOrder());
-    if (changed) notifyListeners();
+    if (changed || forceNotify) notifyListeners();
   }
 
   void select(String id) {
@@ -133,7 +164,7 @@ class CategoryPreferences extends ChangeNotifier {
     notifyListeners();
     _saved = _saved.then((_) async {
       try {
-        await _store.setString(storageKey, id);
+        await _store.set(PrefKeys.categorySource, id);
         if (!_disposed && error != null) {
           error = null;
           notifyListeners();
@@ -167,10 +198,14 @@ class CategoryPreferences extends ChangeNotifier {
     return _saved = _saved.then((_) async {
       try {
         await _sources.filtersSaved;
-        await _store.setStringList(orderStorageKey, snapshot);
-        await _store.setStringList(disabledStorageKey, disabled);
-        await _store.setString(filtersStorageKey, filters);
-        if (selectedId != null) await _store.setString(storageKey, selectedId);
+        await _store.runAtomic((tx) async {
+          await tx.set(PrefKeys.categoryOrder, snapshot);
+          await tx.set(PrefKeys.categoryDisabled, disabled);
+          await tx.set(PrefKeys.categoryFilters, filters);
+          if (selectedId != null) {
+            await tx.set(PrefKeys.categorySource, selectedId);
+          }
+        });
         if (!_disposed) {
           error = null;
           notifyListeners();
@@ -186,8 +221,11 @@ class CategoryPreferences extends ChangeNotifier {
 
   @override
   void dispose() {
-    _disposed = true;
-    _sources.removeListener(_sync);
+    if (!_disposed) {
+      _disposed = true;
+      _unsubscribe();
+      _sources.removeListener(_sync);
+    }
     super.dispose();
   }
 }

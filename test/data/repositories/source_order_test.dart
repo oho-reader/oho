@@ -6,8 +6,9 @@ import 'package:oho/data/preferences/category_preferences.dart';
 import 'package:oho/data/preferences/explore_preferences.dart';
 import 'package:oho/data/preferences/search_preferences.dart';
 import 'package:oho/data/repositories/source_registry.dart';
-import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/domain/source.dart';
+
+import '../../helpers/memory_preferences.dart';
 
 class _Sources extends ChangeNotifier implements SourceRegistry {
   List<String> ids = ['b', 'a', 'c'];
@@ -41,27 +42,11 @@ class _Sources extends ChangeNotifier implements SourceRegistry {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class _Preferences implements PreferencesStore {
-  final values = <String, Object?>{};
-  @override
-  Future<String?> getString(String key) async => values[key] as String?;
-  @override
-  Future<List<String>?> getStringList(String key) async =>
-      (values[key] as List<String>?)?.toList();
-  @override
-  Future<void> setString(String key, String value) async => values[key] = value;
-  @override
-  Future<void> setStringList(String key, List<String> value) async =>
-      values[key] = value.toList();
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
 void main() {
   for (final kind in ['explore', 'category', 'search']) {
     group('$kind source order', () {
       late _Sources sources;
-      late _Preferences store;
+      late MemoryPreferences store;
       late List<String> Function() entries;
       late Future<void> Function(int, int) reorder;
       late Future<void> Function() saved;
@@ -71,19 +56,18 @@ void main() {
           kind == 'explore' ? jsonEncode([id, 'list']) : id;
       List<String> storedOrder() => kind == 'search'
           ? (jsonDecode(
-              store.values[SearchPreferences.storageKey] as String,
+              store.strings[SearchPreferences.storageKey]!,
             ) as Map)['order'].cast<String>()
-          : (store.values[kind == 'explore'
-                    ? ExplorePreferences.storageKey
-                    : CategoryPreferences.orderStorageKey]
-                as List<String>);
+          : store.values[kind == 'explore'
+                ? ExplorePreferences.storageKey
+                : CategoryPreferences.orderStorageKey]!;
 
       setUp(() async {
         sources = _Sources();
-        store = _Preferences();
+        store = MemoryPreferences();
         final order = ['missing', 'c', 'a', 'b'].map(key).toList();
         if (kind == 'search') {
-          store.values[SearchPreferences.storageKey] = jsonEncode({
+          store.strings[SearchPreferences.storageKey] = jsonEncode({
             'order': order,
           });
           final preferences = await SearchPreferences.load(sources, store);

@@ -11,36 +11,12 @@ import 'package:oho/data/preferences/reader_preferences.dart';
 import 'package:oho/data/services/backup_archive.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/domain/settings.dart';
-import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/ui/backup/backup_view_model.dart';
 import 'package:oho/ui/local/local_view_model.dart';
 
-class _MemoryPreferences implements PreferencesStore {
-  final _values = <String, Object?>{};
+import '../helpers/memory_preferences.dart';
 
-  @override
-  Future<Map<String, Object?>> getAll({Set<String>? allowList}) async => {
-    for (final entry in _values.entries)
-      if (allowList == null || allowList.contains(entry.key))
-        entry.key: entry.value,
-  };
-
-  @override
-  Future<void> setString(String key, String value) async =>
-      _values[key] = value;
-
-  @override
-  Future<void> replaceAllowed(
-    Map<String, Object?> values,
-    Set<String> keys,
-  ) async {
-    _values.removeWhere((key, _) => keys.contains(key));
-    _values.addAll(values);
-  }
-
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+typedef _MemoryPreferences = MemoryPreferences;
 
 void main() {
   test('local export can resolve the selected comics', () async {

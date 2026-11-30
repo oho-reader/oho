@@ -4,14 +4,15 @@ import 'package:oho/domain/settings.dart';
 
 import '../helpers/memory_preferences.dart';
 
-class _FailingPreferences extends MemoryPreferences {
-  bool fail = true;
-
-  @override
-  Future<void> setString(String key, String value) async {
-    if (fail) throw StateError('Unavailable');
-    await super.setString(key, value);
+class _FailingPreferences {
+  _FailingPreferences() : store = MemoryPreferences() {
+    store.backend.onOperation = (op, _) async {
+      if (fail && op == 'set') throw StateError('Unavailable');
+    };
   }
+
+  final MemoryPreferences store;
+  bool fail = true;
 }
 
 void main() {
@@ -48,12 +49,13 @@ void main() {
   });
 
   test('failed writes report an error and later writes recover', () async {
-    final store = _FailingPreferences();
+    final harness = _FailingPreferences();
+    final store = harness.store;
     final preferences = await FavoritePreferences.load(store);
     addTearDown(preferences.dispose);
     await preferences.setOpenAction(FavoriteOpenAction.read);
     expect(preferences.errorMessage, isNotNull);
-    store.fail = false;
+    harness.fail = false;
     await preferences.setOpenAction(FavoriteOpenAction.offline);
     expect(preferences.errorMessage, isNull);
     expect(store.strings[FavoritePreferences.storageKey], 'offline');

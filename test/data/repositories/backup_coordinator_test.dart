@@ -7,6 +7,7 @@ import 'package:oho/data/repositories/backup_repository.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/stores/backup_store.dart';
 import 'package:oho/data/stores/favorites_store.dart';
+import 'package:oho/data/stores/preferences_store.dart';
 
 import '../../helpers/memory_preferences.dart';
 
@@ -42,6 +43,15 @@ void main() {
     reloadError = null;
     displaysError = null;
     saves = null;
+    final unsubscribe = preferences.subscribe(
+      const {PrefKeys.downloadsWifiOnly},
+      () async {
+        events.add('reload');
+        expect(await preferences.get(PrefKeys.downloadsWifiOnly), isTrue);
+        if (reloadError != null) throw reloadError!;
+      },
+    );
+    addTearDown(unsubscribe);
     coordinator = BackupCoordinator(
       repository,
       waitForPendingSaves: () async => await saves?.future,
@@ -53,12 +63,7 @@ void main() {
         ]);
         if (displaysError != null) throw displaysError!;
       },
-      reloadSettings: () async {
-        events.add('reload');
-        expect(await preferences.getBool('downloads.wifiOnly'), isTrue);
-        if (reloadError != null) throw reloadError!;
-      },
-      invalidateLazySettings: () => events.add('invalidate'),
+      invalidateAfterRestore: () => events.add('invalidate'),
     );
   });
 
@@ -90,7 +95,7 @@ void main() {
   test('replacement commits before refreshing live state', () async {
     final result = await coordinator.restore(backup, replace: true);
     expect(result.refreshErrors, isEmpty);
-    expect(events, ['displays', 'reload', 'invalidate']);
+    expect(events, ['reload', 'displays', 'invalidate']);
   });
 
   test(
@@ -100,7 +105,7 @@ void main() {
       reloadError = StateError('settings refresh failed');
       final result = await coordinator.restore(backup, replace: true);
       expect(result.refreshErrors, [same(displaysError), same(reloadError)]);
-      expect(events, ['displays', 'reload', 'invalidate']);
+      expect(events, ['reload', 'displays', 'invalidate']);
       expect((await favorites.load()).lists.map((list) => list.name), [
         'Saved',
       ]);
@@ -117,12 +122,12 @@ void main() {
       repository,
       waitForPendingSaves: () async {},
       restoreSourceDisplays: () async => throw displaysError!,
-      reloadSettings: () async => fail('Merge must not reload preferences'),
-      invalidateLazySettings: () =>
+      invalidateAfterRestore: () =>
           fail('Merge must not invalidate preferences'),
     );
     final result = await coordinator.restore(favoritesBackup, replace: false);
     expect(result.refreshErrors, [same(displaysError)]);
+    expect(events, isEmpty);
     expect(await preferences.getBool('downloads.wifiOnly'), isFalse);
     expect((await favorites.load()).lists, hasLength(2));
   });

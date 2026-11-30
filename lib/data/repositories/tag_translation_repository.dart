@@ -18,7 +18,13 @@ class TagTranslationRepository extends ChangeNotifier {
     DateTime Function()? clock,
     Future<bool> Function()? isWifi,
   }) : _clock = clock ?? DateTime.now,
-       _isWifi = isWifi ?? _wifi;
+       _isWifi = isWifi ?? _wifi {
+    _unsubscribePreferences = preferences.subscribe(const {
+      PrefKeys.tagTranslationEnabled,
+    }, reloadPreference);
+  }
+
+  late final PreferenceUnsubscribe _unsubscribePreferences;
 
   static const enabledKey = 'tagTranslation.enabled';
   static const attemptKey = 'tagTranslation.lastAttempt';
@@ -53,12 +59,12 @@ class TagTranslationRepository extends ChangeNotifier {
 
   Future<void> restore() async {
     try {
-      _enabled = await preferences.getBool(enabledKey) ?? true;
+      _enabled = await preferences.get(PrefKeys.tagTranslationEnabled) ?? true;
       _lastAttempt = DateTime.tryParse(
-        await preferences.getString(attemptKey) ?? '',
+        await preferences.get(PrefKeys.tagTranslationLastAttempt) ?? '',
       );
       _lastWifiProbe = DateTime.tryParse(
-        await preferences.getString(wifiProbeKey) ?? '',
+        await preferences.get(PrefKeys.tagTranslationLastWifiProbe) ?? '',
       );
     } catch (_) {
       _error = '无法读取翻译设置，已使用默认设置';
@@ -100,7 +106,7 @@ class TagTranslationRepository extends ChangeNotifier {
   Future<void> reloadPreference() async {
     await _saved;
     if (_closed) return;
-    _enabled = await preferences.getBool(enabledKey) ?? true;
+    _enabled = await preferences.get(PrefKeys.tagTranslationEnabled) ?? true;
     if (!_enabled) _cancel?.cancel('标签翻译已关闭');
     notifyListeners();
     if (_enabled) unawaited(_enableDownload());
@@ -113,7 +119,7 @@ class TagTranslationRepository extends ChangeNotifier {
     notifyListeners();
     _saved = _saved.then((_) async {
       try {
-        await preferences.setBool(enabledKey, value);
+        await preferences.set(PrefKeys.tagTranslationEnabled, value);
       } catch (_) {
         if (!_closed) {
           _error = '无法保存翻译设置';
@@ -190,8 +196,8 @@ class TagTranslationRepository extends ChangeNotifier {
         // No Wi-Fi is not a weekly HTTP attempt: allow a later foreground
         // resume to try again, without repeatedly probing a missing plugin.
         _lastWifiProbe = _clock();
-        await preferences.setString(
-          wifiProbeKey,
+        await preferences.set(
+          PrefKeys.tagTranslationLastWifiProbe,
           _lastWifiProbe!.toIso8601String(),
         );
         if (!await _isWifi().timeout(const Duration(seconds: 4))) return;
@@ -199,7 +205,10 @@ class TagTranslationRepository extends ChangeNotifier {
       if (_closed || !_enabled || cancel.isCancelled) return;
       _lastAttempt = _clock();
       // Persist failed HTTP attempts too, including across application restarts.
-      await preferences.setString(attemptKey, _lastAttempt!.toIso8601String());
+      await preferences.set(
+        PrefKeys.tagTranslationLastAttempt,
+        _lastAttempt!.toIso8601String(),
+      );
       if (_closed || !_enabled || cancel.isCancelled) return;
       final fresh = await downloader.download(
         cancel,
@@ -224,6 +233,7 @@ class TagTranslationRepository extends ChangeNotifier {
   Future<void> close() => _closing ??= _close();
   Future<void> _close() async {
     _closed = true;
+    _unsubscribePreferences();
     _cancel?.cancel('应用关闭');
     downloader.close();
     await _running;

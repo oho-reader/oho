@@ -8,23 +8,22 @@ class BackupRestoreResult {
   final List<Object> refreshErrors;
 }
 
-/// Orders storage replacement and live-state refresh without owning resources.
+/// Coordinates non-preference post-restore actions around [BackupRepository].
+/// Preference flushing, replacement, and live reload live in [PreferencesStore].
 class BackupCoordinator {
   BackupCoordinator(
     this._repository, {
-    required this._waitForPendingSaves,
+    this._waitForPendingSaves,
     required this._restoreSourceDisplays,
-    required this._reloadSettings,
-    required this._invalidateLazySettings,
     this._pruneImageFavorites,
+    this._invalidateAfterRestore,
   });
 
-  final Future<void> Function()? _pruneImageFavorites;
   final BackupRepository _repository;
-  final Future<void> Function() _waitForPendingSaves;
+  final Future<void> Function()? _waitForPendingSaves;
   final Future<void> Function() _restoreSourceDisplays;
-  final Future<void> Function() _reloadSettings;
-  final void Function() _invalidateLazySettings;
+  final Future<void> Function()? _pruneImageFavorites;
+  final void Function()? _invalidateAfterRestore;
 
   Future<Uint8List> export(
     BackupKind kind, {
@@ -32,7 +31,7 @@ class BackupCoordinator {
     Set<int>? listIds,
     String? password,
   }) async {
-    await _waitForPendingSaves();
+    await _waitForPendingSaves?.call();
     return _repository.export(
       kind,
       comicKeys: comicKeys,
@@ -45,8 +44,11 @@ class BackupCoordinator {
     BackupInspection backup, {
     required bool replace,
   }) async {
-    await _waitForPendingSaves();
-    await _repository.restore(backup, replace: replace);
+    await _waitForPendingSaves?.call();
+    final preferenceErrors = await _repository.restore(
+      backup,
+      replace: replace,
+    );
     final errors = <Object>[];
     try {
       await _pruneImageFavorites?.call();
@@ -58,14 +60,9 @@ class BackupCoordinator {
     } catch (error) {
       errors.add(error);
     }
+    errors.addAll(preferenceErrors);
     if (replace && backup.kind == BackupKind.app) {
-      try {
-        await _reloadSettings();
-      } catch (error) {
-        errors.add(error);
-      } finally {
-        _invalidateLazySettings();
-      }
+      _invalidateAfterRestore?.call();
     }
     return BackupRestoreResult(refreshErrors: List.unmodifiable(errors));
   }

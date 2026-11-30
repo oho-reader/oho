@@ -16,7 +16,11 @@ class SearchPreferences extends ChangeNotifier {
     this._filters,
     this._order,
     this._disabled,
-  );
+  ) {
+    _unsubscribe = _store.subscribe(const {PrefKeys.searchPreferences}, reload);
+  }
+
+  late final PreferenceUnsubscribe _unsubscribe;
 
   static const storageKey = 'search.preferences';
   static const historyLimit = 50;
@@ -112,27 +116,18 @@ class SearchPreferences extends ChangeNotifier {
   String? get error => _error;
   Future<void> get saved => _pendingWrite;
 
-  static Future<SearchPreferences> load(
-    SourceRegistry sources, [
-    PreferencesStore? store,
-  ]) async {
-    store ??= PreferencesStore();
-    await sources.restoreFilters();
-    final raw = await store.getString(storageKey);
-    Map data = const {};
-    if (raw != null) {
-      try {
-        final decoded = jsonDecode(raw);
-        if (decoded is Map) data = decoded;
-      } on FormatException {
-        // Malformed local preferences must not prevent searching.
-      }
-    }
-    final history = data['history'];
-    final catalog = SearchPreferences._(
-      sources,
-      store,
-      history is List
+  static ({
+    List<String> history,
+    String? selectedId,
+    Map<String, Map<String, Object?>> filters,
+    List<String> order,
+    Set<String> disabled,
+  })
+  _parseRaw(Map<String, dynamic>? data) {
+    final map = data ?? const <String, dynamic>{};
+    final history = map['history'];
+    return (
+      history: history is List
           ? history
                 .whereType<String>()
                 .map((s) => s.trim())
@@ -140,11 +135,11 @@ class SearchPreferences extends ChangeNotifier {
                 .toSet()
                 .take(historyLimit)
                 .toList()
-          : [],
-      data['source'] is String ? data['source'] as String : null,
-      {
-        if (data['filters'] is Map)
-          for (final entry in (data['filters'] as Map).entries)
+          : <String>[],
+      selectedId: map['source'] is String ? map['source'] as String : null,
+      filters: {
+        if (map['filters'] is Map)
+          for (final entry in (map['filters'] as Map).entries)
             if (entry.key is String && entry.value is Map)
               entry.key as String: {
                 for (final value in (entry.value as Map).entries)
@@ -153,19 +148,63 @@ class SearchPreferences extends ChangeNotifier {
                     value.key as String: value.value,
               },
       },
-      data['order'] is List
-          ? (data['order'] as List).whereType<String>().toSet().toList()
-          : [],
-      data['disabled'] is List
-          ? (data['disabled'] as List).whereType<String>().toSet()
+      order: map['order'] is List
+          ? (map['order'] as List).whereType<String>().toSet().toList()
+          : <String>[],
+      disabled: map['disabled'] is List
+          ? (map['disabled'] as List).whereType<String>().toSet()
           : <String>{},
+    );
+  }
+
+  static Future<SearchPreferences> load(
+    SourceRegistry sources, [
+    PreferencesStore? store,
+  ]) async {
+    store ??= PreferencesStore();
+    await sources.restoreFilters();
+    final parsed = _parseRaw(
+      await store.getJsonMap(PrefKeys.searchPreferences),
+    );
+    final catalog = SearchPreferences._(
+      sources,
+      store,
+      parsed.history,
+      parsed.selectedId,
+      parsed.filters,
+      parsed.order,
+      parsed.disabled,
     );
     catalog._sync();
     sources.addListener(catalog._sync);
     return catalog;
   }
 
-  void _sync() {
+  Future<void> reload() async {
+    await saved;
+    if (_disposed) return;
+    final parsed = _parseRaw(
+      await _store.getJsonMap(PrefKeys.searchPreferences),
+    );
+    if (_disposed) return;
+    _history
+      ..clear()
+      ..addAll(parsed.history);
+    _selectedId = parsed.selectedId;
+    _filters
+      ..clear()
+      ..addAll(parsed.filters);
+    _order
+      ..clear()
+      ..addAll(parsed.order);
+    _disabled
+      ..clear()
+      ..addAll(parsed.disabled);
+    _error = null;
+    _sync(forceNotify: true);
+  }
+
+  void _sync({bool forceNotify = false}) {
     final entries = _sources.searchable;
     // Unseen sources use a stable default, never the source manager's order.
     entries.sort((a, b) => a.id.compareTo(b.id));
@@ -182,7 +221,7 @@ class SearchPreferences extends ChangeNotifier {
     _entries = entries;
     if (selected == null) _selectedId = this.entries.firstOrNull?.id;
     if (added) unawaited(_save());
-    if (changed) notifyListeners();
+    if (changed || forceNotify) notifyListeners();
   }
 
   Future<void> reorder(int oldIndex, int newIndex) {
@@ -237,7 +276,7 @@ class SearchPreferences extends ChangeNotifier {
     return _pendingWrite = _pendingWrite.then((_) async {
       try {
         await _sources.filtersSaved;
-        await _store.setString(storageKey, snapshot);
+        await _store.set(PrefKeys.searchPreferences, snapshot);
         if (!_disposed && _error != null) {
           _error = null;
           notifyListeners();
@@ -253,8 +292,11 @@ class SearchPreferences extends ChangeNotifier {
 
   @override
   void dispose() {
-    _disposed = true;
-    _sources.removeListener(_sync);
+    if (!_disposed) {
+      _disposed = true;
+      _unsubscribe();
+      _sources.removeListener(_sync);
+    }
     super.dispose();
   }
 }

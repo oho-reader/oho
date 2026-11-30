@@ -15,7 +15,6 @@ import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/stores/sources_store.dart';
-import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/ui/backup/backup_view_model.dart';
 import 'package:oho/ui/categories/categories_view_model.dart';
 import 'package:oho/ui/core/comics/comic_filters.dart';
@@ -27,34 +26,24 @@ import 'package:oho/ui/settings/explore_settings_page.dart';
 import 'package:oho/ui/settings/search_source_order_page.dart';
 import 'package:oho/ui/settings/search_filter_settings_page.dart';
 
-class _Preferences implements PreferencesStore {
+import '../helpers/memory_preferences.dart';
+
+class _Preferences {
+  _Preferences() : store = MemoryPreferences() {
+    store.backend.onOperation = (op, key) async {
+      if (op == 'get' &&
+          (key.startsWith('category.') ||
+              key.startsWith('explore.') ||
+              key == 'search.preferences' ||
+              key == 'search.settings' ||
+              key == 'comments.keywords')) {
+        await loading;
+      }
+    };
+  }
+
+  final MemoryPreferences store;
   Future<void>? loading;
-  @override
-  Future<String?> getString(String key) async {
-    if (key.startsWith('category.') ||
-        key.startsWith('explore.') ||
-        key == 'search.preferences' ||
-        key == 'search.settings') {
-      await loading;
-    }
-    return null;
-  }
-
-  @override
-  Future<List<String>?> getStringList(String key) async {
-    await loading;
-    return null;
-  }
-
-  @override
-  Future<Map<String, Object?>> getAll({Set<String>? allowList}) async => {};
-  @override
-  Future<void> replaceAllowed(
-    Map<String, Object?> values,
-    Set<String> keys,
-  ) async {}
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 void main() {
@@ -65,7 +54,7 @@ void main() {
     final database = AppDatabase.withExecutor(NativeDatabase.memory());
     addTearDown(database.close);
     preferences = _Preferences();
-    final reader = await ReaderPreferences.load(store: preferences);
+    final reader = await ReaderPreferences.load(store: preferences.store);
     addTearDown(reader.dispose);
     final sources = SourceRepository(
       SourceRegistry(SourcesStore(database)),
@@ -76,7 +65,7 @@ void main() {
     container = ProviderContainer(
       overrides: [
         databaseProvider.overrideWithValue(database),
-        preferencesStoreProvider.overrideWithValue(preferences),
+        preferencesStoreProvider.overrideWithValue(preferences.store),
         readerPreferencesProvider.overrideWithValue(reader),
         sourceRepositoryProvider.overrideWithValue(sources),
       ],
@@ -124,26 +113,12 @@ void main() {
           if (!gate.isCompleted) gate.complete();
         });
 
-        expect(await model.restore(backup, replace: true), isNull);
-        // Keep replacement resources pending while active consumers rebuild.
+        final restore = model.restore(backup, replace: true);
+        await Future<void>.delayed(Duration.zero);
+        // Active consumers stay alive while in-place reload awaits storage.
         expect(container.read(provider), isNotNull);
-        if (screen == 'searchEntry') {
-          expect(container.read(searchEntryViewModelProvider).catalog, isNull);
-        }
-        if (screen == 'comments') {
-          expect(
-            container.read(commentFilterPreferencesProvider).isLoading,
-            isTrue,
-          );
-        }
         gate.complete();
-        await Future.wait([
-          container.read(exploreRepositoryProvider.future),
-          container.read(categoryRepositoryProvider.future),
-          container.read(searchRepositoryProvider.future),
-          if (screen == 'comments')
-            container.read(commentFilterPreferencesProvider.future),
-        ]);
+        expect(await restore, isNull);
         await container.pump();
         expect(container.read(provider), isNotNull);
       },

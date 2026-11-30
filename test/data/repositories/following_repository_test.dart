@@ -10,35 +10,12 @@ import 'package:oho/data/repositories/following_repository.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/stores/backup_store.dart';
 import 'package:oho/data/stores/following_store.dart';
-import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
 
-class _Preferences implements PreferencesStore {
-  final values = <String, Object?>{};
-  @override
-  Future<bool?> getBool(String key) async => values[key] as bool?;
-  @override
-  Future<String?> getString(String key) async => values[key] as String?;
-  @override
-  Future<void> setBool(String key, bool value) async {
-    values[key] = value;
-  }
+import '../../helpers/memory_preferences.dart';
 
-  @override
-  Future<void> setString(String key, String value) async {
-    values[key] = value;
-  }
-
-  @override
-  Future<Map<String, Object?>> getAll({Set<String>? allowList}) async => {
-    for (final entry in values.entries)
-      if (allowList == null || allowList.contains(entry.key))
-        entry.key: entry.value,
-  };
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
+typedef _Preferences = MemoryPreferences;
 
 const comic = ComicSummary(sourceId: 'source', id: 'comic', title: 'Comic');
 ChapterInfo chapter(String id, int order, {String? group}) =>

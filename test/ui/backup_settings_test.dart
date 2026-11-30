@@ -15,63 +15,28 @@ import 'package:oho/data/services/backup_archive.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/data/services/tags/dictionary.dart';
+import 'package:oho/domain/search.dart';
 import 'package:oho/domain/settings.dart';
 import 'package:oho/ui/backup/backup_view_model.dart';
 
-class _Preferences implements PreferencesStore {
-  final values = <String, Object?>{};
+import '../helpers/memory_preferences.dart';
+
+class _Preferences {
+  _Preferences() : store = MemoryPreferences() {
+    store.backend.onOperation = (op, key) async {
+      if (op == 'set' || op == 'remove') {
+        await writing;
+      } else if (op == 'get' &&
+          failBoolReads &&
+          PrefKeys.byName[key]?.type == PreferenceValueType.boolean) {
+        throw StateError('Settings storage unavailable');
+      }
+    };
+  }
+
+  final MemoryPreferences store;
   Future<void>? writing;
   bool failBoolReads = false;
-
-  @override
-  Future<Map<String, Object?>> getAll({Set<String>? allowList}) async => {
-    for (final entry in values.entries)
-      if (allowList == null || allowList.contains(entry.key))
-        entry.key: entry.value,
-  };
-
-  @override
-  Future<String?> getString(String key) async => values[key] as String?;
-
-  @override
-  Future<List<String>?> getStringList(String key) async =>
-      (values[key] as List?)?.cast<String>().toList();
-
-  @override
-  Future<bool?> getBool(String key) async {
-    if (failBoolReads) throw StateError('Settings storage unavailable');
-    return values[key] as bool?;
-  }
-
-  @override
-  Future<void> setString(String key, String value) async {
-    await writing;
-    values[key] = value;
-  }
-
-  @override
-  Future<void> setStringList(String key, List<String> value) async {
-    await writing;
-    values[key] = List.of(value);
-  }
-
-  @override
-  Future<void> setBool(String key, bool value) async {
-    await writing;
-    values[key] = value;
-  }
-
-  @override
-  Future<void> remove(String key) async => values.remove(key);
-
-  @override
-  Future<void> replaceAllowed(
-    Map<String, Object?> replacement,
-    Set<String> keys,
-  ) async {
-    values.removeWhere((key, _) => keys.contains(key));
-    values.addAll(replacement);
-  }
 }
 
 void main() {
@@ -83,19 +48,19 @@ void main() {
     final database = AppDatabase.withExecutor(NativeDatabase.memory());
     addTearDown(database.close);
     preferences = _Preferences();
-    preferences.values['tagTranslation.enabled'] = false;
+    preferences.store.bools['tagTranslation.enabled'] = false;
     final translation = TagTranslationRepository(
-      preferences: preferences,
+      preferences: preferences.store,
       cache: TranslationCache(Directory.systemTemp),
       downloader: TranslationDownloader(GithubTranslationTransport()),
     );
     addTearDown(translation.close);
-    final reader = await ReaderPreferences.load(store: preferences);
+    final reader = await ReaderPreferences.load(store: preferences.store);
     addTearDown(reader.dispose);
     container = ProviderContainer(
       overrides: [
         databaseProvider.overrideWithValue(database),
-        preferencesStoreProvider.overrideWithValue(preferences),
+        preferencesStoreProvider.overrideWithValue(preferences.store),
         readerPreferencesProvider.overrideWithValue(reader),
         tagTranslationProvider.overrideWithValue(translation),
       ],
@@ -170,17 +135,19 @@ void main() {
     },
   );
 
-  test('refresh failure warns after restoring data and still replaces lazy settings', () async {
+  test('refresh failure warns after restoring data and still reloads lazy settings', () async {
     final theme = container.read(themePreferencesProvider);
     await theme.setMode(ThemeAppearance.dark);
+    final filters = await container.read(
+      searchFilterPreferencesProvider.future,
+    );
+    await filters.add(SearchFilterRule(keyword: 'saved'));
     final backup = await model.inspect(
       Stream.value(await model.export(BackupKind.app)),
       BackupKind.app,
     );
     await theme.setMode(ThemeAppearance.light);
-    final filters = await container.read(
-      searchFilterPreferencesProvider.future,
-    );
+    await filters.remove(0);
     preferences.failBoolReads = true;
 
     final warning = await model.restore(backup, replace: true);
@@ -188,10 +155,7 @@ void main() {
     expect(warning, contains('数据已恢复，但部分状态刷新失败，请重启应用'));
     expect(warning, contains('Settings storage unavailable'));
     expect(theme.mode, ThemeAppearance.dark);
-    expect(
-      await container.read(searchFilterPreferencesProvider.future),
-      isNot(same(filters)),
-    );
+    expect(filters.rules.map((r) => r.keyword), ['saved']);
   });
 
   test('app export includes comment keywords', () async {
@@ -284,20 +248,23 @@ void main() {
         'downloads.concurrency': '3',
         'tagTranslation.enabled': false,
       };
-      preferences.values.addAll({
+      for (final entry in {
         ...portable,
         'tagTranslation.lastAttempt': '2026-01-01T00:00:00Z',
         'tagTranslation.lastWifiProbe': '2026-01-02T00:00:00Z',
-      });
+      }.entries) {
+        await preferences.store.backend.set(entry.key, entry.value);
+      }
       final bytes = await model.export(BackupKind.app);
       expect(BackupArchive.decode(bytes)['preferences'], portable);
       final backup = await model.inspect(Stream.value(bytes), BackupKind.app);
-      preferences.values
-        ..clear()
-        ..addAll({
-          'tagTranslation.lastAttempt': '2026-02-01T00:00:00Z',
-          'tagTranslation.lastWifiProbe': '2026-02-02T00:00:00Z',
-        });
+      preferences.store.values.clear();
+      preferences.store.strings.clear();
+      preferences.store.bools.clear();
+      preferences.store.strings['tagTranslation.lastAttempt'] =
+          '2026-02-01T00:00:00Z';
+      preferences.store.strings['tagTranslation.lastWifiProbe'] =
+          '2026-02-02T00:00:00Z';
 
       expect(await model.restore(backup, replace: true), isNull);
 
@@ -306,11 +273,11 @@ void main() {
         portable,
       );
       expect(
-        await preferences.getString('tagTranslation.lastAttempt'),
+        await preferences.store.getString('tagTranslation.lastAttempt'),
         '2026-02-01T00:00:00Z',
       );
       expect(
-        await preferences.getString('tagTranslation.lastWifiProbe'),
+        await preferences.store.getString('tagTranslation.lastWifiProbe'),
         '2026-02-02T00:00:00Z',
       );
     },

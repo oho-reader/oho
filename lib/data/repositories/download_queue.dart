@@ -23,6 +23,7 @@ class DownloadQueue extends ChangeNotifier {
   static const maxConcurrency = 6;
   final DownloadsStore _repository;
   final PreferencesStore _preferences;
+  PreferencesStore get preferences => _preferences;
   final List<DownloadTask> _queue = [];
   final List<ChapterDownloadInfo> _published = [];
   bool wifiOnly = true;
@@ -122,9 +123,9 @@ class DownloadQueue extends ChangeNotifier {
   void changed() => notifyListeners();
 
   Future<void> reloadPreferences() async {
-    wifiOnly = await _preferences.getBool(wifiKey) ?? true;
+    wifiOnly = await _preferences.get(PrefKeys.downloadsWifiOnly) ?? true;
     final savedConcurrency = int.tryParse(
-      await _preferences.getString(concurrencyKey) ?? '',
+      await _preferences.get(PrefKeys.downloadsConcurrency) ?? '',
     );
     _concurrency =
         savedConcurrency != null &&
@@ -165,13 +166,13 @@ class DownloadQueue extends ChangeNotifier {
   }
 
   Future<void> setWifiOnly(bool value) async {
-    await _preferences.setBool(wifiKey, value);
+    await _preferences.set(PrefKeys.downloadsWifiOnly, value);
     wifiOnly = value;
   }
 
   Future<void> setConcurrency(int value) async {
     RangeError.checkValueInInterval(value, 1, maxConcurrency);
-    await _preferences.setString(concurrencyKey, '$value');
+    await _preferences.set(PrefKeys.downloadsConcurrency, '$value');
     _concurrency = value;
   }
 

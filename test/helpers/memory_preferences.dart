@@ -1,72 +1,65 @@
 import 'package:oho/data/stores/preferences_store.dart';
 
-/// In-memory replacement for the external preferences backend.
-class MemoryPreferences implements PreferencesStore {
+/// In-memory backend adapter so tests exercise the real [PreferencesStore].
+class InMemoryPreferencesBackend implements PreferencesBackend {
   final values = <String, List<String>>{};
   final strings = <String, String>{};
   final bools = <String, bool>{};
 
-  @override
-  Future<Map<String, Object?>> getAll({Set<String>? allowList}) async => {
-    for (final entry in {...values, ...strings, ...bools}.entries)
-      if (allowList == null || allowList.contains(entry.key))
-        entry.key: entry.value is List<String>
-            ? List<String>.of(entry.value as List<String>)
-            : entry.value,
-  };
+  Future<void> Function(String operation, String key)? onOperation;
 
   @override
-  Future<void> remove(String key) async {
+  Future<Map<String, Object?>> getAll(Set<String> keys) async {
+    final op = keys.length == 1 ? 'get' : 'getAll';
+    for (final key in keys) {
+      await onOperation?.call(op, key);
+    }
+    final result = <String, Object?>{};
+    for (final key in keys) {
+      if (values.containsKey(key)) {
+        result[key] = List<String>.of(values[key]!);
+      } else if (strings.containsKey(key)) {
+        result[key] = strings[key];
+      } else if (bools.containsKey(key)) {
+        result[key] = bools[key];
+      }
+    }
+    return result;
+  }
+
+  @override
+  Future<void> set(String key, Object? value) async {
+    await onOperation?.call(value == null ? 'remove' : 'set', key);
     values.remove(key);
     strings.remove(key);
     bools.remove(key);
-  }
-
-  @override
-  Future<void> replaceAllowed(
-    Map<String, Object?> replacement,
-    Set<String> keys,
-  ) async {
-    for (final key in keys) {
-      await remove(key);
-      final value = replacement[key];
-      if (value is String) {
-        await setString(key, value);
-      } else if (value is bool) {
-        await setBool(key, value);
-      } else if (value is List) {
-        await setStringList(key, value.cast<String>());
-      } else if (value != null) {
-        throw FormatException('Unsupported preference type: $key');
-      }
+    if (value is String) {
+      strings[key] = value;
+    } else if (value is bool) {
+      bools[key] = value;
+    } else if (value is List<String>) {
+      values[key] = List<String>.of(value);
+    } else if (value != null) {
+      throw FormatException('Unsupported preference type: $key');
     }
   }
+}
 
-  @override
-  Future<String?> getString(String key) async => strings[key];
+/// Real [PreferencesStore] backed by [InMemoryPreferencesBackend].
+class MemoryPreferences extends PreferencesStore {
+  MemoryPreferences._(this.backend) : super.withBackend(backend);
 
-  @override
-  Future<void> setString(String key, String value) async {
-    await remove(key);
-    strings[key] = value;
+  factory MemoryPreferences({
+    InMemoryPreferencesBackend? backend,
+    Future<void> Function(String operation, String key)? onOperation,
+  }) {
+    final adapter = backend ?? InMemoryPreferencesBackend();
+    if (onOperation != null) adapter.onOperation = onOperation;
+    return MemoryPreferences._(adapter);
   }
 
-  @override
-  Future<List<String>?> getStringList(String key) async =>
-      values[key] == null ? null : List.of(values[key]!);
-
-  @override
-  Future<void> setStringList(String key, List<String> value) async {
-    await remove(key);
-    values[key] = List.of(value);
-  }
-
-  @override
-  Future<bool?> getBool(String key) async => bools[key];
-
-  @override
-  Future<void> setBool(String key, bool value) async {
-    await remove(key);
-    bools[key] = value;
-  }
+  final InMemoryPreferencesBackend backend;
+  Map<String, List<String>> get values => backend.values;
+  Map<String, String> get strings => backend.strings;
+  Map<String, bool> get bools => backend.bools;
 }

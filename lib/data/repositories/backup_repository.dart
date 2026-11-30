@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:oho/data/services/backup_archive.dart';
@@ -47,40 +46,7 @@ class BackupRepository {
   final BackupStore _store;
   final PreferencesStore _preferences;
   bool _restoring = false;
-  static const preferenceKeys = {
-    'theme.settings',
-    'home.settings',
-    'comic_cards.settings',
-    'favorites.open_action',
-    'comments.keywords',
-    'reader.settings',
-    'search.settings',
-    'search.preferences',
-    'explore.order',
-    'explore.disabled',
-    'explore.filters',
-    'category.source',
-    'category.order',
-    'category.disabled',
-    'category.filters',
-    'downloads.wifiOnly',
-    'downloads.concurrency',
-    'tagTranslation.enabled',
-    'following.autoCheck',
-    'following.lastAutomaticDay',
-  };
-  static const _listKeys = {
-    'comments.keywords',
-    'explore.order',
-    'explore.disabled',
-    'category.order',
-    'category.disabled',
-  };
-  static const _boolKeys = {
-    'downloads.wifiOnly',
-    'tagTranslation.enabled',
-    'following.autoCheck',
-  };
+  static Set<String> get preferenceKeys => PrefKeys.backupNames;
 
   Future<Uint8List> export(
     BackupKind kind, {
@@ -120,8 +86,9 @@ class BackupRepository {
       comicKeys: comicKeys,
       listIds: listIds,
     );
+    await _preferences.flush();
     final preferences = kind == BackupKind.app
-        ? await _preferences.getAll(allowList: preferenceKeys)
+        ? await _preferences.exportBackup()
         : <String, Object?>{};
     final sourceBackups = kind == BackupKind.app
         ? await sources?.exportBackups() ?? <SourceBackup>[]
@@ -226,44 +193,12 @@ class BackupRepository {
           (prefs.isNotEmpty || sources.isNotEmpty)) {
         throw const FormatException('收藏文件不能包含应用设置');
       }
-      for (final entry in prefs.entries) {
-        final key = entry.key;
-        final value = entry.value;
-        if (!preferenceKeys.contains(key)) {
-          throw FormatException('备份包含不允许的设置：$key');
-        }
-        if (_listKeys.contains(key)) {
-          if (value is! List ||
-              value.length > 10000 ||
-              value.any((v) => v is! String)) {
-            throw FormatException('无效的列表设置：$key');
-          }
-        } else if (_boolKeys.contains(key)) {
-          if (value is! bool) throw FormatException('无效的开关设置：$key');
-        } else {
-          if (value is! String) throw FormatException('无效的文本设置：$key');
-          if (key == 'downloads.concurrency') {
-            final count = int.tryParse(value);
-            if (count == null || count < 1 || count > 6) {
-              throw const FormatException('无效的下载并发设置');
-            }
-          } else if (key == 'following.lastAutomaticDay') {
-            final date = DateTime.tryParse(value);
-            if (date == null ||
-                value.length != 10 ||
-                date.toIso8601String().substring(0, 10) != value) {
-              throw const FormatException('无效的自动检查日期');
-            }
-          } else if (key != 'category.source' && jsonDecode(value) is! Map) {
-            throw FormatException('无效的 JSON 设置：$key');
-          }
-        }
-      }
+      final validatedPrefs = _preferences.validateBackup(prefs);
       return BackupInspection._(
         kind,
         DateTime.parse(data['createdAt'] as String),
         records,
-        prefs,
+        validatedPrefs,
         sources,
       );
     } on BackupCancelled {
@@ -275,7 +210,10 @@ class BackupRepository {
     }
   }
 
-  Future<void> restore(BackupInspection backup, {required bool replace}) =>
+  Future<List<Object>> restore(
+    BackupInspection backup, {
+    required bool replace,
+  }) =>
       log?.run(
         'backup',
         'restore',
@@ -291,7 +229,7 @@ class BackupRepository {
       ) ??
       _restore(backup, replace: replace);
 
-  Future<void> _restore(
+  Future<List<Object>> _restore(
     BackupInspection backup, {
     required bool replace,
   }) async {
@@ -301,6 +239,7 @@ class BackupRepository {
     Map<String, Object?>? previous;
     List<SourceBackup>? previousSources;
     try {
+      await _preferences.flush();
       if (backup._sources.isNotEmpty) {
         final repository = sources;
         if (repository == null) throw StateError('漫画源存储不可用');
@@ -308,14 +247,17 @@ class BackupRepository {
         await repository.restoreBackups(backup._sources, replace: replace);
       }
       if (settings) {
-        previous = await _preferences.getAll(allowList: preferenceKeys);
-        await _preferences.replaceAllowed(backup._preferences, preferenceKeys);
+        previous = await _preferences.exportBackup();
+        await _preferences.restoreBackup(backup._preferences, notify: false);
       }
       await _store.restore(
         backup._records,
         favoritesOnly: backup.kind == BackupKind.favorites,
         replace: replace,
       );
+      return settings
+          ? await _preferences.notifyReload(PrefKeys.backup)
+          : const [];
     } catch (error, stack) {
       log?.record(
         LogLevel.error,
@@ -348,7 +290,7 @@ class BackupRepository {
       }
       if (previous != null) {
         try {
-          await _preferences.replaceAllowed(previous, preferenceKeys);
+          await _preferences.restoreBackup(previous, notify: false);
         } catch (error, stack) {
           log?.record(
             LogLevel.error,
