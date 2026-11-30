@@ -2,12 +2,10 @@ import 'package:oho/ui/core/comics/comic_list.dart';
 import 'package:oho/ui/core/comics/comic_annotations.dart';
 import 'package:oho/ui/core/comics/comic_display.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/data/preferences/search_filter_preferences.dart';
-import 'package:oho/data/repositories/search_repository.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/search/search_view_model.dart';
@@ -175,12 +173,14 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                                       identity: comic.identity,
                                       title: comic.title,
                                       summary: comic,
-                                      cover: _SearchCover(
+                                      cover: ComicThumbnail(
                                         key: ValueKey(
                                           '${state.revision}/${comic.sourceId}/${comic.id}/${comic.coverUrl}',
                                         ),
-                                        catalog: catalog!,
-                                        comic: comic,
+                                        content: ref.watch(
+                                          comicRepositoryProvider,
+                                        ),
+                                        summary: comic,
                                       ),
                                       onOpen: () =>
                                           openComicDetail(context, comic),
@@ -196,25 +196,4 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
       ),
     );
   }
-}
-
-class _SearchCover extends StatefulWidget {
-  const _SearchCover({super.key, required this.catalog, required this.comic});
-  final SearchRepository catalog;
-  final ComicSummary comic;
-
-  @override
-  State<_SearchCover> createState() => _SearchCoverState();
-}
-
-class _SearchCoverState extends State<_SearchCover> {
-  late final Future<Uint8List>? _bytes = widget.comic.coverUrl == null
-      ? null
-      : widget.catalog.readCover(widget.comic);
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
-    future: _bytes,
-    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
-  );
 }

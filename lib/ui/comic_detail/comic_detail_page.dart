@@ -142,12 +142,16 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
   Future<void> _download() async {
     final controller = _controller;
     if (!controller.isGallery) {
+      final cover = await controller.catalog.cachedCover(
+        controller.details.summary,
+      );
+      if (!mounted) return;
       await openChapterDownloadPage(
         context,
         comic: controller.details.summary,
         directory: controller.directory,
         downloads: ref.read(downloadRepositoryProvider)!,
-        cover: controller.catalog.cachedThumbnail(controller.details.summary),
+        cover: cover,
       );
       return;
     }
@@ -428,14 +432,9 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         editingReadLater: _editingReadLater,
                         editingFavorite: _editingFavorite,
                         informationKey: controller.details,
-                        coverKey: (
-                          controller.catalog,
-                          controller.catalog.thumbnailKey(
-                            controller.details.summary,
-                          ),
-                        ),
-                        loadCover: () => controller.catalog.cover(
-                          controller.details.summary,
+                        cover: ComicThumbnail(
+                          content: controller.catalog,
+                          summary: controller.details.summary,
                         ),
                         onCover: () => Navigator.of(context).push<void>(
                           MaterialPageRoute(

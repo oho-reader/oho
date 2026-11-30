@@ -9,6 +9,7 @@ import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/ui/comic_detail/comic_detail_header.dart';
 import 'package:oho/ui/comic_detail/comic_detail_view_model.dart';
+import 'package:oho/ui/core/comics/comic_cover.dart';
 import 'package:oho/ui/settings/settings_page.dart';
 import 'package:oho/ui/app_theme.dart';
 
@@ -145,9 +146,8 @@ Widget _header(_Detail controller, VoidCallback onRead) => Scaffold(
       historyLoading: false,
       editingReadLater: false,
       editingFavorite: false,
-      coverKey: 'cover',
+      cover: const ComicCover(),
       informationKey: 'information',
-      loadCover: () async => null,
       onCover: _noop,
       onReadLater: _noop,
       onFavorite: _noop,

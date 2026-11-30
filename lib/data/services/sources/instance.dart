@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:collection';
+
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:oho/data/stores/sources_store.dart';
@@ -24,6 +27,7 @@ class SourceInstance {
     this._telemetry,
     this._onResult,
     this._nextRequestSequence,
+    this._coverRetryDelay,
   );
   static Future<SourceInstance> create(
     SourceManifest manifest,
@@ -38,6 +42,7 @@ class SourceInstance {
     Future<void> Function(String method, Object? result, int requestSequence)?
     onResult,
     int Function()? nextRequestSequence,
+    Future<void> Function(Duration)? coverRetryDelay,
   }) async {
     final id = manifest.id;
     final storage = SourceHostStorage(id, store, secrets);
@@ -83,6 +88,7 @@ class SourceInstance {
         telemetry,
         onResult,
         nextRequestSequence,
+        coverRetryDelay ?? Future<void>.delayed,
       );
     } catch (_) {
       try {
@@ -107,6 +113,7 @@ class SourceInstance {
   )?
   _onResult;
   final int Function()? _nextRequestSequence;
+  final Future<void> Function(Duration) _coverRetryDelay;
   int _requestSequence = 0;
   SourceDisplay get display =>
       SourceDisplay.fromJson(description['display'] as Map);
@@ -284,29 +291,41 @@ class SourceInstance {
     }
   }
 
-  // Bound thumbnail downloads so a long list cannot exhaust the host's slots.
-  final _coverSlots = List.generate(4, (_) => Future<void>.value());
-  int _nextCoverSlot = 0;
+  // Bound thumbnail downloads via a semaphore so slow requests never head-of-line block others.
+  final _coverSemaphore = _AsyncSemaphore(4);
 
-  Future<Uint8List> readCover(String url) {
-    final slot = _nextCoverSlot++ % _coverSlots.length;
-    final result = _coverSlots[slot].then((_) async {
-      if (_closed) {
-        throw const SourceException('runtimeClosed', 'Source is closed');
+  Future<Uint8List> readCover(String url) async {
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await _coverSemaphore.run(() async {
+          if (_closed) {
+            throw const SourceException('runtimeClosed', 'Source is closed');
+          }
+          final request = supports('resolveCover')
+              ? Map<String, Object?>.from(
+                  await call('resolveCover', {'url': url}) as Map,
+                )
+              : <String, Object?>{'url': url};
+          return _readImageRequest(request);
+        });
+      } on SourceException catch (error) {
+        if (attempt >= 2 || _closed || !_retryableCoverError(error)) {
+          rethrow;
+        }
+        await _coverRetryDelay(Duration(milliseconds: 300 * (attempt + 1)));
       }
-      final request = supports('resolveCover')
-          ? Map<String, Object?>.from(
-              await call('resolveCover', {'url': url}) as Map,
-            )
-          : <String, Object?>{'url': url};
-      return _readImageRequest(request);
-    });
-    _coverSlots[slot] = result.then<void>(
-      (_) {},
-      onError: (Object _, StackTrace _) {},
-    );
-    return result;
+    }
   }
+
+  static bool _retryableCoverError(SourceException error) =>
+      error is ImageHttpException
+      ? error.status >= 500 || error.status == 429
+      : const {
+          'busy',
+          'networkError',
+          'timeout',
+          'imageServerError',
+        }.contains(error.code);
 
   /// Thumbnail requests use source cookies/headers but never body recovery hooks.
   Future<Uint8List> readThumbnail(Map<String, Object?> request) {
@@ -425,6 +444,40 @@ class SourceInstance {
       await _runtime.close();
     } finally {
       await _host.close();
+    }
+  }
+}
+
+class _AsyncSemaphore {
+  _AsyncSemaphore(this._permits);
+
+  int _permits;
+  final _waiters = Queue<Completer<void>>();
+
+  Future<T> run<T>(Future<T> Function() action) async {
+    await _acquire();
+    try {
+      return await action();
+    } finally {
+      _release();
+    }
+  }
+
+  Future<void> _acquire() {
+    if (_permits > 0) {
+      _permits--;
+      return Future<void>.value();
+    }
+    final completer = Completer<void>();
+    _waiters.addLast(completer);
+    return completer.future;
+  }
+
+  void _release() {
+    if (_waiters.isNotEmpty) {
+      _waiters.removeFirst().complete();
+    } else {
+      _permits++;
     }
   }
 }

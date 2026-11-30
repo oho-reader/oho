@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/data/providers.dart';
 import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
@@ -22,6 +23,8 @@ class _Downloads extends ChangeNotifier implements DownloadRepository {
   @override
   final tasks = <DownloadTask>[];
   final published = <ChapterDownloadInfo>[];
+  @override
+  List<ChapterDownloadInfo> get chapters => published;
   @override
   List<ChapterDownloadInfo> forComic(ComicIdentity comic) => published
       .where((chapter) => chapter.comic.identity.key == comic.key)
@@ -80,7 +83,17 @@ class _Downloads extends ChangeNotifier implements DownloadRepository {
   }
 
   @override
-  Uint8List? cachedCover(ComicIdentity comic) => null;
+  bool ownsCover(ComicIdentity comic) =>
+      forComic(comic).isNotEmpty ||
+      tasks.any((task) => task.content.comic.identity.key == comic.key);
+  @override
+  int coverVersion(ComicIdentity comic) => 0;
+  @override
+  Future<Uint8List?> coverFor(ComicIdentity comic) async {
+    coverReads++;
+    return null;
+  }
+
   @override
   Future<Uint8List?> cover(ChapterDownloadInfo content) async {
     coverReads++;
@@ -146,6 +159,7 @@ Future<void> _mount(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        downloadRepositoryProvider.overrideWithValue(repository),
         downloadsViewModelProvider(null).overrideWithValue(root),
         downloadsViewModelProvider(_comic).overrideWithValue(chapters),
       ],

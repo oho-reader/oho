@@ -6,6 +6,7 @@ import 'package:oho/data/repositories/history_repository.dart';
 import 'package:oho/data/repositories/read_later_repository.dart';
 import 'package:oho/data/repositories/following_repository.dart';
 import 'package:oho/data/services/comic_cache.dart';
+import 'package:oho/data/services/cover_cache.dart';
 import 'package:oho/domain/download.dart';
 import 'package:oho/domain/favorites.dart';
 
@@ -14,6 +15,7 @@ import 'package:oho/domain/favorites.dart';
 class ComicCacheRetention {
   ComicCacheRetention(
     this.cache, {
+    this.covers,
     FavoritesRepository? favorites,
     HistoryRepository? history,
     ReadLaterRepository? readLater,
@@ -59,6 +61,7 @@ class ComicCacheRetention {
   }
 
   final ComicCache cache;
+  final CoverCache? covers;
   final DownloadRepository? _downloads;
   final _subscriptions = <StreamSubscription<dynamic>>[];
   final _owners = <Set<String>?>[null, null, null, null, null];
@@ -76,7 +79,9 @@ class ComicCacheRetention {
 
   void _sync() {
     if (_closed || _owners.any((keys) => keys == null)) return;
-    cache.retain({for (final keys in _owners) ...keys!});
+    final keys = {for (final keys in _owners) ...keys!};
+    cache.retain(keys);
+    covers?.retain(keys);
   }
 
   Future<void> close() async {

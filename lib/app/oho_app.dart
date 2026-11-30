@@ -26,6 +26,7 @@ import 'package:oho/data/repositories/read_later_repository.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/repositories/tag_translation_repository.dart';
 import 'package:oho/data/services/comic_cache.dart';
+import 'package:oho/data/services/cover_cache.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/stores/read_later_store.dart';
@@ -47,6 +48,7 @@ class OhoApp extends StatefulWidget {
     this.navigatorKey,
     this.tagTranslation,
     this.comicCache,
+    this.coverCache,
     this.log,
     this.appLock,
   });
@@ -54,6 +56,7 @@ class OhoApp extends StatefulWidget {
   final AppLockRepository? appLock;
   final AppLog? log;
   final ComicCache? comicCache;
+  final CoverCache? coverCache;
   final TagTranslationRepository? tagTranslation;
   final ReaderPreferences readerSettings;
   final ThemePreferences? themeSettings;
@@ -107,6 +110,7 @@ class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
       unawaited(widget.tagTranslation?.checkForUpdates());
     } else if (state == AppLifecycleState.paused) {
       unawaited(widget.comicCache?.flush());
+      unawaited(widget.coverCache?.flush());
       unawaited(widget.log?.flush());
     }
   }
@@ -128,6 +132,8 @@ class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
         appLockProvider.overrideWithValue(widget.appLock),
         if (widget.comicCache case final cache?)
           comicCacheProvider.overrideWithValue(cache),
+        if (widget.coverCache case final cache?)
+          coverCacheProvider.overrideWithValue(cache),
         tagTranslationProvider.overrideWithValue(widget.tagTranslation),
         readerPreferencesProvider.overrideWithValue(widget.readerSettings),
         if (widget.themeSettings case final settings?)

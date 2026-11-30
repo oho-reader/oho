@@ -8,6 +8,7 @@ import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/repositories/imported_comics_repository.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/services/comic_cache.dart';
+import 'package:oho/data/services/cover_cache.dart';
 import 'package:oho/data/services/sources/instance.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
@@ -23,15 +24,16 @@ class ComicRepository implements Listenable {
     this._sources,
     this._downloads,
     this._cache,
+    this._covers,
     this.following,
     this.log,
-    Iterable<ImportedComic> localRecords = const [],
-  }) : _localRecords = {for (final comic in localRecords) comic.id: comic};
+  });
 
   final ImportedComicsRepository? _local;
   final SourceRepository? _sources;
   final DownloadRepository? _downloads;
   final ComicCache? _cache;
+  final CoverCache? _covers;
   final FollowingRepository? following;
   final AppLog? log;
   final _titles = <String, String>{};
@@ -73,19 +75,18 @@ class ComicRepository implements Listenable {
   /// Observers borrow thumbnail invalidations, not cache or download ownership.
   @override
   void addListener(VoidCallback listener) {
-    _cache?.addListener(listener);
+    _covers?.addListener(listener);
     _downloads?.addListener(listener);
   }
 
   @override
   void removeListener(VoidCallback listener) {
-    _cache?.removeListener(listener);
+    _covers?.removeListener(listener);
     _downloads?.removeListener(listener);
   }
 
   final _refreshes =
       <String, Future<({ComicDetails details, ChapterDirectory directory})>>{};
-  final _refreshEpochs = <String, int>{};
 
   /// Fetch everything before touching published metadata or artwork. This never
   /// uses offline fallback, cached details, cached covers or chapter bodies.
@@ -140,9 +141,8 @@ class ComicRepository implements Listenable {
     if (downloadService != null) {
       await downloadService.replaceCover(fresh.identity, bytes, () async {});
     }
-    await _cache?.replaceDetails(details, revision, bytes);
-    _refreshEpochs[fresh.identity.key] =
-        (_refreshEpochs[fresh.identity.key] ?? 0) + 1;
+    await _covers?.replace(details.summary, bytes);
+    await _cache?.replaceDetails(details);
     await following?.observe(details.summary, directory.items);
     return (details: details, directory: directory);
   }
@@ -153,7 +153,6 @@ class ComicRepository implements Listenable {
           .firstOrNull
           ?.revision ??
       '';
-  final Map<String, ImportedComic> _localRecords;
 
   Future<ImportedComic> _findLocal(String id) async {
     final local = _local;
@@ -492,52 +491,65 @@ class ComicRepository implements Listenable {
         await directory(summary.identity).first(),
       )).readPage(0);
     }
-    final offline = _downloads?.forComic(summary.identity).firstOrNull;
-    if (offline != null) return _downloads!.cover(offline);
+    final downloads = _downloads;
+    if (downloads != null && downloads.ownsCover(summary.identity)) {
+      final published = downloads.forComic(summary.identity).firstOrNull;
+      if (published != null) return downloads.cover(published);
+      final queued = downloads.tasks
+          .where(
+            (task) => task.content.comic.identity.key == summary.identity.key,
+          )
+          .firstOrNull;
+      if (queued != null) return downloads.cover(queued.content);
+      return downloads.coverFor(summary.identity);
+    }
     if (summary.coverUrl == null || summary.coverUrl!.isEmpty) return null;
     Future<Uint8List> fetch() async =>
         (await _plugin(summary.identity)).readCover(summary.coverUrl!);
-    return _cache == null
-        ? fetch()
-        : _cache.cover(summary, _revision(summary.sourceId), fetch);
+    return _covers == null ? fetch() : _covers.getOrFetch(summary, fetch);
   }
 
-  /// Identifies the current thumbnail request, including source invalidations.
-  Object thumbnailKey(ComicSummary summary) {
-    if (_downloads?.forComic(summary.identity).isNotEmpty == true) {
+  /// Identifies the image-cache scope for this repository instance so isolated
+  /// test repositories do not collide in Flutter's global ImageCache.
+  Object get coverScope => _covers ?? _downloads ?? _local ?? this;
+
+  bool hasCoverTarget(ComicSummary summary) =>
+      summary.sourceId == 'local' ||
+      (_downloads?.ownsCover(summary.identity) == true) ||
+      (summary.coverUrl?.isNotEmpty == true);
+
+  /// Identifies the current cover resource across local, download, and remote paths.
+  Object coverKey(ComicSummary summary) {
+    if (summary.sourceId == 'local') {
+      return ('local', summary.id, _local?.coverVersion(summary.id) ?? 0);
+    }
+    if (_downloads?.ownsCover(summary.identity) == true) {
       return (
         'download',
         summary.identity.key,
-        _cache?.comicEpoch(summary.identity),
-        _refreshEpochs[summary.identity.key],
+        _downloads!.coverVersion(summary.identity),
       );
     }
+    if (summary.coverUrl == null || summary.coverUrl!.isEmpty) {
+      return ('none', summary.identity.key);
+    }
     return (
+      'remote',
       summary.identity.key,
       summary.coverUrl,
-      _revision(summary.sourceId),
-      _cache?.sourceEpoch(summary.sourceId),
-      _cache?.comicEpoch(summary.identity),
-      _refreshEpochs[summary.identity.key],
+      _covers?.epoch(summary.identity) ?? 0,
     );
   }
 
-  void touchThumbnail(ComicSummary summary) {
-    if (_downloads?.forComic(summary.identity).isNotEmpty == true) return;
-    _cache?.touch(summary, _revision(summary.sourceId));
-  }
-
-  Uint8List? cachedThumbnail(ComicSummary summary) {
-    if (_downloads?.forComic(summary.identity).isNotEmpty == true) {
-      return _downloads!.cachedCover(summary.identity);
+  /// Reads an already-cached cover from disk without initiating network requests.
+  Future<Uint8List?> cachedCover(ComicSummary summary) async {
+    if (summary.sourceId == 'local') return _local?.cover(summary.id);
+    if (_downloads?.ownsCover(summary.identity) == true) {
+      return _downloads!.coverFor(summary.identity);
     }
-    if (summary.sourceId == 'local') return _local?.cachedCover(summary.id);
-    return _cache?.peekCover(summary, _revision(summary.sourceId));
+    if (summary.coverUrl == null || summary.coverUrl!.isEmpty) return null;
+    return _covers?.peekDisk(summary);
   }
-
-  /// Library thumbnails use published downloads when available, otherwise the
-  /// source's cover resolver. Chapter caches alone only cover imported comics.
-  Future<Uint8List?> thumbnail(ComicSummary summary) => cover(summary);
 
   ChapterDirectory directoryFromDetails(ComicDetails details) =>
       ChapterDirectory.fromItems(
@@ -627,15 +639,6 @@ class ComicRepository implements Listenable {
     final sources = _sources;
     if (sources == null) throw const SourceException('notFound', '漫画源不可用');
     return sources.chapter(comic, chapterId);
-  }
-
-  /// A synchronous thumbnail lookup for an already loaded local-list snapshot.
-  /// It never starts network or filesystem discovery during Widget build.
-  ChapterContent? cachedChapter(ComicIdentity identity) {
-    final comic = identity.source == 'local'
-        ? _localRecords[identity.id]
-        : null;
-    return comic == null || _local == null ? null : _local.chapter(comic);
   }
 
   Future<ChapterContent?> availableChapter(ComicIdentity identity) async {

@@ -7,14 +7,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/repositories/comic_repository.dart';
 import 'package:oho/data/repositories/diagnostics_format.dart';
-import 'package:oho/data/services/logging/log.dart';
-import 'package:oho/domain/diagnostics.dart';
 import 'package:oho/data/repositories/download_repository.dart';
-import 'package:oho/data/services/comic_cache.dart';
 import 'package:oho/data/repositories/imported_comics_repository.dart';
+import 'package:oho/data/services/cover_cache.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/stores/imported_comics_store.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/diagnostics.dart';
 import 'package:oho/domain/download.dart';
 import 'package:oho/domain/imported_comic.dart';
 import 'package:oho/ui/core/comics/comic_cover.dart';
@@ -52,7 +52,7 @@ class _Imports extends ImportedComicsRepository {
 
   @override
   Future<List<ImportedComic>> list() async => [
-    for (var index = 0; index < 130; index++)
+    for (var index = 0; index < 10; index++)
       ImportedComic(
         id: '$index',
         title: 'Imported $index',
@@ -72,13 +72,19 @@ class _Imports extends ImportedComicsRepository {
       });
 }
 
-class _Cache extends ComicCache {
+class _Covers extends CoverCache {
   bool get listening => hasListeners;
 }
 
 class _Downloads extends ChangeNotifier implements DownloadRepository {
   @override
   List<ChapterDownloadInfo> forComic(ComicIdentity comic) => [];
+
+  @override
+  bool ownsCover(ComicIdentity comic) => false;
+
+  @override
+  int coverVersion(ComicIdentity comic) => 0;
 
   bool get listening => hasListeners;
   bool disposed = false;
@@ -105,18 +111,20 @@ class _Chapter implements ChapterContent {
 }
 
 void main() {
+  tearDown(() => PaintingBinding.instance.imageCache.clear());
+
   testWidgets('thumbnail swaps and removes borrowed repository listeners', (
     tester,
   ) async {
     final imports = _Imports();
     final summary = (await imports.list()).first.summary;
-    final caches = [_Cache(), _Cache()];
+    final caches = [_Covers(), _Covers()];
     final downloads = [_Downloads(), _Downloads()];
     final repositories = [
       for (var index = 0; index < 2; index++)
         ComicRepository(
           local: imports,
-          cache: caches[index],
+          covers: caches[index],
           downloads: downloads[index],
         ),
     ];
@@ -175,12 +183,6 @@ void main() {
 
         for (final cover in [
           const ComicCover(),
-          ComicCover.snapshot(
-            AsyncSnapshot<Uint8List?>.withError(
-              ConnectionState.done,
-              StateError('Cover request failed'),
-            ),
-          ),
           ComicCover(image: MemoryImage(Uint8List.fromList([0, 1, 2]))),
         ]) {
           await pumpCover(cover);
@@ -195,16 +197,14 @@ void main() {
     );
   }
 
-  test('imported covers share requests and preserve byte identity', () async {
+  test('imported covers deduplicate in-flight requests', () async {
     final imports = _Imports();
     final content = ComicRepository(local: imports);
     final summary = (await imports.list()).first.summary;
-    final first = content.thumbnail(summary);
-    final second = content.thumbnail(summary);
+    final first = content.cover(summary);
+    final second = content.cover(summary);
     final bytes = await first;
     expect(await second, same(bytes));
-    expect(content.cachedThumbnail(summary), same(bytes));
-    expect(await content.thumbnail(summary), same(bytes));
     expect(imports.reads, 1);
   });
 
@@ -213,99 +213,134 @@ void main() {
     final read = imports.read;
     imports.read = () => Future.error(StateError('Read failed'));
     await expectLater(imports.cover('0'), throwsStateError);
-    expect(imports.cachedCover('0'), isNull);
     imports.read = read;
     expect(await imports.cover('0'), isNotEmpty);
     expect(imports.reads, 2);
   });
 
-  test('imported cover cache evicts least recently used entries', () async {
-    final imports = _Imports();
-    for (var index = 0; index < 128; index++) {
-      await imports.cover('$index');
-    }
-    await imports.cover('0');
-    await imports.cover('128');
-    expect(imports.cachedCover('0'), isNotNull);
-    expect(imports.cachedCover('1'), isNull);
-    expect(imports.cachedCover('128'), isNotNull);
-  });
+  test(
+    'deleting an import advances coverVersion and drops in-flight request',
+    () async {
+      final started = Completer<void>();
+      final pending = Completer<Uint8List>();
+      final imports = _Imports();
+      final read = imports.read;
+      imports.read = () {
+        started.complete();
+        return pending.future;
+      };
+      final before = imports.coverVersion('0');
+      final oldRequest = imports.cover('0');
+      await started.future;
+      await imports.delete({'0'});
+      expect(imports.coverVersion('0'), greaterThan(before));
+      imports.read = read;
+      final fresh = await imports.cover('0');
+      expect(fresh, isNotEmpty);
+      pending.complete(Uint8List.fromList([1]));
+      await oldRequest;
+    },
+  );
 
-  test('deleting an import discards its cached cover', () async {
-    final imports = _Imports();
-    final bytes = await imports.cover('0');
-    await imports.delete({'0'});
-    expect(imports.cachedCover('0'), isNull);
-    expect(await imports.cover('0'), isNot(same(bytes)));
-    expect(imports.reads, 2);
-  });
+  testWidgets(
+    'returning to thumbnails reuses decoded ImageCache without re-reading disk',
+    (tester) async {
+      final imports = _Imports();
+      final summary = (await imports.list()).first.summary;
+      final log = AppLog(debugBuild: false, console: false);
+      addTearDown(log.close);
+      final content = ComicRepository(local: imports, log: log);
+      Widget page(bool active) => MaterialApp(
+        home: TickerMode(
+          enabled: active,
+          child: ComicThumbnail(content: content, summary: summary),
+        ),
+      );
+      await tester.pumpWidget(page(true));
+      await tester.pumpAndSettle();
+      final firstImage = tester.widget<Image>(find.byType(Image)).image;
+      expect(imports.reads, 1);
 
-  test('deleted in-flight covers cannot repopulate the cache', () async {
-    final started = Completer<void>();
-    final pending = Completer<Uint8List>();
-    final imports = _Imports();
-    final read = imports.read;
-    imports.read = () {
-      started.complete();
-      return pending.future;
-    };
-    final oldRequest = imports.cover('0');
-    await started.future;
-    await imports.delete({'0'});
-    imports.read = read;
-    final fresh = await imports.cover('0');
-    pending.complete(Uint8List.fromList([1]));
-    await oldRequest;
-    expect(imports.cachedCover('0'), same(fresh));
-  });
+      await tester.pumpWidget(page(false));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(page(true));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Image>(find.byType(Image)).image, firstImage);
+      expect(imports.reads, 1);
 
-  test('oversized imported covers are not retained', () async {
-    final imports = _Imports()
-      ..read = () async => Uint8List(32 * 1024 * 1024 + 1);
-    await imports.cover('0');
-    expect(imports.cachedCover('0'), isNull);
-  });
+      // Rebuilding after unmounting reuses the decoded image in Flutter's ImageCache.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(page(true));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Image>(find.byType(Image)).image, firstImage);
+      expect(imports.reads, 1);
 
-  testWidgets('returning to imported thumbnails reuses the decoded image', (
+      final snapshot = await tester.runAsync(log.snapshot);
+      final entries = decodeDiagnostics((lines: snapshot!.lines, debug: false));
+      expect(entries.where(LogFilter().matches), isEmpty);
+      expect(
+        entries.where((e) => e.event == 'load_cover_completed'),
+        isNotEmpty,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('comicIdentityCover loads local comics without localRecords', (
     tester,
   ) async {
     final imports = _Imports();
-    final summary = (await imports.list()).first.summary;
-    // Warm the shared cache as on the first visit to Home.
-    final log = AppLog(debugBuild: false, console: false);
-    addTearDown(log.close);
-    final content = ComicRepository(local: imports, log: log);
-    final bytes = await content.thumbnail(summary);
-    Widget page(bool active) => MaterialApp(
-      home: TickerMode(
-        enabled: active,
-        child: ComicThumbnail(content: content, summary: summary),
+    final content = ComicRepository(local: imports);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: comicIdentityCover(content, const ComicIdentity('local', '0')),
       ),
     );
-    await tester.pumpWidget(page(true));
     await tester.pumpAndSettle();
-    final firstImage = tester.widget<Image>(find.byType(Image)).image;
-    expect(content.cachedThumbnail(summary), same(bytes));
-    await tester.pumpWidget(page(false));
-    await tester.pumpAndSettle();
-    await tester.pumpWidget(page(true));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Image>(find.byType(Image)).image, firstImage);
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
     expect(imports.reads, 1);
-
-    // Home can also be rebuilt after switching tabs.
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpWidget(page(true));
-    final cover = tester.widget<ComicCover>(find.byType(ComicCover));
-    expect(cover.loading, isFalse);
-    expect(cover.image, MemoryImage(bytes!));
-    await tester.pumpAndSettle();
-    expect(tester.widget<Image>(find.byType(Image)).image, firstImage);
-    expect(imports.reads, 1);
-    final snapshot = await tester.runAsync(log.snapshot);
-    final entries = decodeDiagnostics((lines: snapshot!.lines, debug: false));
-    expect(entries.where(LogFilter().matches), isEmpty);
-    expect(entries.where((e) => e.event == 'load_cover_completed'), isNotEmpty);
-    expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'failed thumbnail stays on fallback across parent rebuilds and retries on remount',
+    (tester) async {
+      final imports = _Imports();
+      final goodRead = imports.read;
+      imports.read = () => Future.error(StateError('Read failed'));
+      final content = ComicRepository(local: imports);
+      final summary = (await imports.list()).first.summary;
+
+      Widget host(int tick) => MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              Text('$tick'),
+              ComicThumbnail(content: content, summary: summary),
+            ],
+          ),
+        ),
+      );
+
+      await tester.pumpWidget(host(0));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.broken_image_outlined), findsOneWidget);
+      expect(imports.reads, 1);
+
+      // Parent rebuild does not re-trigger failed load while mounted.
+      imports.read = goodRead;
+      await tester.pumpWidget(host(1));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.broken_image_outlined), findsOneWidget);
+      expect(imports.reads, 1);
+
+      // Unmounting and remounting retries cleanly.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(host(2));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.broken_image_outlined), findsNothing);
+      expect(find.byType(Image), findsOneWidget);
+      expect(imports.reads, 2);
+    },
+  );
 }

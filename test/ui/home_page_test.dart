@@ -36,7 +36,7 @@ class _ReadLater implements ReadLaterRepository {
 
 class _Comics extends ComicRepository {
   @override
-  Future<Uint8List?> thumbnail(ComicSummary summary) async => null;
+  Future<Uint8List?> cover(ComicSummary summary) async => null;
 
   @override
   ChapterDirectory directory(ComicIdentity comic, {bool gallery = false}) =>

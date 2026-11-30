@@ -39,6 +39,7 @@ import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/repositories/tag_translation_repository.dart';
 import 'package:oho/data/services/comic_cache.dart';
+import 'package:oho/data/services/cover_cache.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/stores/preferences_store.dart';
@@ -180,8 +181,15 @@ final comicCacheProvider = Provider<ComicCache>((ref) {
   return cache;
 });
 
+final coverCacheProvider = Provider<CoverCache>((ref) {
+  final cache = CoverCache(log: ref.watch(appLogProvider));
+  ref.onDispose(() => unawaited(cache.close()));
+  return cache;
+});
+
 final sharedComicCacheProvider = Provider<ComicCache>((ref) {
   final cache = ref.watch(comicCacheProvider);
+  final covers = ref.watch(coverCacheProvider);
   final sources = ref.watch(sourceRepositoryProvider);
   void sync() => cache.syncSources({
     for (final source
@@ -192,6 +200,7 @@ final sharedComicCacheProvider = Provider<ComicCache>((ref) {
   sources?.addListener(sync);
   final retention = ComicCacheRetention(
     cache,
+    covers: covers,
     favorites: ref.watch(favoritesRepositoryProvider),
     history: ref.watch(historyRepositoryProvider),
     readLater: ref.watch(readLaterRepositoryProvider),
@@ -306,6 +315,7 @@ final comicRepositoryProvider = Provider<ComicRepository>(
     sources: ref.watch(sourceRepositoryProvider),
     downloads: ref.watch(downloadRepositoryProvider),
     cache: ref.watch(sharedComicCacheProvider),
+    covers: ref.watch(coverCacheProvider),
     following: ref.watch(followingRepositoryProvider),
   ),
   dependencies: [
@@ -315,6 +325,7 @@ final comicRepositoryProvider = Provider<ComicRepository>(
     sourceRepositoryProvider,
     downloadRepositoryProvider,
     sharedComicCacheProvider,
+    coverCacheProvider,
   ],
 );
 

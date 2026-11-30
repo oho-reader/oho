@@ -25,8 +25,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
 
   Future<void> _continueReading(ComicSummary comic) async {
     if (_opening) return;
-    final content = ref.read(readingContentProvider).asData?.value;
-    if (content == null) return;
+    final content = ref.read(comicRepositoryProvider);
     _opening = true;
     final log = ref.read(appLogProvider);
     try {
@@ -66,13 +65,12 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
   @override
   Widget build(BuildContext context) {
     final log = ref.read(appLogProvider);
-    final content = ref.watch(readingContentProvider);
+    final content = ref.watch(comicRepositoryProvider);
     final history = ref.watch(historyEntriesProvider);
     final annotations = ref.watch(comicAnnotationsProvider);
     final sourceNames = ref.watch(sourceNamesProvider);
     final entries = history.asData?.value ?? [];
-    final resolved = content.asData?.value;
-    final error = content.error ?? history.error ?? annotations.error;
+    final error = history.error ?? annotations.error;
     final listEntries = [
       for (final entry in entries)
         ComicListEntry(
@@ -81,7 +79,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           title: entry.summary.title,
           summary: entry.summary,
           cover: comicIdentityCover(
-            resolved,
+            content,
             entry.identity,
             summary: entry.summary,
           ),
@@ -90,7 +88,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
           onOpen: () => _presentation.open(
             context,
             ref,
-            resolved,
+            content,
             entry.identity,
             title: entry.summary.title,
             summary: entry.summary,
@@ -118,13 +116,10 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
       onRefreshInformation: (comic) async {
         await ref.read(refreshComicInformationProvider)(comic);
       },
-      loading:
-          error == null &&
-          (content.isLoading || history.isLoading || annotations.loading),
+      loading: error == null && (history.isLoading || annotations.loading),
       error: error == null ? null : '无法加载历史',
       onRetry: () {
         ref.invalidate(localComicsProvider);
-        ref.invalidate(readingContentProvider);
         ref.invalidate(historyEntriesProvider);
         ref.invalidate(favoritesSnapshotProvider);
       },

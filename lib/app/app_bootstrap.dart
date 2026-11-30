@@ -123,6 +123,7 @@ class _AppBootstrapState extends State<AppBootstrap>
           appLock: dependencies.appLock,
           database: dependencies.database,
           comicCache: dependencies.comicCache,
+          coverCache: dependencies.coverCache,
           tagTranslation: dependencies.tagTranslation,
           readerSettings: dependencies.readerSettings,
           themeSettings: dependencies.themeSettings,

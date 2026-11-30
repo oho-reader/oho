@@ -1,10 +1,8 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/history.dart';
 import 'package:oho/ui/comic_detail/comic_detail_view_model.dart';
 import 'package:oho/ui/core/comics/chapter_group_selector.dart';
-import 'package:oho/ui/core/comics/comic_cover.dart';
 import 'package:oho/ui/core/comics/comic_display.dart';
 import 'package:oho/ui/core/comics/actions.dart';
 import 'package:oho/ui/core/comics/comic_rating_stars.dart';
@@ -23,9 +21,8 @@ class ComicDetailHeader extends ConsumerStatefulWidget {
     required this.historyLoading,
     required this.editingReadLater,
     required this.editingFavorite,
-    required this.coverKey,
+    required this.cover,
     required this.informationKey,
-    required this.loadCover,
     required this.onCover,
     required this.onReadLater,
     required this.onFavorite,
@@ -47,9 +44,8 @@ class ComicDetailHeader extends ConsumerStatefulWidget {
   final bool historyLoading;
   final bool editingReadLater;
   final bool editingFavorite;
-  final Object coverKey;
+  final Widget cover;
   final Object informationKey;
-  final Future<Uint8List?> Function() loadCover;
   final VoidCallback onCover;
   final VoidCallback onReadLater;
   final VoidCallback onFavorite;
@@ -104,13 +100,7 @@ class _ComicDetailHeaderState extends ConsumerState<ComicDetailHeader>
                 height: 148,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  child: InkWell(
-                    onTap: widget.onCover,
-                    child: _DetailCover(
-                      key: ValueKey(widget.coverKey),
-                      load: widget.loadCover,
-                    ),
-                  ),
+                  child: InkWell(onTap: widget.onCover, child: widget.cover),
                 ),
               ),
               const SizedBox(width: 16),
@@ -427,21 +417,5 @@ class _ComicDetailHeaderState extends ConsumerState<ComicDetailHeader>
         Text(title, style: Theme.of(context).textTheme.titleLarge),
       ],
     ),
-  );
-}
-
-class _DetailCover extends StatefulWidget {
-  const _DetailCover({super.key, this.load});
-  final Future<Uint8List?> Function()? load;
-  @override
-  State<_DetailCover> createState() => _DetailCoverState();
-}
-
-class _DetailCoverState extends State<_DetailCover> {
-  late final _bytes = widget.load?.call();
-  @override
-  Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
-    future: _bytes,
-    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
   );
 }

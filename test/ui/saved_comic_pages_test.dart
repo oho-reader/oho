@@ -10,7 +10,6 @@ import 'package:oho/domain/favorites.dart';
 import 'package:oho/domain/history.dart';
 import 'package:oho/domain/reader.dart';
 import 'package:oho/ui/core/comics/comic_annotations.dart';
-import 'package:oho/ui/core/comics/comic_cover.dart';
 import 'package:oho/ui/core/comics/comic_providers.dart';
 import 'package:oho/ui/history/history_page.dart';
 import 'package:oho/ui/read_later/read_later_page.dart';
@@ -35,9 +34,6 @@ void main() {
               'local': 'Local',
               'site': 'Installed site',
             }),
-            readingContentProvider.overrideWith(
-              (ref) async => ComicRepository(),
-            ),
             historyEntriesProvider.overrideWith((ref) {
               if (!history) return Stream.value(const []);
               subscriptions++;

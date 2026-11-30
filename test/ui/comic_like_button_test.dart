@@ -6,6 +6,7 @@ import 'package:oho/data/repositories/comic_repository.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/ui/comic_detail/comic_detail_header.dart';
 import 'package:oho/ui/comic_detail/comic_detail_view_model.dart';
+import 'package:oho/ui/core/comics/comic_cover.dart';
 
 class _Comics extends ComicRepository {
   @override
@@ -40,9 +41,8 @@ void main() {
           historyLoading: false,
           editingReadLater: false,
           editingFavorite: false,
-          coverKey: 'cover',
+          cover: const ComicCover(),
           informationKey: 'info',
-          loadCover: () async => null,
           onCover: () {},
           onReadLater: () {},
           onFavorite: () {},

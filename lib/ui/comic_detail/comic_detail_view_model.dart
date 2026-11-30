@@ -55,7 +55,7 @@ class ComicDetailViewModel extends ChangeNotifier {
     if (repository == null) throw StateError('下载服务尚未就绪');
     return repository.enqueue(details.summary, [
       ChapterInfo(id: galleryChapterId, title: details.summary.title, order: 0),
-    ], cover: catalog.cachedThumbnail(details.summary));
+    ], cover: await catalog.cachedCover(details.summary));
   }
 
   Future<void> toggleReadLater(bool included) async {

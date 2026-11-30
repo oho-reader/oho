@@ -135,8 +135,6 @@ class _Comics extends ComicRepository {
   Future<bool> supportsRecommendations(ComicIdentity comic) async => false;
   @override
   Future<Uint8List?> cover(ComicSummary summary) async => null;
-  @override
-  Future<Uint8List?> thumbnail(ComicSummary summary) async => null;
 }
 
 void main() {

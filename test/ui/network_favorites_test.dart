@@ -15,7 +15,6 @@ import 'package:oho/domain/pagination.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/core/comics/comic_annotations.dart';
-import 'package:oho/ui/core/comics/comic_cover.dart';
 import 'package:oho/ui/core/comics/comic_display.dart';
 import 'package:oho/ui/core/comics/comic_list_page.dart';
 import 'package:oho/ui/core/comics/comic_providers.dart';
@@ -141,7 +140,6 @@ Future<ProviderContainer> _mount(
       overrides: [
         preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
         comicRepositoryProvider.overrideWithValue(_Comics()),
-        readingContentProvider.overrideWith((ref) async => _Comics()),
         sourceNamesProvider.overrideWithValue({'site': 'Site'}),
         comicDisplayProvider.overrideWithValue(const ComicDisplay(null, null)),
         comicAnnotationsProvider.overrideWithValue(

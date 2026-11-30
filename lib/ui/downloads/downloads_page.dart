@@ -1,9 +1,6 @@
-import 'dart:typed_data';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/providers.dart';
-import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
 import 'package:oho/ui/core/comics/comic_cover.dart';
@@ -165,7 +162,6 @@ class DownloadsPage extends ConsumerWidget {
                                 final group = groups[index];
                                 final summary = group.first.comic;
                                 final progress = downloads.progress(group);
-                                final cover = group.first;
                                 return _DownloadItem(
                                   key: ValueKey(summary.identity.key),
                                   index: index,
@@ -179,10 +175,10 @@ class DownloadsPage extends ConsumerWidget {
                                             ? '下载中'
                                             : '等待网络'
                                       : null,
-                                  cover: _DownloadThumbnail(
+                                  cover: ComicThumbnail(
                                     key: ValueKey(summary.identity.key),
-                                    downloads: downloads.repository,
-                                    content: cover,
+                                    content: ref.watch(comicRepositoryProvider),
+                                    summary: summary,
                                   ),
                                   onOpen: () => Navigator.of(context)
                                       .push<void>(
@@ -357,45 +353,4 @@ class _DownloadControls extends StatelessWidget {
       ),
     ],
   );
-}
-
-class _DownloadThumbnail extends ConsumerStatefulWidget {
-  const _DownloadThumbnail({
-    super.key,
-    required this.downloads,
-    required this.content,
-  });
-  final DownloadRepository downloads;
-  final ChapterDownloadInfo content;
-
-  @override
-  ConsumerState<_DownloadThumbnail> createState() => _DownloadThumbnailState();
-}
-
-class _DownloadThumbnailState extends ConsumerState<_DownloadThumbnail> {
-  late final Future<Uint8List?> _bytes = _load();
-
-  Future<Uint8List?> _load() async {
-    try {
-      return await widget.downloads.cover(widget.content);
-    } catch (_) {
-      return ref.read(comicRepositoryProvider).thumbnail(widget.content.comic);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cached = widget.downloads.cachedCover(widget.content.comic.identity);
-    // A cover saved by the worker can replace an initially missing cover without
-    // restarting the read or dropping the existing image on chapter transitions.
-    if (cached != null) {
-      return ComicCover.snapshot(
-        AsyncSnapshot.withData(ConnectionState.done, cached),
-      );
-    }
-    return FutureBuilder<Uint8List?>(
-      future: _bytes,
-      builder: (_, snapshot) => ComicCover.snapshot(snapshot),
-    );
-  }
 }

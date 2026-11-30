@@ -2,14 +2,11 @@ import 'package:oho/ui/core/comics/comic_list_page.dart';
 import 'package:oho/ui/core/comics/comic_providers.dart';
 import 'package:oho/ui/favorites/favorite_selection_page.dart';
 
-import 'dart:typed_data';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/reader/reading_navigation.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/data/services/logging/log.dart';
-import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
 import 'package:oho/domain/imported_comic.dart';
@@ -176,7 +173,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
       group.sort((a, b) => a.chapter.order.compareTo(b.chapter.order));
     }
     final comics = ref.watch(localComicsProvider);
-    final catalog = ref.watch(importedComicsRepositoryProvider);
+    final content = ref.watch(comicRepositoryProvider);
     final busyMessage = ref.watch(localViewModelProvider);
     return Consumer(
       builder: (context, ref, _) {
@@ -189,10 +186,10 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
                 identity: group.first.comic.identity,
                 title: group.first.comic.title,
                 summary: group.first.comic,
-                cover: _DownloadedCover(
+                cover: ComicThumbnail(
                   key: ValueKey(group.first.comic.identity.key),
-                  downloads: downloads,
-                  content: group.first,
+                  content: content,
+                  summary: group.first.comic,
                 ),
                 onOpen: () => _openDownload(group.first.comic),
                 badge:
@@ -205,7 +202,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
               identity: ComicIdentity.local(comic.id),
               title: comic.title,
               summary: comic.summary,
-              cover: ChapterCover(chapter: catalog?.chapter(comic)),
+              cover: ComicThumbnail(content: content, summary: comic.summary),
               badge: 'Local',
               onOpen: () => _open(comic),
             ),
@@ -286,26 +283,4 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
       },
     );
   }
-}
-
-class _DownloadedCover extends StatefulWidget {
-  const _DownloadedCover({
-    super.key,
-    required this.downloads,
-    required this.content,
-  });
-  final DownloadRepository downloads;
-  final ChapterDownloadInfo content;
-  @override
-  State<_DownloadedCover> createState() => _DownloadedCoverState();
-}
-
-class _DownloadedCoverState extends State<_DownloadedCover> {
-  late final Future<Uint8List?> _bytes = widget.downloads.cover(widget.content);
-  @override
-  Widget build(BuildContext context) => FutureBuilder<Uint8List?>(
-    future: _bytes,
-    initialData: widget.downloads.cachedCover(widget.content.comic.identity),
-    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
-  );
 }

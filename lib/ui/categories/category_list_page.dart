@@ -2,13 +2,10 @@ import 'package:oho/ui/core/comics/comic_list.dart';
 import 'package:oho/ui/core/comics/comic_annotations.dart';
 import 'package:oho/ui/core/comics/comic_display.dart';
 
-import 'dart:typed_data';
-
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/providers.dart';
-import 'package:oho/data/repositories/category_repository.dart';
 import 'package:oho/data/preferences/search_filter_preferences.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/source.dart';
@@ -62,9 +59,6 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
     final source = catalog.value?.entries
         .where((source) => source.id == entry.source.id)
         .firstOrNull;
-    final currentEntry = source == null
-        ? entry
-        : CategoryEntry(source, entry.title, entry.target);
     return Scaffold(
       appBar: AppBar(
         title: Text(entry.title),
@@ -161,13 +155,12 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
                                   identity: comic.identity,
                                   title: comic.title,
                                   summary: comic,
-                                  cover: _CategoryCover(
+                                  cover: ComicThumbnail(
                                     key: ValueKey(
                                       '${comic.id}/${comic.coverUrl}',
                                     ),
-                                    catalog: catalog!,
-                                    entry: currentEntry,
-                                    comic: comic,
+                                    content: ref.watch(comicRepositoryProvider),
+                                    summary: comic,
                                   ),
                                   onOpen: () => openComicDetail(context, comic),
                                   scene: ComicListScene.source,
@@ -190,29 +183,4 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
       ),
     );
   }
-}
-
-class _CategoryCover extends StatefulWidget {
-  const _CategoryCover({
-    super.key,
-    required this.catalog,
-    required this.entry,
-    required this.comic,
-  });
-  final CategoryRepository catalog;
-  final CategoryEntry entry;
-  final ComicSummary comic;
-  @override
-  State<_CategoryCover> createState() => _CategoryCoverState();
-}
-
-class _CategoryCoverState extends State<_CategoryCover> {
-  late final Future<Uint8List>? _bytes = widget.comic.coverUrl == null
-      ? null
-      : Future.sync(() => widget.catalog.readCover(widget.entry, widget.comic));
-  @override
-  Widget build(BuildContext context) => FutureBuilder<Uint8List>(
-    future: _bytes,
-    builder: (_, snapshot) => ComicCover.snapshot(snapshot),
-  );
 }

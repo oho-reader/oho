@@ -7,6 +7,7 @@ import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/services/comic_cache.dart';
+import 'package:oho/data/services/cover_cache.dart';
 import 'package:oho/data/services/sources/instance.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
@@ -82,7 +83,14 @@ class _Sources implements SourceRepository {
 
 class _Downloads implements DownloadRepository {
   int replacements = 0;
+  int version = 0;
   Uint8List? publishedCover;
+
+  @override
+  bool ownsCover(ComicIdentity comic) => true;
+
+  @override
+  int coverVersion(ComicIdentity comic) => version;
 
   @override
   Future<void> replaceCover(
@@ -92,6 +100,7 @@ class _Downloads implements DownloadRepository {
   ) async {
     await commit();
     replacements++;
+    version++;
     publishedCover = bytes;
   }
 
@@ -112,21 +121,25 @@ class _Downloads implements DownloadRepository {
 void main() {
   late _Source source;
   late ComicCache cache;
+  late CoverCache covers;
   late _Downloads downloads;
   late ComicRepository repository;
 
   setUp(() {
     source = _Source();
     cache = ComicCache();
+    covers = CoverCache();
     downloads = _Downloads();
     repository = ComicRepository(
       sources: _Sources(source),
       downloads: downloads,
       cache: cache,
+      covers: covers,
     );
   });
 
   tearDown(() async {
+    await covers.close();
     await cache.close();
   });
 
@@ -250,7 +263,7 @@ void main() {
   test(
     'manual refresh stages covers without replacing canonical content',
     () async {
-      final before = repository.thumbnailKey(_summary);
+      final before = repository.coverKey(_summary);
       source.respond = () async => {
         'id': 'book',
         'title': 'Fresh title',
@@ -262,14 +275,14 @@ void main() {
       expect(result.directory.complete, isTrue);
       expect(downloads.replacements, 1);
       expect(downloads.publishedCover, [1, 2, 3]);
-      expect(repository.thumbnailKey(_summary), isNot(before));
+      expect(repository.coverKey(_summary), isNot(before));
     },
   );
 
   test(
     'failed cover staging preserves published cover and refresh epoch',
     () async {
-      final before = repository.thumbnailKey(_summary);
+      final before = repository.coverKey(_summary);
       final error = StateError('Cover unavailable');
       source.coverError = error;
       source.respond = () async => {
@@ -283,7 +296,7 @@ void main() {
         throwsA(same(error)),
       );
       expect(downloads.replacements, 0);
-      expect(repository.thumbnailKey(_summary), before);
+      expect(repository.coverKey(_summary), before);
     },
   );
 
@@ -297,7 +310,7 @@ void main() {
             ? repository.detailsByIdentity(_summary.identity)
             : repository.details(_summary);
         await Future<void>.delayed(Duration.zero);
-        await cache.replaceDetails(ComicDetails(_summary), '', null);
+        await cache.replaceDetails(ComicDetails(_summary));
         pending.complete({
           'id': 'book',
           'title': 'Fresh title',

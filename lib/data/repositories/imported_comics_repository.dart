@@ -39,21 +39,12 @@ class ImportedComicsRepository {
   final ImportedComicFiles _files;
   final Map<String, ChapterContent> _chapters = {};
   Future<void> _mutations = Future.value();
-  static const _maxCoverBytes = 32 * 1024 * 1024;
-  static const _maxCovers = 128;
-  final _covers = <String, Uint8List>{};
   final _coverRequests = <String, Future<Uint8List>>{};
-  int _coverBytes = 0;
+  final _coverVersions = <String, int>{};
 
-  /// Preserve MemoryImage identity across routes without retaining body pages.
-  Uint8List? cachedCover(String id) => _covers[id];
+  int coverVersion(String id) => _coverVersions[id] ?? 0;
 
   Future<Uint8List> cover(String id) {
-    final cached = _covers.remove(id);
-    if (cached != null) {
-      _covers[id] = cached;
-      return Future.value(cached);
-    }
     return _coverRequests.putIfAbsent(id, () {
       late final Future<Uint8List> request;
       request = (() async {
@@ -62,17 +53,7 @@ class ImportedComicsRepository {
               .where((comic) => comic.id == id)
               .firstOrNull;
           if (comic == null) throw StateError('漫画内容不可用');
-          final bytes = await chapter(comic).readPage(0);
-          if (identical(_coverRequests[id], request) &&
-              bytes.length <= _maxCoverBytes) {
-            _covers[id] = bytes;
-            _coverBytes += bytes.length;
-            while (_coverBytes > _maxCoverBytes ||
-                _covers.length > _maxCovers) {
-              _coverBytes -= _covers.remove(_covers.keys.first)!.length;
-            }
-          }
-          return bytes;
+          return await chapter(comic).readPage(0);
         } finally {
           if (identical(_coverRequests[id], request)) {
             _coverRequests.remove(id);
@@ -85,7 +66,7 @@ class ImportedComicsRepository {
 
   void _forgetCover(String id) {
     _coverRequests.remove(id);
-    _coverBytes -= _covers.remove(id)?.length ?? 0;
+    _coverVersions[id] = (_coverVersions[id] ?? 0) + 1;
   }
 
   Future<T> _serialize<T>(Future<T> Function() action) {

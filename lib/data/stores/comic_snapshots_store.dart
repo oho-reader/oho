@@ -86,17 +86,56 @@ class ComicSnapshotsStore {
     return latest;
   }
 
-  Future<void> seed(ComicSummary summary) => database
-      .into(database.comicSnapshots)
-      .insert(
-        ComicSnapshotsCompanion.insert(
-          source: summary.sourceId,
-          comicId: summary.id,
-          contentJson: jsonEncode(summary.toJson()),
-          sequencesJson: '{}',
-        ),
-        mode: InsertMode.insertOrIgnore,
-      );
+  Future<void> seed(ComicSummary summary) => database.transaction(() async {
+    final row =
+        await (database.select(database.comicSnapshots)..where(
+              (t) =>
+                  t.source.equals(summary.sourceId) &
+                  t.comicId.equals(summary.id),
+            ))
+            .getSingleOrNull();
+    if (row == null) {
+      await database
+          .into(database.comicSnapshots)
+          .insert(
+            ComicSnapshotsCompanion.insert(
+              source: summary.sourceId,
+              comicId: summary.id,
+              contentJson: jsonEncode(summary.toJson()),
+              sequencesJson: '{}',
+            ),
+            mode: InsertMode.insertOrIgnore,
+          );
+      return;
+    }
+    final content = Map<String, Object?>.from(
+      jsonDecode(row.contentJson) as Map,
+    );
+    var changed = false;
+    final currentCover = content['coverUrl'] as String?;
+    if ((currentCover == null || currentCover.isEmpty) &&
+        summary.coverUrl?.isNotEmpty == true) {
+      content['coverUrl'] = summary.coverUrl;
+      changed = true;
+    }
+    if (content['title'] == summary.id &&
+        summary.title.isNotEmpty &&
+        summary.title != summary.id) {
+      content['title'] = summary.title;
+      changed = true;
+    }
+    if (!changed) return;
+    await database
+        .into(database.comicSnapshots)
+        .insertOnConflictUpdate(
+          ComicSnapshotRecord(
+            source: summary.sourceId,
+            comicId: summary.id,
+            contentJson: jsonEncode(content),
+            sequencesJson: row.sequencesJson,
+          ),
+        );
+  });
 
   Future<void> observe(
     String source,

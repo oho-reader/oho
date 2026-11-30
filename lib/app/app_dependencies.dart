@@ -18,6 +18,7 @@ import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/repositories/tag_translation_repository.dart';
 import 'package:oho/data/services/app_privacy.dart';
 import 'package:oho/data/services/comic_cache.dart';
+import 'package:oho/data/services/cover_cache.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/stores/preferences_store.dart';
@@ -54,11 +55,13 @@ class AppDependencies {
     this.sourceWebView,
     this.tagTranslation,
     this.comicCache,
+    this.coverCache,
   );
 
   final AppResources _resources;
   final AppLockRepository appLock;
   final ComicCache comicCache;
+  final CoverCache coverCache;
   final TagTranslationRepository tagTranslation;
   final AppDatabase database;
   final ReaderPreferences readerSettings;
@@ -138,6 +141,12 @@ class AppDependencies {
       );
       resources.own(comicCache.close);
       await log.run('app', 'comic_cache_initialize', comicCache.initialize);
+      final coverCache = CoverCache(
+        directory: Directory(p.join(support.path, 'cover_cache')),
+        log: log,
+      );
+      resources.own(coverCache.close);
+      await log.run('app', 'cover_cache_initialize', coverCache.initialize);
       final downloads = DownloadRepository(
         DownloadsStore(database),
         Directory(p.join(support.path, 'downloads')),
@@ -205,6 +214,7 @@ class AppDependencies {
         sourceWebView,
         tagTranslation,
         comicCache,
+        coverCache,
       );
     } catch (error, stack) {
       try {

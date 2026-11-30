@@ -96,8 +96,7 @@ class _DisplaySources extends ChangeNotifier implements SourceRepository {
 
 class _Comics extends ComicRepository {
   @override
-  Future<Uint8List?> thumbnail(ComicSummary summary) async =>
-      summary.id == 'one'
+  Future<Uint8List?> cover(ComicSummary summary) async => summary.id == 'one'
       ? base64Decode(
           'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aB1cAAAAASUVORK5CYII=',
         )
@@ -343,7 +342,6 @@ Future<void> _mount(
         comicRepositoryProvider.overrideWithValue(
           folder ? _Comics() : ComicRepository(),
         ),
-        readingContentProvider.overrideWith((ref) async => ComicRepository()),
         sourceNamesProvider.overrideWithValue({source: 'Fixture source'}),
         favoritesSnapshotProvider.overrideWith((ref) => Stream.value(snapshot)),
         comicAnnotationsProvider.overrideWithValue(

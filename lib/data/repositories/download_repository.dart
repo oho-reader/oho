@@ -124,7 +124,13 @@ class DownloadRepository with ChangeNotifier {
     },
   );
 
-  Uint8List? cachedCover(ComicIdentity comic) => _covers.cached(comic);
+  int coverVersion(ComicIdentity comic) => _covers.version(comic);
+
+  bool ownsCover(ComicIdentity comic) =>
+      forComic(comic).isNotEmpty ||
+      _queue.any((task) => task.content.comic.identity.key == comic.key);
+
+  Future<Uint8List?> coverFor(ComicIdentity comic) => _covers.read(comic);
 
   Future<Uint8List?> cover(ChapterDownloadInfo content) =>
       _covers.read(content.comic.identity);
@@ -852,12 +858,15 @@ class DownloadRepository with ChangeNotifier {
         final cover = await sources.cover(task.content.comic);
         if (!_valid(task, revision)) return;
         if (cover != null) await _validateImage(cover);
+        var savedCover = false;
         await _serialize(() async {
           if (_valid(task, revision) &&
               !await _covers.contains(task.content.comic.identity)) {
             await _covers.save(task.content.comic.identity, cover);
+            savedCover = true;
           }
         });
+        if (savedCover) _changed();
       }
       if (!_valid(task, revision)) return;
       final missing = <int>[];

@@ -22,10 +22,12 @@ const _comic = ComicSummary(
   title: 'Downloaded book',
 );
 
-class _Downloads implements DownloadRepository {
+class _Downloads extends ChangeNotifier implements DownloadRepository {
   final changes = StreamController<List<ChapterDownloadInfo>>.broadcast();
   bool failDelete = false;
   Set<String>? deleted;
+  @override
+  List<DownloadTask> get tasks => const [];
   @override
   final chapters = [
     for (var i = 1; i <= 3; i++)
@@ -40,9 +42,13 @@ class _Downloads implements DownloadRepository {
   List<ChapterDownloadInfo> forComic(ComicIdentity comic) =>
       chapters.where((c) => c.comic.identity.key == comic.key).toList();
   @override
-  Future<Uint8List?> cover(ChapterDownloadInfo content) async => null;
+  bool ownsCover(ComicIdentity comic) => forComic(comic).isNotEmpty;
   @override
-  Uint8List? cachedCover(ComicIdentity comic) => null;
+  int coverVersion(ComicIdentity comic) => 0;
+  @override
+  Future<Uint8List?> coverFor(ComicIdentity comic) async => null;
+  @override
+  Future<Uint8List?> cover(ChapterDownloadInfo content) async => null;
   @override
   Future<void> deleteChapters(Set<String> ids) async {
     if (failDelete) throw StateError('Deletion rejected');

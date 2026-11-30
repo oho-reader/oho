@@ -478,7 +478,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
         : AsyncValue<NetworkBrowserState>.data(browser);
     final remote = browser?.items ?? <NetworkFavoriteComic>[];
     _networkPage = (browser?.pagination.index ?? 0) + 1;
-    final content = ref.watch(readingContentProvider);
     return Consumer(
       builder: (context, ref, _) {
         final snapshot = ref.watch(comicAnnotationsProvider).favorites;
@@ -548,7 +547,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
         final error =
             view?.error ??
             ref.watch(comicAnnotationsProvider).error ??
-            (_sourceId == null ? content.error : remoteError);
+            (_sourceId == null ? null : remoteError);
         final drawer = FavoriteFolderDrawer(
           snapshot: snapshot,
           selectedId: selectedId,
@@ -696,10 +695,9 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                 error == null &&
                 (view?.isLoading == true ||
                     ref.watch(comicAnnotationsProvider).loading ||
-                    (_sourceId == null
-                        ? content.isLoading
-                        : (networkData == null && network?.isLoading == true) ||
-                              remoteContent?.isLoading == true)),
+                    (_sourceId != null &&
+                        ((networkData == null && network?.isLoading == true) ||
+                            remoteContent?.isLoading == true))),
             error: error == null ? null : '无法加载收藏：$error',
             onRetry: () {
               if (_sourceId == null) {
@@ -707,7 +705,6 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
               }
               ref.invalidate(favoritesSnapshotProvider);
               ref.invalidate(historyEntriesProvider);
-              ref.invalidate(readingContentProvider);
               if (browserKey != null && browser?.pagination.error != null) {
                 ref
                     .read(networkFavoriteBrowserProvider(browserKey).notifier)
