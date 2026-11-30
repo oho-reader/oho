@@ -133,11 +133,11 @@ class CommentsViewModel extends ChangeNotifier {
         totalPages = result.totalPages;
       } while (items!.isEmpty && hasMore);
     } catch (failure, stack) {
-      log?.failure(
+      log?.error(
         'comments',
         'Load comments failed',
-        failure,
-        stack,
+        error: failure,
+        stack: stack,
         sourceId: comic.source,
       );
       if (!_disposed) error = failure;

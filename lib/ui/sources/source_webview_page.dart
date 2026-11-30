@@ -86,11 +86,9 @@ class SourceWebViewPageState extends State<SourceWebViewPage>
           },
           onWebResourceError: (error) {
             if (mounted && error.isForMainFrame == true) {
-              widget.log?.record(
-                LogLevel.warning,
+              widget.log?.warning(
                 'webview',
-                'page_load_failed',
-                title: 'Load verification page failed',
+                'Load verification page failed',
                 sourceId: widget.sourceId,
                 fields: {'code': error.errorCode},
               );
@@ -105,14 +103,14 @@ class SourceWebViewPageState extends State<SourceWebViewPage>
         Uri.parse(widget.options['url']! as String),
       );
     } catch (_, stack) {
-      widget.log?.failure(
+      widget.log?.error(
         'webview',
         'Initialize verification browser failed',
-        const SourceException(
+        error: const SourceException(
           'hostError',
           'Native WebView initialization failed',
         ),
-        stack,
+        stack: stack,
         sourceId: widget.sourceId,
       );
       if (mounted) setState(() => _error = '无法打开认证网页，请刷新重试');
@@ -193,14 +191,14 @@ class SourceWebViewPageState extends State<SourceWebViewPage>
     } catch (_, stack) {
       if (!mounted || navigation != _navigation) return;
       // Neither display nor log raw page/script data: it can contain credentials.
-      widget.log?.failure(
+      widget.log?.error(
         'webview',
         'Read verification result failed',
-        const SourceException(
+        error: const SourceException(
           'invalidData',
           'Verification result could not be read',
         ),
-        stack,
+        stack: stack,
         sourceId: widget.sourceId,
       );
       if (mounted) setState(() => _error = '无法读取认证结果，请刷新重试或检查漫画源');

@@ -239,12 +239,7 @@ void main() {
 
     expect(repository.chapters, hasLength(1));
     expect(sources.coverRequests, 1);
-    final records = await persisted();
-    expect(
-      records.where((e) => '${e['event']}'.startsWith('page_read')),
-      isEmpty,
-    );
-    expect(records.where((e) => e['event'] == 'completed'), hasLength(1));
+    expect(await persisted(), isEmpty);
   });
 
   test(
@@ -371,13 +366,10 @@ void main() {
     expect(repository.tasks.single.error, contains('503'));
     final records = await persisted();
     expect(
-      records.where((e) => e['event'] == 'page_read_failed'),
-      hasLength(6),
+      records.where((e) => e['tag'] == 'download' && e['level'] == 'error'),
+      hasLength(1),
     );
-    final entries = decodeDiagnostics((
-      lines: (await log.snapshot()).lines,
-      debug: false,
-    ));
+    final entries = decodeDiagnostics((await log.snapshot()).lines);
     expect(
       entries.where(LogFilter().matches).where((e) => e.isProblem),
       hasLength(1),
@@ -403,14 +395,15 @@ void main() {
     expect(reads.length, 9);
     final records = await persisted();
     expect(
-      records.where((e) => '${e['event']}'.startsWith('page_read')),
-      isEmpty,
+      records.where(
+        (e) =>
+            e['tag'] == 'download' &&
+            e['level'] == 'info' &&
+            '${e['message']}'.contains('retried'),
+      ),
+      hasLength(1),
     );
-    expect(records.where((e) => e['event'] == 'retries'), hasLength(1));
-    final entries = decodeDiagnostics((
-      lines: (await log.snapshot()).lines,
-      debug: false,
-    ));
+    final entries = decodeDiagnostics((await log.snapshot()).lines);
     expect(
       entries.where(LogFilter().matches).where((e) => e.isProblem),
       isEmpty,

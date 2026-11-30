@@ -82,11 +82,11 @@ class ReadingSessionViewModel extends ChangeNotifier {
     try {
       _replace(await _prepare(explicitChapterId, pageIndex: explicitPageIndex));
     } catch (error, stack) {
-      log?.failure(
+      log?.error(
         'reader',
         'Load reading chapter failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: comic.source,
       );
       if (_closing == null) _error = error;
@@ -113,11 +113,11 @@ class ReadingSessionViewModel extends ChangeNotifier {
       if (_closing != null) return;
       _replace(await _prepare(chapterId));
     } catch (error, stack) {
-      log?.failure(
+      log?.error(
         'reader',
         'Switch chapter failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: comic.source,
       );
       if (_closing == null) rethrow;
@@ -158,11 +158,11 @@ class ReadingSessionViewModel extends ChangeNotifier {
           ?.title;
       notifyListeners();
     } catch (error, stack) {
-      log?.failure(
+      log?.error(
         'reader',
         'Find adjacent chapters failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: comic.source,
       );
     }
@@ -180,11 +180,11 @@ class ReadingSessionViewModel extends ChangeNotifier {
       try {
         await chapter.progress.flush();
       } catch (error, stack) {
-        log?.failure(
+        log?.error(
           'reader',
           'Save reading progress failed',
-          error,
-          stack,
+          error: error,
+          stack: stack,
           sourceId: comic.source,
         );
         rethrow;

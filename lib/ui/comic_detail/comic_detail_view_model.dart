@@ -130,16 +130,7 @@ class ComicDetailViewModel extends ChangeNotifier {
     await _loadRecommendations();
   }
 
-  Future<void> _loadRecommendations() {
-    final logger = log;
-    if (logger == null) return _performLoadRecommendations();
-    final previous = recommendationError;
-    return logger.withContext({
-      'comicId': identity.id,
-      'comicTitle': details.summary.title,
-      if (previous != null) 'retryOf': logger.operationFor(previous),
-    }, _performLoadRecommendations);
-  }
+  Future<void> _loadRecommendations() => _performLoadRecommendations();
 
   Future<void> _performLoadRecommendations() async {
     final generation = ++_recommendationGeneration;
@@ -158,12 +149,12 @@ class ComicDetailViewModel extends ChangeNotifier {
       if (_disposed || generation != _recommendationGeneration) return;
       recommendations = result;
     } catch (error, stack) {
-      log?.failure(
+      log?.error(
         'comic',
         'Load recommendations failed',
-        error,
-        stack,
         sourceId: identity.source,
+        error: error,
+        stack: stack,
       );
       if (!_disposed && generation == _recommendationGeneration) {
         hasRecommendations = true;
@@ -308,12 +299,12 @@ class ComicDetailViewModel extends ChangeNotifier {
       // Metadata pages and image bytes load only as the user approaches them.
       _changed();
     } catch (error, stack) {
-      log?.failure(
+      log?.error(
         'comic',
         'Prepare thumbnails failed',
-        error,
-        stack,
         sourceId: identity.source,
+        error: error,
+        stack: stack,
       );
       if (!_disposed && generation == _generation) {
         thumbnailPreparationError = error;
@@ -345,12 +336,12 @@ class ComicDetailViewModel extends ChangeNotifier {
         canLike = likesSupported;
       }
     } catch (error, stack) {
-      log?.failure(
+      log?.error(
         'comic',
         'Load comic details failed',
-        error,
-        stack,
         sourceId: identity.source,
+        error: error,
+        stack: stack,
       );
       if (!_disposed) detailError = error;
     } finally {

@@ -102,11 +102,11 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         chapterDirectory: directory,
       );
     } catch (error, stack) {
-      _log.failure(
+      _log.error(
         'reader',
         'Open reader failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: widget.summary.sourceId,
       );
       if (mounted) {
@@ -125,11 +125,11 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             .showSnackBar(const SnackBar(content: Text('信息已刷新')));
       }
     } catch (error, stack) {
-      _log.failure(
+      _log.error(
         'comic',
         'Refresh comic information failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: widget.summary.sourceId,
       );
       if (mounted) {
@@ -169,11 +169,11 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             .showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (error, stack) {
-      _log.failure(
+      _log.error(
         'download',
         'Queue gallery download failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: widget.summary.sourceId,
       );
       if (mounted) {
@@ -191,7 +191,12 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
             .showSnackBar(const SnackBar(content: Text('已复制')));
       }
     } catch (error, stack) {
-      _log.failure('clipboard', 'Copy comic information failed', error, stack);
+      _log.error(
+        'clipboard',
+        'Copy comic information failed',
+        error: error,
+        stack: stack,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('复制失败：$error')));
@@ -203,11 +208,11 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     try {
       await _controller.toggleLike();
     } catch (error, stack) {
-      _log.failure(
+      _log.error(
         'comic',
         'Update comic like failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: widget.summary.sourceId,
       );
       if (mounted) {
@@ -237,11 +242,11 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
         log: _log,
       );
     } catch (error, stack) {
-      _log.failure(
+      _log.error(
         'favorites',
         'Edit comic favorites failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: widget.summary.sourceId,
       );
       if (mounted) {
@@ -259,7 +264,12 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     try {
       await _controller.toggleFollowing(included);
     } catch (error, stack) {
-      _log.failure('following', 'Toggle following failed', error, stack);
+      _log.error(
+        'following',
+        'Toggle following failed',
+        error: error,
+        stack: stack,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('追更操作失败：$error')));
@@ -276,11 +286,11 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
     try {
       await _controller.toggleReadLater(included);
     } catch (error, stack) {
-      _log.failure(
+      _log.error(
         'readLater',
         'Update read later failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: widget.summary.sourceId,
       );
       if (mounted) {

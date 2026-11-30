@@ -145,31 +145,21 @@ class SourceExplore {
 }
 
 class SourceException implements Exception {
-  const SourceException(
-    this.code,
-    this.message, {
-    this.stack,
-    this.diagnosticOperation,
-  });
+  const SourceException(this.code, this.message, {this.stack});
   final String code;
   final String message;
   final String? stack;
-
-  /// Opaque local diagnostic provenance, preserved across runtime wrapping.
-  final String? diagnosticOperation;
 
   Map<String, Object?> toJson() => {
     'code': code,
     'message': message,
     if (stack != null) 'stack': stack,
-    if (diagnosticOperation != null) 'diagnosticOperation': diagnosticOperation,
   };
   factory SourceException.fromJson(Map<String, Object?> value) =>
       SourceException(
         value['code'] as String? ?? 'scriptError',
         value['message'] as String? ?? 'Plugin failed',
         stack: value['stack'] as String?,
-        diagnosticOperation: value['diagnosticOperation'] as String?,
       );
   @override
   String toString() => '$code: $message';

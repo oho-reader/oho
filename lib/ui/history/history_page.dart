@@ -46,11 +46,11 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
         adjacentChapter: directory.adjacent,
       );
     } catch (error, stack) {
-      log.failure(
+      log.error(
         'reader',
         'Continue reading from history failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: comic.sourceId,
       );
       if (mounted) {
@@ -97,7 +97,7 @@ class _HistoryPageState extends ConsumerState<HistoryPage> {
     ];
     return ComicListPage(
       onFailure: (action, error, stack) =>
-          log.failure('history', action, error, stack),
+          log.error('history', action, error: error, stack: stack),
       key: const PageStorageKey('history'),
       title: '历史',
       entryMenuActions: (entry) => [

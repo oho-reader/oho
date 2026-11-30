@@ -157,7 +157,7 @@ class FollowingPage extends ConsumerWidget {
           deleteTitle: (count) => '取消追更 $count 部作品？',
           deleteMessage: '',
           onFailure: (action, error, stack) =>
-              log.failure('following', action, error, stack),
+              log.error('following', action, error: error, stack: stack),
         );
       },
     );

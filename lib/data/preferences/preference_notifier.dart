@@ -56,10 +56,9 @@ abstract class PreferenceNotifier<S> extends ChangeNotifier {
     } catch (error, stack) {
       if (model.loadErrorMessage == null) rethrow;
       if (!model.store.hasLog) {
-        model.log?.record(
-          LogLevel.warning,
+        model.log?.warning(
           'preferences',
-          'load_failed',
+          'Load preference failed',
           fields: {'kind': model.kind},
           error: error,
           stack: stack,
@@ -86,10 +85,9 @@ abstract class PreferenceNotifier<S> extends ChangeNotifier {
     } catch (error, stack) {
       if (loadErrorMessage == null) rethrow;
       if (!store.hasLog) {
-        log?.record(
-          LogLevel.warning,
+        log?.warning(
           'preferences',
-          'load_failed',
+          'Load preference failed',
           fields: {'kind': kind},
           error: error,
           stack: stack,
@@ -130,10 +128,9 @@ abstract class PreferenceNotifier<S> extends ChangeNotifier {
           notifyListeners();
         }
       } catch (error, stack) {
-        log?.record(
-          LogLevel.error,
+        log?.error(
           'preferences',
-          'save_failed',
+          'Save preference failed',
           fields: {'kind': kind},
           error: error,
           stack: stack,

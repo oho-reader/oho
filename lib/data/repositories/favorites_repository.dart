@@ -13,7 +13,7 @@ class FavoritesRepository {
     try {
       return await action();
     } catch (error, stack) {
-      log?.failure('favorites', title, error, stack);
+      log?.error('favorites', title, error: error, stack: stack);
       rethrow;
     }
   }

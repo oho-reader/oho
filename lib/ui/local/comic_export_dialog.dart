@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/data/repositories/comic_export_coordinator.dart';
 import 'package:oho/data/services/export_files.dart';
-import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/ui/local/local_view_model.dart';
 
 Future<void> exportSelectedComics(
@@ -62,10 +61,9 @@ Future<void> exportSelectedComics(
                 '${result.failed.join('、')}\n详细原因请查看日志',
     );
   } catch (error, stack) {
-    log.record(
-      LogLevel.error,
+    log.error(
       'comic_export',
-      'export_failed',
+      'Export comics failed',
       error: error,
       stack: stack,
     );
@@ -77,10 +75,9 @@ Future<void> exportSelectedComics(
     try {
       await destination?.close();
     } catch (error, stack) {
-      log.record(
-        LogLevel.warning,
+      log.warning(
         'comic_export',
-        'release_failed',
+        'Release export destination failed',
         error: error,
         stack: stack,
       );

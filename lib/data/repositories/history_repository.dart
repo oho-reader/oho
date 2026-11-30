@@ -34,27 +34,6 @@ class HistoryRepository {
         position.pageOffset > 1) {
       throw ArgumentError('无效的阅读位置');
     }
-    final operation = log?.newOperation();
-    final watch = Stopwatch()..start();
-    final fields = <String, Object?>{
-      'comicId': comic.id,
-      'comicTitle': summary?.title,
-      'chapterId': chapterId,
-      'chapterTitle': title,
-      'pageIndex': position.pageIndex,
-      'pageOffset': position.pageOffset,
-      'completed': position.completed,
-      'pageCount': pageCount,
-    };
-    log?.record(
-      LogLevel.info,
-      'reading',
-      'progress_save_started',
-      policy: LogPolicy.diagnostic,
-      operation: operation,
-      sourceId: comic.source,
-      fields: fields,
-    );
     try {
       await _store.save(
         comic: comic,
@@ -67,33 +46,19 @@ class HistoryRepository {
         position: position,
       );
       if (_saveFailed) {
-        log?.record(
-          LogLevel.info,
+        log?.info(
           'reading',
-          'progress_save_recovered',
-          operation: operation,
+          'Reading progress save recovered',
           sourceId: comic.source,
-          fields: fields,
         );
       }
       _saveFailed = false;
-      log?.record(
-        LogLevel.info,
-        'reading',
-        'progress_save_completed',
-        policy: LogPolicy.diagnostic,
-        operation: operation,
-        sourceId: comic.source,
-        fields: {...fields, 'durationMs': watch.elapsedMilliseconds},
-      );
     } catch (error, stack) {
-      log?.record(
-        LogLevel.error,
+      log?.error(
         'reading',
-        'progress_save_failed',
-        operation: operation,
+        'Save reading progress failed',
         sourceId: comic.source,
-        fields: {...fields, 'durationMs': watch.elapsedMilliseconds},
+        fields: {'comicId': comic.id, 'chapterId': chapterId},
         error: error,
         stack: stack,
       );

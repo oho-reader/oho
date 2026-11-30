@@ -76,10 +76,9 @@ class CoverCache extends ChangeNotifier {
       return;
     }
     _lastIoWarning = now;
-    log?.record(
-      LogLevel.warning,
+    log?.warning(
       'cover_cache',
-      event,
+      'Cover cache $event',
       error: error,
       stack: stack,
     );
@@ -256,22 +255,6 @@ class CoverCache extends ChangeNotifier {
       }
       entry.used = _time;
       _scheduleSave();
-      if (logHit && comic != null) {
-        log?.record(
-          LogLevel.info,
-          'cover_cache',
-          'cover_hit',
-          policy: LogPolicy.diagnostic,
-          sourceId: comic.sourceId,
-          fields: {
-            'comicId': comic.id,
-            'comicTitle': comic.title,
-            'url': expectedUrl,
-            'cacheHit': true,
-            'bytes': bytes.length,
-          },
-        );
-      }
       return bytes;
     } on FileSystemException {
       _removeEntryMetadata(key);

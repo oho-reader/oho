@@ -56,11 +56,11 @@ class _SourceSettingsState extends State<SourceSettings> {
         _error = null;
       });
     } catch (error, stack) {
-      widget.log?.failure(
+      widget.log?.error(
         'source',
         'Load source settings failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: widget.sourceId,
       );
       if (mounted) setState(() => _error = error);
@@ -83,11 +83,11 @@ class _SourceSettingsState extends State<SourceSettings> {
         _message(result['message'] as String);
       }
     } catch (error, stack) {
-      widget.log?.failure(
+      widget.log?.error(
         'source',
         'Update source setting failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: widget.sourceId,
       );
       if (mounted) _message('$error');

@@ -49,10 +49,9 @@ class _AppBootstrapState extends State<AppBootstrap>
       try {
         await AppPrivacy().reveal();
       } catch (error, stack) {
-        widget.log.record(
-          LogLevel.warning,
+        widget.log.warning(
           'app',
-          'privacy_reveal_failed',
+          'Reveal privacy window failed',
           error: error,
           stack: stack,
         );
@@ -60,8 +59,7 @@ class _AppBootstrapState extends State<AppBootstrap>
     });
   }
 
-  Future<AppDependencies> _initialize() =>
-      widget.log.run('app', 'initialize', _performInitialize);
+  Future<AppDependencies> _initialize() => _performInitialize();
 
   Future<AppDependencies> _performInitialize() async {
     try {
@@ -77,10 +75,9 @@ class _AppBootstrapState extends State<AppBootstrap>
       }
       return _dependencies = dependencies;
     } catch (error, stack) {
-      widget.log.record(
-        LogLevel.error,
+      widget.log.error(
         'app',
-        'initialization_failed',
+        'App initialization failed',
         error: error,
         stack: stack,
       );
@@ -100,10 +97,9 @@ class _AppBootstrapState extends State<AppBootstrap>
     try {
       await dependencies?.close();
     } catch (error, stack) {
-      widget.log.record(
-        LogLevel.error,
+      widget.log.error(
         'app',
-        'shutdown_failed',
+        'App shutdown failed',
         error: error,
         stack: stack,
       );

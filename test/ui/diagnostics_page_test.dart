@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,64 +23,24 @@ Future<void> waitForHistory(WidgetTester tester, AppLog log, int count) async {
 }
 
 void main() {
-  testWidgets('shows readable newest-first failures and expands evidence', (
-    tester,
-  ) async {
-    final log = AppLog(console: false, debugBuild: false);
-    log.failure(
-      'comic',
-      'Older failure',
-      StateError('first'),
-      StackTrace.current,
-    );
-    log.failure(
-      'reader',
-      'Latest failure',
-      StateError('second'),
-      StackTrace.current,
-    );
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [appLogProvider.overrideWithValue(log)],
-        child: MaterialApp(home: DiagnosticsPage(log: log)),
-      ),
-    );
-    await waitForHistory(tester, log, 2);
-    expect(find.text('Problems only'), findsNothing);
-    expect(find.text('Technical records'), findsNothing);
-    expect(find.textContaining('Newest first'), findsNothing);
-    expect(find.textContaining('Storage unavailable'), findsNothing);
-    expect(find.byTooltip('过滤日志'), findsOneWidget);
-    expect(
-      tester.getTopLeft(find.text('Latest failure')).dy,
-      lessThan(tester.getTopLeft(find.text('Older failure')).dy),
-    );
-    expect(find.textContaining('operation: op-'), findsNothing);
-    await tester.tap(find.text('展开').first);
-    await tester.pumpAndSettle();
-    expect(find.text('Show raw events'), findsOneWidget);
-    expect(find.textContaining('oldest first'), findsNothing);
-    expect(find.textContaining('stack:'), findsOneWidget);
-    await tester.tap(find.text('Show raw events'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('"scope":"reader"'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-    final closing = log.close();
-    await tester.pump();
-    await closing;
-  });
-
   testWidgets(
-    'trace events use the existing level filter without a background toggle',
+    'shows newest-first tiles, tap-to-expand plain details without raw events',
     (tester) async {
       final log = AppLog(console: false, debugBuild: false);
-      await log.run(
+      log.error(
         'comic',
-        'load_cover',
-        () async {},
-        policy: LogPolicy.diagnostic,
+        'Older failure',
+        error: StateError('first'),
+        stack: StackTrace.current,
       );
-      log.record(LogLevel.info, 'app', 'starting');
+      log.error(
+        'reader',
+        'Latest failure',
+        sourceId: 'jm',
+        fields: {'comicId': '12345'},
+        error: StateError('second'),
+        stack: StackTrace.current,
+      );
       await tester.pumpWidget(
         ProviderScope(
           overrides: [appLogProvider.overrideWithValue(log)],
@@ -87,33 +48,40 @@ void main() {
         ),
       );
       await waitForHistory(tester, log, 2);
-      expect(find.text('Load comic cover completed'), findsNothing);
-      expect(find.text('Application starting'), findsOneWidget);
-      await tester.tap(find.byTooltip('过滤日志'));
-      await tester.pumpAndSettle();
-      final trace = find.widgetWithText(FilterChip, 'trace');
-      expect(tester.widget<FilterChip>(trace).selected, isFalse);
-      expect(find.widgetWithText(FilterChip, 'debug'), findsNothing);
+
+      expect(find.text('Show raw events'), findsNothing);
+      expect(find.text('展开'), findsNothing);
       expect(
-        tester
-            .widget<FilterChip>(find.widgetWithText(FilterChip, 'info'))
-            .selected,
-        isTrue,
+        tester.getTopLeft(find.text('Latest failure')).dy,
+        lessThan(tester.getTopLeft(find.text('Older failure')).dy),
       );
-      await tester.tap(trace);
-      await tester.tap(find.text('应用'));
+      expect(find.text('reader:jm'), findsOneWidget);
+
+      await tester.tap(find.text('Latest failure'));
       await tester.pumpAndSettle();
-      expect(find.text('Load comic cover completed'), findsOneWidget);
-      await tester.tap(find.byTooltip('过滤日志'));
+      expect(find.text('Show raw events'), findsNothing);
+      expect(find.textContaining('comicId: 12345'), findsOneWidget);
+      expect(find.textContaining('stack:'), findsOneWidget);
+
+      String? copied;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copied = (call.arguments as Map)['text'] as String?;
+            }
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      await tester.tap(find.byTooltip('复制').first);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('重置筛选'));
-      await tester.tap(find.text('应用'));
-      await tester.pumpAndSettle();
-      expect(find.text('Load comic cover completed'), findsNothing);
-      await tester.tap(find.byType(PopupMenuButton<String>));
-      await tester.pumpAndSettle();
-      expect(find.text('Show background events'), findsNothing);
-      expect(find.text('导出全部日志'), findsOneWidget);
+      expect(copied, contains('[ERROR] [reader:jm] Latest failure'));
+      expect(copied, contains('comicId: 12345'));
+      expect(copied, isNot(contains('Raw events (JSONL)')));
+
       await tester.pumpWidget(const SizedBox.shrink());
       final closing = log.close();
       await tester.pump();
@@ -121,18 +89,13 @@ void main() {
     },
   );
 
-  testWidgets('long comic names stay in a two-line summary, not the heading', (
+  testWidgets('verbose toggle shows active banner and records debug entries', (
     tester,
   ) async {
-    final log = AppLog(console: false);
-    final title = 'A very long comic name ' * 80;
-    await log.run(
-      'comic',
-      'load_details',
-      () async {},
-      sourceId: 'fixture',
-      fields: {'comicId': 'original-id', 'comicTitle': title},
-    );
+    final log = AppLog(console: false, debugBuild: false);
+    log.debug('http', 'Hidden before verbose');
+    log.info('app', 'App starting');
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [appLogProvider.overrideWithValue(log)],
@@ -140,22 +103,70 @@ void main() {
       ),
     );
     await waitForHistory(tester, log, 1);
-    expect(find.text('Load comic details completed'), findsOneWidget);
-    final summary = tester.widget<Text>(
-      find.byWidgetPredicate(
-        (widget) => widget is Text && widget.data?.contains(title) == true,
-      ),
-    );
-    expect(summary.maxLines, 2);
-    await tester.tap(find.text('展开'));
+    expect(find.text('App starting'), findsOneWidget);
+    expect(find.text('详细日志已开启（仅本次会话有效）'), findsNothing);
+
+    await tester.tap(find.byType(PopupMenuButton<String>));
     await tester.pumpAndSettle();
-    expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is SelectableText && widget.data?.contains(title) == true,
+    await tester.tap(
+      find.ancestor(
+        of: find.text('详细日志 (Verbose)'),
+        matching: find.byType(CheckedPopupMenuItem<String>),
       ),
-      findsWidgets,
     );
+    await tester.pumpAndSettle();
+    expect(log.verbose, isTrue);
+    expect(find.text('详细日志已开启（仅本次会话有效）'), findsOneWidget);
+
+    log.debug('http', 'GET https://example.org/ok -> 200');
+    await tester.pump(const Duration(milliseconds: 350));
+    await waitForHistory(tester, log, 2);
+    expect(find.text('GET https://example.org/ok -> 200'), findsOneWidget);
+
+    await tester.tap(find.text('关闭'));
+    await tester.pumpAndSettle();
+    expect(log.verbose, isFalse);
+    expect(find.text('详细日志已开启（仅本次会话有效）'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final closing = log.close();
+    await tester.pump();
+    await closing;
+  });
+
+  testWidgets('filters by level, tag and source', (tester) async {
+    final log = AppLog(console: false, debugBuild: false);
+    log.info('app', 'Booted');
+    log.error(
+      'http',
+      'Request failed',
+      sourceId: 'jm',
+      error: StateError('503'),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appLogProvider.overrideWithValue(log)],
+        child: MaterialApp(home: DiagnosticsPage(log: log)),
+      ),
+    );
+    await waitForHistory(tester, log, 2);
+
+    await tester.tap(find.byTooltip('过滤日志'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilterChip, 'info'));
+    await tester.tap(find.text('应用'));
+    await tester.pumpAndSettle();
+    expect(find.text('Booted'), findsNothing);
+    expect(find.text('Request failed'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('过滤日志'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('重置筛选'));
+    await tester.tap(find.text('应用'));
+    await tester.pumpAndSettle();
+    expect(find.text('Booted'), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox.shrink());
     final closing = log.close();
     await tester.pump();
@@ -167,11 +178,11 @@ void main() {
   ) async {
     final log = AppLog(console: false, debugBuild: false);
     for (var i = 0; i < 30; i++) {
-      log.failure(
+      log.error(
         'comic',
         'Failure $i',
-        StateError('fixture $i'),
-        StackTrace.current,
+        error: StateError('fixture $i'),
+        stack: StackTrace.current,
       );
     }
     await tester.pumpWidget(
@@ -187,22 +198,25 @@ void main() {
         .state<ScrollableState>(find.byType(Scrollable).last)
         .position;
     final offset = scroll.pixels;
-    log.failure(
+
+    log.error(
       'comic',
       'New failure while browsing',
-      StateError('new'),
-      StackTrace.current,
+      error: StateError('new'),
+      stack: StackTrace.current,
     );
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump();
     expect(find.text('Show new records'), findsOneWidget);
     expect(find.text('New failure while browsing'), findsNothing);
     expect(scroll.pixels, offset);
+
     await tester.tap(find.text('Show new records'));
     await tester.pump();
     await waitForHistory(tester, log, 31);
     expect(find.text('New failure while browsing'), findsOneWidget);
     expect(scroll.pixels, 0);
+
     await tester.pumpWidget(const SizedBox.shrink());
     final closing = log.close();
     await tester.pump();

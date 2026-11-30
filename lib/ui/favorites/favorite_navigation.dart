@@ -108,11 +108,11 @@ class FavoriteNavigation {
             : (id) => catalog.chapter(comic.identity, id),
       );
     } catch (error, stack) {
-      log.failure(
+      log.error(
         'reader',
         'Open favorite failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: comic.sourceId,
       );
       if (context.mounted) {

@@ -53,24 +53,19 @@ class BackupRepository {
     Set<String>? comicKeys,
     Set<int>? listIds,
     String? password,
-  }) =>
-      log?.run(
-        'backup',
-        'export',
-        () => _export(
-          kind,
-          comicKeys: comicKeys,
-          listIds: listIds,
-          password: password,
-        ),
-        fields: {
-          'kind': kind.name,
-          'comicKeys': comicKeys?.toList(),
-          'listIds': listIds?.toList(),
-        },
-        resultFields: (bytes) => {'bytes': bytes.length},
-      ) ??
-      _export(kind, comicKeys: comicKeys, listIds: listIds, password: password);
+  }) async {
+    final result = await _export(
+      kind,
+      comicKeys: comicKeys,
+      listIds: listIds,
+      password: password,
+    );
+    log?.info(
+      'backup',
+      'Exported ${kind.name} backup (${result.length} bytes)',
+    );
+    return result;
+  }
 
   Future<Uint8List> _export(
     BackupKind kind, {
@@ -117,30 +112,12 @@ class BackupRepository {
     BackupKind? expected,
     Future<String?> Function()? requestPassword,
     String? password,
-  }) =>
-      log?.run(
-        'backup',
-        'inspect',
-        () => _inspect(
-          stream,
-          expected: expected,
-          requestPassword: requestPassword,
-          password: password,
-        ),
-        fields: {'kind': expected?.name},
-        isCancellation: (error) => error is BackupCancelled,
-        resultFields: (backup) => {
-          'kind': backup.kind.name,
-          'comics': backup.comics,
-          'sources': backup.sources,
-        },
-      ) ??
-      _inspect(
-        stream,
-        expected: expected,
-        requestPassword: requestPassword,
-        password: password,
-      );
+  }) => _inspect(
+    stream,
+    expected: expected,
+    requestPassword: requestPassword,
+    password: password,
+  );
 
   Future<BackupInspection> _inspect(
     Stream<List<int>> stream, {
@@ -213,21 +190,19 @@ class BackupRepository {
   Future<List<Object>> restore(
     BackupInspection backup, {
     required bool replace,
-  }) =>
-      log?.run(
-        'backup',
-        'restore',
-        () => _restore(backup, replace: replace),
-        fields: {
-          'kind': backup.kind.name,
-          'replace': replace,
-          'createdAt': backup.createdAt.toIso8601String(),
-          'comics': backup.comics,
-          'sources': backup.sources,
-          'settings': backup.settings,
-        },
-      ) ??
-      _restore(backup, replace: replace);
+  }) async {
+    final warnings = await _restore(backup, replace: replace);
+    log?.info(
+      'backup',
+      'Restored ${backup.kind.name} backup',
+      fields: {
+        'replace': replace,
+        'comics': backup.comics,
+        'sources': backup.sources,
+      },
+    );
+    return warnings;
+  }
 
   Future<List<Object>> _restore(
     BackupInspection backup, {
@@ -259,13 +234,7 @@ class BackupRepository {
           ? await _preferences.notifyReload(PrefKeys.backup)
           : const [];
     } catch (error, stack) {
-      log?.record(
-        LogLevel.error,
-        'backup',
-        'restore_step_failed',
-        error: error,
-        stack: stack,
-      );
+      log?.error('backup', 'Restore backup failed', error: error, stack: stack);
       var rollbackFailed = false;
       if (previousSources != null) {
         try {
@@ -277,11 +246,9 @@ class BackupRepository {
           }
           await sources!.restoreBackups(previousSources, replace: true);
         } catch (error, stack) {
-          log?.record(
-            LogLevel.error,
+          log?.error(
             'backup',
-            'rollback_failed',
-            fields: {'phase': 'sources'},
+            'Rollback sources failed',
             error: error,
             stack: stack,
           );
@@ -292,11 +259,9 @@ class BackupRepository {
         try {
           await _preferences.restoreBackup(previous, notify: false);
         } catch (error, stack) {
-          log?.record(
-            LogLevel.error,
+          log?.error(
             'backup',
-            'rollback_failed',
-            fields: {'phase': 'preferences'},
+            'Rollback preferences failed',
             error: error,
             stack: stack,
           );

@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/data/repositories/backup_repository.dart';
-import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/ui/backup/backup_view_model.dart';
 import 'package:oho/ui/app_theme.dart';
 
@@ -134,13 +133,8 @@ class _BackupContentState extends ConsumerState<BackupContent> {
     );
   }
 
-  Future<void> _export(BackupKind kind, {bool selected = false}) {
-    final log = ref.read(appLogProvider);
-    return log.inOperation(
-      log.newOperation(),
-      () => _performExport(kind, selected: selected),
-    );
-  }
+  Future<void> _export(BackupKind kind, {bool selected = false}) =>
+      _performExport(kind, selected: selected);
 
   Future<void> _performExport(BackupKind kind, {bool selected = false}) async {
     setState(() => _selecting = true);
@@ -171,22 +165,22 @@ class _BackupContentState extends ConsumerState<BackupContent> {
             : 'application/zip',
         dialogTitle: '保存备份',
       );
-      ref
-          .read(appLogProvider)
-          .record(
-            LogLevel.info,
-            'backup',
-            saved == null ? 'export_cancelled' : 'export_completed',
-            fields: {'kind': kind.name, 'path': saved, 'bytes': bytes.length},
-          );
-      if (saved != null) _message('备份已导出');
+      if (saved != null) {
+        ref
+            .read(appLogProvider)
+            .info(
+              'backup',
+              'Saved ${kind.name} backup',
+              fields: {'path': saved, 'bytes': bytes.length},
+            );
+        _message('备份已导出');
+      }
     } catch (error, stack) {
       ref
           .read(appLogProvider)
-          .record(
-            LogLevel.error,
+          .error(
             'backup',
-            'export_failed',
+            'Export backup failed',
             fields: {'kind': kind.name, 'selected': selected},
             error: error,
             stack: stack,
@@ -197,10 +191,7 @@ class _BackupContentState extends ConsumerState<BackupContent> {
     }
   }
 
-  Future<void> _import(BackupKind kind) {
-    final log = ref.read(appLogProvider);
-    return log.inOperation(log.newOperation(), () => _performImport(kind));
-  }
+  Future<void> _import(BackupKind kind) => _performImport(kind);
 
   Future<void> _performImport(BackupKind kind) async {
     final log = ref.read(appLogProvider);
@@ -212,16 +203,13 @@ class _BackupContentState extends ConsumerState<BackupContent> {
       final file = await FilePicker.pickFile();
       if (file == null || !mounted) return;
       inputName = file.name;
-      final backup = await log.withContext(
-        {'path': file.name},
-        () => ref
-            .read(backupViewModelProvider.notifier)
-            .inspect(
-              file.readAsByteStream(),
-              kind,
-              requestPassword: () => _password(),
-            ),
-      );
+      final backup = await ref
+          .read(backupViewModelProvider.notifier)
+          .inspect(
+            file.readAsByteStream(),
+            kind,
+            requestPassword: () => _password(),
+          );
       if (!mounted) return;
       final replace = await showDialog<bool>(
         context: context,
@@ -262,28 +250,19 @@ class _BackupContentState extends ConsumerState<BackupContent> {
         return;
       }
       if (!mounted) return;
-      final warning = await log.withContext(
-        {'path': file.name},
-        () => ref
-            .read(backupViewModelProvider.notifier)
-            .restore(backup, replace: replace),
-      );
+      final warning = await ref
+          .read(backupViewModelProvider.notifier)
+          .restore(backup, replace: replace);
       if (warning != null) {
-        log.record(
-          LogLevel.warning,
-          'backup',
-          'refresh_failed',
-          message: warning,
-        );
+        log.warning('backup', 'Reload after backup restore failed: $warning');
       }
       _message('导入成功');
     } on BackupCancelled {
       return;
     } catch (error, stack) {
-      log.record(
-        LogLevel.error,
+      log.error(
         'backup',
-        'import_failed',
+        'Import backup failed',
         fields: {'kind': kind.name, 'path': inputName},
         error: error,
         stack: stack,

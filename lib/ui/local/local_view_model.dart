@@ -186,7 +186,12 @@ class LocalViewModel extends Notifier<String?> {
     } catch (error, stack) {
       ref
           .read(appLogProvider)
-          .failure('local', 'Delete local comics failed', error, stack);
+          .error(
+            'local',
+            'Delete local comics failed',
+            error: error,
+            stack: stack,
+          );
       rethrow;
     }
   }

@@ -97,7 +97,7 @@ class ComicCache extends ChangeNotifier {
       return;
     }
     _lastIoWarning = now;
-    log?.record(LogLevel.warning, 'cache', event, error: error, stack: stack);
+    log?.warning('cache', 'Comic cache $event', error: error, stack: stack);
   }
 
   final _details = <String, Map<String, Object?>>{};

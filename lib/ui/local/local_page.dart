@@ -49,7 +49,12 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
   }
 
   void _showError(String operation, Object error, StackTrace stack) {
-    _log.failure('local', 'Local comic operation failed', error, stack);
+    _log.error(
+      'local',
+      'Local comic operation failed',
+      error: error,
+      stack: stack,
+    );
     if (!mounted) return;
     final detail = error is FormatException ? error.message : '$error';
     ScaffoldMessenger.of(context)
@@ -217,7 +222,7 @@ class _LocalComicsPageState extends ConsumerState<LocalComicsPage> {
             ref.watch(comicAnnotationsProvider).error;
         return ComicListPage(
           onFailure: (action, error, stack) =>
-              _log.failure('local', action, error, stack),
+              _log.error('local', action, error: error, stack: stack),
           title: '本地',
           showSelectionAction: true,
           onEntryLongPress: (id, position) => _showMenu(

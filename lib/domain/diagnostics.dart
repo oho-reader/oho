@@ -1,80 +1,105 @@
-enum LogLevel { trace, debug, info, warning, error }
+import 'dart:convert';
 
-/// A readable operation with its original diagnostic evidence.
+enum LogLevel { debug, info, warning, error }
+
+/// A flat, self-contained diagnostic log record.
 class LogEntry {
   const LogEntry({
     required this.id,
     required this.time,
     required this.level,
-    required this.scope,
-    required this.event,
-    required this.session,
-    required this.details,
-    this.title,
-    this.summary = '',
+    required this.tag,
+    required this.message,
     this.sourceId,
-    this.sourceName,
-    this.operation,
-    this.parent,
-    this.causeOperation,
-    this.evidence = const [],
-    this.supportingEvidence = const [],
-    this.raw = '',
     this.fields = const {},
+    this.error,
+    this.stack,
   });
 
   final String id;
   final DateTime time;
   final LogLevel level;
-  final String scope;
-  final String event;
-  final String session;
-  final String? title;
-  final String summary;
+  final String tag;
+  final String message;
   final String? sourceId;
-  final String? sourceName;
-  final String? operation;
-  final String? parent;
-  final String? causeOperation;
-  final String details;
-  final List<LogEntry> evidence;
-  final List<LogEntry> supportingEvidence;
-  final String raw;
   final Map<String, Object?> fields;
-
-  Iterable<LogEntry> get allEvidence => [
-    if (evidence.isEmpty) this else ...evidence,
-    ...supportingEvidence,
-  ];
-
-  String get rawText => allEvidence
-      .map((e) => e.raw)
-      .where((line) => line.isNotEmpty)
-      .toSet()
-      .join('\n');
-
-  static String _timeline(Iterable<LogEntry> records) => records
-      .map(
-        (e) =>
-            '${e.time.toLocal().toIso8601String()} ${e.scope}.${e.event}\n${e.details}',
-      )
-      .join('\n\n');
-
-  String get timeline =>
-      '${evidence.isEmpty ? details : _timeline(evidence)}'
-      '${supportingEvidence.isEmpty ? '' : '\n\nShared work evidence\n${_timeline(supportingEvidence)}'}';
+  final String? error;
+  final String? stack;
 
   bool get isProblem => level.index >= LogLevel.warning.index;
-  String get heading => title ?? '$scope.${event.replaceAll('_', ' ')}';
-  String get overview =>
-      '${time.toLocal().toIso8601String()} [${level.name}] $heading'
-      '${sourceId == null ? '' : ' [${sourceName ?? sourceId} ($sourceId)]'}'
-      '\n${summary.isEmpty ? '' : '$summary\n'}session: $session';
-  String get text => '$overview\n$timeline';
+
+  bool get hasDetails => fields.isNotEmpty || error != null || stack != null;
+
+  String get levelLabel => switch (level) {
+    LogLevel.debug => 'DEBUG',
+    LogLevel.info => 'INFO',
+    LogLevel.warning => 'WARN',
+    LogLevel.error => 'ERROR',
+  };
+
+  String get scopeLabel => sourceId == null ? tag : '$tag:$sourceId';
+
+  String get header =>
+      '${_formatTime(time.toLocal())} [$levelLabel] [$scopeLabel] $message';
+
+  String get detailsText {
+    final buffer = StringBuffer();
+    for (final entry in fields.entries) {
+      if (buffer.isNotEmpty) buffer.writeln();
+      buffer.write('  ${entry.key}: ${_formatFieldValue(entry.value)}');
+    }
+    if (error != null) {
+      if (buffer.isNotEmpty) buffer.writeln();
+      buffer.write('  error: ${_indentMultiline(error!)}');
+    }
+    if (stack != null && stack!.trimRight().isNotEmpty) {
+      if (buffer.isNotEmpty) buffer.writeln();
+      buffer.write('  stack:');
+      for (final line in stack!.trimRight().split('\n')) {
+        buffer.write('\n    $line');
+      }
+    }
+    return buffer.toString();
+  }
+
+  String get text => hasDetails ? '$header\n$detailsText' : header;
+
+  static String _formatTime(DateTime t) {
+    final y = t.year.toString().padLeft(4, '0');
+    final m = t.month.toString().padLeft(2, '0');
+    final d = t.day.toString().padLeft(2, '0');
+    final hh = t.hour.toString().padLeft(2, '0');
+    final mm = t.minute.toString().padLeft(2, '0');
+    final ss = t.second.toString().padLeft(2, '0');
+    final ms = t.millisecond.toString().padLeft(3, '0');
+    return '$y-$m-$d $hh:$mm:$ss.$ms';
+  }
+
+  static String _formatFieldValue(Object? value) {
+    if (value is String) return _indentMultiline(value);
+    if (value is Map || value is List) {
+      if (value is Map && value.length > 1) {
+        final formatted = const JsonEncoder.withIndent('  ').convert(value);
+        return _indentMultiline(formatted);
+      }
+      return jsonEncode(value);
+    }
+    return '$value';
+  }
+
+  static String _indentMultiline(String text) {
+    if (!text.contains('\n')) return text;
+    final lines = text.split('\n');
+    return [
+      lines.first,
+      for (final line in lines.skip(1)) '    $line',
+    ].join('\n');
+  }
 }
 
 class DiagnosticsHistory {
   const DiagnosticsHistory(this.entries, {required this.storageAvailable});
+
   final List<LogEntry> entries;
   final bool storageAvailable;
 }
@@ -82,31 +107,33 @@ class DiagnosticsHistory {
 class LogFilter {
   LogFilter({
     Set<LogLevel> levels = defaultLevels,
-    Set<String> scopes = const {},
+    Set<String> tags = const {},
     Set<String> sources = const {},
     this.query = '',
   }) : levels = Set.unmodifiable(levels),
-       scopes = Set.unmodifiable(scopes),
+       tags = Set.unmodifiable(tags),
        sources = Set.unmodifiable(sources);
 
   final Set<LogLevel> levels;
-  final Set<String> scopes;
+  final Set<String> tags;
   final Set<String> sources;
   final String query;
+
   static const defaultLevels = {
+    LogLevel.debug,
     LogLevel.info,
     LogLevel.warning,
     LogLevel.error,
   };
 
-  bool matches(LogEntry entry) =>
-      (levels.isEmpty || levels.contains(entry.level)) &&
-      (scopes.isEmpty ||
-          scopes.contains(entry.scope) ||
-          entry.allEvidence.any((e) => scopes.contains(e.scope))) &&
-      (sources.isEmpty ||
-          sources.contains(entry.sourceId ?? '') ||
-          entry.allEvidence.any((e) => sources.contains(e.sourceId ?? ''))) &&
-      (query.trim().isEmpty ||
-          entry.text.toLowerCase().contains(query.trim().toLowerCase()));
+  bool matches(LogEntry entry) {
+    if (levels.isNotEmpty && !levels.contains(entry.level)) return false;
+    if (tags.isNotEmpty && !tags.contains(entry.tag)) return false;
+    if (sources.isNotEmpty && !sources.contains(entry.sourceId ?? '')) {
+      return false;
+    }
+    final q = query.trim().toLowerCase();
+    if (q.isNotEmpty && !entry.text.toLowerCase().contains(q)) return false;
+    return true;
+  }
 }

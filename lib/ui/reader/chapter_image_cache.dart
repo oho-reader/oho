@@ -112,8 +112,7 @@ class ChapterImageCache extends ChangeNotifier {
 
   Future<void> _load(int index) async {
     final slot = _pages[index];
-    Future<void> read() async {
-      slot._operation = log?.currentOperation;
+    try {
       final bytes = await chapter.readPage(index);
       if (_disposed) return;
       final image = await _decode(bytes);
@@ -122,33 +121,17 @@ class ChapterImageCache extends ChangeNotifier {
         return;
       }
       slot._image = image;
-    }
-
-    try {
-      final logger = log;
-      if (logger == null) {
-        await read();
-      } else {
-        await logger.run(
-          'reading',
-          'page_load',
-          read,
-          policy: LogPolicy.diagnostic,
-          sourceId: diagnostic['sourceId'] as String?,
-          fields: {
-            ...diagnostic,
-            'chapterTitle': chapter.title,
-            'page': index + 1,
-            'retryOf': slot._operation,
-          },
-          resultFields: (_) => {
-            'state': _disposed ? 'superseded' : 'completed',
-          },
-        );
-      }
-    } catch (error) {
+    } catch (error, stack) {
       if (!_disposed) {
         slot._error = error;
+        log?.error(
+          'reading',
+          'Load page ${index + 1} failed',
+          sourceId: diagnostic['sourceId'] as String?,
+          fields: {'chapter': chapter.title},
+          error: error,
+          stack: stack,
+        );
       }
     } finally {
       _active--;
@@ -189,7 +172,6 @@ class ChapterImageCache extends ChangeNotifier {
 
 /// Page-local notifications avoid rebuilding the chapter when a neighbor loads.
 class PageSlot extends ChangeNotifier {
-  String? _operation;
   ui.Image? _image;
   Object? _error;
   Completer<void>? _task;

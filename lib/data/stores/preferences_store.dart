@@ -325,19 +325,11 @@ class PreferencesStore implements PreferenceReader, PreferenceWriter {
     try {
       final values = await _backend.getAll(keys);
       _known.addAll(values);
-      _log?.record(
-        LogLevel.info,
-        'preferences',
-        'configuration',
-        policy: LogPolicy.diagnostic,
-        fields: {'values': values},
-      );
       return values;
     } catch (error, stack) {
-      _log?.record(
-        LogLevel.warning,
+      _log?.warning(
         'preferences',
-        'load_failed',
+        'Load preferences failed',
         fields: {'keys': keys.toList()},
         error: error,
         stack: stack,
@@ -352,19 +344,11 @@ class PreferencesStore implements PreferenceReader, PreferenceWriter {
       final raw = values[key];
       final value = raw is List<String> ? List<String>.of(raw) : raw;
       _known[key] = value;
-      _log?.record(
-        LogLevel.info,
-        'preferences',
-        'configuration',
-        policy: LogPolicy.diagnostic,
-        fields: {'key': key, 'value': value},
-      );
       return value is T ? value : null;
     } catch (error, stack) {
-      _log?.record(
-        LogLevel.warning,
+      _log?.warning(
         'preferences',
-        'load_failed',
+        'Load preference failed',
         fields: {'key': key},
         error: error,
         stack: stack,
@@ -375,24 +359,8 @@ class PreferencesStore implements PreferenceReader, PreferenceWriter {
 
   Future<void> _writeUnlocked(String key, Object? value) async {
     final normalized = value is List<String> ? List<String>.of(value) : value;
-    Future<void> save() async {
-      await _backend.set(key, normalized);
-      _known[key] = normalized;
-    }
-
-    final logger = _log;
-    if (logger == null) return save();
-    await logger.run(
-      'preferences',
-      'save',
-      save,
-      policy: LogPolicy.diagnostic,
-      fields: {
-        'key': key,
-        'before': _known.containsKey(key) ? _known[key] : {'unknown': true},
-        'after': normalized,
-      },
-    );
+    await _backend.set(key, normalized);
+    _known[key] = normalized;
   }
 
   // ---- Typed interface ----
@@ -488,10 +456,9 @@ class PreferencesStore implements PreferenceReader, PreferenceWriter {
       try {
         await sub.onReload();
       } catch (error, stack) {
-        _log?.record(
-          LogLevel.warning,
+        _log?.warning(
           'preferences',
-          'reload_failed',
+          'Reload preferences failed',
           fields: {'keys': sub.keys.toList()},
           error: error,
           stack: stack,

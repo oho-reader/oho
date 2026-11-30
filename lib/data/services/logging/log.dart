@@ -6,76 +6,51 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
-import 'package:oho/domain/source.dart';
-import 'package:oho/domain/diagnostics.dart';
 import 'package:oho/data/services/logging/log_value.dart';
 import 'package:oho/data/services/logging/redaction.dart';
+import 'package:oho/domain/diagnostics.dart';
+import 'package:oho/domain/source.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 export 'package:oho/domain/diagnostics.dart' show LogLevel;
 
-/// Business outcomes are durable; routine work is retained only as bounded
-/// context. Attempts defer even failures until their owning operation fails.
-enum LogPolicy {
-  operation,
-  diagnostic,
+typedef _Record = ({String line, DateTime time, int bytes});
 
-  /// The owning operation must record its final outcome. Without an owner,
-  /// [run] falls back to diagnostic policy so standalone failures are not lost.
-  attempt,
-}
-
-typedef _Record = ({
-  String id,
-  String line,
-  LogLevel level,
-  DateTime time,
-  int bytes,
-  String? operation,
-  List<String> links,
-  bool contextual,
-});
-
-/// Causal local diagnostic evidence with bounded storage and memory fallback.
+/// Flat, bounded local diagnostic logger with session-scoped verbose mode.
 class AppLog extends ChangeNotifier {
-  AppLog({this.debugBuild = kDebugMode, this.console = kDebugMode});
+  AppLog({
+    this.debugBuild = kDebugMode,
+    this.console = kDebugMode,
+    this._verbose = false,
+  });
 
-  static const maxFileBytes = 20 * 1024 * 1024;
-  static const maxFiles = 10;
+  static const maxFileBytes = 2 * 1024 * 1024;
+  static const maxFiles = 5;
   static const retention = Duration(days: 7);
+  static const maxRecordBytes = 64 * 1024;
   static const _maxQueue = 256;
-  static const _maxRecordBytes = 16 * 1024 * 1024;
-  static const _maxMemoryBytes = 16 * 1024 * 1024;
-  static final _operationKey = Object();
-  static final _sessionKey = Object();
-  static final _policyKey = Object();
-  static Map<String, String>? get currentIdentity {
-    final operation = Zone.current[_operationKey] as String?;
-    final session = Zone.current[_sessionKey] as String?;
-    return operation == null || session == null
-        ? null
-        : {'operation': operation, 'session': session};
-  }
+  static const _maxRecent = 256;
+  static const _maxMemoryBytes = 4 * 1024 * 1024;
 
-  static final _contextKey = Object();
-  static final _fileName = RegExp(r'^oho-(\d+)-[a-f0-9]+-\d+\.jsonl$');
-  static final _identifier = RegExp(r'^[a-z][a-zA-Z0-9_.]{0,79}$');
+  static final _fileName = RegExp(r'^oho-v4-(\d+)-[a-f0-9]+-\d+\.jsonl$');
+  static final _legacyFileName = RegExp(r'^oho-\d+-[a-f0-9]+-\d+\.jsonl$');
 
   final bool debugBuild;
   final bool console;
-  final _redaction = LogRedaction();
+  bool _verbose;
 
-  /// Mark a declared credential and remove its value from diagnostic evidence.
-  String secret(Object? value) => _redaction.secret(value);
+  bool get verbose => _verbose;
+  set verbose(bool value) {
+    if (_verbose == value) return;
+    _verbose = value;
+    _changed();
+  }
+
   late final String sessionId = _randomHex();
-  final _failures = Expando<String>('diagnostic operation');
+  final _loggedErrors = Expando<bool>('logged error');
   final _pending = Queue<_Record>();
   final _recent = Queue<_Record>();
-  final _promoted = <String>{};
-  int _contextEvictedThrough = 0;
-  LogPolicy get _policy =>
-      Zone.current[_policyKey] as LogPolicy? ?? LogPolicy.operation;
   List<_Record>? _writing;
   int _writingBytes = 0;
   Future<void> _io = Future.value();
@@ -89,163 +64,239 @@ class AppLog extends ChangeNotifier {
   int _pendingBytes = 0;
   int _recentBytes = 0;
   int _sequence = 0;
-  int _operations = 0;
   int _records = 0;
   int _revision = 0;
   int _clearEpoch = 0;
-  int _dropped = 0;
   bool _scheduled = false;
   bool _storageAvailable = false;
   bool _closed = false;
 
   int get revision => _revision;
   bool get storageAvailable => _storageAvailable;
-  String newOperation() => 'op-${++_operations}';
-  String? get currentOperation => Zone.current[_operationKey] as String?;
-  Map<String, Object?> get context =>
-      Zone.current[_contextKey] as Map<String, Object?>? ?? const {};
 
-  /// Original identifiers, not session-local pseudonyms.
-  String reference(String value) => value;
+  static bool isCancelled(Object error) =>
+      error is SourceException &&
+      const {'cancelled', 'runtimeClosed'}.contains(error.code);
 
-  String? operationFor(Object error) {
-    if (error is String || error is num || error is bool) return null;
-    return _failures[error] ??
-        (error is SourceException ? error.diagnosticOperation : null);
+  static bool _isPrimitive(Object error) =>
+      error is String || error is num || error is bool;
+
+  bool isLogged(Object error) =>
+      !_isPrimitive(error) && _loggedErrors[error] == true;
+
+  void markLogged(Object error) {
+    if (!_isPrimitive(error)) _loggedErrors[error] = true;
   }
 
-  T inOperation<T>(String id, T Function() action, {LogPolicy? policy}) =>
-      runZoned(
-        action,
-        zoneValues: {
-          _operationKey: id,
-          _sessionKey: sessionId,
-          _policyKey: _policy == LogPolicy.attempt
-              ? _policy
-              : policy ?? _policy,
-        },
-      );
-  T withContext<T>(Map<String, Object?> fields, T Function() action) =>
-      runZoned(
-        action,
-        zoneValues: {
-          _contextKey: {...context, ...fields},
-        },
-      );
-
-  /// Record a business action and all nested work under explicit causal IDs.
-  Future<T> run<T>(
-    String scope,
-    String action,
-    Future<T> Function() work, {
-    Map<String, Object?> fields = const {},
+  void debug(
+    String tag,
+    String message, {
     String? sourceId,
-    String? sourceName,
-    Map<String, Object?> Function(T value)? resultFields,
-    bool Function(Object error)? isCancellation,
-    LogPolicy policy = LogPolicy.operation,
+    Map<String, Object?>? fields,
   }) {
-    final operation = newOperation();
-    final parent = currentOperation;
-    final watch = Stopwatch()..start();
-    final effectivePolicy = _policy == LogPolicy.attempt
-        ? LogPolicy.attempt
-        : policy == LogPolicy.operation
-        ? _policy
-        : policy == LogPolicy.attempt && parent == null
-        ? LogPolicy.diagnostic
-        : policy;
-    return runZoned(
-      () => withContext(
-        fields,
-        () => inOperation(operation, () async {
-          record(
-            LogLevel.info,
-            scope,
-            '${action}_started',
-            parent: parent,
-            sourceId: sourceId,
-            sourceName: sourceName,
-          );
-          try {
-            final value = await work();
-            Map<String, Object?> result = const {};
-            try {
-              result = resultFields?.call(value) ?? const {};
-            } catch (error, stack) {
-              record(
-                LogLevel.warning,
-                'logging',
-                'result_description_failed',
-                error: error,
-                stack: stack,
-              );
-            }
-            final state = result['state'];
-            final outcome = state == 'cancelled' || state == 'superseded'
-                ? state
-                : 'completed';
-            record(
-              outcome != 'completed'
-                  ? LogLevel.trace
-                  : state == 'partial'
-                  ? LogLevel.warning
-                  : LogLevel.info,
-              scope,
-              '${action}_$outcome',
-              parent: parent,
-              sourceId: sourceId,
-              sourceName: sourceName,
-              fields: {'durationMs': watch.elapsedMilliseconds, ...result},
-            );
-            return value;
-          } catch (error, stack) {
-            final cancelled = isCancellation?.call(error) ?? _cancelled(error);
-            record(
-              cancelled ? LogLevel.trace : LogLevel.error,
-              scope,
-              '${action}_${cancelled ? 'cancelled' : 'failed'}',
-              parent: parent,
-              sourceId: sourceId,
-              sourceName: sourceName,
-              fields: {'durationMs': watch.elapsedMilliseconds},
-              error: error,
-              stack: stack,
-            );
-            rethrow;
-          }
-        }),
-      ),
-      zoneValues: {_policyKey: effectivePolicy},
+    if (!_verbose || _closed) return;
+    _write(LogLevel.debug, tag, message, sourceId: sourceId, fields: fields);
+  }
+
+  void info(
+    String tag,
+    String message, {
+    String? sourceId,
+    Map<String, Object?>? fields,
+  }) {
+    if (_closed) return;
+    _write(LogLevel.info, tag, message, sourceId: sourceId, fields: fields);
+  }
+
+  void warning(
+    String tag,
+    String message, {
+    String? sourceId,
+    Map<String, Object?>? fields,
+    Object? error,
+    StackTrace? stack,
+  }) {
+    if (_closed) return;
+    _write(
+      LogLevel.warning,
+      tag,
+      message,
+      sourceId: sourceId,
+      fields: fields,
+      error: error,
+      stack: stack,
     );
   }
 
-  static bool _cancelled(Object error) =>
-      error is SourceException &&
-      {'cancelled', 'runtimeClosed'}.contains(error.code);
-
-  void failure(
-    String scope,
-    String title,
-    Object error,
-    StackTrace stack, {
+  void error(
+    String tag,
+    String message, {
     String? sourceId,
-    String? sourceName,
-    Map<String, Object?> fields = const {},
+    Map<String, Object?>? fields,
+    Object? error,
+    StackTrace? stack,
+    bool deduplicate = true,
   }) {
-    record(
-      _cancelled(error) ? LogLevel.trace : LogLevel.error,
-      scope,
-      _cancelled(error) ? 'operation_cancelled' : 'operation_failed',
-      policy: _cancelled(error) ? LogPolicy.diagnostic : null,
-      title: _cancelled(error)
-          ? title.replaceFirst(RegExp(r'failed$'), 'cancelled')
-          : title,
+    if (_closed) return;
+    if (deduplicate && error != null && isLogged(error)) return;
+    if (error != null && !isCancelled(error)) {
+      markLogged(error);
+    }
+    _write(
+      LogLevel.error,
+      tag,
+      message,
+      sourceId: sourceId,
+      fields: fields,
       error: error,
       stack: stack,
-      sourceId: sourceId,
-      sourceName: sourceName,
-      fields: fields,
+    );
+  }
+
+  void _write(
+    LogLevel level,
+    String tag,
+    String message, {
+    String? sourceId,
+    Map<String, Object?>? fields,
+    Object? error,
+    StackTrace? stack,
+  }) {
+    if (_closed) return;
+    var effectiveLevel = level;
+    var effectiveStack = stack;
+    if (error != null && isCancelled(error)) {
+      if (!_verbose) return;
+      effectiveLevel = LogLevel.debug;
+      effectiveStack = null;
+    }
+    if (effectiveLevel == LogLevel.debug && !_verbose) return;
+
+    try {
+      final now = DateTime.now();
+      final id = '$sessionId-${++_records}';
+      final cleanMessage = LogValue.truncate(
+        LogRedaction.redactText(message),
+        LogValue.maxTextChars,
+      );
+      final cleanFields = _cleanFields(fields);
+      final cleanError = error == null ? null : _formatError(error);
+      final cleanStack = _formatStack(error, effectiveStack);
+
+      var recordMap = <String, Object?>{
+        'id': id,
+        'time': now.toUtc().toIso8601String(),
+        'level': effectiveLevel.name,
+        'tag': tag,
+        'message': cleanMessage,
+        'source': ?(sourceId != null && sourceId.isNotEmpty ? sourceId : null),
+        'fields': ?(cleanFields != null && cleanFields.isNotEmpty
+            ? cleanFields
+            : null),
+        'error': ?cleanError,
+        'stack': ?cleanStack,
+      };
+
+      var line = '${jsonEncode(recordMap)}\n';
+      var bytes = utf8.encode(line).length;
+      if (bytes > maxRecordBytes) {
+        recordMap = <String, Object?>{
+          'id': id,
+          'time': now.toUtc().toIso8601String(),
+          'level': effectiveLevel.name,
+          'tag': tag,
+          'message': LogValue.truncate(cleanMessage, 1024),
+          if (sourceId != null && sourceId.isNotEmpty) 'source': sourceId,
+          if (cleanFields != null && cleanFields.isNotEmpty)
+            'fields': {'_omitted': 'Record exceeded 64 KiB'},
+          if (cleanError != null) 'error': LogValue.truncate(cleanError, 2048),
+          if (cleanStack != null) 'stack': LogValue.truncate(cleanStack, 4096),
+        };
+        line = '${jsonEncode(recordMap)}\n';
+        bytes = utf8.encode(line).length;
+      }
+
+      final item = (line: line, time: now, bytes: bytes);
+      _recent.add(item);
+      _recentBytes += bytes;
+      while (_recent.length > _maxRecent || _recentBytes > _maxMemoryBytes) {
+        final removed = _recent.removeFirst();
+        _recentBytes -= removed.bytes;
+      }
+      _revision++;
+      _changed();
+
+      if (console) {
+        final entry = LogEntry(
+          id: id,
+          time: now,
+          level: effectiveLevel,
+          tag: tag,
+          message: cleanMessage,
+          sourceId: sourceId,
+          fields: (recordMap['fields'] as Map<String, Object?>?) ?? const {},
+          error: recordMap['error'] as String?,
+          stack: recordMap['stack'] as String?,
+        );
+        developer.log(
+          LogValue.truncate(entry.text, 4096),
+          name: 'oho.$tag',
+          level: switch (effectiveLevel) {
+            LogLevel.debug => 500,
+            LogLevel.info => 800,
+            LogLevel.warning => 900,
+            LogLevel.error => 1000,
+          },
+        );
+      }
+      _enqueue(item);
+    } catch (_) {
+      // Logging must never throw or mask caller exceptions.
+    }
+  }
+
+  static Map<String, Object?>? _cleanFields(Map<String, Object?>? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    final redacted = LogRedaction.redactValue(raw);
+    final sanitized = LogValue.sanitize(redacted);
+    if (sanitized is! Map) return null;
+    final result = <String, Object?>{};
+    for (final entry in sanitized.entries) {
+      final value = entry.value;
+      if (value == null) continue;
+      if (value is Map && value.isEmpty) continue;
+      if (value is List && value.isEmpty) continue;
+      result['${entry.key}'] = value;
+    }
+    return result.isEmpty ? null : result;
+  }
+
+  static String _formatError(Object error) {
+    final text = switch (error) {
+      SourceException() => 'SourceException(${error.code}): ${error.message}',
+      FormatException() => 'FormatException: ${error.message}',
+      FileSystemException() =>
+        'FileSystemException: ${error.message}'
+            '${error.osError != null ? ' (osError: ${error.osError!.errorCode})' : ''}',
+      _ => error.toString(),
+    };
+    return LogValue.truncate(
+      LogRedaction.redactText(text),
+      LogValue.maxTextChars,
+    );
+  }
+
+  static String? _formatStack(Object? error, StackTrace? stack) {
+    final jsStack = error is SourceException ? error.stack?.trimRight() : null;
+    final dartStack = stack?.toString().trimRight();
+    final parts = [
+      if (jsStack != null && jsStack.isNotEmpty) jsStack,
+      if (dartStack != null && dartStack.isNotEmpty) dartStack,
+    ];
+    if (parts.isEmpty) return null;
+    return LogValue.truncate(
+      LogRedaction.redactText(parts.join('\n')),
+      LogValue.maxStackChars,
     );
   }
 
@@ -257,256 +308,24 @@ class AppLog extends ChangeNotifier {
     });
   }
 
-  void record(
-    LogLevel level,
-    String scope,
-    String event, {
-    String? operation,
-    String? parent,
-    String? reference,
-    String? sourceId,
-    String? sourceName,
-    String? message,
-    String? title,
-    Map<String, Object?> fields = const {},
-    Object? error,
-    StackTrace? stack,
-    LogPolicy? policy,
-  }) {
-    if (_closed || level == LogLevel.debug && !debugBuild) return;
-    try {
-      if (!_identifier.hasMatch(scope) || !_identifier.hasMatch(event)) return;
-      final trackable =
-          error != null && error is! String && error is! num && error is! bool;
-      final previous = trackable ? _failures[error] : null;
-      final cause =
-          previous ??
-          (error is SourceException ? error.diagnosticOperation : null);
-      final effective =
-          operation ??
-          currentOperation ??
-          previous ??
-          cause ??
-          (error == null ? null : newOperation());
-      if (trackable && effective != null) _failures[error] = effective;
-      final effectivePolicy = _policy == LogPolicy.attempt
-          ? LogPolicy.attempt
-          : policy ?? _policy;
-      final problem = level.index >= LogLevel.warning.index;
-      final contextual =
-          effectivePolicy == LogPolicy.attempt ||
-          effectivePolicy == LogPolicy.diagnostic && !problem;
-      final recordedLevel = contextual ? LogLevel.trace : level;
-      final raw = <String, Object?>{
-        'schema': 3,
-        'time': DateTime.now().toUtc().toIso8601String(),
-        'level': recordedLevel.name,
-        'scope': scope,
-        'event': event,
-        'id': '$sessionId-${++_records}',
-        'operation': ?effective,
-        'parent': ?parent,
-        if (cause != null && cause != effective) 'causeOperation': cause,
-        'reference': ?reference,
-        'sourceId': ?sourceId,
-        'sourceName': ?sourceName,
-        'message': ?message,
-        'title': ?title,
-        'fields': {
-          ...context,
-          ...fields,
-          if (contextual && problem) 'attemptLevel': level.name,
-          if (problem &&
-              !contextual &&
-              <String>[?effective, ?parent, ?cause].any((id) {
-                final sequence = _operationSequence(id);
-                return sequence > 0 && sequence <= _contextEvictedThrough;
-              }))
-            'contextMayBeIncomplete': true,
-        },
-        if (error != null)
-          'error': error is FormatException
-              ? 'FormatException: ${error.message}'
-              : error.toString(),
-        if (error != null) 'errorType': error.runtimeType.toString(),
-        if (error is SourceException) 'errorCode': error.code,
-        if (error is SourceException && error.stack != null)
-          'sourceStack': error.stack,
-        if (error is FileSystemException && error.osError != null)
-          'osErrorCode': error.osError!.errorCode,
-        if (error is FormatException) ...{
-          // Parsing input may be a decrypted backup or an authentication body.
-          'errorSource': error.source == null
-              ? null
-              : '[Parsing input omitted]',
-          'errorOffset': error.offset,
-        },
-        if (stack != null) 'stack': stack.toString(),
-      };
-      final filtered = _redaction.capture(raw);
-      final data = _redaction.exhausted
-          ? <String, Object?>{
-              for (final key in [
-                'schema',
-                'time',
-                'level',
-                'scope',
-                'event',
-                'id',
-                'operation',
-                'parent',
-                'causeOperation',
-                'errorType',
-              ])
-                if (raw.containsKey(key)) key: raw[key],
-              'fields': {
-                'omitted': 'Credential filter capacity exceeded; payloads disabled for this session',
-              },
-              'truncated': true,
-            }
-          : Map<String, Object?>.from(LogValue.capture(filtered)! as Map);
-      // This generated correlation ID is not an authentication session cookie.
-      data['session'] = sessionId;
-      if (LogValue.incomplete(data['fields']) ||
-          LogValue.incomplete(data['message'])) {
-        data['truncated'] = true;
-      }
-      var line = '${jsonEncode(data)}\n';
-      if (utf8.encode(line).length > _maxRecordBytes) {
-        // A pathological collection or stack must not discard the whole failure.
-        final originalBytes = utf8.encode(line).length;
-        data['fields'] = {
-          'omitted': 'Record exceeds 16 MiB',
-          'originalBytes': originalBytes,
-        };
-        for (final key in [
-          'message',
-          'error',
-          'stack',
-          'sourceStack',
-          'errorSource',
-          'title',
-        ]) {
-          final value = data[key];
-          if (value is String) {
-            data[key] = LogValue.text(value, maxBytes: 256 * 1024);
-          } else if (value != null) {
-            data[key] = LogValue.text(jsonEncode(value), maxBytes: 256 * 1024);
-          }
-        }
-        data['truncated'] = true;
-        line = '${jsonEncode(data)}\n';
-      }
-      final item = (
-        id: raw['id'] as String,
-        line: line,
-        level: recordedLevel,
-        time: DateTime.now(),
-        bytes: utf8.encode(line).length,
-        operation: effective,
-        links: <String>[
-          ?parent,
-          ?cause,
-          if (fields['relatedSession'] == sessionId &&
-              fields['relatedOperation'] is String)
-            fields['relatedOperation'] as String,
-        ],
-        contextual: contextual,
-      );
-      if (problem && !contextual) _retainContext(item);
-      _recent.add(item);
-      _recentBytes += item.bytes;
-      while (_recent.length > 128 || _recentBytes > _maxMemoryBytes) {
-        final removed = _recent.removeFirst();
-        _recentBytes -= removed.bytes;
-        _promoted.remove(removed.id);
-        if (removed.contextual) {
-          // New, unrelated operations cannot have lost earlier evidence. Older
-          // operations may have, without keeping unbounded per-operation state.
-          _contextEvictedThrough = max(
-            _contextEvictedThrough,
-            _operationSequence(removed.operation),
-          );
-        }
-      }
-      _revision++;
-      _changed();
-      if (console && recordedLevel != LogLevel.trace) {
-        // Avoid flooding the IDE with routine work or megabyte bodies.
-        developer.log(
-          line.length <= 8192
-              ? line.trimRight()
-              : '${line.substring(0, 8192)}\n[Console preview truncated; full event retained in local diagnostics]',
-          name: 'oho.$scope',
-          level: switch (recordedLevel) {
-            LogLevel.trace => 300,
-            LogLevel.debug => 500,
-            LogLevel.info => 800,
-            LogLevel.warning => 900,
-            LogLevel.error => 1000,
-          },
-        );
-      }
-      if (!contextual) _enqueue(item);
-    } catch (_) {
-      // Logging must not replace the original exception.
-      _dropped++;
-    }
-  }
-
-  static int _operationSequence(String? operation) =>
-      operation != null && operation.startsWith('op-')
-      ? int.tryParse(operation.substring(3)) ?? 0
-      : 0;
-
-  void _retainContext(_Record failure) {
-    final operations = <String>{?failure.operation, ...failure.links};
-    if (operations.isEmpty) return;
-    // Follow explicit causal links only, including successful shared work.
-    var changed = true;
-    while (changed) {
-      changed = false;
-      for (final record in _recent) {
-        if (operations.contains(record.operation) ||
-            record.links.any(operations.contains)) {
-          for (final operation in <String>[
-            ?record.operation,
-            ...record.links,
-          ]) {
-            if (operations.add(operation)) changed = true;
-          }
-        }
-      }
-    }
-    for (final record in _recent) {
-      if (record.contextual &&
-          operations.contains(record.operation) &&
-          !_promoted.contains(record.id) &&
-          _enqueue(record)) {
-        _promoted.add(record.id);
-      }
-    }
-  }
-
-  bool _enqueue(_Record item) {
+  void _enqueue(_Record item) {
     while (_pending.length >= _maxQueue ||
         _pendingBytes + _writingBytes + item.bytes > _maxMemoryBytes) {
-      if (item.level.index < LogLevel.warning.index || _pending.isEmpty) {
-        _dropped++;
-        return false;
-      }
+      if (_pending.isEmpty) return;
       final low = _pending
-          .where((r) => r.level.index < LogLevel.warning.index)
+          .where(
+            (r) =>
+                !r.line.contains('"level":"error"') &&
+                !r.line.contains('"level":"warning"'),
+          )
           .firstOrNull;
       final removed = low ?? _pending.first;
       _pending.remove(removed);
       _pendingBytes -= removed.bytes;
-      _dropped++;
     }
     _pending.add(item);
     _pendingBytes += item.bytes;
     _scheduleDrain();
-    return true;
   }
 
   Future<T> _exclusive<T>(Future<T> Function() action) {
@@ -525,12 +344,14 @@ class AppLog extends ChangeNotifier {
                 p.join((await getApplicationSupportDirectory()).path, 'logs'),
               );
           await _directory!.create(recursive: true);
-          await _removeLegacyLogs();
+          await _migrateFromLegacy();
           _storageAvailable = true;
           await _prune();
           await _drain();
-        } catch (error, stack) {
-          _storageFailure(error, stack);
+        } catch (_) {
+          _storageAvailable = false;
+          _active = null;
+          _changed();
         }
         if (!_closed) {
           _maintenance = Timer.periodic(const Duration(minutes: 1), (_) {
@@ -542,17 +363,21 @@ class AppLog extends ChangeNotifier {
         }
       });
 
-  void _storageFailure(Object error, StackTrace stack) {
-    _storageAvailable = false;
-    _active = null;
-    record(
-      LogLevel.error,
-      'logging',
-      'storage_failed',
-      error: error,
-      stack: stack,
-    );
-    _changed();
+  Future<void> _migrateFromLegacy() async {
+    final marker = File(p.join(_directory!.path, '.log-v4'));
+    if (await marker.exists()) return;
+    await for (final entity in _directory!.list(followLinks: false)) {
+      if (entity is! File) continue;
+      final name = p.basename(entity.path);
+      if (_legacyFileName.hasMatch(name) ||
+          name.startsWith('.selected-evidence')) {
+        try {
+          await entity.delete();
+        } catch (_) {}
+      }
+    }
+    await _cleanTemporaryExports(all: true);
+    await marker.writeAsString('4', flush: true);
   }
 
   void _scheduleDrain() {
@@ -582,39 +407,9 @@ class AppLog extends ChangeNotifier {
     return result;
   }
 
-  Future<void> _removeLegacyLogs() async {
-    final marker = File(p.join(_directory!.path, '.selected-evidence-v3'));
-    if (!await marker.exists()) {
-      final files = await _files();
-      for (final file in files) {
-        await file.delete();
-      }
-      await marker.writeAsString('3', flush: true);
-      if (files.isNotEmpty) {
-        record(
-          LogLevel.warning,
-          'logging',
-          'legacy_credentials_removed',
-          title: 'Old diagnostic logs removed because they may contain credentials',
-          fields: {'files': files.length},
-        );
-      }
-    }
-    // Retry temporary-export cleanup independently if platform storage fails.
-    final exportsMarker = File(
-      p.join(_directory!.path, '.selected-evidence-exports-v3'),
-    );
-    if (!await exportsMarker.exists() &&
-        await _cleanTemporaryExports(all: true)) {
-      await exportsMarker.writeAsString('3', flush: true);
-    }
-  }
-
   Future<void> _prune() async {
     final files = await _files();
     final cutoff = DateTime.now().subtract(retention).millisecondsSinceEpoch;
-    var expired = 0;
-    var trimmed = 0;
     for (final file in files.toList()) {
       final created =
           int.tryParse(_fileName.firstMatch(p.basename(file.path))![1]!) ?? 0;
@@ -622,24 +417,11 @@ class AppLog extends ChangeNotifier {
       await file.delete();
       files.remove(file);
       if (_active?.path == file.path) _active = null;
-      expired++;
     }
     while (files.length > maxFiles) {
-      final file = files.firstWhere((file) => file.path != _active?.path);
+      final file = files.firstWhere((f) => f.path != _active?.path);
       await file.delete();
       files.remove(file);
-      trimmed++;
-    }
-    if (expired + trimmed > 0) {
-      record(
-        LogLevel.warning,
-        'logging',
-        'history_trimmed',
-        title: trimmed > 0
-            ? 'Older diagnostic history removed at the storage limit'
-            : 'Expired diagnostic history removed after 7 days',
-        fields: {'expiredFiles': expired, 'capacityFiles': trimmed},
-      );
     }
   }
 
@@ -651,23 +433,8 @@ class AppLog extends ChangeNotifier {
     _pendingBytes = _pending.fold(0, (sum, r) => sum + r.bytes);
     if (!_storageAvailable) return;
     try {
-      // Reserve room for the loss report without hiding losses from memory-only snapshots.
-      final dropped = _dropped;
-      if (dropped > 0 &&
-          _pending.length < _maxQueue &&
-          _pendingBytes < _maxMemoryBytes ~/ 2) {
-        _dropped = 0;
-        record(
-          LogLevel.warning,
-          'logging',
-          'records_dropped',
-          fields: {'dropped': dropped},
-        );
-      }
       var budget = _pending.length;
       while (_pending.isNotEmpty && budget-- > 0) {
-        // Detach before awaiting disk I/O: concurrent producers may evict queued
-        // records, but must never evict the record currently being written.
         final item = _pending.removeFirst();
         _pendingBytes -= item.bytes;
         final batch = <_Record>[item];
@@ -677,14 +444,13 @@ class AppLog extends ChangeNotifier {
           _active = File(
             p.join(
               _directory!.path,
-              'oho-${DateTime.now().millisecondsSinceEpoch}-$sessionId-${++_sequence}.jsonl',
+              'oho-v4-${DateTime.now().millisecondsSinceEpoch}-$sessionId-${++_sequence}.jsonl',
             ),
           );
           _activeBytes = 0;
           await _active!.writeAsString('');
           await _prune();
         }
-        // Batch small records without crossing the file or drain budget.
         while (_pending.isNotEmpty &&
             budget > 0 &&
             _writingBytes + _pending.first.bytes <= 60 * 1024 &&
@@ -705,7 +471,7 @@ class AppLog extends ChangeNotifier {
         _writing = null;
         _writingBytes = 0;
       }
-    } catch (error, stack) {
+    } catch (_) {
       final interrupted = _writing;
       _writing = null;
       if (interrupted != null) {
@@ -715,7 +481,9 @@ class AppLog extends ChangeNotifier {
         }
       }
       _writingBytes = 0;
-      _storageFailure(error, stack);
+      _storageAvailable = false;
+      _active = null;
+      _changed();
     }
   }
 
@@ -725,8 +493,9 @@ class AppLog extends ChangeNotifier {
       try {
         await _prune();
         await _drain();
-      } catch (error, stack) {
-        _storageFailure(error, stack);
+      } catch (_) {
+        _storageAvailable = false;
+        _active = null;
       }
     }
   });
@@ -736,19 +505,14 @@ class AppLog extends ChangeNotifier {
     _revision++;
     _pending.clear();
     _recent.clear();
-    _promoted.clear();
-    _contextEvictedThrough = 0;
-    _pendingBytes = _recentBytes = _dropped = 0;
+    _pendingBytes = _recentBytes = 0;
     _active = null;
     _activeBytes = 0;
     for (final file in await _files()) {
       await file.delete();
     }
     if (_directory != null) _storageAvailable = true;
-    final temporary = Directory(
-      p.join((await getTemporaryDirectory()).path, 'oho_diagnostics'),
-    );
-    if (await temporary.exists()) await _cleanExports(temporary, all: true);
+    await _cleanTemporaryExports(all: true);
     if (!_closed) notifyListeners();
   });
 
@@ -768,43 +532,15 @@ class AppLog extends ChangeNotifier {
                   ),
                 ),
               );
-            } catch (error, stack) {
+            } catch (_) {
               readable = false;
-              record(
-                LogLevel.warning,
-                'logging',
-                'history_read_failed',
-                fields: {'path': file.path},
-                error: error,
-                stack: stack,
-              );
             }
           }
-        } catch (error, stack) {
+        } catch (_) {
           readable = false;
-          record(
-            LogLevel.warning,
-            'logging',
-            'history_read_failed',
-            error: error,
-            stack: stack,
-          );
         }
         lines.addAll(_pending.map((r) => r.line.trimRight()));
         lines.addAll(_recent.map((r) => r.line.trimRight()));
-        if (_dropped > 0) {
-          lines.add(
-            jsonEncode({
-              'id': '$sessionId-loss-$_records',
-              'session': sessionId,
-              'time': DateTime.now().toUtc().toIso8601String(),
-              'level': 'warning',
-              'scope': 'logging',
-              'event': 'records_dropped',
-              'fields': {'dropped': _dropped},
-            }),
-          );
-        }
         return (
           epoch: _clearEpoch,
           lines: List<String>.unmodifiable(lines),
@@ -840,7 +576,6 @@ class AppLog extends ChangeNotifier {
       }
       return true;
     } catch (_) {
-      // Export cleanup is independent of application resources.
       return false;
     }
   }
@@ -870,10 +605,10 @@ class AppLog extends ChangeNotifier {
   }
 
   Future<void> close() => _closing ??= _close();
+
   Future<void> _close() async {
     if (_closed) return;
     _maintenance?.cancel();
-    record(LogLevel.info, 'app', 'logging_stopped');
     await flush();
     await _exclusive(_drain);
     _closed = true;

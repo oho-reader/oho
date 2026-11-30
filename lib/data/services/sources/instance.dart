@@ -50,8 +50,6 @@ class SourceInstance {
     final telemetry = SourceTelemetry(
       log,
       sourceId: id,
-      sourceName: manifest.name,
-      sourceVersion: manifest.version,
       isSecretSetting: (key) => storage.declarations[key]?['secret'] == true,
     );
     final host = SourceHost(
@@ -70,7 +68,7 @@ class SourceInstance {
         if (!ready) {
           throw const SourceException('notReady', 'Source is not active');
         }
-        return host.call(method, args, fallbackAttribution: true);
+        return host.call(method, args);
       });
       final description = runtime.description;
       validateSourceDescription(description);

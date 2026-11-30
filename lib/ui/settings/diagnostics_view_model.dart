@@ -29,6 +29,13 @@ class DiagnosticsViewModel extends ChangeNotifier {
   bool holdUpdates = false;
   bool hasNewRecords = false;
 
+  bool get verbose => repository.log.verbose;
+
+  void setVerbose(bool value) {
+    repository.log.verbose = value;
+    notifyListeners();
+  }
+
   void _onRecords() {
     if (_disposed) return;
     if (holdUpdates) {
@@ -62,29 +69,17 @@ class DiagnosticsViewModel extends ChangeNotifier {
   List<LogEntry> visible = const [];
   LogFilter filter = LogFilter();
 
-  List<LogLevel> get levels => LogLevel.values
-      .where((level) => repository.log.debugBuild || level != LogLevel.debug)
-      .toList();
+  List<LogLevel> get levels => LogLevel.values;
 
-  Map<String, String> get sources {
-    final names = <String, String>{'': '应用（无漫画源）'};
-    for (final entry in entries.expand((e) => [e, ...e.allEvidence])) {
-      final id = entry.sourceId;
-      if (id == null) continue;
-      names.putIfAbsent(id, () => id);
-      if (entry.sourceName != null) names[id] = '${entry.sourceName} ($id)';
-    }
-    for (final id in filter.sources) {
-      names.putIfAbsent(id, () => id);
-    }
-    return names;
-  }
+  Set<String> get tags => {
+    ...entries.map((entry) => entry.tag),
+    ...filter.tags,
+  };
 
-  Set<String> get scopes => {
-    ...entries.expand(
-      (entry) => [entry.scope, ...entry.allEvidence.map((e) => e.scope)],
-    ),
-    ...filter.scopes,
+  Set<String> get sourceIds => {
+    '',
+    ...entries.map((entry) => entry.sourceId).nonNulls,
+    ...filter.sources,
   };
 
   Future<void> refresh({bool automatic = false}) =>
@@ -119,11 +114,11 @@ class DiagnosticsViewModel extends ChangeNotifier {
     } catch (failure, stack) {
       if (!_disposed && generation == _generation) {
         if (error == null) {
-          repository.log.failure(
+          repository.log.error(
             'logging',
             'Read diagnostic history failed',
-            failure,
-            stack,
+            error: failure,
+            stack: stack,
           );
         }
         loading = false;
@@ -139,13 +134,13 @@ class DiagnosticsViewModel extends ChangeNotifier {
 
   void setFilter({
     Set<LogLevel>? levels,
-    Set<String>? scopes,
+    Set<String>? tags,
     Set<String>? sources,
     String? query,
   }) {
     filter = LogFilter(
       levels: levels ?? filter.levels,
-      scopes: scopes ?? filter.scopes,
+      tags: tags ?? filter.tags,
       sources: sources ?? filter.sources,
       query: query ?? filter.query,
     );

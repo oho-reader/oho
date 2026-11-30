@@ -72,11 +72,11 @@ class ComicNavigation {
         chapterDirectory: content!.directory(identity),
       );
     } catch (error, stack) {
-      log.failure(
+      log.error(
         'navigation',
         'Open comic failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: identity.source,
       );
       if (context.mounted) {
@@ -155,11 +155,11 @@ Future<void> openComicItem(
       ),
     );
   } catch (error, stack) {
-    log.failure(
+    log.error(
       'navigation',
       'Open comic tag failed',
-      error,
-      stack,
+      error: error,
+      stack: stack,
       sourceId: comic.sourceId,
     );
     if (context.mounted) {

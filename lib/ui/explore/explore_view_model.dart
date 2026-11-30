@@ -158,13 +158,12 @@ class ExploreViewModel extends Notifier<ExploreViewState> {
       if (ref.mounted && epoch == _epoch && _requests[key] == request) {
         ref
             .read(appLogProvider)
-            .failure(
+            .error(
               'explore',
               'Load explore filters failed',
-              error,
-              stack,
+              error: error,
+              stack: stack,
               sourceId: entry.sourceId,
-              sourceName: entry.manifest.name,
             );
         _tabs[key] = ComicPaginationState(error: '加载筛选失败：$error');
         _publish();
@@ -187,13 +186,12 @@ class ExploreViewModel extends Notifier<ExploreViewState> {
       ),
       onError: (error, stack) => ref
           .read(appLogProvider)
-          .failure(
+          .error(
             'explore',
             'Load explore list failed',
-            error,
-            stack,
+            error: error,
+            stack: stack,
             sourceId: entry.sourceId,
-            sourceName: entry.manifest.name,
           ),
       retainOnRefresh: true,
       cursorCache: _catalog!.listCache(entry, filters),
@@ -298,13 +296,12 @@ class ExploreViewModel extends Notifier<ExploreViewState> {
       if (!ref.mounted || !identical(_pagination[key], pagination)) return;
       ref
           .read(appLogProvider)
-          .failure(
+          .error(
             'explore',
             'Refresh explore failed',
-            error,
-            stack,
+            error: error,
+            stack: stack,
             sourceId: entry.sourceId,
-            sourceName: entry.manifest.name,
           );
       final old = pagination.state;
       _tabs[key] = ComicPaginationState(

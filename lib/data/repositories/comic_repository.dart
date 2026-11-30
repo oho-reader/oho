@@ -36,41 +36,6 @@ class ComicRepository implements Listenable {
   final CoverCache? _covers;
   final FollowingRepository? following;
   final AppLog? log;
-  final _titles = <String, String>{};
-
-  Future<T> _trace<T>(
-    ComicIdentity comic,
-    String action,
-    Future<T> Function() work, {
-    String? title,
-    Map<String, Object?> fields = const {},
-    LogPolicy policy = LogPolicy.operation,
-  }) {
-    if (title != null) {
-      _titles.remove(comic.key);
-      _titles[comic.key] = title;
-      if (_titles.length > 256) _titles.remove(_titles.keys.first);
-    }
-    final name = title ?? _titles[comic.key];
-    return log?.run(
-          'comic',
-          action,
-          work,
-          sourceId: comic.source,
-          policy: policy,
-          fields: {'comicId': comic.id, 'comicTitle': ?name, ...fields},
-          resultFields: (value) => {
-            if (value is ChapterContent) ...{
-              'chapterTitle': value.title,
-              'pages': value.pageCount,
-            },
-            if (value is ComicDetails) 'comicTitle': value.summary.title,
-            if (value is Uint8List) 'bytes': value.length,
-            if (value is List && value is! Uint8List) 'count': value.length,
-          },
-        ) ??
-        work();
-  }
 
   /// Observers borrow thumbnail invalidations, not cache or download ownership.
   @override
@@ -95,12 +60,7 @@ class ComicRepository implements Listenable {
     final key = summary.identity.key;
     return _refreshes.putIfAbsent(key, () async {
       try {
-        return await _trace(
-          summary.identity,
-          'refresh_information',
-          () => _refreshInformation(summary),
-          title: summary.title,
-        );
+        return await _refreshInformation(summary);
       } finally {
         _refreshes.remove(key);
       }
@@ -172,12 +132,7 @@ class ComicRepository implements Listenable {
   Future<ComicDetails> details(
     ComicSummary summary, {
     ComicDetails? previousDetails,
-  }) => _trace(
-    summary.identity,
-    'load_details',
-    () => _details(summary),
-    title: summary.title,
-  );
+  }) => _details(summary);
 
   Future<ComicDetails> _details(ComicSummary summary) async {
     if (summary.sourceId == 'local') {
@@ -288,13 +243,7 @@ class ComicRepository implements Listenable {
         'comicId': comic.id,
         'cursor': cursor,
       }) as Map,
-      read: (request) => _trace(
-        comic,
-        'load_thumbnail',
-        () => plugin.readThumbnail(request),
-        title: summary.title,
-        fields: {'url': request['url'], 'crop': request['crop']},
-      ),
+      read: (request) => plugin.readThumbnail(request),
     );
   }
 
@@ -309,7 +258,7 @@ class ComicRepository implements Listenable {
   }
 
   Future<List<ComicSummary>> recommendations(ComicIdentity comic) =>
-      _trace(comic, 'load_recommendations', () => _recommendations(comic));
+      _recommendations(comic);
 
   Future<List<ComicSummary>> _recommendations(ComicIdentity comic) async {
     if (comic.source == 'local') {
@@ -432,7 +381,7 @@ class ComicRepository implements Listenable {
 
   /// Direct-input identities do not require a pre-existing list summary.
   Future<ComicDetails> detailsByIdentity(ComicIdentity comic) =>
-      _trace(comic, 'load_details', () => _detailsByIdentity(comic));
+      _detailsByIdentity(comic);
 
   Future<ComicDetails> _detailsByIdentity(ComicIdentity comic) async {
     if (comic.source == 'local') {
@@ -459,29 +408,11 @@ class ComicRepository implements Listenable {
     return result;
   }
 
-  Future<Uint8List> sourceImage(String sourceId, String url) {
-    Future<Uint8List> read() async =>
-        (await _plugin(ComicIdentity(sourceId, ''))).readCover(url);
-    return log?.run(
-          'source',
-          'read_image',
-          read,
-          policy: LogPolicy.diagnostic,
-          sourceId: sourceId,
-          fields: {'url': url},
-          resultFields: (bytes) => {'bytes': bytes.length},
-        ) ??
-        read();
-  }
+  Future<Uint8List> sourceImage(String sourceId, String url) async =>
+      (await _plugin(ComicIdentity(sourceId, ''))).readCover(url);
 
   /// Missing optional cover metadata is normal, not a source failure.
-  Future<Uint8List?> cover(ComicSummary summary) => _trace(
-    summary.identity,
-    'load_cover',
-    () => _cover(summary),
-    title: summary.title,
-    policy: LogPolicy.diagnostic,
-  );
+  Future<Uint8List?> cover(ComicSummary summary) => _cover(summary);
 
   Future<Uint8List?> _cover(ComicSummary summary) async {
     if (summary.sourceId == 'local') {
@@ -595,45 +526,14 @@ class ComicRepository implements Listenable {
       });
 
   Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) =>
-      _trace(
-        comic,
-        'load_chapter',
-        () => _chapter(comic, chapterId),
-        fields: {'chapterId': chapterId},
-      );
+      _chapter(comic, chapterId);
 
   Future<ChapterContent> _chapter(ComicIdentity comic, String chapterId) async {
     if (_downloads?.contains(comic, chapterId) == true) {
-      log?.record(
-        LogLevel.info,
-        'comic',
-        'offline_chapter',
-        policy: LogPolicy.diagnostic,
-        sourceId: comic.source,
-        fields: {
-          'comicId': comic.id,
-          'chapterId': chapterId,
-          'cacheHit': true,
-          'storage': 'download',
-        },
-      );
       return _downloads!.chapter(comic, chapterId);
     }
     if (comic.source == 'local') {
       final record = await _findLocal(comic.id);
-      log?.record(
-        LogLevel.info,
-        'comic',
-        'offline_chapter',
-        policy: LogPolicy.diagnostic,
-        sourceId: 'local',
-        fields: {
-          'comicId': comic.id,
-          'comicTitle': record.title,
-          'chapterId': chapterId,
-          'storage': 'import',
-        },
-      );
       return _local!.chapter(record, chapterId);
     }
     final sources = _sources;

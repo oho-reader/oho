@@ -22,7 +22,7 @@ class ReadLaterPage extends ConsumerWidget {
     final annotations = ref.watch(comicAnnotationsProvider);
     return ComicListPage(
       onFailure: (action, error, stack) =>
-          log.failure('readLater', action, error, stack),
+          log.error('readLater', action, error: error, stack: stack),
       key: const PageStorageKey('read-later'),
       title: '稍后再看',
       entryMenuActions: (entry) => [

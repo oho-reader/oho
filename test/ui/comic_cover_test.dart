@@ -14,7 +14,6 @@ import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/stores/imported_comics_store.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
-import 'package:oho/domain/diagnostics.dart';
 import 'package:oho/domain/download.dart';
 import 'package:oho/domain/imported_comic.dart';
 import 'package:oho/ui/core/comics/comic_cover.dart';
@@ -276,12 +275,8 @@ void main() {
       expect(imports.reads, 1);
 
       final snapshot = await tester.runAsync(log.snapshot);
-      final entries = decodeDiagnostics((lines: snapshot!.lines, debug: false));
-      expect(entries.where(LogFilter().matches), isEmpty);
-      expect(
-        entries.where((e) => e.event == 'load_cover_completed'),
-        isNotEmpty,
-      );
+      final entries = decodeDiagnostics(snapshot!.lines);
+      expect(entries, isEmpty);
       expect(tester.takeException(), isNull);
     },
   );

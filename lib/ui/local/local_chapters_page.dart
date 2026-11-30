@@ -57,11 +57,11 @@ class _LocalChaptersPageState extends ConsumerState<LocalChaptersPage> {
             : catalog!.chapter(imported, id),
       );
     } catch (error, stack) {
-      log.failure(
+      log.error(
         'reader',
         'Open local chapter failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: widget.comic.sourceId,
       );
       if (mounted) {
@@ -103,7 +103,7 @@ class _LocalChaptersPageState extends ConsumerState<LocalChaptersPage> {
     final error = comic.sourceId == 'local' ? local.error : downloaded.error;
     return ComicListPage(
       onFailure: (action, error, stack) =>
-          log.failure('local', action, error, stack),
+          log.error('local', action, error: error, stack: stack),
       title: comic.title,
       loading: comic.sourceId == 'local' && local.isLoading,
       error: error == null ? null : '无法加载本地章节',

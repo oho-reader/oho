@@ -109,13 +109,12 @@ class CategoryListViewModel extends Notifier<CategoryListState> {
       if (ref.mounted && request == _request) {
         ref
             .read(appLogProvider)
-            .failure(
+            .error(
               'categories',
               'Load category filters failed',
-              error,
-              stack,
+              error: error,
+              stack: stack,
               sourceId: source.id,
-              sourceName: source.name,
             );
         state = CategoryListState(
           pagination: ComicPaginationState(error: '加载筛选失败：$error'),
@@ -140,13 +139,12 @@ class CategoryListViewModel extends Notifier<CategoryListState> {
       ),
       onError: (error, stack) => ref
           .read(appLogProvider)
-          .failure(
+          .error(
             'categories',
             'Load category list failed',
-            error,
-            stack,
+            error: error,
+            stack: stack,
             sourceId: current.source.id,
-            sourceName: current.source.name,
           ),
       cursorCache: _catalog!.listCache(current, filters),
       fetchSeek: current.source.pagination == 'cursor'

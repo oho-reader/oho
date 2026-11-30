@@ -321,11 +321,11 @@ class _CardPreviewState extends ConsumerState<_CardPreview> {
         adjacentChapter: directory.adjacent,
       );
     } catch (error, stack) {
-      log.failure(
+      log.error(
         'reader',
         'Open home comic failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: comic.sourceId,
       );
       if (mounted) {

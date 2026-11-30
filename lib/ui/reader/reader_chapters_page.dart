@@ -78,11 +78,11 @@ class _ChapterPageState extends ConsumerState<ReaderChaptersPage> {
         }
       }
     } catch (error, stack) {
-      log.failure(
+      log.error(
         'reader',
         'Load reader chapter directory failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: widget.comic.source,
       );
       if (mounted) _error = error;

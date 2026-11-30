@@ -61,22 +61,22 @@ class _SourceLoginPageState extends State<SourceLoginPage> {
     try {
       await _viewModel.openRegistration();
     } on SourceException catch (error, stack) {
-      widget.log?.failure(
+      widget.log?.error(
         'source',
         'Open source registration failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: widget.sourceId,
       );
       if (mounted && error.code != 'cancelled') {
         setState(() => _error = '$error');
       }
     } catch (error, stack) {
-      widget.log?.failure(
+      widget.log?.error(
         'source',
         'Open source registration failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: widget.sourceId,
       );
       if (mounted) setState(() => _error = '$error');
@@ -102,22 +102,20 @@ class _SourceLoginPageState extends State<SourceLoginPage> {
       if (result.loggedIn) {
         Navigator.pop(context, message);
       } else {
-        widget.log?.record(
-          LogLevel.warning,
+        widget.log?.warning(
           'source',
-          'login_rejected',
-          title: 'Source did not confirm login',
+          'Source did not confirm login',
           sourceId: widget.sourceId,
-          message: message,
+          fields: {'reason': ?message},
         );
         setState(() => _error = message ?? '源尚未确认登录成功');
       }
     } catch (error, stack) {
-      widget.log?.failure(
+      widget.log?.error(
         'source',
         'Source login failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: widget.sourceId,
       );
       if (mounted) setState(() => _error = '$error');

@@ -6,21 +6,14 @@ const sourceBootstrap = r'''
   delete globalThis.__ohoHost;
   let plugin;
   let loading = true;
-  const diagnosticOrigins = new WeakMap();
-  const diagnosticCalls = new WeakMap();
-  const diagnosticIdentities = new WeakMap();
   class SourceError extends Error {
     constructor(code, message) { super(message); this.name = 'SourceError'; this.code = code; }
   }
-  async function host(method, args = {}, context) {
+  async function host(method, args = {}) {
     if (loading) throw new SourceError('notReady', 'Host calls are not allowed at module scope');
-    const response = await bridge(method, args, context ? diagnosticCalls.get(context) : null);
+    const response = await bridge(method, args);
     if (!response.ok) {
-      const error = new SourceError(response.error.code, response.error.message);
-      if (typeof response.error.diagnosticOperation === 'string') {
-        diagnosticOrigins.set(error, response.error.diagnosticOperation);
-      }
-      throw error;
+      throw new SourceError(response.error.code, response.error.message);
     }
     return response.value;
   }
@@ -32,7 +25,7 @@ const sourceBootstrap = r'''
   Object.defineProperty(globalThis, 'oho', {value: Object.freeze({
     apiVersion: 1,
     Error: SourceError,
-    http: Object.freeze({request: (request, context) => host('http.request', request, context)}),
+    http: Object.freeze({request: (request, _context) => host('http.request', request)}),
     html: Object.freeze({select: (html, selector) => host('html.select', {html, selector})}),
     settings: Object.freeze({get: key => host('settings.get', {key})}),
     storage: store('state'),
@@ -55,16 +48,9 @@ const sourceBootstrap = r'''
       info: bytes => host('image.info', {bytes}),
       compose: options => host('image.compose', options),
     }),
-    log: (message, context, fields = {}) => {
-      const {related, ...data} = fields;
-      if (related) {
-        const identity = diagnosticIdentities.get(related);
-        if (identity) {
-          data.relatedOperation = identity.operation;
-          data.relatedSession = identity.session;
-        } else data.relatedUnavailable = true;
-      }
-      return host('log', {message: String(message), fields: data}, context);
+    log: (message, _context, fields = {}) => {
+      const {related, ...data} = fields && typeof fields === 'object' ? fields : {};
+      return host('log', {message: String(message), fields: data});
     },
   }), writable: false, configurable: false});
   globalThis.defineSource = value => {
@@ -105,10 +91,8 @@ const sourceBootstrap = r'''
     loading = false;
     return description;
   };
-  globalThis.__ohoInvoke = async (method, args, invocation, diagnostic) => {
+  globalThis.__ohoInvoke = async (method, args) => {
     const context = Object.freeze({});
-    diagnosticCalls.set(context, invocation);
-    if (diagnostic) diagnosticIdentities.set(context, diagnostic);
     try {
       if (typeof plugin[method] !== 'function') throw new SourceError('unsupported', 'Unsupported method: ' + method);
       const value = await plugin[method](args, context);
@@ -116,8 +100,8 @@ const sourceBootstrap = r'''
     } catch (error) {
       return {ok: false, error: {
         code: typeof error.code === 'string' ? error.code : 'scriptError',
-        message: String(error.message || error), stack: String(error.stack || ''),
-        ...(diagnosticOrigins.has(error) ? {diagnosticOperation: diagnosticOrigins.get(error)} : {}),
+        message: String(error.message || error),
+        stack: String(error.stack || ''),
       }};
     }
   };

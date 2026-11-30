@@ -87,20 +87,7 @@ class AppDependencies {
       } catch (_) {
         appVersion = 'unavailable';
       }
-      log.record(
-        LogLevel.trace,
-        'app',
-        'environment',
-        fields: {
-          'appVersion': appVersion,
-          'system': Platform.operatingSystem,
-          'systemVersion': Platform.operatingSystemVersion,
-          'dartVersion': Platform.version,
-          'processors': Platform.numberOfProcessors,
-          'debug': log.debugBuild,
-        },
-      );
-      await log.run('app', 'database_open', database.open);
+      await database.open();
       final preferences = PreferencesStore.logged(log);
       final appLock = await AppLockRepository.load(
         authentication: LocalAuthentication(),
@@ -118,7 +105,7 @@ class AppDependencies {
         history: history,
         log: log,
       );
-      await log.run('app', 'local_comics_initialize', local.initialize);
+      await local.initialize();
       final sourceWebView = SourceWebViewNavigation(log: log);
       final snapshots = ComicSnapshotRepository(ComicSnapshotsStore(database));
       final sources = SourceRepository(
@@ -134,19 +121,19 @@ class AppDependencies {
         log: log,
       );
       resources.own(sources.close);
-      await log.run('app', 'sources_initialize', sources.initialize);
+      await sources.initialize();
       final comicCache = ComicCache(
         directory: Directory(p.join(support.path, 'comic_cache')),
         log: log,
       );
       resources.own(comicCache.close);
-      await log.run('app', 'comic_cache_initialize', comicCache.initialize);
+      await comicCache.initialize();
       final coverCache = CoverCache(
         directory: Directory(p.join(support.path, 'cover_cache')),
         log: log,
       );
       resources.own(coverCache.close);
-      await log.run('app', 'cover_cache_initialize', coverCache.initialize);
+      await coverCache.initialize();
       final downloads = DownloadRepository(
         DownloadsStore(database),
         Directory(p.join(support.path, 'downloads')),
@@ -155,7 +142,7 @@ class AppDependencies {
         log: log,
       );
       resources.own(downloads.close);
-      await log.run('app', 'downloads_initialize', downloads.initialize);
+      await downloads.initialize();
       final readerSettings = await ReaderPreferences.load(
         store: preferences,
         log: log,
@@ -198,6 +185,15 @@ class AppDependencies {
       resources.own(tagTranslation.close);
       await tagTranslation.restore();
       unawaited(tagTranslation.ensureInitialized());
+      log.info(
+        'app',
+        'App initialized',
+        fields: {
+          'version': appVersion,
+          'os':
+              '${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
+        },
+      );
       return AppDependencies._(
         resources,
         database,
@@ -220,10 +216,9 @@ class AppDependencies {
       try {
         await resources.close();
       } catch (cleanupError, cleanupStack) {
-        log.record(
-          LogLevel.error,
+        log.error(
           'app',
-          'initialization_cleanup_failed',
+          'Startup cleanup failed',
           error: cleanupError,
           stack: cleanupStack,
         );

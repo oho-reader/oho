@@ -1,17 +1,18 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/diagnostics_format.dart';
+import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/diagnostics.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 typedef _Snapshot = ({DiagnosticsHistory history, int epoch});
 
-/// Coordinates coherent log snapshots, presentation records and text exports.
+/// Coordinates coherent log snapshots, decoding and plain-text exports.
 /// Does not own the application logger.
 class DiagnosticsRepository {
   DiagnosticsRepository(this.log);
+
   final AppLog log;
   int _revision = -1;
   int _cacheEpoch = 0;
@@ -41,11 +42,7 @@ class DiagnosticsRepository {
       return _cached!;
     }
     final snapshot = await log.snapshot();
-    final entries = await compute(_decodeSnapshot, (
-      lines: snapshot.lines,
-      debug: log.debugBuild,
-      session: log.sessionId,
-    ));
+    final entries = await compute(decodeDiagnostics, snapshot.lines);
     final result = (
       epoch: snapshot.epoch,
       history: DiagnosticsHistory(
@@ -75,12 +72,7 @@ class DiagnosticsRepository {
     final entries = history.entries
         .where((entry) => filter == null || filter.matches(entry))
         .toList();
-    final sessions = entries.map((e) => e.session).toSet();
-    final sourceIds = entries
-        .expand((e) => [e, ...e.allEvidence])
-        .map((e) => e.sourceId)
-        .nonNulls
-        .toSet();
+
     String version;
     try {
       final info = await PackageInfo.fromPlatform();
@@ -88,8 +80,9 @@ class DiagnosticsRepository {
     } catch (_) {
       version = 'unavailable';
     }
+
     final metadata = <String>[
-      'Oho diagnostics',
+      'Oho Logs',
       'App: $version',
       'System: ${Platform.operatingSystem} ${Platform.operatingSystemVersion}',
       'Mode: ${log.debugBuild
@@ -97,56 +90,28 @@ class DiagnosticsRepository {
           : kProfileMode
           ? 'profile'
           : 'release'}',
+      'Verbose: ${log.verbose ? 'on' : 'off'}',
       'Exported: ${DateTime.now().toIso8601String()}',
-      'Storage available: ${history.storageAvailable}',
       'Scope: ${filter == null ? 'all' : 'filtered'}',
       if (filter != null) ...[
-        'Levels: ${filter.levels.map((e) => e.name).join(', ')}',
-        'Categories: ${filter.scopes.join(', ')}',
-        'Sources: ${filter.sources.join(', ')}',
-        'Keyword: ${filter.query}',
+        if (filter.levels.isNotEmpty)
+          'Levels: ${filter.levels.map((e) => e.name).join(', ')}',
+        if (filter.tags.isNotEmpty) 'Tags: ${filter.tags.join(', ')}',
+        if (filter.sources.isNotEmpty) 'Sources: ${filter.sources.join(', ')}',
+        if (filter.query.trim().isNotEmpty) 'Keyword: ${filter.query.trim()}',
       ],
-      'Diagnostic entries: ${entries.length}',
-      'Local history: up to 7 days / 200 MiB. Older history may have been removed.',
-      'HTTP: selected headers, business parameters, response structure/counts and targeted error evidence; no full payload dumps.',
-      'Authentication payloads: omitted. Invalid JSON: bounded syntax excerpts with scalar values masked. HTML: title and login/challenge indicators.',
-      'Source arguments: explicit business fields only. Source messages: up to 1 MiB; larger messages retain both ends with byte ranges.',
-      'Stacks: retained within the 16 MiB record limit. Binary payloads: type, size and URL only.',
-      'Completeness: inspect logging events, truncation markers and unfinished operations.',
+      'Entries: ${entries.length}',
     ];
+
     final text = await compute(_formatExport, (
       metadata: metadata,
       entries: entries,
-      environment: history.entries
-          .expand((e) => e.allEvidence)
-          .where(
-            (e) =>
-                (sessions.contains(e.session) ||
-                    entries.isNotEmpty && e.event == 'record_unreadable') &&
-                (e.sourceId == null || sourceIds.contains(e.sourceId)) &&
-                (e.event == 'environment' ||
-                    e.event == 'configuration' ||
-                    e.scope == 'logging'),
-          )
-          .toList(),
     ));
     return log.saveExport(text, epoch: epoch);
   }
 }
 
-List<LogEntry> _decodeSnapshot(
-  ({List<String> lines, bool debug, String session}) input,
-) => decodeDiagnostics((
-  lines: input.lines,
-  debug: input.debug,
-), currentSession: input.session);
-
-String _formatExport(
-  ({List<String> metadata, List<LogEntry> entries, List<LogEntry> environment})
-  input,
-) =>
-    '${input.metadata.join('\n')}\n\n'
-    '${input.entries.map((entry) => entry.overview).join('\n\n${'-' * 72}\n\n')}\n\n'
-    '${input.environment.any((e) => e.scope == 'logging') ? 'Completeness notices\n${input.environment.where((e) => e.scope == 'logging').map((e) => e.overview).join('\n\n')}\n\n' : ''}'
-    'Raw events (JSONL)\n'
-    '${{...input.environment.expand((e) => e.rawText.split('\n')), ...input.entries.expand((e) => e.rawText.split('\n'))}.where((line) => line.isNotEmpty).join('\n')}\n';
+String _formatExport(({List<String> metadata, List<LogEntry> entries}) input) {
+  final body = input.entries.map((entry) => entry.text).join('\n\n');
+  return '${input.metadata.join('\n')}\n${'-' * 72}\n\n$body\n';
+}

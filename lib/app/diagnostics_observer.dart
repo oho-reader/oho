@@ -13,11 +13,11 @@ final class DiagnosticsObserver extends ProviderObserver {
     Object error,
     StackTrace stackTrace,
   ) {
-    log.failure(
+    log.error(
       'state',
-      'Load ${context.provider.name ?? 'application data'} failed',
-      error,
-      stackTrace,
+      'Load ${context.provider.name ?? 'data'} failed',
+      error: error,
+      stack: stackTrace,
     );
   }
 }

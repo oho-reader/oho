@@ -38,7 +38,12 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
     try {
       await action();
     } catch (error, stack) {
-      log.failure('source', 'Manage comic source failed', error, stack);
+      log.error(
+        'source',
+        'Manage comic source failed',
+        error: error,
+        stack: stack,
+      );
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('$error')));

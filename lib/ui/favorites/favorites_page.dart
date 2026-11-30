@@ -76,11 +76,11 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
     try {
       await action();
     } catch (error, stack) {
-      _log.failure(
+      _log.error(
         'favorites',
         'Update favorites failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: _sourceId,
       );
       _message('操作失败');
@@ -134,11 +134,11 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                 .error;
       if (error != null) _message('刷新失败：$error');
     } catch (error, stack) {
-      _log.failure(
+      _log.error(
         'favorites',
         'Refresh favorites failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: sourceId,
       );
       _message('刷新失败：$error');
@@ -634,7 +634,7 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
           absorbing: _busy,
           child: ComicListPage(
             onFailure: (action, error, stack) =>
-                _log.failure('favorites', action, error, stack),
+                _log.error('favorites', action, error: error, stack: stack),
             key: ValueKey(
               _sourceId == null
                   ? viewKey
@@ -754,11 +754,11 @@ class _FavoritesPageState extends ConsumerState<FavoritesPage> {
                   );
                   if (mounted) await _refreshNetwork();
                 } catch (error, stack) {
-                  _log.failure(
+                  _log.error(
                     'favorites',
                     'Remove network favorite failed',
-                    error,
-                    stack,
+                    error: error,
+                    stack: stack,
                     sourceId: _sourceId,
                   );
                   if (mounted) {

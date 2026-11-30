@@ -58,11 +58,11 @@ class ReadingNavigation {
           try {
             await readLater?.delete([comic]);
           } catch (error, stack) {
-            log?.failure(
+            log?.error(
               'readLater',
               'Remove read-later item after opening failed',
-              error,
-              stack,
+              error: error,
+              stack: stack,
               sourceId: comic.source,
             );
             if (context.mounted) {

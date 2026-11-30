@@ -195,11 +195,11 @@ class FavoriteEditingViewModel extends ChangeNotifier {
         networkReady = true;
       });
     } catch (failure, stack) {
-      log?.failure(
+      log?.error(
         'favorites',
         'Load network favorites failed',
-        failure,
-        stack,
+        error: failure,
+        stack: stack,
         sourceId: networkSource,
       );
       if (!_disposed) _mutate(() => networkError = '无法加载网络收藏：$failure');
@@ -270,11 +270,11 @@ class FavoriteEditingViewModel extends ChangeNotifier {
       }
       return !_disposed;
     } catch (failure, stack) {
-      log?.failure(
+      log?.error(
         'favorites',
         'Save favorite membership failed',
-        failure,
-        stack,
+        error: failure,
+        stack: stack,
         sourceId: networkSource,
       );
       if (!_disposed) {

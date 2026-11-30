@@ -28,7 +28,12 @@ class _CoverImagePageState extends State<ComicCoverPage> {
       if (bytes == null) throw StateError('Cover bytes unavailable');
       return bytes;
     } catch (error, stack) {
-      widget.log?.failure('comic', 'Load full-size cover failed', error, stack);
+      widget.log?.error(
+        'comic',
+        'Load full-size cover failed',
+        error: error,
+        stack: stack,
+      );
       rethrow;
     }
   }
@@ -68,11 +73,11 @@ class _CoverImagePageState extends State<ComicCoverPage> {
             .showSnackBar(const SnackBar(content: Text('已保存到相册')));
       }
     } catch (error, stack) {
-      widget.log?.failure(
+      widget.log?.error(
         'gallery',
         'Save cover to gallery failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
       );
       if (mounted) {
         ScaffoldMessenger.of(context)

@@ -1,346 +1,190 @@
-import 'dart:convert';
+import 'dart:typed_data';
 
-/// Removes authentication material, not browsing history, before any log sink.
-class LogRedaction {
+/// Stateless, targeted credential redaction without global substring learning.
+abstract final class LogRedaction {
   static const marker = '[REDACTED]';
-  final _secrets = <String>{};
-  int _secretUnits = 0;
-  int _secretNodes = 0;
-  int _scanNodes = 0;
-  bool exhausted = false;
 
   static String _normalize(String key) =>
       key.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
 
-  static bool sensitive(String key) {
+  static const _sensitiveHeaders = {
+    'authorization',
+    'proxy-authorization',
+    'cookie',
+    'set-cookie',
+    'x-api-key',
+    'x-auth-token',
+    'x-csrf-token',
+    'x-xsrf-token',
+  };
+
+  static const _sensitiveFields = {
+    'password',
+    'passwd',
+    'pwd',
+    'passphrase',
+    'apikey',
+    'apisecret',
+    'accesstoken',
+    'refreshtoken',
+    'idtoken',
+    'authtoken',
+    'bearertoken',
+    'clientsecret',
+    'privatekey',
+    'secret',
+    'secrets',
+    'secretaccesskey',
+    'authorization',
+    'proxyauthorization',
+    'cookie',
+    'cookies',
+    'setcookie',
+    'credential',
+    'credentials',
+    'jwt',
+  };
+
+  static final _sensitiveFieldPattern = RegExp(
+    r'password|passwd|passphrase|apikey|apisecret|clientsecret|privatekey|accesstoken|refreshtoken|secretkey',
+  );
+
+  static const _sensitiveUrlParams = {
+    'password',
+    'passwd',
+    'apikey',
+    'accesstoken',
+    'refreshtoken',
+    'clientsecret',
+  };
+
+  static final _pemKeyPattern = RegExp(
+    r'-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z]+ )?PRIVATE KEY-----',
+  );
+
+  static final _authSchemePattern = RegExp(
+    r'\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+',
+    caseSensitive: false,
+  );
+
+  static final _headerLinePattern = RegExp(
+    r'\b(authorization|proxy-authorization|cookie|set-cookie)\s*:\s*[^\r\n]+',
+    caseSensitive: false,
+  );
+
+  static final _urlPattern = RegExp(
+    r'''https?://[^\s<>"']+''',
+    caseSensitive: false,
+  );
+
+  static final _inlineCredentialPattern = RegExp(
+    r'''(["']?)(password|passwd|passphrase|api_key|apiKey|access_token|accessToken|refresh_token|refreshToken|client_secret|clientSecret|private_key|privateKey)\1\s*[:=]\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;&}\]\r\n]+)''',
+  );
+
+  static bool isSensitiveHeader(String name) =>
+      _sensitiveHeaders.contains(name.toLowerCase());
+
+  static bool isSensitiveField(String key) {
     final normalized = _normalize(key);
-    if (RegExp(
-      r'password|passwd|passphrase|clientsecret|apisecret|apikey|privatekey|accesstoken|refreshtoken|tokensecret',
-    ).hasMatch(normalized)) {
-      return true;
-    }
-    return const {
-      'authorization',
-      'proxyauthorization',
-      'cookie',
-      'cookies',
-      'setcookie',
-      'password',
-      'passwd',
-      'pwd',
-      'passphrase',
-      'secret',
-      'secrets',
-      'clientsecret',
-      'token',
-      'accesstoken',
-      'refreshtoken',
-      'idtoken',
-      'auth',
-      'authentication',
-      'authtoken',
-      'securitytoken',
-      'authorizationcode',
-      'oauthcode',
-      'authorizationtoken',
-      'bearertoken',
-      'sessiontoken',
-      'apikey',
-      'accesskey',
-      'accesskeyid',
-      'secretaccesskey',
-      'privatekey',
-      'credential',
-      'credentials',
-      'signature',
-      'sig',
-      'session',
-      'sessionid',
-      'jwt',
-      'xapikey',
-      'xauthtoken',
-      'csrftoken',
-      'xcsrftoken',
-      'xsrftoken',
-      'xxsrftoken',
-      'xamzcredential',
-      'xamzsignature',
-      'xamzsecuritytoken',
-      'xgoogcredential',
-      'xgoogsignature',
-    }.contains(normalized);
+    return _sensitiveFields.contains(normalized) ||
+        _sensitiveFieldPattern.hasMatch(normalized);
   }
 
-  /// Also remember declared secrets with arbitrary names for subsequent text logs.
-  String secret(Object? value) {
-    _secretNodes = 0;
-    _remember(value);
-    return marker;
-  }
+  /// Strips URL userInfo and only redacts explicit credential query/fragment
+  /// params, preserving host, path, and ordinary params (sig/token/session).
+  static String redactUrl(String value) {
+    final uri = Uri.tryParse(value);
+    if (uri == null) return value;
+    var result = uri.userInfo.isNotEmpty
+        ? uri.replace(userInfo: '').toString()
+        : value;
 
-  void _remember(Object? value, [int depth = 0]) {
-    if (exhausted) return;
-    if (depth > 32 || ++_secretNodes > 16384) {
-      exhausted = true;
-      return;
-    }
-    if (value is String && value.isNotEmpty && value != marker) {
-      if (value.length > 16384) {
-        exhausted = true;
-        return;
-      }
-      final encoded = jsonEncode(value);
-      for (final variant in {
-        value,
-        Uri.encodeComponent(value),
-        Uri.encodeQueryComponent(value),
-        encoded.substring(1, encoded.length - 1),
-      }) {
-        if (_secrets.contains(variant)) continue;
-        if (_secrets.length >= 2048 ||
-            _secretUnits + variant.length > 256 * 1024) {
-          exhausted = true;
-          return;
-        }
-        _secrets.add(variant);
-        _secretUnits += variant.length;
-      }
-    } else if (value is Map || value is Iterable) {
-      final items = value is Map ? value.values : value as Iterable;
-      for (final item in items) {
-        _remember(item, depth + 1);
-        if (exhausted) break;
-      }
-    }
-  }
+    String redactParams(String raw) => raw
+        .split('&')
+        .map((part) {
+          final sep = part.indexOf('=');
+          if (sep < 0) return part;
+          final rawKey = part.substring(0, sep);
+          String decodedKey;
+          try {
+            decodedKey = Uri.decodeQueryComponent(rawKey);
+          } on FormatException {
+            decodedKey = rawKey;
+          }
+          if (_sensitiveUrlParams.contains(_normalize(decodedKey))) {
+            return '$rawKey=$marker';
+          }
+          return part;
+        })
+        .join('&');
 
-  Object? capture(Object? value) {
-    // Discover structured credentials before processing sibling text fields.
-    _scanNodes = 0;
-    _learn(value);
-    return exhausted ? marker : _capture(value);
-  }
-
-  void _learn(Object? value, [int depth = 0]) {
-    if (exhausted || depth > 32 || value is List<int>) return;
-    if (++_scanNodes > 100000) {
-      exhausted = true;
-      return;
+    if (uri.hasQuery) {
+      result = result.replaceFirst(
+        '?${uri.query}',
+        '?${redactParams(uri.query)}',
+      );
     }
-    if (value is Map) {
-      for (final entry in value.entries) {
-        if (exhausted) break;
-        if (sensitive('${entry.key}')) {
-          secret(entry.value);
-        } else {
-          _learn(entry.value, depth + 1);
-        }
-      }
-    } else if (value is Iterable) {
-      for (final item in value) {
-        if (exhausted) break;
-        _learn(item, depth + 1);
-      }
-    } else if (value is String) {
-      final trimmed = value.trimLeft();
-      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-        try {
-          _learn(jsonDecode(value), depth + 1);
-        } on FormatException {
-          // Textual safeguards handle incomplete payloads.
-        }
-      }
-    }
-  }
-
-  Object? _capture(Object? value, [int depth = 0]) {
-    if (exhausted) return marker;
-    if (depth > 32) {
-      return {'omitted': 'Maximum diagnostic nesting depth reached'};
-    }
-    if (value is Map) {
-      return {
-        for (final entry in value.entries)
-          text('${entry.key}'): sensitive('${entry.key}')
-              ? secret(entry.value)
-              : _capture(entry.value, depth + 1),
-      };
-    }
-    if (value is Iterable && value is! List<int>) {
-      return [for (final item in value) _capture(item, depth + 1)];
-    }
-    if (value is String) return text(value);
-    if (value == null || value is num || value is bool || value is List<int>) {
-      return value;
-    }
-    return text(value.toString());
-  }
-
-  String text(String value) {
-    if (exhausted) return marker;
-    var result = value;
-    // JSON bodies need structural handling, including nested credential objects.
-    final trimmed = result.trimLeft();
-    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-      try {
-        final decoded = jsonDecode(result);
-        if (decoded is Map || decoded is List) {
-          _learn(decoded);
-          return jsonEncode(_capture(decoded));
-        }
-      } on FormatException {
-        // Do not expose nested secret objects in an incomplete JSON document.
-        final keys = RegExp(r'''["']([^"']+)["']\s*:\s*[\[{]''');
-        if (keys.allMatches(result).any((m) => sensitive(m[1]!))) {
-          return '[Malformed credential payload omitted]';
-        }
-      }
-    }
-    final objects = RegExp(
-      r'''(["']?)([a-zA-Z_][a-zA-Z0-9_.-]*)\1\s*[:=]\s*[\[{]''',
-    );
-    if (objects
-        .allMatches(result)
-        .any(
-          (m) =>
-              sensitive(m[2]!) &&
-              !result.substring(m.end - 1).startsWith(marker),
-        )) {
-      return '[Credential object omitted]';
-    }
-    final urls = <String>[];
-    result = result.replaceAllMapped(
-      RegExp(r'''https?://[^\s<>"']+''', caseSensitive: false),
-      (match) {
-        urls.add(_url(match[0]!));
-        return '\u0001URL${urls.length - 1}\u0002';
-      },
-    );
-    // Form bodies may percent-encode both field names and values.
-    result = result.replaceAllMapped(RegExp(r'(^|[&?])([^\s&=?]+)=([^&\s]*)'), (
-      match,
-    ) {
-      try {
-        return sensitive(Uri.decodeQueryComponent(match[2]!))
-            ? '${match[1]}${match[2]}=$marker'
-            : match[0]!;
-      } on FormatException {
-        return match[0]!;
-      }
-    });
-    result = result.replaceAll(
-      RegExp(
-        r'-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z]+ )?PRIVATE KEY-----',
-      ),
-      marker,
-    );
-    result = result.replaceAll(
-      RegExp(r'\beyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+'),
-      marker,
-    );
-    result = result.replaceAllMapped(
-      RegExp(r'\b(Bearer|Basic)\s+[a-zA-Z0-9._~+/=-]+', caseSensitive: false),
-      (match) => '${match[1]} $marker',
-    );
-    result = result.replaceAllMapped(
-      RegExp(
-        r'\b(authorization|proxy-authorization|cookie|set-cookie)\s*[:=][^\r\n]+',
-        caseSensitive: false,
-      ),
-      (match) => '${match[1]}: $marker',
-    );
-    result = result.replaceAllMapped(
-      RegExp(
-        r'''(["']?)([a-zA-Z_][a-zA-Z0-9_.-]{0,127})\1\s*[:=]\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;&}\]\r\n]+)''',
-      ),
-      (match) {
-        String key;
-        try {
-          key = Uri.decodeComponent(match[2]!);
-        } on FormatException {
-          key = match[2]!;
-        }
-        if (match[0]!.contains('[REDACTED')) return match[0]!;
-        return sensitive(key)
-            ? '${match[1]}${match[2]}${match[1]}: "$marker"'
-            : match[0]!;
-      },
-    );
-    // HTML input values can have arbitrary field names or attribute ordering.
-    result = result.replaceAllMapped(
-      RegExp(r'<input\b[^>]*>', caseSensitive: false),
-      (match) {
-        final input = match[0]!;
-        final name = RegExp(
-          r'''\b(?:name|id|type)\s*=\s*["']?([^\s"'>]+)''',
-          caseSensitive: false,
-        );
-        if (!name.allMatches(input).any((m) => sensitive(m[1]!))) return input;
-        return input.replaceAll(
-          RegExp(
-            r'''\bvalue\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)''',
-            caseSensitive: false,
-          ),
-          'value="$marker"',
-        );
-      },
-    );
-    for (var index = 0; index < urls.length; index++) {
-      result = result.replaceAll('\u0001URL$index\u0002', urls[index]);
-    }
-    for (final known in _secrets) {
-      result = result.replaceAll(
-        known.length < 4
-            ? RegExp('(?<![a-zA-Z0-9])${RegExp.escape(known)}(?![a-zA-Z0-9])')
-            : known,
-        marker,
+    if (uri.hasFragment) {
+      result = result.replaceFirst(
+        '#${uri.fragment}',
+        '#${redactParams(uri.fragment)}',
       );
     }
     return result;
   }
 
-  String _url(String value) {
-    try {
-      final uri = Uri.parse(value);
-      final callback = RegExp(
-        r'oauth|callback|authorize',
-        caseSensitive: false,
-      ).hasMatch(uri.path);
-      String parameters(String raw) => raw
-          .split('&')
-          .map((part) {
-            final separator = part.indexOf('=');
-            if (separator < 0) return part;
-            final key = Uri.decodeQueryComponent(part.substring(0, separator));
-            return sensitive(key) || callback && key.toLowerCase() == 'code'
-                ? '${part.substring(0, separator)}=$marker'
-                : part;
-          })
-          .join('&');
-      // Preserve ordinary query encoding and parameter order.
-      var result = uri.replace(userInfo: '').toString();
-      if (uri.hasQuery) {
-        result = result.replaceFirst(
-          '?${uri.query}',
-          '?${parameters(uri.query)}',
-        );
-      }
-      if (uri.hasFragment) {
-        result = result.replaceFirst(
-          '#${uri.fragment}',
-          '#${parameters(uri.fragment)}',
-        );
-      }
-      result = result.replaceAllMapped(
-        RegExp(
-          r'(/(?:token|secret|password|apikey)/)[^/?#]+',
-          caseSensitive: false,
-        ),
-        (match) => '${match[1]}$marker',
-      );
-      return result;
-    } on FormatException {
-      return '[Invalid URL omitted]';
+  static String redactText(String value) {
+    if (value.isEmpty) return value;
+    var result = value.replaceAll(_pemKeyPattern, marker);
+    result = result.replaceAllMapped(
+      _authSchemePattern,
+      (m) => '${m[1]} $marker',
+    );
+    result = result.replaceAllMapped(
+      _headerLinePattern,
+      (m) => '${m[1]}: $marker',
+    );
+
+    final urls = <String>[];
+    result = result.replaceAllMapped(_urlPattern, (m) {
+      urls.add(redactUrl(m[0]!));
+      return '\u0001URL${urls.length - 1}\u0002';
+    });
+
+    result = result.replaceAllMapped(_inlineCredentialPattern, (m) {
+      if (m[0]!.contains(marker)) return m[0]!;
+      return '${m[1]}${m[2]}${m[1]}: "$marker"';
+    });
+
+    for (var i = 0; i < urls.length; i++) {
+      result = result.replaceAll('\u0001URL$i\u0002', urls[i]);
     }
+    return result;
+  }
+
+  static Object? redactValue(Object? value, {int depth = 0}) {
+    if (value == null || value is bool) return value;
+    if (value is num) return value.isFinite ? value : value.toString();
+    if (value is Uint8List) return '<binary ${value.length} bytes>';
+    if (value is String) return redactText(value);
+    if (depth >= 8) return '<max depth>';
+    if (value is Map) {
+      return <String, Object?>{
+        for (final entry in value.entries)
+          '${entry.key}': _redactMapEntry('${entry.key}', entry.value, depth),
+      };
+    }
+    if (value is Iterable) {
+      return [for (final item in value) redactValue(item, depth: depth + 1)];
+    }
+    return redactText(value.toString());
+  }
+
+  static Object? _redactMapEntry(String key, Object? value, int depth) {
+    if (isSensitiveField(key)) return marker;
+    if ((key == 'url' || key == 'finalUrl') && value is String) {
+      return redactUrl(value);
+    }
+    return redactValue(value, depth: depth + 1);
   }
 }

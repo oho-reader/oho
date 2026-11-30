@@ -10,27 +10,27 @@ void main() {
   final log = AppLog();
   final previousFlutterError = FlutterError.onError;
   FlutterError.onError = (details) {
-    log.record(
-      LogLevel.error,
+    log.error(
       'app',
-      'flutter_error',
+      'Flutter error',
       error: details.exception,
       stack: details.stack,
+      deduplicate: false,
     );
     previousFlutterError?.call(details);
   };
   final previousPlatformError = PlatformDispatcher.instance.onError;
   PlatformDispatcher.instance.onError = (error, stack) {
-    log.record(
-      LogLevel.error,
+    log.error(
       'app',
-      'unhandled_error',
+      'Unhandled error',
       error: error,
       stack: stack,
+      deduplicate: false,
     );
     return previousPlatformError?.call(error, stack) ?? false;
   };
-  log.record(LogLevel.info, 'app', 'starting');
+  log.info('app', 'App starting');
   unawaited(log.start());
   runApp(AppBootstrap(log: log));
 }

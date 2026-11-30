@@ -197,17 +197,13 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
       try {
         await following?.opened(comic.identity, chapterId);
       } catch (error, stack) {
-        log.failure(
+        log.error(
           'following',
           'Mark chapter opened failed',
-          error,
-          stack,
+          error: error,
+          stack: stack,
           sourceId: comic.sourceId,
-          fields: {
-            'comicId': comic.id,
-            'comicTitle': comic.title,
-            'chapterId': chapterId,
-          },
+          fields: {'comicId': comic.id, 'chapterId': chapterId},
         );
         if (mounted) {
           ScaffoldMessenger.of(context)

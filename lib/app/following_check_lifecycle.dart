@@ -37,7 +37,12 @@ class _FollowingCheckLifecycleState
       if (mounted) {
         ref
             .read(appLogProvider)
-            .failure('following', 'Automatic check failed', error, stack);
+            .error(
+              'following',
+              'Automatic check failed',
+              error: error,
+              stack: stack,
+            );
       }
     }
   }

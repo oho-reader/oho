@@ -82,40 +82,7 @@ class ComicExportCoordinator {
     List<ComicExportItem> items,
     ImportCancellation cancellation, {
     void Function(int, int)? onProgress,
-  }) =>
-      log?.run(
-        'comic_export',
-        'export',
-        () => _export(items, cancellation, onProgress: onProgress),
-        fields: {
-          'items': [
-            for (final item in items)
-              {
-                'comicKey': item.key,
-                'comicTitle': item.title,
-                'chapterIds': item.chapterIds,
-              },
-          ],
-        },
-        isCancellation: (error) => error is ImportCancelled,
-        resultFields: (batch) => {
-          'state': cancellation.cancelled
-              ? 'cancelled'
-              : batch.results.any((r) => r.error != null)
-              ? 'partial'
-              : 'completed',
-          'results': [
-            for (final result in batch.results)
-              {
-                'comicKey': result.item.key,
-                'comicTitle': result.item.title,
-                'path': result.file?.path,
-                'error': result.error,
-              },
-          ],
-        },
-      ) ??
-      _export(items, cancellation, onProgress: onProgress);
+  }) => _export(items, cancellation, onProgress: onProgress);
 
   Future<ComicExportBatch> _export(
     List<ComicExportItem> items,
@@ -146,45 +113,23 @@ class ComicExportCoordinator {
     ImportCancellation cancellation, {
     void Function(int, int)? onProgress,
     void Function(String title)? onSaving,
-  }) =>
-      log?.run(
+  }) async {
+    final result = await _exportTo(
+      items,
+      destination,
+      cancellation,
+      onProgress: onProgress,
+      onSaving: onSaving,
+    );
+    if (!cancellation.cancelled) {
+      log?.info(
         'comic_export',
-        'save',
-        () => _exportTo(
-          items,
-          destination,
-          cancellation,
-          onProgress: onProgress,
-          onSaving: onSaving,
-        ),
-        fields: {
-          'items': [
-            for (final item in items)
-              {
-                'comicKey': item.key,
-                'comicTitle': item.title,
-                'chapterIds': item.chapterIds,
-              },
-          ],
-        },
-        isCancellation: (error) => error is ImportCancelled,
-        resultFields: (result) => {
-          'state': cancellation.cancelled
-              ? 'cancelled'
-              : result.failed.isEmpty
-              ? 'completed'
-              : 'partial',
-          'saved': result.saved,
-          'failedTitles': result.failed,
-        },
-      ) ??
-      _exportTo(
-        items,
-        destination,
-        cancellation,
-        onProgress: onProgress,
-        onSaving: onSaving,
+        'Exported ${result.saved} comics'
+            '${result.failed.isEmpty ? '' : ' (${result.failed.length} failed)'}',
       );
+    }
+    return result;
+  }
 
   Future<({int saved, List<String> failed})> _exportTo(
     List<ComicExportItem> items,
@@ -209,17 +154,10 @@ class ComicExportCoordinator {
           saved++;
         } catch (error, stack) {
           failed.add(result.item.title);
-          log?.record(
-            LogLevel.error,
+          log?.error(
             'comic_export',
-            'save_failed',
-            message: result.item.title,
-            fields: {
-              'comicKey': result.item.key,
-              'comicTitle': result.item.title,
-              'chapterIds': result.item.chapterIds,
-              'path': file.path,
-            },
+            'Save exported comic failed: ${result.item.title}',
+            fields: {'path': file.path},
             error: error,
             stack: stack,
           );
@@ -331,17 +269,10 @@ class ComicExportCoordinator {
         }
         result.add(ComicExportResult(item, file: output));
       } catch (error, stack) {
-        log?.record(
-          LogLevel.error,
+        log?.error(
           'comic_export',
-          'package_failed',
-          message: item.title,
-          fields: {
-            'comicKey': item.key,
-            'comicTitle': item.title,
-            'chapterIds': item.chapterIds,
-            'path': output.path,
-          },
+          'Package comic failed: ${item.title}',
+          fields: {'path': output.path},
           error: error,
           stack: stack,
         );

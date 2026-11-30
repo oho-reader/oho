@@ -33,13 +33,12 @@ class ExploreHomeViewModel extends ChangeNotifier {
       final sections = await _repository.getHome(entry);
       if (!_disposed) _sections = sections;
     } catch (error, stack) {
-      log?.failure(
+      log?.error(
         'explore',
         'Load home recommendations failed',
-        error,
-        stack,
+        error: error,
+        stack: stack,
         sourceId: entry.sourceId,
-        sourceName: entry.manifest.name,
       );
       if (!_disposed) _error = error;
     } finally {

@@ -153,37 +153,13 @@ class ImportedComicsRepository {
     Stream<List<int>>? contents,
     required bool multiple,
     required ImportCancellation cancellation,
-  }) =>
-      log?.run(
-        'import',
-        'prepare',
-        () => _prepareImport(
-          directory: directory,
-          name: name,
-          contents: contents,
-          multiple: multiple,
-          cancellation: cancellation,
-        ),
-        fields: {'path': directory?.path ?? name, 'multiple': multiple},
-        isCancellation: (error) => error is ImportCancelled,
-        resultFields: (prepared) => {
-          'comics': [
-            for (final comic in prepared.comics)
-              {
-                'comicTitle': comic.title,
-                'pages': comic.pageCount,
-                'error': comic.error,
-              },
-          ],
-        },
-      ) ??
-      _prepareImport(
-        directory: directory,
-        name: name,
-        contents: contents,
-        multiple: multiple,
-        cancellation: cancellation,
-      );
+  }) => _prepareImport(
+    directory: directory,
+    name: name,
+    contents: contents,
+    multiple: multiple,
+    cancellation: cancellation,
+  );
 
   Future<PreparedComicImport> _prepareImport({
     ImportEntry? directory,
@@ -240,7 +216,6 @@ class ImportedComicsRepository {
     ImportCancellation? cancellation,
     DateTime? importedAt,
   }) async {
-    final operation = log?.newOperation();
     final watch = Stopwatch()..start();
     final random = Random.secure();
     final id =
@@ -249,20 +224,6 @@ class ImportedComicsRepository {
           16,
           (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
         ).join();
-    final fields = <String, Object?>{
-      'comicId': id,
-      'comicTitle': title,
-      'replacing': replacing,
-    };
-    log?.record(
-      LogLevel.info,
-      'import',
-      'started',
-      operation: operation,
-      parent: log?.currentOperation,
-      sourceId: 'local',
-      fields: fields,
-    );
     var published = false;
     var backedUp = false;
     try {
@@ -299,42 +260,34 @@ class ImportedComicsRepository {
           await _files.remove('$id.previous');
         } catch (_) {}
       }
-      log?.record(
-        LogLevel.info,
+      log?.info(
         'import',
-        'completed',
-        operation: operation,
+        'Imported comic: $title (${comic.pageCount} pages, ${watch.elapsedMilliseconds}ms)',
         sourceId: 'local',
-        fields: {
-          ...fields,
-          'durationMs': watch.elapsedMilliseconds,
-          'pages': comic.pageCount,
-        },
+        fields: {'comicId': id, 'replacing': replacing},
       );
       return comic;
     } catch (error, stack) {
-      log?.record(
-        error is ImportCancelled ? LogLevel.info : LogLevel.error,
-        'import',
-        error is ImportCancelled ? 'cancelled' : 'failed',
-        operation: operation,
-        sourceId: 'local',
-        fields: {...fields, 'durationMs': watch.elapsedMilliseconds},
-        error: error,
-        stack: stack,
-      );
+      if (error is! ImportCancelled) {
+        log?.error(
+          'import',
+          'Import comic failed: $title',
+          sourceId: 'local',
+          fields: {'comicId': id, 'durationMs': watch.elapsedMilliseconds},
+          error: error,
+          stack: stack,
+        );
+      }
       try {
         await _files.remove('$id.pending');
         if (published) await _files.remove(id);
         if (backedUp) await _files.rename('$id.previous', id);
       } catch (cleanupError, cleanupStack) {
-        log?.record(
-          LogLevel.warning,
+        log?.warning(
           'import',
-          'cleanup_failed',
-          operation: operation,
+          'Import cleanup failed: $title',
           sourceId: 'local',
-          fields: fields,
+          fields: {'comicId': id},
           error: cleanupError,
           stack: cleanupStack,
         );

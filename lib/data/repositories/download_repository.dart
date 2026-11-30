@@ -60,19 +60,6 @@ class DownloadRepository with ChangeNotifier {
   final List<ChapterDownloadInfo> _published = [];
 
   final AppLog? log;
-  final _loggedStates = Expando<DownloadState>();
-  final _taskOperations = Expando<String>();
-  String? _operation(DownloadTask task) =>
-      _taskOperations[task] ??= log?.newOperation();
-  Map<String, Object?> _taskFields(DownloadTask task) => {
-    'taskId': task.id,
-    'comicId': task.content.comic.id,
-    'comicTitle': task.content.comic.title,
-    'chapterId': task.content.chapter.id,
-    'chapterTitle': task.content.chapter.title,
-    'concurrency': concurrency,
-    'wifiOnly': wifiOnly,
-  };
   final DownloadFiles _files;
   final SourceRepository sources;
   late final _covers = DownloadCovers(
@@ -426,10 +413,9 @@ class DownloadRepository with ChangeNotifier {
       try {
         return await action();
       } catch (error, stack) {
-        log?.record(
-          LogLevel.error,
+        log?.error(
           'download',
-          'command_failed',
+          'Download command failed',
           error: error,
           stack: stack,
         );
@@ -457,22 +443,6 @@ class DownloadRepository with ChangeNotifier {
   Future<void> _removeFiles(String id) => _files.remove(id);
   Future<int> _count(ChapterDownloadInfo content) =>
       _files.count(content.id, content.pageCount);
-
-  void _logState(DownloadTask task) {
-    if (_loggedStates[task] != task.state) {
-      _loggedStates[task] = task.state;
-      log?.record(
-        LogLevel.info,
-        'download',
-        'state_changed',
-        policy: LogPolicy.diagnostic,
-        sourceId: task.content.comic.sourceId,
-        reference: log?.reference(task.id),
-        operation: _operation(task),
-        fields: {..._taskFields(task), 'state': task.state.name},
-      );
-    }
-  }
 
   Future<void> initialize({bool monitorNetwork = true}) async {
     if (_closed) throw StateError('DownloadRepository is closed');
@@ -586,23 +556,7 @@ class DownloadRepository with ChangeNotifier {
       );
       await _addTask(task);
       added++;
-      _logState(task);
     }
-    log?.record(
-      LogLevel.info,
-      'download',
-      'enqueue_finished',
-      sourceId: comic.sourceId,
-      reference: log?.reference(comic.identity.key),
-      fields: {
-        'comicId': comic.id,
-        'comicTitle': comic.title,
-        'chapters': ordered.map((c) => c.toJson()).toList(),
-        'added': added,
-        'alreadyQueued': alreadyQueued,
-        'alreadyDownloaded': alreadyDownloaded,
-      },
-    );
     _changed();
     _pump();
     return DownloadEnqueueResult(
@@ -630,19 +584,6 @@ class DownloadRepository with ChangeNotifier {
     final tasks = await _controlTasks(pause, matches);
     for (final task in tasks) {
       _invalidate(task);
-      if (!pause) {
-        final previous = _taskOperations[task];
-        _taskOperations[task] = log?.newOperation();
-        log?.record(
-          LogLevel.info,
-          'download',
-          'resumed',
-          operation: _operation(task),
-          sourceId: task.content.comic.sourceId,
-          fields: {..._taskFields(task), 'retryOf': previous},
-        );
-      }
-      _logState(task);
     }
     if (!pause) _pump();
   }
@@ -691,15 +632,6 @@ class DownloadRepository with ChangeNotifier {
     await _removeTask(id);
     _invalidate(task);
     _changed();
-    log?.record(
-      LogLevel.info,
-      'download',
-      'cancelled',
-      operation: _operation(task),
-      fields: _taskFields(task),
-      sourceId: task.content.comic.sourceId,
-      reference: log?.reference(task.id),
-    );
     await _removeFiles(id);
     await _retainCovers();
   });
@@ -761,10 +693,9 @@ class DownloadRepository with ChangeNotifier {
               }
             })
             .catchError((Object error, StackTrace stack) {
-              log?.record(
-                LogLevel.error,
+              log?.error(
                 'download',
-                'worker_failed',
+                'Download worker failed',
                 error: error,
                 stack: stack,
               );
@@ -791,16 +722,8 @@ class DownloadRepository with ChangeNotifier {
             });
   }
 
-  Future<void> _download(DownloadTask task, {required bool prepareOnly}) {
-    final logger = log;
-    Future<void> run() => _runDownload(task, prepareOnly: prepareOnly);
-    return logger == null
-        ? run()
-        : logger.withContext(
-            _taskFields(task),
-            () => logger.inOperation(_operation(task)!, run),
-          );
-  }
+  Future<void> _download(DownloadTask task, {required bool prepareOnly}) =>
+      _runDownload(task, prepareOnly: prepareOnly);
 
   Future<void> _runDownload(
     DownloadTask task, {
@@ -819,7 +742,6 @@ class DownloadRepository with ChangeNotifier {
           return false;
         }
         await _updateTask(task, state: DownloadState.downloading);
-        _logState(task);
         return true;
       });
       if (!started || !_valid(task, revision)) return;
@@ -891,17 +813,10 @@ class DownloadRepository with ChangeNotifier {
         }
         await _publishChapter(task.content);
         _prepared[task] = null;
-        log?.record(
-          LogLevel.info,
+        log?.debug(
           'download',
-          'completed',
+          'Downloaded ${task.content.comic.title} / ${task.content.chapter.title} (${chapter.pageCount} pages, ${watch.elapsedMilliseconds}ms)',
           sourceId: task.content.comic.sourceId,
-          reference: log?.reference(task.id),
-          fields: {
-            ..._taskFields(task),
-            'pages': chapter.pageCount,
-            'durationMs': watch.elapsedMilliseconds,
-          },
         );
         _changed();
       });
@@ -917,14 +832,13 @@ class DownloadRepository with ChangeNotifier {
               _closed) {
             return;
           }
-          log?.record(
-            LogLevel.error,
+          log?.error(
             'download',
-            'failed',
+            'Download failed: ${task.content.comic.title} / ${task.content.chapter.title}',
             sourceId: task.content.comic.sourceId,
-            reference: log?.reference(task.id),
             fields: {
-              ..._taskFields(task),
+              'comicId': task.content.comic.id,
+              'chapterId': task.content.chapter.id,
               'durationMs': watch.elapsedMilliseconds,
             },
             error: error,
@@ -936,16 +850,13 @@ class DownloadRepository with ChangeNotifier {
             for (final item in _queue) {
               _invalidate(item);
             }
-            for (final item in await _controlTasks(true, (_) => true)) {
-              _logState(item);
-            }
+            await _controlTasks(true, (_) => true);
           } else {
             await _updateTask(
               task,
               state: DownloadState.failed,
               error: '$error',
             );
-            _logState(task);
           }
         });
       } on _DownloadPersistenceException {
@@ -958,7 +869,6 @@ class DownloadRepository with ChangeNotifier {
             _queue.contains(task) &&
             task.state == DownloadState.downloading) {
           await _updateTask(task, state: DownloadState.queued);
-          _logState(task);
         }
       });
     }
@@ -1000,20 +910,7 @@ class DownloadRepository with ChangeNotifier {
       work =
           (() async {
             try {
-              final bytes =
-                  await (log?.run(
-                        'download',
-                        'page_read',
-                        () => chapter.readPage(index),
-                        policy: LogPolicy.attempt,
-                        sourceId: task.content.comic.sourceId,
-                        fields: {
-                          ..._taskFields(task),
-                          'page': index + 1,
-                          'attempt': attempt,
-                        },
-                      ) ??
-                      chapter.readPage(index));
+              final bytes = await chapter.readPage(index);
               if (!_valid(task, revision)) return;
               await _validateImage(bytes);
               await _serialize(() async {
@@ -1109,13 +1006,15 @@ class DownloadRepository with ChangeNotifier {
       }
     } finally {
       if (retries > 0) {
-        log?.record(
-          LogLevel.info,
+        log?.info(
           'download',
-          'retries',
+          'Download retried $retries times: ${task.content.comic.title} / ${task.content.chapter.title}',
           sourceId: task.content.comic.sourceId,
-          reference: log?.reference(task.id),
-          fields: {..._taskFields(task), 'count': retries},
+          fields: {
+            'comicId': task.content.comic.id,
+            'chapterId': task.content.chapter.id,
+            'retries': retries,
+          },
         );
       }
       _wakePages = null;

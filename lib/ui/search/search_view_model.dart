@@ -99,13 +99,12 @@ class SearchViewModel extends Notifier<SearchState> {
           (page) => catalog.getPage(selected.id, query, page, filters: filters),
           onError: (error, stack) => ref
               .read(appLogProvider)
-              .failure(
+              .error(
                 'search',
                 'Search comics failed',
-                error,
-                stack,
+                error: error,
+                stack: stack,
                 sourceId: selected.id,
-                sourceName: selected.name,
               ),
           generation: generation,
           cursorCache: catalog.listCache(selected, query, filters),
@@ -145,13 +144,12 @@ class SearchViewModel extends Notifier<SearchState> {
         if (current()) {
           ref
               .read(appLogProvider)
-              .failure(
+              .error(
                 'search',
                 'Prepare search failed',
-                error,
-                stack,
+                error: error,
+                stack: stack,
                 sourceId: selected.id,
-                sourceName: selected.name,
               );
           state = SearchState(
             query: query,

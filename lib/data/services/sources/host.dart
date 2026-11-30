@@ -70,17 +70,12 @@ class SourceHost {
   // Original chapter images can exceed the text/API response budget.
   static const maxBinaryBodyBytes = 64 * 1024 * 1024;
 
-  Future<Object?> call(
-    String method,
-    Map<String, Object?> args, {
-    bool fallbackAttribution = false,
-  }) async {
+  Future<Object?> call(String method, Map<String, Object?> args) async {
     if (_closed) throw const SourceException('cancelled', 'Source host closed');
     final work = _telemetry.traceHostCall(
       method,
       args,
       () => _dispatch(method, args),
-      fallbackAttribution: fallbackAttribution,
     );
     _pending.add(work);
     try {

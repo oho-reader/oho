@@ -4,16 +4,18 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
-import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/data/repositories/diagnostics_repository.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/diagnostics.dart';
+import 'package:oho/ui/core/comics/comic_providers.dart';
+import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
+import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
 import 'package:oho/ui/settings/diagnostics_view_model.dart';
 import 'package:path/path.dart' as p;
 
 class DiagnosticsPage extends ConsumerStatefulWidget {
   const DiagnosticsPage({super.key, required this.log});
+
   final AppLog log;
 
   @override
@@ -85,10 +87,9 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
       await _model.clear();
       if (mounted) _message(context, '日志已清空');
     } catch (error, stack) {
-      widget.log.record(
-        LogLevel.warning,
+      widget.log.warning(
         'logging',
-        'clear_failed',
+        'Clear diagnostic logs failed',
         error: error,
         stack: stack,
       );
@@ -111,13 +112,20 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
     }
   }
 
-  Future<void> _filters(DiagnosticsViewModel model) async {
+  Future<void> _filters(
+    DiagnosticsViewModel model,
+    Map<String, String> sourceNames,
+  ) async {
     final levels = {...model.filter.levels};
-    final scopes = {...model.filter.scopes};
+    final tags = {...model.filter.tags};
     final sources = {...model.filter.sources};
-    final availableScopes = model.scopes.toList()..sort();
-    final availableSources = model.sources.entries.toList()
-      ..sort((a, b) => a.value.compareTo(b.value));
+    final availableTags = model.tags.toList()..sort();
+    final availableSources = model.sourceIds.toList()
+      ..sort((a, b) {
+        if (a.isEmpty) return -1;
+        if (b.isEmpty) return 1;
+        return (sourceNames[a] ?? a).compareTo(sourceNames[b] ?? b);
+      });
     final result = await showModalBottomSheet<LogFilter>(
       context: context,
       isScrollControlled: true,
@@ -157,19 +165,18 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                         ],
                       ),
                       const SizedBox(height: 16),
-                      const Text('分类'),
+                      const Text('模块'),
                       const SizedBox(height: 4),
                       Wrap(
                         spacing: 8,
                         children: [
-                          for (final scope in availableScopes)
+                          for (final tag in availableTags)
                             FilterChip(
-                              label: Text(scope),
-                              selected: scopes.contains(scope),
+                              label: Text(tag),
+                              selected: tags.contains(tag),
                               onSelected: (selected) => update(
-                                () => selected
-                                    ? scopes.add(scope)
-                                    : scopes.remove(scope),
+                                () =>
+                                    selected ? tags.add(tag) : tags.remove(tag),
                               ),
                             ),
                         ],
@@ -180,14 +187,20 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                       Wrap(
                         spacing: 8,
                         children: [
-                          for (final source in availableSources)
+                          for (final id in availableSources)
                             FilterChip(
-                              label: Text(source.value),
-                              selected: sources.contains(source.key),
+                              label: Text(
+                                id.isEmpty
+                                    ? '应用（无漫画源）'
+                                    : sourceNames[id] != null
+                                    ? '${sourceNames[id]} ($id)'
+                                    : id,
+                              ),
+                              selected: sources.contains(id),
                               onSelected: (selected) => update(
                                 () => selected
-                                    ? sources.add(source.key)
-                                    : sources.remove(source.key),
+                                    ? sources.add(id)
+                                    : sources.remove(id),
                               ),
                             ),
                         ],
@@ -204,7 +217,7 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                           levels
                             ..clear()
                             ..addAll(LogFilter.defaultLevels);
-                          scopes.clear();
+                          tags.clear();
                           sources.clear();
                         }),
                         child: const Text('重置筛选'),
@@ -215,7 +228,7 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                           context,
                           LogFilter(
                             levels: levels,
-                            scopes: scopes,
+                            tags: tags,
                             sources: sources,
                           ),
                         ),
@@ -233,7 +246,7 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
     if (result != null && mounted) {
       model.setFilter(
         levels: result.levels,
-        scopes: result.scopes,
+        tags: result.tags,
         sources: result.sources,
       );
       if (_scroll.hasClients) _scroll.jumpTo(0);
@@ -243,6 +256,7 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
   @override
   Widget build(BuildContext context) {
     final model = ref.watch(diagnosticsViewModelProvider(widget.log));
+    final sourceNames = ref.watch(sourceNamesProvider);
     return ListenableBuilder(
       listenable: model,
       builder: (context, _) {
@@ -251,7 +265,7 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
             model.filter.levels.containsAll(LogFilter.defaultLevels);
         final filterCount =
             (defaultLevels ? 0 : 1) +
-            model.filter.scopes.length +
+            model.filter.tags.length +
             model.filter.sources.length;
         return Scaffold(
           appBar: AppBar(
@@ -296,12 +310,14 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                   label: Text('$filterCount'),
                   child: const Icon(Icons.filter_list),
                 ),
-                onPressed: () => _filters(model),
+                onPressed: () => _filters(model, sourceNames),
               ),
               PopupMenuButton<String>(
                 enabled: !_busy,
                 onSelected: (action) {
                   switch (action) {
+                    case 'verbose':
+                      model.setVerbose(!model.verbose);
                     case 'all':
                       unawaited(_export(false));
                     case 'filtered':
@@ -311,6 +327,12 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
                   }
                 },
                 itemBuilder: (_) => [
+                  CheckedPopupMenuItem<String>(
+                    value: 'verbose',
+                    checked: model.verbose,
+                    child: const Text('详细日志 (Verbose)'),
+                  ),
+                  const PopupMenuDivider(),
                   const PopupMenuItem(value: 'all', child: Text('导出全部日志')),
                   const PopupMenuItem(
                     value: 'filtered',
@@ -326,6 +348,35 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
           ),
           body: Column(
             children: [
+              if (model.verbose)
+                Material(
+                  color: Theme.of(context).colorScheme.secondaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '详细日志已开启（仅本次会话有效）',
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSecondaryContainer,
+                                ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: () => model.setVerbose(false),
+                          child: const Text('关闭'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               if (model.hasNewRecords)
                 TextButton(
                   onPressed: () async {
@@ -369,93 +420,151 @@ class _DiagnosticsPageState extends ConsumerState<DiagnosticsPage> {
 
 class _LogTile extends StatefulWidget {
   const _LogTile({super.key, required this.entry});
+
   final LogEntry entry;
+
   @override
   State<_LogTile> createState() => _LogTileState();
 }
 
 class _LogTileState extends State<_LogTile> {
   bool _expanded = false;
-  bool _raw = false;
+
+  Future<void> _copy(BuildContext context, LogEntry entry) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: entry.text));
+      if (context.mounted) _message(context, '日志已复制');
+    } catch (_) {
+      if (context.mounted) _message(context, '无法复制日志');
+    }
+  }
+
+  static String _compactTime(DateTime time) {
+    final local = time.toLocal();
+    final now = DateTime.now();
+    final hh = local.hour.toString().padLeft(2, '0');
+    final mm = local.minute.toString().padLeft(2, '0');
+    final ss = local.second.toString().padLeft(2, '0');
+    if (local.year == now.year &&
+        local.month == now.month &&
+        local.day == now.day) {
+      final ms = local.millisecond.toString().padLeft(3, '0');
+      return '$hh:$mm:$ss.$ms';
+    }
+    final mo = local.month.toString().padLeft(2, '0');
+    final d = local.day.toString().padLeft(2, '0');
+    return '$mo-$d $hh:$mm:$ss';
+  }
 
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
-    final color = switch (entry.level) {
-      LogLevel.error => Theme.of(context).colorScheme.error,
+    final scheme = Theme.of(context).colorScheme;
+    final levelColor = switch (entry.level) {
+      LogLevel.error => scheme.error,
       LogLevel.warning => Colors.orange,
-      LogLevel.info => Theme.of(context).colorScheme.primary,
-      LogLevel.trace ||
-      LogLevel.debug => Theme.of(context).colorScheme.onSurfaceVariant,
+      LogLevel.info => scheme.primary,
+      LogLevel.debug => scheme.onSurfaceVariant,
     };
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Divider(),
-          Wrap(
-            spacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                entry.level.name,
-                style: TextStyle(color: color, fontWeight: FontWeight.bold),
-              ),
-              Text(entry.scope),
-              if (entry.sourceId != null)
-                Text(entry.sourceName ?? entry.sourceId!),
-              Text(
-                entry.time.toLocal().toIso8601String().replaceFirst('T', ' '),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
+
+    final headerRow = Row(
+      children: [
+        Text(
+          entry.levelLabel,
+          style: TextStyle(
+            color: levelColor,
+            fontWeight: FontWeight.bold,
+            fontSize: 12,
           ),
-          const SizedBox(height: 6),
-          Text(entry.heading, style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 4),
-          if (_expanded)
-            SelectableText(entry.summary)
-          else
-            Text(entry.summary, maxLines: 2, overflow: TextOverflow.ellipsis),
-          if (_expanded) ...[
-            const SizedBox(height: 8),
-            SelectableText(
-              _raw ? entry.rawText : entry.timeline,
-              style: const TextStyle(fontFamily: 'monospace'),
-            ),
-            TextButton(
-              onPressed: () => setState(() => _raw = !_raw),
-              child: Text(_raw ? 'Show timeline' : 'Show raw events'),
-            ),
-          ],
-          Row(
-            children: [
-              TextButton(
-                onPressed: () => setState(() => _expanded = !_expanded),
-                child: Text(_expanded ? '收起' : '展开'),
+        ),
+        const SizedBox(width: 8),
+        Flexible(
+          child: Text(
+            entry.scopeLabel,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelMedium,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          _compactTime(entry.time),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: scheme.onSurfaceVariant),
+        ),
+        const Spacer(),
+        if (entry.hasDetails)
+          Icon(
+            _expanded ? Icons.expand_less : Icons.expand_more,
+            size: 18,
+            color: scheme.onSurfaceVariant,
+          ),
+        IconButton(
+          icon: const Icon(Icons.copy, size: 16),
+          tooltip: '复制',
+          visualDensity: VisualDensity.compact,
+          onPressed: () => _copy(context, entry),
+        ),
+      ],
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 1),
+        if (!_expanded)
+          InkWell(
+            onTap: () => setState(() => _expanded = true),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 8, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  headerRow,
+                  const SizedBox(height: 2),
+                  Text(
+                    entry.message,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
               ),
-              TextButton.icon(
-                icon: const Icon(Icons.copy, size: 16),
-                label: const Text('复制'),
-                onPressed: () async {
-                  try {
-                    await Clipboard.setData(
-                      ClipboardData(
-                        text:
-                            '${entry.text}\n\nRaw events (JSONL)\n${entry.rawText}',
+            ),
+          )
+        else
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                InkWell(
+                  onTap: () => setState(() => _expanded = false),
+                  child: headerRow,
+                ),
+                const SizedBox(height: 4),
+                SelectableText(entry.message),
+                if (entry.hasDetails) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest.withValues(
+                        alpha: 0.5,
                       ),
-                    );
-                    if (context.mounted) _message(context, '日志已复制');
-                  } catch (_) {
-                    if (context.mounted) _message(context, '无法复制日志');
-                  }
-                },
-              ),
-            ],
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: SelectableText(
+                      entry.detailsText,
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -480,10 +589,9 @@ Future<void> _saveLogs(
     );
     if (saved != null && context.mounted) _message(context, '日志已保存');
   } catch (error, stack) {
-    repository.log.record(
-      LogLevel.warning,
+    repository.log.warning(
       'logging',
-      'export_failed',
+      'Export diagnostic logs failed',
       error: error,
       stack: stack,
     );
@@ -494,13 +602,16 @@ Future<void> _saveLogs(
 /// Also works on the bootstrap failure screen without a ProviderScope/database.
 class ExportLogsButton extends StatefulWidget {
   const ExportLogsButton({super.key, required this.log});
+
   final AppLog log;
+
   @override
   State<ExportLogsButton> createState() => _ExportLogsButtonState();
 }
 
 class _ExportLogsButtonState extends State<ExportLogsButton> {
   bool _busy = false;
+
   @override
   Widget build(BuildContext context) => OutlinedButton.icon(
     onPressed: _busy
