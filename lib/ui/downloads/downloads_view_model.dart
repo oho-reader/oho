@@ -21,7 +21,7 @@ final downloadsViewModelProvider = Provider.autoDispose
 class DownloadsViewModel extends ChangeNotifier {
   DownloadsViewModel(this.repository, this.comic) {
     _rebuild();
-    repository.queue.addListener(_changed);
+    repository.addListener(_changed);
   }
   final DownloadRepository repository;
   final ComicSummary? comic;
@@ -126,7 +126,7 @@ class DownloadsViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    repository.queue.removeListener(_changed);
+    repository.removeListener(_changed);
     super.dispose();
   }
 }
@@ -138,7 +138,7 @@ class ChapterDownloadsViewModel extends ChangeNotifier {
     this.downloads, {
     this.cover,
   }) {
-    downloads.queue.addListener(_changed);
+    downloads.addListener(_changed);
     unawaited(load());
   }
   static Future<void> enqueueGallery(
@@ -232,7 +232,7 @@ class ChapterDownloadsViewModel extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    downloads.queue.removeListener(_changed);
+    downloads.removeListener(_changed);
     super.dispose();
   }
 }

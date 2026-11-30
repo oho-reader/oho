@@ -5,7 +5,6 @@ import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/download_queue.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/repositories/diagnostics_format.dart';
 import 'package:oho/domain/diagnostics.dart';
@@ -86,11 +85,12 @@ void main() {
     timers = [];
     reads = [];
     preferences = MemoryPreferences();
-    await preferences.setBool(DownloadQueue.wifiKey, false);
+    await preferences.setBool(DownloadRepository.wifiKey, false);
     repository = DownloadRepository(
-      DownloadQueue(DownloadsStore(database), preferences: preferences),
+      DownloadsStore(database),
       directory,
       sources: sources,
+      preferences: preferences,
       log: log,
       validateImage: (bytes) async {
         if (bytes.isEmpty) throw StateError('Empty image');
@@ -223,9 +223,10 @@ void main() {
 
     await repository.close();
     repository = DownloadRepository(
-      DownloadQueue(DownloadsStore(database), preferences: preferences),
+      DownloadsStore(database),
       directory,
       sources: sources,
+      preferences: preferences,
     );
     await repository.initialize(monitorNetwork: false);
     expect(await repository.cover(repository.chapters.single), cover);

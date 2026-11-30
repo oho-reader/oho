@@ -18,9 +18,9 @@ final downloadedChaptersProvider =
       // Page progress changes queue state, not published offline content.
       return Stream<List<ChapterDownloadInfo>>.multi((sink) {
         void changed() => sink.add(downloads.chapters);
-        downloads.queue.addListener(changed);
+        downloads.addListener(changed);
         changed();
-        sink.onCancel = () => downloads.queue.removeListener(changed);
+        sink.onCancel = () => downloads.removeListener(changed);
       }).distinct(listEquals);
     });
 

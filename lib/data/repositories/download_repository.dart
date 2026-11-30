@@ -7,8 +7,8 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:oho/domain/chapter_directory.dart';
-import 'package:oho/data/repositories/download_queue.dart';
 import 'package:oho/data/repositories/source_repository.dart';
+import 'package:oho/data/stores/downloads_store.dart';
 import 'package:oho/data/stores/preferences_store.dart';
 import 'package:oho/data/services/downloads/covers.dart';
 import 'package:oho/data/services/downloads/files.dart';
@@ -18,36 +18,47 @@ import 'package:oho/domain/comic.dart';
 import 'package:oho/domain/download.dart';
 import 'package:oho/domain/source.dart';
 
+/// A durable queue write failed; background work must stop, not retry it.
+class _DownloadPersistenceException implements Exception {
+  const _DownloadPersistenceException(this.cause);
+  final Object cause;
+  @override
+  String toString() => 'Unable to persist download queue: $cause';
+}
+
 /// Owns durable queue, private checkpoints and published offline chapters.
 /// All mutations (including file commits) are serialized; network work never
 /// holds that lock. Revision checks discard late results after pause/cancel.
-class DownloadRepository implements Listenable {
+class DownloadRepository with ChangeNotifier {
   DownloadRepository(
-    this.queue,
+    this._store,
     Directory directory, {
     required this.sources,
+    PreferencesStore? preferences,
     this.log,
     Future<void> Function(Uint8List)? validateImage,
     Future<void> Function(Duration)? retryDelay,
-  }) : _files = DownloadFiles(directory),
+  }) : _preferences = preferences ?? PreferencesStore(),
+       _files = DownloadFiles(directory),
        _validateImage = validateImage ?? validateDownloadedImage,
        _retryDelay = retryDelay ?? Future<void>.delayed {
-    _unsubscribePreferences = queue.preferences.subscribe(const {
+    _unsubscribePreferences = _preferences.subscribe(const {
       PrefKeys.downloadsWifiOnly,
       PrefKeys.downloadsConcurrency,
     }, reloadPreferences);
   }
 
+  static const wifiKey = 'downloads.wifiOnly';
+  static const concurrencyKey = 'downloads.concurrency';
+  static const defaultConcurrency = 4;
+  static const maxConcurrency = 6;
+
+  final DownloadsStore _store;
+  final PreferencesStore _preferences;
   late final PreferenceUnsubscribe _unsubscribePreferences;
+  final List<DownloadTask> _queue = [];
+  final List<ChapterDownloadInfo> _published = [];
 
-  /// Owned by this service; disposed only after workers and mutations settle.
-  final DownloadQueue queue;
-  @override
-  void addListener(VoidCallback listener) => queue.addListener(listener);
-  @override
-  void removeListener(VoidCallback listener) => queue.removeListener(listener);
-
-  static const wifiKey = DownloadQueue.wifiKey;
   final AppLog? log;
   final _loggedStates = Expando<DownloadState>();
   final _taskOperations = Expando<String>();
@@ -70,8 +81,6 @@ class DownloadRepository implements Listenable {
   final Future<void> Function(Uint8List) _validateImage;
   final Future<void> Function(Duration) _retryDelay;
   VoidCallback? _wakePages;
-  List<DownloadTask> get _tasks => queue.tasks;
-  List<ChapterDownloadInfo> get _chapters => queue.chapters;
   final _revisions = Expando<int>();
   // Keep resolved page descriptors only for the current task revision.
   // URLs are not persisted and are resolved again after pause or restart.
@@ -88,23 +97,23 @@ class DownloadRepository implements Listenable {
   Future<void>? _closing;
   Future<void>? _worker;
   StreamSubscription<List<ConnectivityResult>>? _networkSubscription;
-  bool get _wifiOnly => queue.wifiOnly;
-  bool get _connected => queue.connected;
-  set _connected(bool value) => queue.connected = value;
-  bool get _wifi => queue.wifi;
-  set _wifi(bool value) => queue.wifi = value;
+  bool _wifiOnly = true;
+  int _concurrency = defaultConcurrency;
+  bool _connected = false;
+  bool _wifi = false;
   bool _closed = false;
-  String? get _error => queue.error;
-  set _error(String? value) => queue.error = value;
-  List<DownloadTask> get tasks => List.unmodifiable(_tasks);
-  List<ChapterDownloadInfo> get chapters => List.unmodifiable(_chapters);
+  String? _error;
+
+  List<DownloadTask> get tasks => List.unmodifiable(_queue);
+  List<ChapterDownloadInfo> get chapters => List.unmodifiable(_published);
   bool get wifiOnly => _wifiOnly;
-  int get concurrency => queue.concurrency;
+  int get concurrency => _concurrency;
   bool get networkAllowed => _connected && (!_wifiOnly || _wifi);
   String? get error => _error;
 
   List<ChapterDownloadInfo> forComic(ComicIdentity comic) =>
-      queue.forComic(comic);
+      _published.where((c) => c.comic.identity.key == comic.key).toList()
+        ..sort((a, b) => a.chapter.order.compareTo(b.chapter.order));
 
   ChapterDirectory directory(ComicIdentity comic) => ChapterDirectory(
     (_) async => {
@@ -129,7 +138,7 @@ class DownloadRepository implements Listenable {
   ) => _command(() async {
     final owned =
         forComic(comic).isNotEmpty ||
-        _tasks.any((task) => task.content.comic.identity.key == comic.key);
+        _queue.any((task) => task.content.comic.identity.key == comic.key);
     final previous = owned ? await _covers.read(comic) : null;
     if (owned) await _covers.save(comic, bytes);
     try {
@@ -142,8 +151,8 @@ class DownloadRepository implements Listenable {
   });
 
   Future<void> _retainCovers() => _covers.retain({
-    for (final task in _tasks) task.content.comic.identity.key,
-    for (final chapter in _chapters) chapter.comic.identity.key,
+    for (final task in _queue) task.content.comic.identity.key,
+    for (final chapter in _published) chapter.comic.identity.key,
   });
 
   /// Offline previews validate only the requested local page, not the whole book.
@@ -157,10 +166,250 @@ class DownloadRepository implements Listenable {
     return bytes;
   }
 
-  bool contains(ComicIdentity comic, String chapterId) =>
-      queue.contains(comic, chapterId);
-  bool pending(ComicIdentity comic, String chapterId) =>
-      queue.pending(comic, chapterId);
+  bool contains(ComicIdentity comic, String chapterId) => _published.any(
+    (c) => c.comic.identity.key == comic.key && c.chapter.id == chapterId,
+  );
+
+  bool pending(ComicIdentity comic, String chapterId) => _queue.any(
+    (t) =>
+        t.state != DownloadState.completed &&
+        t.content.comic.identity.key == comic.key &&
+        t.content.chapter.id == chapterId,
+  );
+
+  void _validateNewTask(DownloadTask task) {
+    if (_queue.any(
+      (item) => item.content.key == task.content.key || item.id == task.id,
+    )) {
+      throw ArgumentError('重复的下载任务');
+    }
+  }
+
+  void _insertTask(DownloadTask task) {
+    _validateNewTask(task);
+    final last = _queue.lastIndexWhere(
+      (item) =>
+          item.content.comic.identity.key == task.content.comic.identity.key,
+    );
+    _queue.insert(last < 0 ? _queue.length : last + 1, task);
+  }
+
+  Future<void> _persist(Future<void> Function() write) async {
+    try {
+      await write();
+    } catch (error, stack) {
+      Error.throwWithStackTrace(_DownloadPersistenceException(error), stack);
+    }
+  }
+
+  StoredDownloadTask _record(
+    DownloadTask task, {
+    ChapterDownloadInfo? content,
+    DownloadState? state,
+    String? error,
+    bool clearError = false,
+  }) => (
+    id: task.id,
+    metadata: (content ?? task.content).metadata,
+    state: (state ?? task.state).name,
+    pageCount: (content ?? task.content).pageCount,
+    error: error ?? (clearError ? null : task.error),
+  );
+
+  Future<void> _updateTask(
+    DownloadTask task, {
+    ChapterDownloadInfo? content,
+    DownloadState? state,
+    int? completed,
+    String? error,
+    bool clearError = false,
+  }) async {
+    if (!_queue.contains(task)) throw StateError('下载任务不在队列中');
+    RangeError.checkValueInInterval(
+      completed ?? task.completed,
+      0,
+      content?.pageCount ?? task.content.pageCount,
+    );
+    if (content != null && content.id != task.id) {
+      throw ArgumentError('下载标识不可更改');
+    }
+    await _persist(
+      () => _store.saveTask(
+        _record(
+          task,
+          content: content,
+          state: state,
+          error: error,
+          clearError: clearError,
+        ),
+      ),
+    );
+    task.update(
+      content: content,
+      state: state,
+      completed: completed,
+      error: error,
+      clearError: clearError,
+    );
+    _changed();
+  }
+
+  /// The checkpoint files, not the task row, make page progress durable.
+  void _updateProgress(DownloadTask task, int completed) {
+    if (!_queue.contains(task)) throw StateError('下载任务不在队列中');
+    RangeError.checkValueInInterval(completed, 0, task.content.pageCount);
+    task.update(completed: completed);
+    _changed();
+  }
+
+  Future<void> _loadPreferences() async {
+    _wifiOnly = await _preferences.get(PrefKeys.downloadsWifiOnly) ?? true;
+    final savedConcurrency = int.tryParse(
+      await _preferences.get(PrefKeys.downloadsConcurrency) ?? '',
+    );
+    _concurrency =
+        savedConcurrency != null &&
+            savedConcurrency >= 1 &&
+            savedConcurrency <= maxConcurrency
+        ? savedConcurrency
+        : defaultConcurrency;
+  }
+
+  Future<void> _restoreQueue() async {
+    await _loadPreferences();
+    final chapters = [
+      for (final row in await _store.chapters())
+        ChapterDownloadInfo.decode(row.id, row.metadata, row.pageCount),
+    ];
+    final tasks = [
+      for (final row in await _store.tasks())
+        DownloadTask(
+          ChapterDownloadInfo.decode(row.id, row.metadata, row.pageCount),
+          row.state == DownloadState.completed.name
+              ? DownloadState.completed
+              : DownloadState.paused,
+          row.error,
+        )..update(
+          completed: row.state == DownloadState.completed.name
+              ? row.pageCount
+              : 0,
+        ),
+    ];
+    await _persist(() => _store.saveTasks(tasks.map(_record).toList()));
+    _published
+      ..clear()
+      ..addAll(chapters);
+    _queue.clear();
+    for (final task in tasks) {
+      _insertTask(task);
+    }
+  }
+
+  Future<List<DownloadTask>> _controlTasks(
+    bool pause,
+    bool Function(DownloadTask) matches,
+  ) async {
+    final selected = _queue.where((task) {
+      final running =
+          task.state == DownloadState.downloading ||
+          task.state == DownloadState.queued;
+      return task.state != DownloadState.completed &&
+          matches(task) &&
+          (pause == running || (!pause && _error != null));
+    }).toList();
+    if (selected.isEmpty) return selected;
+    final state = pause ? DownloadState.paused : DownloadState.queued;
+    await _persist(
+      () => _store.saveTasks([
+        for (final task in selected)
+          _record(task, state: state, clearError: !pause),
+      ]),
+    );
+    for (final task in selected) {
+      task.update(state: state, clearError: !pause);
+    }
+    if (!pause) _error = null;
+    _changed();
+    return selected;
+  }
+
+  Future<void> _reorderTasks(List<DownloadTask> tasks) async {
+    if (tasks.length != _queue.length ||
+        tasks.toSet().length != tasks.length ||
+        !tasks.every(_queue.contains)) {
+      throw ArgumentError('Invalid download queue order');
+    }
+    await _persist(() => _store.reorderTasks(tasks.map(_record).toList()));
+    _queue
+      ..clear()
+      ..addAll(tasks);
+  }
+
+  Future<void> _addTask(DownloadTask task) async {
+    _validateNewTask(task);
+    await _persist(() => _store.saveTask(_record(task)));
+    _insertTask(task);
+  }
+
+  Future<void> _removeTask(String id) async {
+    final task = _queue.where((task) => task.id == id).firstOrNull;
+    if (task == null || task.state == DownloadState.completed) return;
+    final group = _queue.where(
+      (item) =>
+          item.content.comic.identity.key == task.content.comic.identity.key,
+    );
+    final lastPending = !group.any(
+      (item) => item.id != id && item.state != DownloadState.completed,
+    );
+    final ids = {id, if (lastPending) ...group.map((item) => item.id)};
+    await _persist(() => _store.removeTasks(ids));
+    _queue.removeWhere((task) => ids.contains(task.id));
+  }
+
+  Future<void> _removeChapters(Set<String> ids) async {
+    await _store.removeChapters(ids);
+    _published.removeWhere((c) => ids.contains(c.id));
+    _queue.removeWhere((task) => ids.contains(task.id));
+  }
+
+  Future<void> _publishChapter(ChapterDownloadInfo content) async {
+    if (content.pageCount <= 0) throw ArgumentError('章节没有图片');
+    final task = _queue.singleWhere((task) => task.id == content.id);
+    final group = _queue
+        .where(
+          (item) =>
+              item.content.comic.identity.key == content.comic.identity.key,
+        )
+        .toList();
+    final finished = !group.any(
+      (item) => item != task && item.state != DownloadState.completed,
+    );
+    final removeIds = finished
+        ? group.map((item) => item.id).toSet()
+        : <String>{};
+    await _persist(
+      () => _store.publish(
+        (
+          id: content.id,
+          metadata: content.metadata,
+          pageCount: content.pageCount,
+        ),
+        completedTask: _record(
+          task,
+          state: DownloadState.completed,
+          clearError: true,
+        ),
+        removeTaskIds: removeIds,
+      ),
+    );
+    _published.add(content);
+    task.update(
+      state: DownloadState.completed,
+      completed: content.pageCount,
+      clearError: true,
+    );
+    _queue.removeWhere((task) => removeIds.contains(task.id));
+  }
 
   Future<T> _command<T>(Future<T> Function() action) {
     if (_closed) {
@@ -196,7 +445,7 @@ class DownloadRepository implements Listenable {
   }
 
   void _changed() {
-    if (!_closed) queue.changed();
+    if (!_closed) notifyListeners();
   }
 
   Future<void> _removeFiles(String id) => _files.remove(id);
@@ -222,16 +471,18 @@ class DownloadRepository implements Listenable {
   Future<void> initialize({bool monitorNetwork = true}) async {
     if (_closed) throw StateError('DownloadRepository is closed');
     await _files.create();
-    await queue.restore();
-    for (final task in _tasks) {
+    await _restoreQueue();
+    for (final task in _queue) {
       if (task.state != DownloadState.completed) {
-        queue.updateProgress(task, await _count(task.content));
+        final completed = await _count(task.content);
+        RangeError.checkValueInInterval(completed, 0, task.content.pageCount);
+        task.update(completed: completed);
       }
     }
     final ids = {
       'covers',
-      ..._tasks.map((t) => t.id),
-      ..._chapters.map((c) => c.id),
+      ..._queue.map((t) => t.id),
+      ..._published.map((c) => c.id),
     };
     await _files.retain(ids);
     await _retainCovers();
@@ -257,7 +508,7 @@ class DownloadRepository implements Listenable {
     _connected = connected;
     _wifi = wifi;
     if (wasAllowed && !networkAllowed) {
-      for (final task in _tasks) {
+      for (final task in _queue) {
         _invalidate(task);
       }
     }
@@ -266,8 +517,8 @@ class DownloadRepository implements Listenable {
   }
 
   Future<void> reloadPreferences() => _command(() async {
-    await queue.reloadPreferences();
-    for (final task in _tasks) {
+    await _loadPreferences();
+    for (final task in _queue) {
       _invalidate(task);
     }
     _changed();
@@ -276,8 +527,9 @@ class DownloadRepository implements Listenable {
   });
 
   Future<void> setWifiOnly(bool value) => _command(() async {
-    await queue.setWifiOnly(value);
-    for (final task in _tasks) {
+    await _preferences.set(PrefKeys.downloadsWifiOnly, value);
+    _wifiOnly = value;
+    for (final task in _queue) {
       _invalidate(task);
     }
     _changed();
@@ -285,7 +537,9 @@ class DownloadRepository implements Listenable {
   });
 
   Future<void> setConcurrency(int value) => _command(() async {
-    await queue.setConcurrency(value);
+    RangeError.checkValueInInterval(value, 1, maxConcurrency);
+    await _preferences.set(PrefKeys.downloadsConcurrency, '$value');
+    _concurrency = value;
     _changed();
     _wakePages?.call();
   });
@@ -324,7 +578,7 @@ class DownloadRepository implements Listenable {
         ChapterDownloadInfo(id, comic, chapter, 0),
         DownloadState.queued,
       );
-      await queue.addTask(task);
+      await _addTask(task);
       added++;
       _logState(task);
     }
@@ -367,7 +621,7 @@ class DownloadRepository implements Listenable {
       );
 
   Future<void> _control(bool pause, bool Function(DownloadTask) matches) async {
-    final tasks = await queue.control(pause, matches);
+    final tasks = await _controlTasks(pause, matches);
     for (final task in tasks) {
       _invalidate(task);
       if (!pause) {
@@ -391,7 +645,7 @@ class DownloadRepository implements Listenable {
   /// keep newly enqueued entries after the reordered entries in their scope.
   Future<void> reorderComics(List<String> keys) => _command(() async {
     final groups = <String, List<DownloadTask>>{};
-    for (final task in _tasks) {
+    for (final task in _queue) {
       (groups[task.content.comic.identity.key] ??= []).add(task);
     }
     final ordered = <DownloadTask>[];
@@ -399,14 +653,14 @@ class DownloadRepository implements Listenable {
       ordered.addAll(groups.remove(key) ?? const []);
     }
     ordered.addAll(groups.values.expand((group) => group));
-    await queue.reorder(ordered);
+    await _reorderTasks(ordered);
     _changed();
   });
 
   Future<void> reorderChapters(ComicIdentity comic, List<String> ids) =>
       _command(() async {
         final selected = {
-          for (final task in _tasks)
+          for (final task in _queue)
             if (task.content.comic.identity.key == comic.key) task.id: task,
         };
         final ordered = <DownloadTask>[];
@@ -416,8 +670,8 @@ class DownloadRepository implements Listenable {
         }
         ordered.addAll(selected.values);
         final remaining = ordered.iterator;
-        await queue.reorder([
-          for (final task in _tasks)
+        await _reorderTasks([
+          for (final task in _queue)
             if (task.content.comic.identity.key == comic.key)
               (remaining..moveNext()).current
             else
@@ -426,9 +680,9 @@ class DownloadRepository implements Listenable {
         _changed();
       });
   Future<void> cancel(String id) => _command(() async {
-    final task = _tasks.where((t) => t.id == id).firstOrNull;
+    final task = _queue.where((t) => t.id == id).firstOrNull;
     if (task == null || task.state == DownloadState.completed) return;
-    await queue.removeTask(id);
+    await _removeTask(id);
     _invalidate(task);
     _changed();
     log?.record(
@@ -445,7 +699,7 @@ class DownloadRepository implements Listenable {
   });
   Future<void> cancelSource(String source) async {
     for (final id
-        in _tasks
+        in _queue
             .where((t) => t.content.comic.sourceId == source)
             .map((t) => t.id)
             .toList()) {
@@ -454,8 +708,8 @@ class DownloadRepository implements Listenable {
   }
 
   Future<void> deleteChapters(Set<String> ids) => _command(() async {
-    final selected = _chapters.where((c) => ids.contains(c.id)).toList();
-    await queue.removeChapters(selected.map((c) => c.id).toSet());
+    final selected = _published.where((c) => ids.contains(c.id)).toList();
+    await _removeChapters(selected.map((c) => c.id).toSet());
     _changed();
     for (final content in selected) {
       await _removeFiles(content.id);
@@ -476,7 +730,7 @@ class DownloadRepository implements Listenable {
       !_closed &&
       networkAllowed &&
       _error == null &&
-      _tasks.contains(task) &&
+      _queue.contains(task) &&
       _revision(task) == revision &&
       task.state == DownloadState.downloading;
 
@@ -492,10 +746,10 @@ class DownloadRepository implements Listenable {
               while (!_closed && networkAllowed && _error == null) {
                 // Resolve every runnable chapter before starting image work.
                 // Recheck after each chapter so newly queued work is prepared too.
-                final unprepared = _tasks
+                final unprepared = _queue
                     .where((task) => _runnable(task) && _prepared[task] == null)
                     .firstOrNull;
-                final task = unprepared ?? _tasks.where(_runnable).firstOrNull;
+                final task = unprepared ?? _queue.where(_runnable).firstOrNull;
                 if (task == null) break;
                 await _download(task, prepareOnly: unprepared != null);
               }
@@ -508,12 +762,12 @@ class DownloadRepository implements Listenable {
                 error: error,
                 stack: stack,
               );
-              _error ??= error is DownloadPersistenceException
+              _error ??= error is _DownloadPersistenceException
                   ? '下载已停止，存储异常，请手动继续：${error.cause}'
                   : '下载已停止，请手动继续：$error';
               // Persistence is unavailable. Reflect the stopped worker in memory
               // without pretending that this state was committed to storage.
-              for (final task in _tasks) {
+              for (final task in _queue) {
                 if (task.state == DownloadState.downloading) {
                   task.update(state: DownloadState.queued, error: _error);
                 }
@@ -523,7 +777,7 @@ class DownloadRepository implements Listenable {
             .whenComplete(() {
               _worker = null;
               if (!_closed &&
-                  _tasks.any(_runnable) &&
+                  _queue.any(_runnable) &&
                   networkAllowed &&
                   _error == null) {
                 _pump();
@@ -552,13 +806,13 @@ class DownloadRepository implements Listenable {
     try {
       final started = await _serialize(() async {
         if (_closed ||
-            !_tasks.contains(task) ||
+            !_queue.contains(task) ||
             _revision(task) != revision ||
             !_runnable(task) ||
-            (!prepareOnly && _tasks.where(_runnable).firstOrNull != task)) {
+            (!prepareOnly && _queue.where(_runnable).firstOrNull != task)) {
           return false;
         }
-        await queue.updateTask(task, state: DownloadState.downloading);
+        await _updateTask(task, state: DownloadState.downloading);
         _logState(task);
         return true;
       });
@@ -583,7 +837,7 @@ class DownloadRepository implements Listenable {
             task.content.chapter,
             resolved.pageCount,
           );
-          await queue.updateTask(
+          await _updateTask(
             task,
             content: content,
             completed: await _count(content),
@@ -618,7 +872,7 @@ class DownloadRepository implements Listenable {
       }
       await _serialize(() async {
         if (!_valid(task, revision)) return;
-        queue.updateProgress(task, chapter.pageCount - missing.length);
+        _updateProgress(task, chapter.pageCount - missing.length);
       });
       await _downloadPages(task, revision, chapter, missing);
       await _serialize(() async {
@@ -626,7 +880,7 @@ class DownloadRepository implements Listenable {
         if (await _count(task.content) != chapter.pageCount) {
           throw StateError('章节图片不完整');
         }
-        await queue.publish(task.content);
+        await _publishChapter(task.content);
         _prepared[task] = null;
         log?.record(
           LogLevel.info,
@@ -643,13 +897,13 @@ class DownloadRepository implements Listenable {
         _changed();
       });
     } catch (error, stack) {
-      if (error is DownloadPersistenceException) {
+      if (error is _DownloadPersistenceException) {
         persistenceFailed = true;
         rethrow;
       }
       try {
         await _serialize(() async {
-          if (!_tasks.contains(task) ||
+          if (!_queue.contains(task) ||
               _revision(task) != revision ||
               _closed) {
             return;
@@ -670,14 +924,14 @@ class DownloadRepository implements Listenable {
           if (error is FileSystemException &&
               {28, 112, 39}.contains(error.osError?.errorCode)) {
             _error = '存储空间不足，请释放空间后手动继续';
-            for (final item in _tasks) {
+            for (final item in _queue) {
               _invalidate(item);
             }
-            for (final item in await queue.control(true, (_) => true)) {
+            for (final item in await _controlTasks(true, (_) => true)) {
               _logState(item);
             }
           } else {
-            await queue.updateTask(
+            await _updateTask(
               task,
               state: DownloadState.failed,
               error: '$error',
@@ -685,16 +939,16 @@ class DownloadRepository implements Listenable {
             _logState(task);
           }
         });
-      } on DownloadPersistenceException {
+      } on _DownloadPersistenceException {
         persistenceFailed = true;
         rethrow;
       }
     } finally {
       await _serialize(() async {
         if (!persistenceFailed &&
-            _tasks.contains(task) &&
+            _queue.contains(task) &&
             task.state == DownloadState.downloading) {
-          await queue.updateTask(task, state: DownloadState.queued);
+          await _updateTask(task, state: DownloadState.queued);
           _logState(task);
         }
       });
@@ -756,7 +1010,7 @@ class DownloadRepository implements Listenable {
               await _serialize(() async {
                 if (!_valid(task, revision)) return;
                 await _files.checkpoint(task.id, index, bytes);
-                queue.updateProgress(task, task.completed + 1);
+                _updateProgress(task, task.completed + 1);
               });
             } catch (error, stack) {
               if (!_valid(task, revision) || failure != null) return;
@@ -874,7 +1128,7 @@ class DownloadRepository implements Listenable {
   Future<void> _close() async {
     _closed = true;
     _unsubscribePreferences();
-    for (final task in _tasks) {
+    for (final task in _queue) {
       _invalidate(task);
     }
     try {
@@ -883,7 +1137,7 @@ class DownloadRepository implements Listenable {
       try {
         await idle;
       } finally {
-        queue.dispose();
+        super.dispose();
       }
     }
   }

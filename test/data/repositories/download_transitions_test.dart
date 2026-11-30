@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:oho/data/repositories/download_queue.dart';
 import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/services/database/app_database.dart';
@@ -74,9 +73,10 @@ void main() {
   late MemoryPreferences preferences;
 
   DownloadRepository createRepository() => DownloadRepository(
-    DownloadQueue(DownloadsStore(database), preferences: preferences),
+    DownloadsStore(database),
     directory,
     sources: sources,
+    preferences: preferences,
     validateImage: (_) async {},
   );
 
@@ -85,7 +85,7 @@ void main() {
     database = AppDatabase.withExecutor(NativeDatabase.memory());
     sources = _Sources();
     preferences = MemoryPreferences();
-    await preferences.setBool(DownloadQueue.wifiKey, false);
+    await preferences.setBool(DownloadRepository.wifiKey, false);
     repository = createRepository();
     await repository.initialize(monitorNetwork: false);
   });

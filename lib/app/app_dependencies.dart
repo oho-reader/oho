@@ -9,7 +9,6 @@ import 'package:oho/data/preferences/reader_preferences.dart';
 import 'package:oho/data/preferences/theme_preferences.dart';
 import 'package:oho/data/repositories/app_lock_repository.dart';
 import 'package:oho/data/repositories/comic_snapshot_repository.dart';
-import 'package:oho/data/repositories/download_queue.dart';
 import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/repositories/favorites_repository.dart';
 import 'package:oho/data/repositories/history_repository.dart';
@@ -140,9 +139,10 @@ class AppDependencies {
       resources.own(comicCache.close);
       await log.run('app', 'comic_cache_initialize', comicCache.initialize);
       final downloads = DownloadRepository(
-        DownloadQueue(DownloadsStore(database), preferences: preferences),
+        DownloadsStore(database),
         Directory(p.join(support.path, 'downloads')),
         sources: sources,
+        preferences: preferences,
         log: log,
       );
       resources.own(downloads.close);

@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/providers.dart';
-import 'package:oho/data/repositories/download_queue.dart';
+import 'package:oho/data/repositories/download_repository.dart';
 
 class DownloadSettingsPage extends ConsumerWidget {
   const DownloadSettingsPage({super.key});
@@ -14,7 +14,7 @@ class DownloadSettingsPage extends ConsumerWidget {
       body: downloads == null
           ? const Center(child: Text('下载尚未初始化'))
           : ListenableBuilder(
-              listenable: downloads.queue,
+              listenable: downloads,
               builder: (context, _) => ListView(
                 children: [
                   ListTile(
@@ -38,7 +38,7 @@ class DownloadSettingsPage extends ConsumerWidget {
                         items: [
                           for (
                             var value = 1;
-                            value <= DownloadQueue.maxConcurrency;
+                            value <= DownloadRepository.maxConcurrency;
                             value++
                           )
                             DropdownMenuItem(

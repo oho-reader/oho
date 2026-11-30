@@ -4,7 +4,6 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/data/repositories/download_queue.dart';
 import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/domain/chapter.dart';
 import 'package:oho/domain/comic.dart';
@@ -19,14 +18,7 @@ import '../helpers/reorder.dart';
 const _comic = ComicSummary(sourceId: 'site', id: 'one', title: 'Comic');
 const _other = ComicSummary(sourceId: 'site', id: 'two', title: 'Other');
 
-class _Queue extends ChangeNotifier implements DownloadQueue {
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
-}
-
-class _Downloads implements DownloadRepository {
-  @override
-  final queue = _Queue();
+class _Downloads extends ChangeNotifier implements DownloadRepository {
   @override
   final tasks = <DownloadTask>[];
   final published = <ChapterDownloadInfo>[];
@@ -63,7 +55,7 @@ class _Downloads implements DownloadRepository {
     tasks
       ..clear()
       ..addAll(ordered);
-    queue.notifyListeners();
+    notifyListeners();
   }
 
   @override
@@ -84,7 +76,7 @@ class _Downloads implements DownloadRepository {
         tasks[i] = ordered.current;
       }
     }
-    queue.notifyListeners();
+    notifyListeners();
   }
 
   @override
@@ -114,7 +106,7 @@ class _Downloads implements DownloadRepository {
   Future<void> cancel(String id) async {
     cancelled.add(id);
     tasks.removeWhere((task) => task.id == id);
-    queue.notifyListeners();
+    notifyListeners();
   }
 
   @override
@@ -146,7 +138,7 @@ Future<void> _mount(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
-  addTearDown(repository.queue.dispose);
+  addTearDown(repository.dispose);
   final root = DownloadsViewModel(repository, null);
   final chapters = DownloadsViewModel(repository, _comic);
   addTearDown(root.dispose);
@@ -202,7 +194,7 @@ void main() {
         repository.tasks
           ..remove(first)
           ..add(added);
-        repository.queue.notifyListeners();
+        repository.notifyListeners();
         if (chapterScope) {
           expect(model.tasks.map((task) => task.id), [second.id, added.id]);
         } else {
@@ -220,7 +212,7 @@ void main() {
         model.dispose();
         repository.reorderGate!.complete();
         await pending;
-        repository.queue.dispose();
+        repository.dispose();
       },
     );
   }
@@ -245,7 +237,7 @@ void main() {
       lessThan(tester.getTopLeft(find.text('Comic')).dy),
     );
     // Progress updates while persistence is pending must retain the preview order.
-    repository.queue.notifyListeners();
+    repository.notifyListeners();
     await tester.pump();
     expect(
       tester.getTopLeft(find.text('Other')).dy,
@@ -372,7 +364,7 @@ void main() {
     for (final task in repository.tasks) {
       task.update(state: DownloadState.paused);
     }
-    repository.queue.notifyListeners();
+    repository.notifyListeners();
     await tester.pump();
     await tester.tap(find.byTooltip('继续漫画').first);
     await tester.pump();
@@ -408,7 +400,7 @@ void main() {
         DownloadState.queued,
       ]) {
         task.update(state: state);
-        repository.queue.notifyListeners();
+        repository.notifyListeners();
         await tester.pump();
         expect(find.text('0 / 30 · 下载中'), findsOneWidget);
         expect(find.textContaining('等待下载'), findsNothing);
@@ -416,7 +408,7 @@ void main() {
       }
     }
     repository.online = false;
-    repository.queue.notifyListeners();
+    repository.notifyListeners();
     await tester.pump();
     expect(find.text('0 / 30 · 等待网络'), findsOneWidget);
     repository.online = true;
@@ -424,11 +416,11 @@ void main() {
       task.update(state: DownloadState.paused);
     }
     repository.tasks.last.update(state: DownloadState.paused);
-    repository.queue.notifyListeners();
+    repository.notifyListeners();
     await tester.pump();
     expect(find.text('0 / 30 · 已暂停'), findsOneWidget);
     repository.tasks.first.update(state: DownloadState.failed);
-    repository.queue.notifyListeners();
+    repository.notifyListeners();
     await tester.pump();
     expect(find.text('0 / 30 · 下载失败'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -447,12 +439,12 @@ void main() {
       await _mount(tester, repository);
       expect(find.text('9 / 20 · 下载中'), findsOneWidget);
       first.update(completed: 10);
-      repository.queue.notifyListeners();
+      repository.notifyListeners();
       await tester.pump();
       expect(find.text('10 / 20 · 下载中'), findsOneWidget);
       first.update(state: DownloadState.completed);
       repository.published.add(first.content);
-      repository.queue.notifyListeners();
+      repository.notifyListeners();
       await tester.pump();
       expect(find.text('10 / 20 · 下载中'), findsOneWidget);
       expect(
@@ -464,7 +456,7 @@ void main() {
         0.5,
       );
       next.update(state: DownloadState.downloading, completed: 3);
-      repository.queue.notifyListeners();
+      repository.notifyListeners();
       await tester.pump();
       expect(find.text('13 / 20 · 下载中'), findsOneWidget);
       // A fresh model reconstructs the same counts, not a page-local memory cache.
@@ -480,7 +472,7 @@ void main() {
       expect(find.byTooltip('取消任务'), findsOneWidget);
       expect(find.byTooltip('暂停'), findsOneWidget);
       repository.tasks.clear();
-      repository.queue.notifyListeners();
+      repository.notifyListeners();
       await tester.pumpAndSettle();
       expect(find.text('暂无下载任务'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -589,7 +581,7 @@ void main() {
       ..tasks.add(_task(DownloadState.downloading));
     await _mount(tester, repository, comic: _comic);
     repository.tasks.clear();
-    repository.queue.notifyListeners();
+    repository.notifyListeners();
     await tester.pumpAndSettle();
     expect(find.text('暂无下载任务'), findsOneWidget);
     expect(find.text('Comic'), findsOneWidget);

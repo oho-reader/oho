@@ -17,7 +17,6 @@ import 'package:oho/data/stores/backup_store.dart';
 import 'package:oho/data/repositories/diagnostics_repository.dart';
 import 'package:oho/data/repositories/comic_cache_retention.dart';
 import 'package:oho/data/repositories/comic_repository.dart';
-import 'package:oho/data/repositories/download_queue.dart';
 import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/repositories/explore_repository.dart';
 import 'package:oho/data/repositories/favorites_repository.dart';
@@ -172,10 +171,6 @@ final sourceRepositoryProvider = Provider<SourceRepository?>((ref) => null);
 final sourceRegistryProvider = Provider<SourceRegistry?>(
   (ref) => ref.watch(sourceRepositoryProvider)?.registry,
   dependencies: [sourceRepositoryProvider],
-);
-final downloadQueueProvider = Provider<DownloadQueue?>(
-  (ref) => ref.watch(downloadRepositoryProvider)?.queue,
-  dependencies: [downloadRepositoryProvider],
 );
 
 final comicCacheProvider = Provider<ComicCache>((ref) {
