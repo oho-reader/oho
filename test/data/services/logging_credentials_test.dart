@@ -10,6 +10,7 @@ import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/logging/redaction.dart';
 import 'package:oho/data/services/sources/host.dart';
+import 'package:oho/data/services/sources/source_telemetry.dart';
 import 'package:oho/data/services/sources/instance.dart';
 import 'package:oho/data/services/sources/runtime/jsf.dart';
 import 'package:oho/data/services/sources/secrets.dart';
@@ -261,9 +262,11 @@ void main() {
     final log = AppLog(console: false);
     addTearDown(log.close);
     final host = SourceHost(
-      log: log,
+      telemetry: SourceTelemetry(
+        log,
+        isSecretSetting: (key) => key == 'custom',
+      ),
       cookies: CookieJar(),
-      isSecretSetting: (key) => key == 'custom',
       read: (_, _) async => 'read-setting-secret',
       write: (_, _, _) async => throw StateError('write-setting-secret'),
     );

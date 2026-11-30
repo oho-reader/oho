@@ -8,7 +8,7 @@ import 'package:oho/data/services/sources/contract/settings.dart';
 import 'package:oho/data/services/sources/host.dart';
 import 'package:oho/data/services/sources/host_storage.dart';
 import 'package:oho/data/services/sources/secrets.dart';
-import 'package:oho/data/services/sources/source_diagnostics.dart';
+import 'package:oho/data/services/sources/source_telemetry.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_display.dart';
 import 'package:oho/domain/source_constraints.dart';
@@ -21,8 +21,7 @@ class SourceInstance {
     this._host,
     this._storage,
     this.log,
-    this._sourceReference,
-    this._activeOperations,
+    this._telemetry,
     this._onResult,
     this._nextRequestSequence,
   );
@@ -43,13 +42,15 @@ class SourceInstance {
     final id = manifest.id;
     final storage = SourceHostStorage(id, store, secrets);
     var ready = false;
-    final sourceReference = log?.reference(id);
-    final activeOperations = <String>{};
-    final host = SourceHost(
-      log: log,
-      sourceReference: sourceReference,
+    final telemetry = SourceTelemetry(
+      log,
       sourceId: id,
       sourceName: manifest.name,
+      sourceVersion: manifest.version,
+      isSecretSetting: (key) => storage.declarations[key]?['secret'] == true,
+    );
+    final host = SourceHost(
+      telemetry: telemetry,
       cookies: cookies,
       interact: interact == null
           ? null
@@ -57,7 +58,6 @@ class SourceInstance {
       composeImage: composeImage,
       read: storage.read,
       write: storage.write,
-      isSecretSetting: (key) => storage.declarations[key]?['secret'] == true,
     );
     SourceRuntime? runtime;
     try {
@@ -65,17 +65,7 @@ class SourceInstance {
         if (!ready) {
           throw const SourceException('notReady', 'Source is not active');
         }
-        // Updated runtimes restore the explicitly supplied source-call context.
-        // Keep single-call attribution only for older sources without context.
-        if (log != null &&
-            log.currentOperation == null &&
-            activeOperations.length == 1) {
-          return log.inOperation(
-            activeOperations.single,
-            () => host.call(method, args),
-          );
-        }
-        return host.call(method, args);
+        return host.call(method, args, fallbackAttribution: true);
       });
       final description = runtime.description;
       validateSourceDescription(description);
@@ -90,8 +80,7 @@ class SourceInstance {
         host,
         storage,
         log,
-        sourceReference,
-        activeOperations,
+        telemetry,
         onResult,
         nextRequestSequence,
       );
@@ -106,8 +95,7 @@ class SourceInstance {
   }
 
   final AppLog? log;
-  final String? _sourceReference;
-  final Set<String> _activeOperations;
+  final SourceTelemetry _telemetry;
   final SourceManifest manifest;
   final SourceRuntime _runtime;
   final SourceHost _host;
@@ -161,147 +149,14 @@ class SourceInstance {
     return mode == 'cursor' ? {'cursor': cursor} : {'page': page};
   }
 
-  Map<String, Object?> diagnosticSettings(Map<String, Object?> values) => {
-    for (final entry in values.entries)
-      entry.key: _storage.declarations[entry.key]?['secret'] == true
-          ? log?.secret(entry.value) ?? '[REDACTED]'
-          : entry.value,
-  };
-
-  Map<String, Object?> _diagnosticArguments(
-    String method,
-    Map<String, Object?> args,
-  ) {
-    if (method == 'onAction' && args['values'] is Map) {
-      // Login forms may use arbitrary field names. Never inherit their values.
-      log?.secret(args['values']);
-    }
-    if (method == 'onSettingChanged' && args['key'] is String) {
-      diagnosticSettings({args['key']! as String: args['value']});
-    }
-    return SourceDiagnostics.arguments(method, args);
-  }
+  Map<String, Object?> diagnosticSettings(Map<String, Object?> values) =>
+      _telemetry.redactSettings(values);
 
   bool supports(String method) =>
       (_runtime.description['methods'] as List).contains(method);
 
-  Future<Object?> call(
-    String method, [
-    Map<String, Object?> args = const {},
-  ]) async {
-    final logger = log;
-    if (logger == null) return _invoke(method, args);
-    final operation = logger.newOperation();
-    final parent = logger.currentOperation;
-    final watch = Stopwatch()..start();
-    final page = args['page'] is int
-        ? args['page']
-        : args['pageIndex'] is int
-        ? (args['pageIndex'] as int) + 1
-        : null;
-    final diagnosticArguments = _diagnosticArguments(method, args);
-    // Standalone searches/lists/actions remain business outcomes. Nested calls
-    // and per-image mechanisms are evidence, not additional user operations.
-    final policy =
-        parent != null ||
-            {
-              'resolveCover',
-              'resolveImage',
-              'transformImage',
-              'onImageError',
-              'getThumbnails',
-              'getSettings',
-              'getListFilters',
-            }.contains(method)
-        ? LogPolicy.diagnostic
-        : LogPolicy.operation;
-    _activeOperations.add(operation);
-    return logger.withContext(
-      {
-        'sourceVersion': manifest.version,
-        if (diagnosticArguments.isNotEmpty) 'arguments': diagnosticArguments,
-        if (logger.context['credentialFlow'] == true ||
-            method == 'onAction' ||
-            method == 'onSettingChanged' &&
-                _storage.declarations[args['key']]?['secret'] == true)
-          'credentialFlow': true,
-        for (final key in ['comicId', 'chapterId', 'pageIndex', 'query', 'url'])
-          if (diagnosticArguments[key] != null) key: diagnosticArguments[key],
-      },
-      () => logger.inOperation(operation, () async {
-        logger.record(
-          LogLevel.info,
-          'source',
-          'call_started',
-          policy: policy,
-          sourceId: manifest.id,
-          sourceName: manifest.name,
-          reference: _sourceReference,
-          parent: parent,
-          fields: {'method': method, 'page': page},
-        );
-        try {
-          // A source may recover from HTTP failures itself. Keep those attempts
-          // as evidence until this source call has a definitive outcome.
-          final result = await logger.inOperation(
-            operation,
-            () => _invoke(method, args),
-            policy: LogPolicy.attempt,
-          );
-          logger.record(
-            LogLevel.info,
-            'source',
-            'call_completed',
-            parent: parent,
-            policy: policy,
-            sourceId: manifest.id,
-            sourceName: manifest.name,
-            reference: _sourceReference,
-            fields: {
-              'method': method,
-              'durationMs': watch.elapsedMilliseconds,
-              'page': page,
-              if (method == 'getComic' && result is Map)
-                'comicTitle': result['title'],
-              if ((method == 'getChapter' || method == 'getGallery') &&
-                  result is Map)
-                'chapterTitle': result['title'],
-              ...SourceDiagnostics.result(method, result),
-            },
-          );
-          return result;
-        } catch (error, stack) {
-          final cancelled =
-              error is SourceException &&
-              {'cancelled', 'runtimeClosed'}.contains(error.code);
-          logger.record(
-            cancelled ? LogLevel.trace : LogLevel.warning,
-            'source',
-            cancelled ? 'call_cancelled' : 'call_failed',
-            parent: parent,
-            policy: cancelled
-                ? policy
-                : parent == null
-                ? null
-                : LogPolicy.attempt,
-            sourceId: manifest.id,
-            sourceName: manifest.name,
-            reference: _sourceReference,
-            fields: {
-              'method': method,
-              'durationMs': watch.elapsedMilliseconds,
-              'page': page,
-            },
-            error: error,
-            stack: stack,
-          );
-          rethrow;
-        } finally {
-          _activeOperations.remove(operation);
-        }
-      }),
-    );
-  }
+  Future<Object?> call(String method, [Map<String, Object?> args = const {}]) =>
+      _telemetry.traceCall(method, args, () => _invoke(method, args));
 
   Future<Object?> _invoke(String method, Map<String, Object?> args) async {
     final sequence = _nextRequestSequence?.call() ?? ++_requestSequence;
@@ -413,20 +268,7 @@ class SourceInstance {
       return value;
     } on SourceException catch (error, stack) {
       if (received) {
-        log?.record(
-          LogLevel.warning,
-          'source',
-          'result_validation_failed',
-          sourceId: manifest.id,
-          sourceName: manifest.name,
-          fields: {
-            'method': method,
-            'resultStructure': SourceDiagnostics.structure(returned),
-            ...SourceDiagnostics.result(method, returned),
-          },
-          error: error,
-          stack: stack,
-        );
+        _telemetry.recordValidationFailure(method, returned, error, stack);
       }
       if ({'runtimeClosed', 'timeout'}.contains(error.code)) await close();
       rethrow;

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:oho/data/services/sources/host.dart';
 import 'package:oho/data/services/sources/runtime/jsf.dart';
+import 'package:oho/data/services/sources/source_telemetry.dart';
 import 'package:oho/ui/core/comics/comic_pagination_view_model.dart';
 import 'package:oho/app/diagnostics_observer.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,7 +39,7 @@ void main() {
       addTearDown(() => server.close(force: true));
       final log = logger();
       final host = SourceHost(
-        log: log,
+        telemetry: SourceTelemetry(log),
         cookies: CookieJar(),
         read: (_, _) async => null,
         write: (_, _, _) async {},
@@ -223,6 +224,7 @@ void main() {
         LogLevel.info,
         'http',
         'request_finished',
+        policy: LogPolicy.diagnostic,
         fields: {
           'method': 'GET',
           'url': 'https://example.org/ok',
@@ -445,6 +447,7 @@ void main() {
         LogLevel.info,
         'http',
         'request_finished',
+        policy: LogPolicy.diagnostic,
         operation: shared,
         fields: {
           'url': 'https://example.org/shared-evidence',
@@ -458,6 +461,7 @@ void main() {
         LogLevel.info,
         'source',
         'script_message',
+        policy: LogPolicy.diagnostic,
         operation: log.operationFor(failure),
         message: 'Reusing shared data',
         fields: {'relatedOperation': shared, 'relatedSession': log.sessionId},

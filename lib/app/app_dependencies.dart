@@ -86,7 +86,7 @@ class AppDependencies {
         appVersion = 'unavailable';
       }
       log.record(
-        LogLevel.info,
+        LogLevel.trace,
         'app',
         'environment',
         fields: {

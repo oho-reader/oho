@@ -7,10 +7,8 @@ import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 import 'package:html/parser.dart' as html;
 import 'package:oho/data/services/sources/contract/runtime.dart';
-import 'package:oho/data/services/logging/log.dart';
-import 'package:oho/data/services/logging/redaction.dart';
 import 'package:oho/data/services/sources/runtime/crypto.dart';
-import 'package:oho/data/services/sources/source_diagnostics.dart';
+import 'package:oho/data/services/sources/source_telemetry.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_constraints.dart';
 
@@ -39,21 +37,13 @@ class SourceHost {
     this.interact,
     this.composeImage,
     this.onLog,
-    this.log,
-    this.sourceReference,
-    this.sourceId,
-    this.sourceName,
-    this.isSecretSetting,
-  }) {
+    SourceTelemetry? telemetry,
+  }) : _telemetry = telemetry ?? SourceTelemetry(null) {
     _crypto = _sharedCrypto ??= SourceCryptoHost();
     _cryptoUsers++;
     _http.interceptors.add(CookieManager(cookies));
   }
-  final AppLog? log;
-  final String? sourceReference;
-  final String? sourceId;
-  final String? sourceName;
-  final bool Function(String key)? isSecretSetting;
+  final SourceTelemetry _telemetry;
   final SourceReadValue read;
   final SourceWriteValue write;
   final CookieJar cookies;
@@ -76,79 +66,25 @@ class SourceHost {
   final _pending = <Future<Object?>>{};
   Future<void>? _closing;
   int _requests = 0;
-  final _loggedSettings = <String, String>{};
   static const maxBodyBytes = 8 * 1024 * 1024;
   // Original chapter images can exceed the text/API response budget.
   static const maxBinaryBodyBytes = 64 * 1024 * 1024;
 
-  Future<Object?> call(String method, Map<String, Object?> args) async {
+  Future<Object?> call(
+    String method,
+    Map<String, Object?> args, {
+    bool fallbackAttribution = false,
+  }) async {
     if (_closed) throw const SourceException('cancelled', 'Source host closed');
-    if (args['namespace'] == 'secret') log?.secret(args['value']);
-    if (method == 'http.request' && args['headers'] is Map) {
-      _protectHeaders(args['headers'] as Map);
-    }
-    final work = _dispatch(method, args);
+    final work = _telemetry.traceHostCall(
+      method,
+      args,
+      () => _dispatch(method, args),
+      fallbackAttribution: fallbackAttribution,
+    );
     _pending.add(work);
     try {
       return await work;
-    } catch (error, stack) {
-      // Describe invalid inputs without dumping credentials, HTML or crypto data.
-      // The error carries its causal ID back through JS.
-      if (log != null &&
-          !(error is SourceException && error.diagnosticOperation != null)) {
-        final operation = log!.newOperation();
-        final cancelled = error is SourceException && error.code == 'cancelled';
-        log!.record(
-          cancelled ? LogLevel.info : LogLevel.warning,
-          method == 'http.request' ? 'http' : 'source',
-          method == 'http.request' ? 'request_rejected' : 'host_call_failed',
-          policy: cancelled ? LogPolicy.diagnostic : null,
-          operation: operation,
-          parent: log!.currentOperation,
-          sourceId: sourceId,
-          sourceName: sourceName,
-          fields: {
-            'method': method == 'http.request'
-                ? args['method'] == null
-                      ? 'GET'
-                      : args['method'] is String
-                      ? args['method']
-                      : '[invalid method]'
-                : method,
-            if (method == 'http.request')
-              'url': args['url'] is String
-                  ? args['url']
-                  : SourceDiagnostics.structure(args['url']),
-            ...SourceDiagnostics.hostFailure(method, args),
-            if (method == 'http.request') ...{
-              'requestHeaders': SourceDiagnostics.headers(
-                args['headers'] is Map ? args['headers'] as Map : null,
-              ),
-              'requestBody':
-                  SourceDiagnostics.authentication(
-                    Uri.tryParse('${args['url']}') ?? Uri(),
-                    log!.context,
-                    body: args['body'],
-                  )
-                  ? {'omitted': 'Authentication payload'}
-                  : args['body'],
-            },
-            'state': cancelled ? 'cancelled' : 'rejected',
-          },
-          error: error,
-          stack: stack,
-        );
-        Error.throwWithStackTrace(
-          SourceException(
-            error is SourceException ? error.code : 'hostError',
-            _errorMessage(error),
-            stack: error is SourceException ? error.stack : null,
-            diagnosticOperation: operation,
-          ),
-          stack,
-        );
-      }
-      rethrow;
     } finally {
       _pending.remove(work);
     }
@@ -180,24 +116,7 @@ class SourceHost {
             )
             .toList();
       case 'settings.get':
-        final key = _key(args);
-        final value = await read('settings', key);
-        final diagnosticValue = isSecretSetting?.call(key) == true
-            ? log?.secret(value) ?? '[REDACTED]'
-            : value;
-        final encoded = jsonEncode(diagnosticValue);
-        if (_loggedSettings[key] != encoded) {
-          _loggedSettings[key] = encoded;
-          log?.record(
-            LogLevel.info,
-            'source',
-            'configuration',
-            sourceId: sourceId,
-            sourceName: sourceName,
-            fields: {'key': key, 'value': diagnosticValue},
-          );
-        }
-        return value;
+        return read('settings', _key(args));
       case 'store.get' || 'store.set' || 'store.remove':
         final namespace = args['namespace'];
         if (namespace != 'state' && namespace != 'secret') {
@@ -208,9 +127,7 @@ class SourceHost {
         }
         final key = _key(args);
         if (method == 'store.get') {
-          final value = await read(namespace as String, key);
-          if (namespace == 'secret') log?.secret(value);
-          return value;
+          return read(namespace as String, key);
         }
         final value = method == 'store.remove' ? null : args['value'];
         if (value != null &&
@@ -316,72 +233,12 @@ class SourceHost {
         }
         return composeImage!(method, args);
       case 'log':
-        final message = '${args['message']}';
-        log?.record(
-          LogLevel.info,
-          'source',
-          'script_message',
-          policy: LogPolicy.diagnostic,
-          sourceId: sourceId,
-          sourceName: sourceName,
-          reference: sourceReference,
-          message: message,
-          fields: args['fields'] is Map
-              ? Map<String, Object?>.from(args['fields'] as Map)
-              : const {},
-        );
-        onLog?.call(message);
+        onLog?.call('${args['message']}');
         return null;
       default:
         throw SourceException('unsupported', 'Unknown host method: $method');
     }
   }
-
-  // Remember transport credentials before logging bodies that may echo them
-  // under arbitrary field names. Never include the original headers in logs.
-  void _protectHeaders(Map? headers) {
-    final logger = log;
-    if (logger == null) return;
-    for (final entry in (headers ?? const {}).entries) {
-      final key = '${entry.key}'.toLowerCase();
-      if (!LogRedaction.sensitive(key)) continue;
-      final values = entry.value is Iterable
-          ? entry.value as Iterable
-          : [entry.value];
-      for (final value in values) {
-        if (value is! String) continue;
-        logger.secret(value);
-        if (key == 'authorization' || key == 'proxy-authorization') {
-          final separator = value.indexOf(' ');
-          if (separator >= 0) {
-            logger.secret(value.substring(separator + 1).trim());
-          }
-        }
-        if (key == 'cookie' || key == 'set-cookie') {
-          final pairs = key == 'cookie'
-              ? value.split(';')
-              : [value.split(';').first];
-          for (final pair in pairs) {
-            final separator = pair.indexOf('=');
-            if (separator < 0) continue;
-            var secret = pair.substring(separator + 1).trim();
-            if (secret.length >= 2 &&
-                secret.startsWith('"') &&
-                secret.endsWith('"')) {
-              secret = secret.substring(1, secret.length - 1);
-            }
-            logger.secret(secret);
-          }
-        }
-      }
-    }
-  }
-
-  static String _errorMessage(Object error) => switch (error) {
-    SourceException() => error.message,
-    FormatException() => '${error.message} (offset ${error.offset})',
-    _ => '$error',
-  };
 
   String _key(Map<String, Object?> args) {
     final key = sourceString(args['key'], 'key');
@@ -449,244 +306,98 @@ class SourceHost {
       throw const SourceException('invalidData', 'Invalid HTTP timeoutMs');
     }
     final cancel = CancelToken();
-    final operation = log?.newOperation();
-    final parent = log?.currentOperation;
-    final watch = Stopwatch()..start();
-    int? httpStatus;
-    var outcome = 'failed';
-    var finalUri = uri;
-    Object? failure;
-    StackTrace? failureStack;
-    Map<String, dynamic>? responseHeaders;
-    Map<String, dynamic>? sentHeaders;
-    String? responseText;
-    var credentialFlow = SourceDiagnostics.authentication(
-      uri,
-      log?.context ?? const {},
-      body: body,
-    );
-    BytesBuilder? responseBuffer;
-    var responseComplete = false;
-    var responseBytes = 0;
-    log?.record(
-      LogLevel.info,
-      'http',
-      'request_started',
-      policy: LogPolicy.diagnostic,
-      operation: operation,
-      parent: parent,
-      sourceId: sourceId,
-      sourceName: sourceName,
-      fields: {
-        'method': method,
-        'url': uri.toString(),
-        'requestHeaders': SourceDiagnostics.headers(headers),
-        ...SourceDiagnostics.authPresence(headers),
-        'responseType': type,
-        'timeoutMs': timeoutMs,
-        if (parent == null)
-          'attribution': 'Source did not provide an operation context',
-      },
-    );
     _requests++;
     try {
-      return await (() async {
-        var current = uri;
-        var currentMethod = method;
-        Object? currentBody = body;
-        late Response<ResponseBody> response;
-        for (var redirects = 0; ; redirects++) {
-          response = await _http.requestUri<ResponseBody>(
-            current,
-            data: currentBody,
-            cancelToken: cancel,
-            options: Options(
-              method: currentMethod,
-              headers: Map<String, Object?>.of(headers),
-              responseType: ResponseType.stream,
-              followRedirects: false,
-            ),
-          );
-          final status = response.statusCode;
-          httpStatus = status;
-          sentHeaders = response.requestOptions.headers;
-          responseHeaders = response.headers.map;
-          final location = response.headers.value('location');
-          if (!{301, 302, 303, 307, 308}.contains(status) || location == null) {
-            break;
-          }
-          await response.data!.stream.listen(null).cancel();
-          if (redirects >= 5) {
-            throw const SourceException('networkError', 'Too many redirects');
-          }
-          final next = _uri(current.resolve(location).toString());
-          credentialFlow =
-              credentialFlow ||
-              SourceDiagnostics.authentication(next, log?.context ?? const {});
-          if (current.origin != next.origin) {
-            headers.removeWhere(
-              (key, _) => {
-                'authorization',
-                'cookie',
-                'proxy-authorization',
-              }.contains(key.toLowerCase()),
-            );
-          }
-          if ((status == 303 && currentMethod != 'HEAD') ||
-              ({301, 302}.contains(status) && currentMethod == 'POST')) {
-            currentMethod = 'GET';
-            currentBody = null;
-            headers.removeWhere(
-              (key, _) => {
-                'content-type',
-                'content-length',
-              }.contains(key.toLowerCase()),
-            );
-          }
-          log?.record(
-            LogLevel.info,
-            'http',
-            'redirect',
-            policy: LogPolicy.diagnostic,
-            operation: operation,
-            parent: parent,
-            sourceId: sourceId,
-            sourceName: sourceName,
-            fields: {
-              'url': current.toString(),
-              'finalUrl': next.toString(),
-              'status': status,
-              'method': response.requestOptions.method,
-              'nextMethod': currentMethod,
-              'requestHeaders': SourceDiagnostics.headers(sentHeaders),
-              ...SourceDiagnostics.authPresence(sentHeaders),
-              'responseHeaders': SourceDiagnostics.headers(
-                responseHeaders,
-                response: true,
+      return await _telemetry.traceHttp(
+        uri: uri,
+        method: method,
+        headers: headers,
+        body: body,
+        responseType: type,
+        timeoutMs: timeoutMs,
+        execute: (trace) async {
+          var current = uri;
+          var currentMethod = method;
+          Object? currentBody = body;
+          late Response<ResponseBody> response;
+          for (var redirects = 0; ; redirects++) {
+            response = await _http.requestUri<ResponseBody>(
+              current,
+              data: currentBody,
+              cancelToken: cancel,
+              options: Options(
+                method: currentMethod,
+                headers: Map<String, Object?>.of(headers),
+                responseType: ResponseType.stream,
+                followRedirects: false,
               ),
-            },
-          );
-          current = next;
-          finalUri = next;
-        }
-        httpStatus = response.statusCode;
-        final limit = type == 'bytes' ? maxBinaryBodyBytes : maxBodyBytes;
-        final bytes = BytesBuilder(copy: false);
-        responseBuffer = bytes;
-        await for (final chunk in response.data!.stream) {
-          if (bytes.length + chunk.length > limit) {
-            throw const SourceException(
-              'limitExceeded',
-              'Response body too large',
             );
+            final status = response.statusCode;
+            trace.recordResponseMeta(
+              status: status,
+              sentHeaders: response.requestOptions.headers,
+              responseHeaders: response.headers.map,
+            );
+            final location = response.headers.value('location');
+            if (!{301, 302, 303, 307, 308}.contains(status) ||
+                location == null) {
+              break;
+            }
+            await response.data!.stream.listen(null).cancel();
+            if (redirects >= 5) {
+              throw const SourceException('networkError', 'Too many redirects');
+            }
+            final next = _uri(current.resolve(location).toString());
+            if (current.origin != next.origin) {
+              headers.removeWhere(
+                (key, _) => {
+                  'authorization',
+                  'cookie',
+                  'proxy-authorization',
+                }.contains(key.toLowerCase()),
+              );
+            }
+            if ((status == 303 && currentMethod != 'HEAD') ||
+                ({301, 302}.contains(status) && currentMethod == 'POST')) {
+              currentMethod = 'GET';
+              currentBody = null;
+              headers.removeWhere(
+                (key, _) => {
+                  'content-type',
+                  'content-length',
+                }.contains(key.toLowerCase()),
+              );
+            }
+            trace.recordRedirect(
+              from: current,
+              to: next,
+              status: status!,
+              method: response.requestOptions.method,
+              nextMethod: currentMethod,
+              sentHeaders: response.requestOptions.headers,
+              responseHeaders: response.headers.map,
+            );
+            current = next;
           }
-          bytes.add(chunk);
-          responseBytes = bytes.length;
-        }
-        final data = bytes.takeBytes();
-        responseComplete = true;
-        final text = type == 'bytes'
-            ? null
-            : utf8.decode(data, allowMalformed: true);
-        responseText = text;
-        final responseBody = type == 'bytes'
-            ? data
-            : type == 'json'
-            ? jsonDecode(text!)
-            : text;
-        outcome = 'completed';
-        return {
-          'status': response.statusCode,
-          'url': response.realUri.toString(),
-          'headers': response.headers.map,
-          'body': responseBody,
-        };
-      })().timeout(Duration(milliseconds: timeoutMs));
-    } on TimeoutException catch (error, stack) {
-      failure = error;
-      failureStack = stack;
-      outcome = 'timeout';
-      throw SourceException(
-        'timeout',
-        'HTTP request timed out',
-        diagnosticOperation: operation,
-      );
-    } on DioException catch (error, stack) {
-      sentHeaders = error.requestOptions.headers;
-      responseHeaders = error.response?.headers.map;
-      failure = SourceException(
-        'networkError',
-        '${error.type.name}: ${error.message}',
-      );
-      failureStack = stack;
-      if (error.type == DioExceptionType.cancel) outcome = 'cancelled';
-      throw SourceException(
-        error.type == DioExceptionType.cancel ? 'cancelled' : 'networkError',
-        '${error.message}',
-        diagnosticOperation: operation,
-      );
-    } catch (error, stack) {
-      failure = error;
-      failureStack = stack;
-      throw SourceException(
-        error is SourceException ? error.code : 'hostError',
-        _errorMessage(error),
-        stack: error is SourceException ? error.stack : null,
-        diagnosticOperation: operation,
-      );
-    } finally {
-      if (!responseComplete && responseBytes > 0 && responseBuffer != null) {
-        responseText = type == 'bytes'
-            ? null
-            : utf8.decode(responseBuffer!.toBytes(), allowMalformed: true);
-      }
-      _protectHeaders(sentHeaders ?? headers);
-      _protectHeaders(responseHeaders);
-      log?.record(
-        outcome == 'cancelled' ||
-                (outcome == 'completed' && (httpStatus ?? 0) < 400)
-            ? LogLevel.info
-            : LogLevel.warning,
-        'http',
-        'request_finished',
-        policy:
-            outcome == 'cancelled' ||
-                (outcome == 'completed' && (httpStatus ?? 0) < 400)
-            ? LogPolicy.diagnostic
-            : null,
-        operation: operation,
-        parent: parent,
-        reference: sourceReference,
-        sourceId: sourceId,
-        sourceName: sourceName,
-        error: failure,
-        stack: failureStack,
-        fields: {
-          'url': uri.toString(),
-          'finalUrl': finalUri.toString(),
-          'method': method,
-          'state': outcome,
-          'status': httpStatus,
-          'durationMs': watch.elapsedMilliseconds,
-          'requestHeaders': SourceDiagnostics.headers(sentHeaders ?? headers),
-          ...SourceDiagnostics.authPresence(sentHeaders ?? headers),
-          'responseHeaders': SourceDiagnostics.headers(
-            responseHeaders,
-            response: true,
-          ),
-          'requestBody': credentialFlow
-              ? {'omitted': 'Authentication payload'}
-              : body,
-          'responseBody': credentialFlow
-              ? {'omitted': 'Authentication payload'}
-              : type == 'bytes'
-              ? {'omitted': 'Binary payload'}
-              : responseText,
-          'responseBytes': responseBytes,
-          if (!responseComplete && responseBytes > 0)
-            'responseIncomplete': true,
+          final limit = type == 'bytes' ? maxBinaryBodyBytes : maxBodyBytes;
+          final captured = await trace.captureBodyStream(
+            response.data!.stream,
+            maxBytes: limit,
+          );
+          final responseBody = type == 'bytes'
+              ? captured.bytes
+              : type == 'json'
+              ? jsonDecode(captured.text!)
+              : captured.text;
+          return {
+            'status': response.statusCode,
+            'url': response.realUri.toString(),
+            'headers': response.headers.map,
+            'body': responseBody,
+          };
         },
       );
+    } finally {
       cancel.cancel('Request finished');
       _requests--;
     }

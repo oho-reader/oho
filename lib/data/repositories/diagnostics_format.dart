@@ -1,43 +1,8 @@
 import 'dart:convert';
 
 import 'package:oho/data/services/logging/log.dart';
-
+import 'package:oho/data/services/sources/source_methods.dart';
 import 'package:oho/domain/diagnostics.dart';
-
-const _methods = {
-  'getHome': 'Load home',
-  'search': 'Search comics',
-  'getList': 'Load comic list',
-  'getComic': 'Load comic details',
-  'getRecommendations': 'Load recommendations',
-  'getChapter': 'Load chapter',
-  'getGallery': 'Load gallery',
-  'getThumbnails': 'Load thumbnails',
-  'resolveImage': 'Resolve image',
-  'resolveCover': 'Resolve cover',
-  'transformImage': 'Transform image',
-  'onImageError': 'Recover image',
-  'getSettings': 'Load source settings',
-  'getListFilters': 'Load filters',
-  'getFavoriteComics': 'Load favorites',
-  'getFavoriteFolders': 'Load folders',
-  'getComments': 'Load comments',
-  'getCommentReplies': 'Load replies',
-  'resolveInput': 'Resolve input',
-  'formatTagQuery': 'Format tag query',
-  'getFavoriteStates': 'Load favorite status',
-  'setFavorite': 'Update favorite',
-  'setLike': 'Update comic like',
-  'getCategories': 'Load categories',
-  'createFavoriteFolder': 'Create folder',
-  'renameFavoriteFolder': 'Rename folder',
-  'deleteFavoriteFolder': 'Delete folder',
-  'addFavorite': 'Add favorite',
-  'removeFavorite': 'Remove favorite',
-  'removeFavoriteRecords': 'Remove favorites',
-  'onAction': 'Run source action',
-  'onSettingChanged': 'Update source setting',
-};
 
 const _actions = {
   'comic.load_details': 'Load comic details',
@@ -121,7 +86,7 @@ List<LogEntry> decodeDiagnostics(
   for (final line in input.lines) {
     try {
       final data = jsonDecode(line) as Map<String, dynamic>;
-      var level = LogLevel.values.byName(data['level'] as String);
+      final level = LogLevel.values.byName(data['level'] as String);
       if (level == LogLevel.debug && !input.debug) continue;
       final time = DateTime.parse(data['time'] as String);
       if (time.isBefore(cutoff)) continue;
@@ -133,41 +98,6 @@ List<LogEntry> decodeDiagnostics(
       final method = fields['method'] is String
           ? fields['method'] as String
           : null;
-      // Normalize retained records from builds predating the trace level.
-      final routine =
-          level.index < LogLevel.warning.index &&
-          (event.endsWith('_cancelled') ||
-              event.endsWith('_superseded') ||
-              scope == 'http' ||
-              scope == 'preferences' ||
-              event == 'environment' ||
-              event == 'configuration' ||
-              event == 'script_message' ||
-              scope == 'reading' &&
-                  event.startsWith('progress_save') &&
-                  event != 'progress_save_recovered' ||
-              scope == 'download' && event == 'state_changed' ||
-              scope == 'comic_cache' && event == 'cover_hit' ||
-              scope == 'comic' &&
-                  (event.startsWith('load_cover_') ||
-                      event.startsWith('load_thumbnail_') ||
-                      event == 'offline_chapter') ||
-              scope == 'reading' && event.startsWith('page_load_') ||
-              scope == 'download' && event.startsWith('page_read_') ||
-              scope == 'source' &&
-                  (event.startsWith('read_image_') ||
-                      event.startsWith('call_') &&
-                          (data['parent'] != null ||
-                              {
-                                'resolveCover',
-                                'resolveImage',
-                                'transformImage',
-                                'onImageError',
-                                'getThumbnails',
-                                'getSettings',
-                                'getListFilters',
-                              }.contains(method))));
-      if (data['contextOnly'] == true || routine) level = LogLevel.trace;
       final problem = level.index >= LogLevel.warning.index;
       final reason = data['errorCode'] ?? data['errorType'] ?? fields['state'];
       final suffix = RegExp(
@@ -177,7 +107,7 @@ List<LogEntry> decodeDiagnostics(
           _actions['$scope.${event.replaceFirst(suffix, '')}'];
       final action = scope == 'http'
           ? '${method ?? 'HTTP'} request'
-          : _methods[method] ??
+          : SourceMethod.tryByName(method)?.label ??
                 (scope == 'source' && method != null
                     ? 'Run $method'
                     : '$scope: ${event.replaceAll('_', ' ')}');

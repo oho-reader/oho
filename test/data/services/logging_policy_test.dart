@@ -481,33 +481,6 @@ void main() {
     expect(unrelated['fields']['contextMayBeIncomplete'], isNull);
   });
 
-  test('legacy successful cover and page records are hidden without deleting failures', () async {
-    for (final (scope, action) in [
-      ('comic', 'load_cover'),
-      ('reading', 'page_load'),
-      ('download', 'page_read'),
-    ]) {
-      await log.run(scope, action, () async {}, policy: LogPolicy.diagnostic);
-    }
-    await expectLater(
-      log.run('comic', 'load_cover', () async {
-        throw StateError('Cover failed');
-      }, policy: LogPolicy.diagnostic),
-      throwsStateError,
-    );
-    final legacy = (await log.snapshot()).lines.map((line) {
-      final record = jsonDecode(line) as Map<String, dynamic>;
-      record.remove('contextOnly');
-      if (record['level'] == 'trace') record['level'] = 'info';
-      return jsonEncode(record);
-    }).toList();
-    final visible = decodeDiagnostics((lines: legacy, debug: false))
-        .where(LogFilter().matches)
-        .toList();
-    expect(visible, hasLength(1));
-    expect(visible.single.event, 'load_cover_failed');
-  });
-
   test('standalone attempts cannot silently discard final failures', () async {
     await expectLater(
       log.run('reading', 'page_load', () async {

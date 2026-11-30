@@ -8,11 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oho/data/repositories/diagnostics_repository.dart';
 import 'package:oho/data/services/database/app_database.dart';
 import 'package:oho/data/services/logging/log.dart';
+import 'package:oho/data/services/sources/contract/results.dart';
 import 'package:oho/data/services/sources/host.dart';
 import 'package:oho/data/services/sources/instance.dart';
 import 'package:oho/data/services/sources/runtime/jsf.dart';
 import 'package:oho/data/services/sources/secrets.dart';
-import 'package:oho/data/services/sources/source_diagnostics.dart';
+import 'package:oho/data/services/sources/source_telemetry.dart';
 import 'package:oho/data/stores/sources_store.dart';
 import 'package:oho/domain/source.dart';
 
@@ -26,8 +27,34 @@ class _Secrets implements SourceSecrets {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('business arguments retain search, pagination and image identities, not runtime payloads', () {
-    final search = SourceDiagnostics.arguments('search', {
+  Future<List<Map<String, dynamic>>> recordsOf(AppLog log) async => [
+    for (final line in (await log.snapshot()).lines)
+      jsonDecode(line) as Map<String, dynamic>,
+  ];
+
+  test(
+    'canonical source method registry covers all contract methods with labels',
+    () {
+      expect(SourceMethod.names, equals(sourceMethods));
+      for (final method in SourceMethod.values) {
+        expect(method.label, isNotEmpty, reason: method.name);
+        expect(SourceMethod.tryByName(method.name), method);
+      }
+      expect(SourceMethod.tryByName('unknownMethod'), isNull);
+      expect(SourceMethod.resolveImage.routine, isTrue);
+      expect(SourceMethod.getComic.routine, isFalse);
+    },
+  );
+
+  test('business arguments retain search, pagination and image identities, not runtime payloads', () async {
+    final log = AppLog(console: false);
+    addTearDown(log.close);
+    final telemetry = SourceTelemetry(
+      log,
+      sourceId: 'fixture',
+      sourceName: 'Fixture',
+    );
+    await telemetry.traceCall('search', {
       'query': 'comic title',
       'page': 2,
       'cursor': 'page-cursor',
@@ -37,17 +64,8 @@ void main() {
       },
       'context': {'opaque': 'unneeded-context'},
       'headers': {'X-Custom': 'unneeded-header'},
-    });
-    expect(search, {
-      'query': 'comic title',
-      'page': 2,
-      'cursor': 'page-cursor',
-      'filters': {
-        'genre': ['comedy'],
-        'sort': 'updated',
-      },
-    });
-    final image = SourceDiagnostics.arguments('onImageError', {
+    }, () async => null);
+    await telemetry.traceCall('onImageError', {
       'comicId': 'c1',
       'chapterId': 'ch2',
       'pageIndex': 3,
@@ -60,132 +78,189 @@ void main() {
       'request': {
         'headers': {'X-Custom': 'unneeded-request'},
       },
-    });
-    expect(image['page'], {'id': 'p4', 'url': 'https://example.org/page'});
-    expect(image['attempt'], 2);
-    expect(jsonEncode(image), isNot(contains('unneeded')));
-    expect(
-      SourceDiagnostics.arguments('formatTagQuery', {
-        'namespace': 'artist',
-        'name': 'Example',
-      }),
-      {'namespace': 'artist', 'name': 'Example'},
-    );
-    expect(
-      SourceDiagnostics.arguments('addFavorite', {
-        'folderId': 'f1',
-        'comicIds': ['1', '2'],
-      }),
+    }, () async => null);
+    await telemetry.traceCall('formatTagQuery', {
+      'namespace': 'artist',
+      'name': 'Example',
+    }, () async => null);
+    await telemetry.traceCall('addFavorite', {
+      'folderId': 'f1',
+      'comicIds': ['1', '2'],
+    }, () async => null);
+    await telemetry.traceCall(
+      'onAction',
       {
-        'folderId': 'f1',
-        'comicIds': ['1', '2'],
-      },
-    );
-    expect(
-      SourceDiagnostics.arguments('onAction', {
         'key': 'login',
         'values': {'custom': 'opaque-credential'},
-      }),
-      {'key': 'login'},
-    );
-    expect(
-      SourceDiagnostics.arguments('unknownMethod', {
-        'arbitrary': 'opaque-credential',
-      }),
-      isEmpty,
-    );
-  });
-
-  test('authentication is recognized from source context, routes and login submissions', () {
-    expect(
-      SourceDiagnostics.authentication(Uri.parse('https://example.org/rpc'), {
-        'credentialFlow': true,
-      }),
-      true,
-    );
-    expect(
-      SourceDiagnostics.authentication(
-        Uri.parse('https://example.org/api/login.php'),
-        {},
-      ),
-      true,
-    );
-    expect(
-      SourceDiagnostics.authentication(
-        Uri.parse('https://example.org/rpc'),
-        {},
-        body: {'custom_password': 'opaque-credential'},
-      ),
-      true,
-    );
-    expect(
-      SourceDiagnostics.authentication(
-        Uri.parse('https://example.org/rpc'),
-        {},
-        body: 'username=user&password=opaque-credential',
-      ),
-      true,
-    );
-    expect(
-      SourceDiagnostics.authentication(
-        Uri.parse('https://example.org/comics'),
-        {},
-        body: {'query': 'comic title'},
-      ),
-      false,
-    );
-    expect(
-      SourceDiagnostics.result('onAction', {
+      },
+      () async => {
         'nextCursor': 'opaque-credential',
         'data': 'opaque-credential',
-      }),
-      isEmpty,
+      },
+    );
+    await telemetry.traceCall('unknownMethod', {
+      'arbitrary': 'opaque-credential',
+    }, () async => null);
+
+    final completed = (await recordsOf(log))
+        .where((r) => r['event'] == 'call_completed')
+        .toList();
+    Map<String, dynamic> fieldsFor(String method) =>
+        completed.firstWhere(
+              (r) => (r['fields'] as Map)['method'] == method,
+            )['fields']
+            as Map<String, dynamic>;
+
+    expect(fieldsFor('search')['arguments'], {
+      'query': 'comic title',
+      'page': 2,
+      'cursor': 'page-cursor',
+      'filters': {
+        'genre': ['comedy'],
+        'sort': 'updated',
+      },
+    });
+    final imageArgs = fieldsFor('onImageError')['arguments'] as Map;
+    expect(imageArgs['page'], {'id': 'p4', 'url': 'https://example.org/page'});
+    expect(imageArgs['attempt'], 2);
+    expect(jsonEncode(imageArgs), isNot(contains('unneeded')));
+    expect(fieldsFor('formatTagQuery')['arguments'], {
+      'namespace': 'artist',
+      'name': 'Example',
+    });
+    expect(fieldsFor('addFavorite')['arguments'], {
+      'folderId': 'f1',
+      'comicIds': ['1', '2'],
+    });
+    final actionFields = fieldsFor('onAction');
+    expect(actionFields['arguments'], {'key': 'login'});
+    expect(actionFields['nextCursor'], isNull);
+    expect(fieldsFor('unknownMethod')['arguments'], isNull);
+    expect(jsonEncode(completed), isNot(contains('opaque-credential')));
+  });
+
+  test('authentication is recognized from source context, routes and login submissions', () async {
+    Future<Map<String, dynamic>> runRequest(
+      Uri uri, {
+      Map<String, Object?> context = const {},
+      Object? body,
+    }) async {
+      final log = AppLog(console: false);
+      addTearDown(log.close);
+      final telemetry = SourceTelemetry(log);
+      await log.withContext(
+        context,
+        () => telemetry.traceHttp(
+          uri: uri,
+          method: 'POST',
+          headers: const {},
+          body: body,
+          responseType: 'text',
+          timeoutMs: 1000,
+          execute: (trace) async {
+            trace.recordResponseMeta(status: 200);
+            return 'ok';
+          },
+        ),
+      );
+      return (await recordsOf(log))
+              .singleWhere((r) => r['event'] == 'request_finished')['fields']
+          as Map<String, dynamic>;
+    }
+
+    expect(
+      (await runRequest(
+        Uri.parse('https://example.org/rpc'),
+        context: {'credentialFlow': true},
+        body: {'custom': 'opaque'},
+      ))['requestBody'],
+      {'omitted': 'Authentication payload'},
+    );
+    expect(
+      (await runRequest(
+        Uri.parse('https://example.org/api/login.php'),
+        body: {'user': 'alice'},
+      ))['requestBody'],
+      {'omitted': 'Authentication payload'},
+    );
+    expect(
+      (await runRequest(
+        Uri.parse('https://example.org/rpc'),
+        body: {'custom_password': 'opaque-credential'},
+      ))['requestBody'],
+      {'omitted': 'Authentication payload'},
+    );
+    expect(
+      (await runRequest(
+        Uri.parse('https://example.org/rpc'),
+        body: 'username=user&password=opaque-credential',
+      ))['requestBody'],
+      {'omitted': 'Authentication payload'},
+    );
+    expect(
+      (await runRequest(
+        Uri.parse('https://example.org/comics'),
+        body: {'query': 'comic title'},
+      ))['requestBody'],
+      {'query': 'comic title'},
     );
   });
 
-  test('headers are a small useful selection and credential presence never includes values', () {
-    final headers = {
-      'Accept': 'application/json',
-      'Referer': 'https://example.org/comic/1',
-      'Range': 'bytes=0-100',
-      'Authorization': 'Bearer opaque-credential',
-      'Cookie': 'session=opaque-cookie; theme=dark',
-      'X-Custom': 'opaque-custom',
-    };
-    expect(SourceDiagnostics.headers(headers), {
+  test('headers are a small useful selection and credential presence never includes values', () async {
+    final log = AppLog(console: false);
+    addTearDown(log.close);
+    final telemetry = SourceTelemetry(log);
+    await telemetry.traceHttp(
+      uri: Uri.parse('https://example.org/comics'),
+      method: 'GET',
+      headers: {
+        'Accept': 'application/json',
+        'Referer': 'https://example.org/comic/1',
+        'Range': 'bytes=0-100',
+        'Authorization': 'Bearer opaque-credential',
+        'Cookie': 'session=opaque-cookie; theme=dark',
+        'X-Custom': 'opaque-custom',
+      },
+      body: null,
+      responseType: 'text',
+      timeoutMs: 1000,
+      execute: (trace) async {
+        trace.recordResponseMeta(
+          status: 200,
+          responseHeaders: {
+            'X-Request-Id': ['request-123'],
+            'Retry-After': ['5'],
+            'Set-Cookie': ['opaque-cookie'],
+            'X-Unneeded': ['opaque-custom'],
+          },
+        );
+        return 'ok';
+      },
+    );
+    final finished =
+        (await recordsOf(log))
+                .singleWhere((r) => r['event'] == 'request_finished')['fields']
+            as Map<String, dynamic>;
+    expect(finished['requestHeaders'], {
       'accept': 'application/json',
       'referer': 'https://example.org/comic/1',
       'range': 'bytes=0-100',
     });
-    expect(
-      jsonEncode(
-        SourceDiagnostics.headers({
-          'Accept': {'custom': 'opaque-credential'},
-        }),
-      ),
-      isNot(contains('opaque-credential')),
-    );
-    final presence = SourceDiagnostics.authPresence(headers);
-    expect(presence['authorizationScheme'], 'bearer');
-    expect(presence['cookieCount'], 2);
-    expect(jsonEncode(presence), isNot(contains('opaque')));
-    expect(
-      SourceDiagnostics.headers({
-        'X-Request-Id': ['request-123'],
-        'Retry-After': ['5'],
-        'Set-Cookie': ['opaque-cookie'],
-        'X-Unneeded': ['opaque-custom'],
-      }, response: true),
-      {
-        'x-request-id': ['request-123'],
-        'retry-after': ['5'],
-      },
-    );
+    expect(finished['authorizationScheme'], 'bearer');
+    expect(finished['cookieCount'], 2);
+    expect(finished['responseHeaders'], {
+      'x-request-id': ['request-123'],
+      'retry-after': ['5'],
+    });
+    expect(jsonEncode(finished), isNot(contains('opaque')));
   });
 
   test(
     'source metadata bounds large collections without copying runtime payloads',
-    () {
+    () async {
+      final log = AppLog(console: false);
+      addTearDown(log.close);
+      final telemetry = SourceTelemetry(log);
       final data = {
         'items': List.generate(
           1000,
@@ -193,23 +268,61 @@ void main() {
         ),
         'unusual': 'opaque-credential',
       };
-      final structure = jsonEncode(SourceDiagnostics.structure(data));
+      telemetry.recordValidationFailure(
+        'search',
+        data,
+        const SourceException('invalidData', 'Invalid shape'),
+        StackTrace.current,
+      );
+      await telemetry.traceCall(
+        'search',
+        const {'query': 'demo'},
+        () async => {
+          'items': [1, 2],
+          'totalPages': 5,
+          'nextCursor': 'page-2',
+        },
+      );
+      await telemetry.traceCall('transformImage', {
+        'bytes': Uint8List(1024),
+        'context': {'mode': 'descramble'},
+      }, () async => Uint8List(1024));
+
+      final records = await recordsOf(log);
+      final validation =
+          records.singleWhere(
+                (r) => r['event'] == 'result_validation_failed',
+              )['fields']
+              as Map<String, dynamic>;
+      final structure = jsonEncode(validation['resultStructure']);
       expect(structure, contains('1000'));
       expect(structure, contains('title'));
       expect(structure, isNot(contains('opaque')));
       expect(structure.length, lessThan(3000));
-      expect(
-        SourceDiagnostics.result('search', {
-          'items': [1, 2],
-          'totalPages': 5,
-          'nextCursor': 'page-2',
-        }),
-        {'count': 2, 'totalPages': 5, 'nextCursor': 'page-2'},
-      );
-      expect(SourceDiagnostics.structure(Uint8List(1024)), {
+
+      final searchDone =
+          records.singleWhere(
+                (r) =>
+                    r['event'] == 'call_completed' &&
+                    (r['fields'] as Map)['method'] == 'search',
+              )['fields']
+              as Map<String, dynamic>;
+      expect(searchDone['count'], 2);
+      expect(searchDone['totalPages'], 5);
+      expect(searchDone['nextCursor'], 'page-2');
+
+      final transformDone =
+          records.singleWhere(
+                (r) =>
+                    r['event'] == 'call_completed' &&
+                    (r['fields'] as Map)['method'] == 'transformImage',
+              )['fields']
+              as Map<String, dynamic>;
+      expect((transformDone['arguments'] as Map)['inputStructure'], {
         'type': 'binary',
         'bytes': 1024,
       });
+      expect(transformDone['bytes'], 1024);
     },
   );
 
@@ -268,7 +381,7 @@ void main() {
         addTearDown(() => log.close());
         await log.start(directory: directory);
         final host = SourceHost(
-          log: log,
+          telemetry: SourceTelemetry(log),
           cookies: CookieJar(),
           read: (_, _) async => null,
           write: (_, _, _) async {},
@@ -348,7 +461,7 @@ void main() {
       final log = AppLog(console: false, debugBuild: false);
       addTearDown(log.close);
       final host = SourceHost(
-        log: log,
+        telemetry: SourceTelemetry(log),
         cookies: CookieJar(),
         read: (_, _) async => null,
         write: (_, _, _) async {},
@@ -385,7 +498,7 @@ void main() {
       final log = AppLog(console: false);
       addTearDown(log.close);
       final host = SourceHost(
-        log: log,
+        telemetry: SourceTelemetry(log),
         cookies: CookieJar(),
         read: (_, _) async => null,
         write: (_, _, _) async {},
@@ -462,7 +575,7 @@ void main() {
         Cookie('session', 'opaque-request-cookie'),
       ]);
       final host = SourceHost(
-        log: log,
+        telemetry: SourceTelemetry(log),
         cookies: jar,
         read: (_, _) async => null,
         write: (_, _, _) async {},

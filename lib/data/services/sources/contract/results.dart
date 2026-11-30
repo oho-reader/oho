@@ -1,42 +1,13 @@
+import 'package:oho/data/services/sources/source_methods.dart';
 import 'package:oho/domain/pagination.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_constraints.dart';
 import 'package:oho/domain/source_display.dart';
 
-const sourceMethods = {
-  'getHome',
-  'getListFilters',
-  'getComments',
-  'getCommentReplies',
-  'setLike',
-  'resolveInput',
-  'formatTagQuery',
-  'getFavoriteStates',
-  'setFavorite',
-  'getComic',
-  'getRecommendations',
-  'getChapter',
-  'getGallery',
-  'getThumbnails',
-  'onImageError',
-  'resolveImage',
-  'resolveCover',
-  'transformImage',
-  'search',
-  'getList',
-  'getCategories',
-  'getFavoriteFolders',
-  'getFavoriteComics',
-  'createFavoriteFolder',
-  'renameFavoriteFolder',
-  'deleteFavoriteFolder',
-  'addFavorite',
-  'removeFavorite',
-  'removeFavoriteRecords',
-  'getSettings',
-  'onAction',
-  'onSettingChanged',
-};
+export 'package:oho/data/services/sources/source_methods.dart'
+    show SourceMethod;
+
+final Set<String> sourceMethods = SourceMethod.names;
 
 /// Validate plugin results before any presentation or persistence consumes them.
 void validateSourceResult(
