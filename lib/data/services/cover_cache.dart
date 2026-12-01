@@ -9,11 +9,17 @@ import 'package:oho/domain/comic.dart';
 import 'package:path/path.dart' as p;
 
 class _CoverEntry {
-  _CoverEntry({required this.url, required this.used, required this.size});
+  _CoverEntry({
+    required this.url,
+    required this.used,
+    required this.size,
+    this.generation = 0,
+  });
 
   final String url;
   int used;
   final int size;
+  final int generation;
 
   Map<String, Object?> toJson() => {'url': url, 'used': used, 'size': size};
 
@@ -56,9 +62,10 @@ class CoverCache extends ChangeNotifier {
   // Used only when directory == null (headless unit tests).
   final _ephemeral = <String, Uint8List>{};
 
+  int _generation = 0;
   int _totalBytes = 0;
-  Future<void> _indexIo = Future<void>.value();
-  Future<void> _pruneIo = Future<void>.value();
+  Future<void>? _indexIo;
+  Future<void>? _pruneIo;
   Timer? _saveTimer;
   DateTime? _lastIoWarning;
   bool _pruneScheduled = false;
@@ -97,13 +104,20 @@ class CoverCache extends ChangeNotifier {
   }
 
   Future<T> _indexExclusive<T>(Future<T> Function() action) {
-    final result = _indexIo.then((_) => action());
-    _indexIo = result.then<void>(
-      (_) {},
-      onError: (Object error, StackTrace stack) {
-        _ioWarning('index_io_failed', error, stack);
-      },
-    );
+    final previous = _indexIo;
+    final result = previous == null ? action() : previous.then((_) => action());
+    late final Future<void> tracked;
+    tracked = result
+        .then<void>(
+          (_) {},
+          onError: (Object error, StackTrace stack) {
+            _ioWarning('index_io_failed', error, stack);
+          },
+        )
+        .whenComplete(() {
+          if (identical(_indexIo, tracked)) _indexIo = null;
+        });
+    _indexIo = tracked;
     return result;
   }
 
@@ -159,7 +173,11 @@ class CoverCache extends ChangeNotifier {
       ..addAll(keys);
   }
 
-  int epoch(ComicIdentity identity) => _epochs[identity.key] ?? 0;
+  /// Total bytes currently stored in the remote cover cache.
+  int get totalBytes => _totalBytes;
+
+  int epoch(ComicIdentity identity) =>
+      _generation + (_epochs[identity.key] ?? 0);
 
   /// Reads a cached cover from disk without triggering network fetches.
   Future<Uint8List?> peekDisk(ComicSummary comic) async {
@@ -184,6 +202,7 @@ class CoverCache extends ChangeNotifier {
       );
     }
     final key = comic.identity.key;
+    final startGeneration = _generation;
     final startEpoch = epoch(comic.identity);
     final requestKey = (key, url, startEpoch);
     return _inflight.putIfAbsent(requestKey, () async {
@@ -203,7 +222,12 @@ class CoverCache extends ChangeNotifier {
         }
         await _withKeyLock(key, () async {
           if (_closed || epoch(comic.identity) != startEpoch) return;
-          final written = await _writeEntry(key, url, bytes);
+          final written = await _writeEntry(
+            key,
+            url,
+            bytes,
+            generation: startGeneration,
+          );
           if (!written) return;
           if (_totalBytes > maxBytes) _schedulePrune();
           _scheduleSave();
@@ -219,19 +243,78 @@ class CoverCache extends ChangeNotifier {
   /// in-flight fetches cannot overwrite the new state.
   Future<void> replace(ComicSummary comic, Uint8List? bytes) async {
     final key = comic.identity.key;
-    _epochs[key] = epoch(comic.identity) + 1;
+    final writeGeneration = _generation;
+    _epochs[key] = (_epochs[key] ?? 0) + 1;
     await _withKeyLock(key, () async {
       _removeEntryMetadata(key);
       _ephemeral.remove(key);
       if (bytes == null || bytes.isEmpty || bytes.length > maxBytes) {
         await _deleteDiskFile(key);
       } else {
-        await _writeEntry(key, comic.coverUrl ?? '', bytes);
+        await _writeEntry(
+          key,
+          comic.coverUrl ?? '',
+          bytes,
+          generation: writeGeneration,
+        );
       }
     });
     if (_totalBytes > maxBytes) _schedulePrune();
     _scheduleSave();
     _notify();
+  }
+
+  /// Clears all cached remote covers and advances the global epoch so callers
+  /// bypass in-memory caches and re-fetch covers on demand.
+  Future<void> clear() async {
+    if (_closed) return;
+    final clearGeneration = ++_generation;
+    _saveTimer?.cancel();
+    _saveTimer = null;
+
+    await _pruneIo;
+    final keys = <String>{
+      ..._entries.keys,
+      ..._ephemeral.keys,
+      ..._keyLocks.keys,
+    };
+    for (final key in keys) {
+      if (_closed) return;
+      await _withKeyLock(key, () async {
+        final entry = _entries[key];
+        if (entry != null && entry.generation >= clearGeneration) return;
+        _removeEntryMetadata(key);
+        _ephemeral.remove(key);
+        await _deleteDiskFile(key);
+      });
+    }
+
+    if (directory != null && !_closed) {
+      final validNames = _entries.keys.map(_name).toSet();
+      try {
+        if (await directory!.exists()) {
+          await for (final entity in directory!.list(followLinks: false)) {
+            final name = p.basename(entity.path);
+            if (entity is File &&
+                name != 'index.json' &&
+                name != 'index.tmp' &&
+                !name.endsWith('.tmp') &&
+                !validNames.contains(name)) {
+              try {
+                await entity.delete();
+              } on FileSystemException catch (_) {}
+            }
+          }
+        }
+      } on FileSystemException catch (error, stack) {
+        _ioWarning('cover_clear_failed', error, stack);
+      }
+    }
+
+    if (!_closed) {
+      await _indexExclusive(_save);
+      _notify();
+    }
   }
 
   Future<Uint8List?> _readExisting(
@@ -263,7 +346,12 @@ class CoverCache extends ChangeNotifier {
     }
   }
 
-  Future<bool> _writeEntry(String key, String url, Uint8List bytes) async {
+  Future<bool> _writeEntry(
+    String key,
+    String url,
+    Uint8List bytes, {
+    required int generation,
+  }) async {
     if (directory != null) {
       try {
         await directory!.create(recursive: true);
@@ -279,7 +367,12 @@ class CoverCache extends ChangeNotifier {
       _ephemeral[key] = bytes;
     }
     _removeEntryMetadata(key);
-    _entries[key] = _CoverEntry(url: url, used: _time, size: bytes.length);
+    _entries[key] = _CoverEntry(
+      url: url,
+      used: _time,
+      size: bytes.length,
+      generation: generation,
+    );
     _totalBytes += bytes.length;
     return true;
   }
@@ -311,13 +404,20 @@ class CoverCache extends ChangeNotifier {
   }
 
   Future<void> _enqueuePrune() {
-    final work = _pruneIo.then((_) => _prune());
-    _pruneIo = work.then<void>(
-      (_) {},
-      onError: (Object error, StackTrace stack) {
-        _ioWarning('prune_failed', error, stack);
-      },
-    );
+    final previous = _pruneIo;
+    final work = previous == null ? _prune() : previous.then((_) => _prune());
+    late final Future<void> tracked;
+    tracked = work
+        .then<void>(
+          (_) {},
+          onError: (Object error, StackTrace stack) {
+            _ioWarning('prune_failed', error, stack);
+          },
+        )
+        .whenComplete(() {
+          if (identical(_pruneIo, tracked)) _pruneIo = null;
+        });
+    _pruneIo = tracked;
     return work;
   }
 

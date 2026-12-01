@@ -249,4 +249,119 @@ void main() {
     expect(migrated['version'], 3);
     expect(migrated.containsKey('covers'), isFalse);
   });
+
+  test('clear removes cached files, resets totalBytes, advances epoch, and forces refetch', () async {
+    final directory = await Directory.systemTemp.createTemp('cover_cache_');
+    addTearDown(() => directory.delete(recursive: true));
+
+    final cache = CoverCache(directory: directory);
+    addTearDown(cache.close);
+    await cache.initialize();
+
+    final c1 = _comic('one', url: 'https://example.invalid/1.jpg');
+    final c2 = _comic('two', url: 'https://example.invalid/2.jpg');
+    cache.retain({c1.identity.key});
+
+    var fetches = 0;
+    await cache.getOrFetch(c1, () async {
+      fetches++;
+      return Uint8List.fromList([1, 2, 3]);
+    });
+    await cache.getOrFetch(c2, () async {
+      fetches++;
+      return Uint8List.fromList([4, 5, 6, 7]);
+    });
+    expect(cache.totalBytes, 7);
+    expect(fetches, 2);
+
+    final beforeEpoch1 = cache.epoch(c1.identity);
+    final beforeEpoch2 = cache.epoch(c2.identity);
+    var notifications = 0;
+    cache.addListener(() => notifications++);
+
+    await cache.clear();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(cache.totalBytes, 0);
+    expect(notifications, 1);
+    expect(cache.epoch(c1.identity), greaterThan(beforeEpoch1));
+    expect(cache.epoch(c2.identity), greaterThan(beforeEpoch2));
+    expect(await cache.peekDisk(c1), isNull);
+    expect(await cache.peekDisk(c2), isNull);
+
+    final remainingFiles = directory
+        .listSync()
+        .whereType<File>()
+        .map((f) => p.basename(f.path))
+        .toList();
+    expect(remainingFiles, ['index.json']);
+
+    // Re-opening from disk confirms cleared state persisted.
+    final reopened = CoverCache(directory: directory);
+    addTearDown(reopened.close);
+    await reopened.initialize();
+    expect(reopened.totalBytes, 0);
+    expect(await reopened.peekDisk(c1), isNull);
+
+    // Next getOrFetch forces fresh network fetch.
+    final fresh = await cache.getOrFetch(c1, () async {
+      fetches++;
+      return Uint8List.fromList([9, 8]);
+    });
+    expect(fresh, [9, 8]);
+    expect(fetches, 3);
+    expect(cache.totalBytes, 2);
+  });
+
+  test('clear blocks stale in-flight fetches from writing back', () async {
+    final directory = await Directory.systemTemp.createTemp('cover_cache_');
+    addTearDown(() => directory.delete(recursive: true));
+
+    final cache = CoverCache(directory: directory);
+    addTearDown(cache.close);
+    await cache.initialize();
+
+    final comic = _comic('slow');
+    final started = Completer<void>();
+    final gate = Completer<void>();
+    final stale = cache.getOrFetch(comic, () async {
+      started.complete();
+      await gate.future;
+      return Uint8List.fromList([1, 2, 3]);
+    });
+    await started.future;
+
+    await cache.clear();
+    gate.complete();
+    await stale;
+
+    expect(cache.totalBytes, 0);
+    expect(await cache.peekDisk(comic), isNull);
+
+    var refetched = false;
+    final fresh = await cache.getOrFetch(comic, () async {
+      refetched = true;
+      return Uint8List.fromList([4, 5]);
+    });
+    expect(refetched, isTrue);
+    expect(fresh, [4, 5]);
+    expect(cache.totalBytes, 2);
+  });
+
+  test('clear on empty cache still advances epoch and notifies', () async {
+    final cache = CoverCache();
+    addTearDown(cache.close);
+
+    final comic = _comic('empty');
+    final before = cache.epoch(comic.identity);
+    var notifications = 0;
+    cache.addListener(() => notifications++);
+
+    await cache.clear();
+    await Future<void>.delayed(Duration.zero);
+
+    expect(cache.totalBytes, 0);
+    expect(cache.epoch(comic.identity), greaterThan(before));
+    expect(notifications, 1);
+  });
 }
