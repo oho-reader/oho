@@ -5,6 +5,7 @@ import 'package:oho/ui/core/feedback/page_error.dart';
 import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
 import 'package:oho/ui/core/comics/comic_list.dart';
+import 'package:oho/ui/core/selection_controls.dart';
 
 /// Shared comic lists with explicit selection and long-press action menus.
 /// The caller owns loading and deletion semantics; this widget owns selection,
@@ -273,26 +274,14 @@ class _ComicListPageState extends State<ComicListPage> {
   }
 
   List<Widget> _selectionActions() => [
-    IconButton(
-      tooltip: '全选',
-      visualDensity: VisualDensity.compact,
-      onPressed: () => setState(
+    ...selectionControlButtons(
+      onSelectAll: () => setState(
         () => _selected.addAll(
           widget.entries.expand((entry) => entry.selectionIds),
         ),
       ),
-      icon: const Icon(Icons.select_all),
-    ),
-    IconButton(
-      tooltip: '全不选',
-      visualDensity: VisualDensity.compact,
-      onPressed: () => setState(_selected.clear),
-      icon: const Icon(Icons.deselect),
-    ),
-    IconButton(
-      tooltip: '反选',
-      visualDensity: VisualDensity.compact,
-      onPressed: () => setState(() {
+      onClear: () => setState(_selected.clear),
+      onInvert: () => setState(() {
         final inverted = widget.entries
             .expand((entry) => entry.selectionIds)
             .where((id) => !_selected.contains(id))
@@ -301,7 +290,6 @@ class _ComicListPageState extends State<ComicListPage> {
           ..clear()
           ..addAll(inverted);
       }),
-      icon: const Icon(Icons.flip_to_back),
     ),
     PopupMenuButton<String>(
       tooltip: '操作',

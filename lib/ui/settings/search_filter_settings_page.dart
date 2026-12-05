@@ -62,42 +62,18 @@ class SearchFilterSettingsPage extends ConsumerWidget {
                   ),
                   itemBuilder: (context, i) {
                     final rule = settings.rules[i];
-                    return ReorderablePressFeedback(
+                    return ReorderableActionTile(
                       key: ObjectKey(rule),
-                      child: InkWell(
-                        onTap: () => _edit(context, settings, i),
-                        highlightColor: Colors.transparent,
-                        splashColor: Colors.transparent,
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: ReorderablePressRegion(
-                                index: i,
-                                child: ListTile(
-                                  leading: const Tooltip(
-                                    message: '拖动排序',
-                                    triggerMode: TooltipTriggerMode.manual,
-                                    child: Icon(Icons.drag_handle),
-                                  ),
-                                  title: Text(rule.keyword),
-                                  subtitle: Text(
-                                    '${rule.scope.label} · ${rule.match.label}',
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsetsDirectional.only(
-                                end: 16,
-                              ),
-                              child: IconButton(
-                                tooltip: '删除规则',
-                                icon: const Icon(Icons.delete_outline),
-                                onPressed: () => settings.remove(i),
-                              ),
-                            ),
-                          ],
-                        ),
+                      index: i,
+                      onTap: () => _edit(context, settings, i),
+                      title: Text(rule.keyword),
+                      subtitle: Text(
+                        '${rule.scope.label} · ${rule.match.label}',
+                      ),
+                      trailing: IconButton(
+                        tooltip: '删除规则',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => settings.remove(i),
                       ),
                     );
                   },

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/pagination.dart';
 import 'package:oho/ui/core/comics/comic_pagination_view_model.dart';
 import 'package:oho/ui/core/comics/comic_seek_dialog.dart';
+import 'package:oho/ui/core/feedback/text_input_dialog.dart';
 
 /// Shared list navigation, hidden while loading, with page-number validation.
 class ComicPaginationBar extends StatefulWidget {
@@ -47,12 +48,28 @@ class _ComicPaginationBarState extends State<ComicPaginationBar> {
       widget.onSeek!(request);
       return;
     }
-    final page = await showDialog<int>(
-      context: context,
-      builder: (_) => _PageDialog(
-        currentPage: snapshot.index + 1,
-        totalPages: snapshot.totalPages,
-      ),
+    final totalPages = snapshot.totalPages;
+    final page = await showTextInputDialog<int>(
+      context,
+      title: '跳转到指定页',
+      initialValue: '${snapshot.index + 1}',
+      labelText: '目标页数',
+      helperText: totalPages == null ? null : '共$totalPages页',
+      keyboardType: TextInputType.number,
+      selectAll: true,
+      validator: (value) {
+        final text = value.trim();
+        final page = RegExp(r'^[0-9]+$').hasMatch(text)
+            ? int.tryParse(text)
+            : null;
+        if (page == null ||
+            page < 1 ||
+            (totalPages != null && page > totalPages)) {
+          return '无效的页码';
+        }
+        return null;
+      },
+      parse: (value) => int.parse(value.trim()),
     );
     // A source/query change while the dialog was open invalidates its range.
     if (!mounted || page == null || !identical(widget.state, snapshot)) return;
@@ -132,74 +149,4 @@ class _ComicPaginationBarState extends State<ComicPaginationBar> {
       ),
     );
   }
-}
-
-class _PageDialog extends StatefulWidget {
-  const _PageDialog({required this.currentPage, required this.totalPages});
-  final int currentPage;
-  final int? totalPages;
-
-  @override
-  State<_PageDialog> createState() => _PageDialogState();
-}
-
-class _PageDialogState extends State<_PageDialog> {
-  final _form = GlobalKey<FormState>();
-  late final _input = TextEditingController(text: '${widget.currentPage}')
-    ..selection = TextSelection(
-      baseOffset: 0,
-      extentOffset: '${widget.currentPage}'.length,
-    );
-
-  void _submit() {
-    if (_form.currentState!.validate()) {
-      Navigator.pop(context, int.parse(_input.text.trim()));
-    }
-  }
-
-  @override
-  void dispose() {
-    _input.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('跳转到指定页'),
-    content: Form(
-      key: _form,
-      child: TextFormField(
-        controller: _input,
-        autofocus: true,
-        keyboardType: TextInputType.number,
-        textInputAction: TextInputAction.done,
-        decoration: InputDecoration(
-          labelText: '目标页数',
-          helperText: widget.totalPages == null
-              ? null
-              : '共${widget.totalPages}页',
-        ),
-        validator: (value) {
-          final text = value?.trim() ?? '';
-          final page = RegExp(r'^[0-9]+$').hasMatch(text)
-              ? int.tryParse(text)
-              : null;
-          if (page == null ||
-              page < 1 ||
-              (widget.totalPages != null && page > widget.totalPages!)) {
-            return '无效的页码';
-          }
-          return null;
-        },
-        onFieldSubmitted: (_) => _submit(),
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      TextButton(onPressed: _submit, child: const Text('确认')),
-    ],
-  );
 }

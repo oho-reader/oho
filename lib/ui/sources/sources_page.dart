@@ -337,11 +337,7 @@ class _SourceHeader extends StatelessWidget {
               child: const SizedBox(
                 width: 40,
                 height: 48,
-                child: Tooltip(
-                  message: '拖动排序',
-                  triggerMode: TooltipTriggerMode.manual,
-                  child: Icon(Icons.drag_handle),
-                ),
+                child: ReorderDragHandle(),
               ),
             ),
             IconButton(

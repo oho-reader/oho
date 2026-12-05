@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/repositories/search_repository.dart';
 import 'package:oho/domain/source.dart' show SearchSource;
 import 'package:oho/ui/settings/search_settings_page.dart';
-import 'package:oho/ui/search/justified_choices.dart';
+import 'package:oho/ui/core/justified_choices.dart';
 import 'package:oho/ui/core/comics/comic_filters.dart';
+import 'package:oho/ui/core/comics/source_filter_groups.dart';
+import 'package:oho/ui/core/feedback/scrollable_dialog.dart';
 
 class SearchInput extends StatelessWidget {
   const SearchInput({
@@ -85,70 +87,6 @@ class SearchSources extends StatelessWidget {
   }
 }
 
-class SearchFilterGroups extends StatelessWidget {
-  const SearchFilterGroups({
-    super.key,
-    required this.source,
-    required this.values,
-    required this.onChanged,
-  });
-  final SearchSource? source;
-  final Map<String, Object?> values;
-  final void Function(String key, Object? value) onChanged;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      for (final filter in source?.filters ?? [])
-        Padding(
-          padding: const EdgeInsets.only(top: 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                filter.label,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 4),
-              JustifiedChoices(
-                children: [
-                  for (final option in filter.options.entries)
-                    IntrinsicWidth(
-                      child: ChoiceChip(
-                        label: Center(child: Text(option.value)),
-                        showCheckmark: false,
-                        selected: filter.multiple
-                            ? (values[filter.key] as List? ?? []).contains(
-                                option.key,
-                              )
-                            : values[filter.key] == option.key,
-                        onSelected: filter.enabled
-                            ? (_) {
-                                if (filter.multiple) {
-                                  final selected = List<String>.from(
-                                    values[filter.key] as List? ?? [],
-                                  );
-                                  selected.contains(option.key)
-                                      ? selected.remove(option.key)
-                                      : selected.add(option.key);
-                                  onChanged(filter.key, selected);
-                                } else {
-                                  onChanged(filter.key, option.key);
-                                }
-                              }
-                            : null,
-                      ),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-    ],
-  );
-}
-
 class SearchSelection {
   const SearchSelection(this.sourceId, this.filters, this.filterEnabled);
   final String sourceId;
@@ -195,118 +133,68 @@ class SearchConditionsDialogState extends State<SearchConditionsDialog> {
       final source = entries
           .where((entry) => entry.id == _sourceId)
           .firstOrNull;
-      return Dialog(
-        insetPadding: const EdgeInsets.all(16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        '搜索选项',
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '搜索设置',
-                      icon: const Icon(Icons.settings_outlined),
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const SearchSettingsPage(),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Flexible(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '搜索于',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 4),
-                        SearchSources(
-                          entries: entries,
-                          selectedId: source?.id,
-                          onSelected: (id) => setState(() {
-                            _sourceId = id;
-                            _error = null;
-                          }),
-                        ),
-                        SearchFilterGroups(
-                          source: source,
-                          values: source == null
-                              ? const {}
-                              : _values(source.id),
-                          onChanged: (key, value) =>
-                              setState(() => _values(source!.id)[key] = value),
-                        ),
-                        const SizedBox(height: 16),
-                        ComicFilterOptions(
-                          enabled: _filterEnabled,
-                          matchCount: _filterEnabled == widget.filterEnabled
-                              ? widget.matchCount
-                              : null,
-                          onChanged: (value) =>
-                              setState(() => _filterEnabled = value),
-                        ),
-                        if (_error != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 16),
-                            child: Text(
-                              _error!,
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.error,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('取消'),
-                    ),
-                    const SizedBox(width: 8),
-                    FilledButton(
-                      onPressed: source == null
-                          ? null
-                          : () {
-                              if (!widget.canSubmit()) {
-                                setState(() => _error = '请输入搜索关键词');
-                                return;
-                              }
-                              Navigator.pop(
-                                context,
-                                SearchSelection(
-                                  source.id,
-                                  Map.of(_values(source.id)),
-                                  _filterEnabled,
-                                ),
-                              );
-                            },
-                      child: const Text('确认'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+      return ScrollableDialog(
+        title: '搜索选项',
+        titleTrailing: IconButton(
+          tooltip: '搜索设置',
+          icon: const Icon(Icons.settings_outlined),
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const SearchSettingsPage()),
           ),
+        ),
+        onConfirm: source == null
+            ? null
+            : () {
+                if (!widget.canSubmit()) {
+                  setState(() => _error = '请输入搜索关键词');
+                  return;
+                }
+                Navigator.pop(
+                  context,
+                  SearchSelection(
+                    source.id,
+                    Map.of(_values(source.id)),
+                    _filterEnabled,
+                  ),
+                );
+              },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('搜索于', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            SearchSources(
+              entries: entries,
+              selectedId: source?.id,
+              onSelected: (id) => setState(() {
+                _sourceId = id;
+                _error = null;
+              }),
+            ),
+            SourceFilterGroups(
+              groups: source?.filters ?? const [],
+              values: source == null ? const {} : _values(source.id),
+              groupPadding: const EdgeInsets.only(top: 16),
+              onChanged: (key, value) =>
+                  setState(() => _values(source!.id)[key] = value),
+            ),
+            const SizedBox(height: 16),
+            ComicFilterOptions(
+              enabled: _filterEnabled,
+              matchCount: _filterEnabled == widget.filterEnabled
+                  ? widget.matchCount
+                  : null,
+              onChanged: (value) => setState(() => _filterEnabled = value),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 16),
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              ),
+          ],
         ),
       );
     },

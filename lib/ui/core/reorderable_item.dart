@@ -108,3 +108,70 @@ class _ReorderablePressRegionState extends State<ReorderablePressRegion> {
 
 /// List-level callback: only a recognized reorder produces tactile feedback.
 void reorderStarted(int index) => HapticFeedback.selectionClick();
+
+class ReorderDragHandle extends StatelessWidget {
+  const ReorderDragHandle({super.key, this.padding});
+
+  final EdgeInsetsGeometry? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    const handle = Tooltip(
+      message: '拖动排序',
+      triggerMode: TooltipTriggerMode.manual,
+      child: Icon(Icons.drag_handle),
+    );
+    return padding == null ? handle : Padding(padding: padding!, child: handle);
+  }
+}
+
+class ReorderableActionTile extends StatelessWidget {
+  const ReorderableActionTile({
+    super.key,
+    required this.index,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+    this.handlePadding,
+  });
+
+  final int index;
+  final Widget title;
+  final Widget? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final EdgeInsetsGeometry? handlePadding;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget content = Row(
+      children: [
+        Expanded(
+          child: ReorderablePressRegion(
+            index: index,
+            child: ListTile(
+              leading: ReorderDragHandle(padding: handlePadding),
+              title: title,
+              subtitle: subtitle,
+            ),
+          ),
+        ),
+        if (trailing != null)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 16),
+            child: trailing!,
+          ),
+      ],
+    );
+    if (onTap != null) {
+      content = InkWell(
+        onTap: onTap,
+        highlightColor: Colors.transparent,
+        splashColor: Colors.transparent,
+        child: content,
+      );
+    }
+    return ReorderablePressFeedback(child: content);
+  }
+}

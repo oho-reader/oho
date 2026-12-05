@@ -5,6 +5,8 @@ import 'package:oho/data/providers.dart';
 import 'package:oho/domain/image_favorite.dart';
 import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
+import 'package:oho/ui/core/feedback/page_error.dart';
+import 'package:oho/ui/core/selection_controls.dart';
 import 'package:oho/ui/image_favorites/favorite_image.dart';
 import 'package:oho/ui/image_favorites/favorite_image_viewer.dart';
 import 'package:oho/ui/image_favorites/image_favorites_filter_dialog.dart';
@@ -76,27 +78,14 @@ class ImageFavoritesPage extends ConsumerWidget {
               title: Text(model.selecting ? '已选 $selectedCount 张' : '图片收藏'),
               actions: model.selecting
                   ? [
-                      IconButton(
-                        tooltip: '全选',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: model.busy || visible.isEmpty
+                      ...selectionControlButtons(
+                        onSelectAll: model.busy || visible.isEmpty
                             ? null
                             : () => model.selectAll(visible),
-                        icon: const Icon(Icons.select_all),
-                      ),
-                      IconButton(
-                        tooltip: '全不选',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: model.busy ? null : model.clearSelection,
-                        icon: const Icon(Icons.deselect),
-                      ),
-                      IconButton(
-                        tooltip: '反选',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: model.busy || visible.isEmpty
+                        onClear: model.busy ? null : model.clearSelection,
+                        onInvert: model.busy || visible.isEmpty
                             ? null
                             : () => model.invertSelection(visible),
-                        icon: const Icon(Icons.flip_to_back),
                       ),
                       PopupMenuButton<String>(
                         tooltip: '操作',
@@ -199,11 +188,9 @@ class ImageFavoritesPage extends ConsumerWidget {
                   child: values.when(
                     loading: () =>
                         const Center(child: CircularProgressIndicator()),
-                    error: (_, _) => Center(
-                      child: TextButton(
-                        onPressed: () => ref.invalidate(imageFavoritesProvider),
-                        child: const Text('加载失败，重试'),
-                      ),
+                    error: (error, _) => PageError(
+                      message: '加载失败：$error',
+                      onRetry: () => ref.invalidate(imageFavoritesProvider),
                     ),
                     data: (_) => _ImageGrid(items: visible, model: model),
                   ),

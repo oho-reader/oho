@@ -40,13 +40,8 @@ class HomeSettingsPage extends ConsumerWidget {
                               ReorderablePressRegion(
                                 index: index,
                                 child: ListTile(
-                                  leading: const Padding(
+                                  leading: const ReorderDragHandle(
                                     padding: EdgeInsets.symmetric(vertical: 12),
-                                    child: Tooltip(
-                                      message: '拖动排序',
-                                      triggerMode: TooltipTriggerMode.manual,
-                                      child: Icon(Icons.drag_handle),
-                                    ),
                                   ),
                                   title: Text(card.label),
                                 ),

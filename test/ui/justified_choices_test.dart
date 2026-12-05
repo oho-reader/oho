@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oho/ui/search/justified_choices.dart';
+import 'package:oho/ui/core/justified_choices.dart';
 
 Future<void> _pump(
   WidgetTester tester, {

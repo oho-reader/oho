@@ -6,26 +6,40 @@ import 'package:oho/ui/core/feedback/page_error.dart';
 
 /// Loads and observes the shared local filtering rules.
 class ComicFilterBuilder extends ConsumerWidget {
-  const ComicFilterBuilder({super.key, required this.builder});
+  const ComicFilterBuilder({
+    super.key,
+    required this.builder,
+    this.errorPrefix = '读取过滤设置失败',
+    this.wrapFallback,
+  });
 
   final Widget Function(BuildContext context, SearchFilterPreferences settings)
   builder;
+  final String errorPrefix;
+  final Widget Function(Widget child)? wrapFallback;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => ref
-      .watch(searchFilterPreferencesProvider)
-      .unwrapPrevious()
-      .when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => PageError(
-          message: '读取过滤设置失败：$error',
-          onRetry: () => ref.invalidate(searchFilterPreferencesProvider),
-        ),
-        data: (settings) => ListenableBuilder(
-          listenable: settings,
-          builder: (context, _) => builder(context, settings),
-        ),
-      );
+  Widget build(BuildContext context, WidgetRef ref) {
+    Widget fallback(Widget child) =>
+        wrapFallback == null ? child : wrapFallback!(child);
+    return ref
+        .watch(searchFilterPreferencesProvider)
+        .unwrapPrevious()
+        .when(
+          loading: () =>
+              fallback(const Center(child: CircularProgressIndicator())),
+          error: (error, _) => fallback(
+            PageError(
+              message: '$errorPrefix：$error',
+              onRetry: () => ref.invalidate(searchFilterPreferencesProvider),
+            ),
+          ),
+          data: (settings) => ListenableBuilder(
+            listenable: settings,
+            builder: (context, _) => builder(context, settings),
+          ),
+        );
+  }
 }
 
 class ComicFilterOptions extends StatelessWidget {

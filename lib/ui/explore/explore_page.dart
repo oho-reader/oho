@@ -1,6 +1,6 @@
 import 'package:oho/ui/core/comics/comic_list.dart';
-import 'package:oho/ui/core/comics/comic_annotations.dart';
 import 'package:oho/ui/core/comics/comic_display.dart';
+import 'package:oho/ui/core/comics/source_comic_entries.dart';
 import 'package:oho/ui/core/app_floating_action_button.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/rendering.dart';
@@ -12,13 +12,12 @@ import 'package:oho/data/preferences/search_filter_preferences.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/explore/explore_view_model.dart';
 import 'package:oho/ui/explore/explore_home.dart';
-import 'package:oho/ui/core/comics/comic_cover.dart';
 import 'package:oho/ui/core/comics/comic_filters.dart';
-import 'package:oho/ui/core/comics/comic_list_item.dart';
 import 'package:oho/ui/core/comics/comic_pagination_bar.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
 import 'package:oho/ui/navigation.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
+import 'package:oho/ui/core/scrollable_app_bar_tabs.dart';
 import 'package:oho/ui/core/comics/source_filter_dialog.dart';
 
 class ExplorePage extends ConsumerStatefulWidget {
@@ -54,18 +53,11 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
   Widget build(BuildContext context) => ComicFilterBuilder(builder: _buildPage);
 
   Widget _buildPage(BuildContext context, SearchFilterPreferences settings) {
-    bool hides(ComicSummary comic) => settings.hides(
-      comic,
-      display: ref
-          .read(sourceRepositoryProvider)
-          ?.registry
-          .display(comic.sourceId),
-    );
     final catalog = ref.watch(exploreRepositoryProvider).unwrapPrevious();
     final view = ref.watch(exploreViewModelProvider);
     final controller = ref.read(exploreViewModelProvider.notifier);
-    final annotations = ref.watch(comicAnnotationsProvider);
     final display = ref.watch(comicDisplayProvider);
+    bool hides(ComicSummary comic) => display.hides(settings, comic);
     controller.setActive(
       TickerMode.valuesOf(context).enabled &&
           (ModalRoute.isCurrentOf(context) ?? true),
@@ -115,33 +107,11 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
         ],
         bottom: view.entries.isEmpty
             ? null
-            : PreferredSize(
-                preferredSize: const Size.fromHeight(48),
-                child: SizedBox(
-                  height: 48,
-                  child: DefaultTabController(
-                    key: ValueKey(
-                      Object.hashAll([
-                        ...view.entries.map((entry) => entry.key),
-                        view.selectedKey,
-                      ]),
-                    ),
-                    length: view.entries.length,
-                    initialIndex: view.entries.indexWhere(
-                      (entry) => entry.key == view.selectedKey,
-                    ),
-                    child: TabBar(
-                      isScrollable: true,
-                      tabAlignment: TabAlignment.start,
-                      onTap: (index) =>
-                          controller.select(view.entries[index].key),
-                      tabs: [
-                        for (final entry in view.entries)
-                          Tab(text: entry.label),
-                      ],
-                    ),
-                  ),
-                ),
+            : ScrollableAppBarTabs(
+                ids: [for (final entry in view.entries) entry.key],
+                labels: [for (final entry in view.entries) entry.label],
+                selectedId: view.selectedKey,
+                onSelect: controller.select,
               ),
       ),
       floatingActionButton: _showRefresh && view.selectedKey != null
@@ -213,26 +183,13 @@ class _ExplorePageState extends ConsumerState<ExplorePage> {
                               key: PageStorageKey(
                                 '${view.selectedKey}/${tab.index}/${tab.generation}',
                               ),
-                              entries: display.prepare(
-                                annotations.decorate([
-                                  for (final comic in page.items)
-                                    if (!_filterEnabled || !hides(comic))
-                                      ComicListEntry(
-                                        id: comic.id,
-                                        identity: comic.identity,
-                                        title: comic.title,
-                                        summary: comic,
-                                        cover: ComicThumbnail(
-                                          content: ref.watch(
-                                            comicRepositoryProvider,
-                                          ),
-                                          summary: comic,
-                                        ),
-                                        onOpen: () =>
-                                            openComicDetail(context, comic),
-                                        scene: ComicListScene.source,
-                                      ),
-                                ]),
+                              entries: prepareSourceComicEntries(
+                                ref,
+                                page.items.where(
+                                  (comic) => !_filterEnabled || !hides(comic),
+                                ),
+                                onOpen: (comic) =>
+                                    openComicDetail(context, comic),
                               ),
                             ),
                     ),

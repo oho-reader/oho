@@ -8,12 +8,20 @@ Future<bool?> showConfirmationDialog(
   String? message,
   String confirmLabel = '确认',
   bool destructive = false,
+  double? maxWidth,
 }) => showDialog<bool>(
   context: context,
   builder: (context) {
+    Widget? content;
+    if (message != null && message.isNotEmpty) {
+      content = SingleChildScrollView(child: Text(message));
+      if (maxWidth != null) {
+        content = SizedBox(width: maxWidth, child: content);
+      }
+    }
     return AlertDialog(
       title: Text(title),
-      content: message == null || message.isEmpty ? null : Text(message),
+      content: content,
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context, false),

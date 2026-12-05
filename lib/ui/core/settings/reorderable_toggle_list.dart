@@ -35,34 +35,14 @@ class ReorderableToggleList extends StatelessWidget {
     onReorderItem: onReorder,
     itemBuilder: (context, index) {
       final entry = entries[index];
-      return ReorderablePressFeedback(
+      return ReorderableActionTile(
         key: ValueKey(entry.id),
-        child: Row(
-          children: [
-            Expanded(
-              child: ReorderablePressRegion(
-                index: index,
-                child: ListTile(
-                  leading: const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Tooltip(
-                      message: '拖动排序',
-                      triggerMode: TooltipTriggerMode.manual,
-                      child: Icon(Icons.drag_handle),
-                    ),
-                  ),
-                  title: Text(entry.title),
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 16),
-              child: Switch(
-                value: entry.enabled,
-                onChanged: (enabled) => onChanged(entry.id, enabled),
-              ),
-            ),
-          ],
+        index: index,
+        handlePadding: const EdgeInsets.symmetric(vertical: 12),
+        title: Text(entry.title),
+        trailing: Switch(
+          value: entry.enabled,
+          onChanged: (enabled) => onChanged(entry.id, enabled),
         ),
       );
     },

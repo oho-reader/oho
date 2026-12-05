@@ -9,12 +9,9 @@ import 'package:oho/domain/source.dart';
 import 'package:oho/ui/categories/category_list_page.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
 import 'package:oho/ui/core/comics/source_comic_sliver.dart';
+import 'package:oho/ui/core/comics/source_comic_entries.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/providers.dart';
-import 'package:oho/ui/core/comics/comic_annotations.dart';
-import 'package:oho/ui/core/comics/comic_display.dart';
-import 'package:oho/ui/core/comics/comic_list_item.dart';
-import 'package:oho/ui/core/comics/comic_cover.dart';
 
 class ExploreHome extends ConsumerStatefulWidget {
   const ExploreHome({
@@ -123,26 +120,12 @@ class _ExploreHomeState extends ConsumerState<ExploreHome> {
               ),
             ),
             SourceComicSliver(
-              entries: ref
-                  .watch(comicDisplayProvider)
-                  .prepare(
-                    ref.watch(comicAnnotationsProvider).decorate([
-                      for (final comic in section.comics)
-                        if (!widget.hides(comic))
-                          ComicListEntry(
-                            id: comic.identity.key,
-                            identity: comic.identity,
-                            title: comic.title,
-                            summary: comic,
-                            cover: ComicThumbnail(
-                              content: ref.watch(comicRepositoryProvider),
-                              summary: comic,
-                            ),
-                            onOpen: () => openComicDetail(context, comic),
-                            scene: ComicListScene.source,
-                          ),
-                    ]),
-                  ),
+              entries: prepareSourceComicEntries(
+                ref,
+                section.comics.where((comic) => !widget.hides(comic)),
+                idOf: (comic) => comic.identity.key,
+                onOpen: (comic) => openComicDetail(context, comic),
+              ),
             ),
           ],
         ],

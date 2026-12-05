@@ -2,7 +2,9 @@ import 'package:oho/ui/search/search_view_model.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/ui/core/comics/source_filter_groups.dart';
 import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
+import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/ui/search/search_suggestions.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
@@ -52,7 +54,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
       ),
       items: const [
         PopupMenuItem(value: 'copy', child: Text('复制')),
-        PopupMenuItem(value: 'delete', child: Text('删除')),
+        PopupMenuItem(value: 'delete', child: DestructiveMenuLabel('删除')),
       ],
     );
     if (!mounted) return;
@@ -120,11 +122,12 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                         onSelected: (id) =>
                             ref.read(searchEntryViewModelProvider).select(id),
                       ),
-                      SearchFilterGroups(
-                        source: catalog?.selected,
+                      SourceFilterGroups(
+                        groups: catalog?.selected?.filters ?? const [],
                         values: catalog?.selected == null
                             ? const {}
                             : catalog!.filtersFor(catalog.selected!.id),
+                        groupPadding: const EdgeInsets.only(top: 16),
                         onChanged: (key, value) => ref
                             .read(searchEntryViewModelProvider)
                             .setFilter(key, value),

@@ -9,6 +9,7 @@ import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/domain/favorites.dart';
 import 'package:oho/ui/favorites/favorite_management.dart';
 import 'package:oho/ui/favorites/favorite_folder_dialogs.dart';
+import 'package:oho/ui/core/bottom_action_bar.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
 
@@ -284,37 +285,18 @@ class _FavoriteSelectionPageState extends State<FavoriteSelectionPage> {
           ),
           bottomNavigationBar: pageError != null
               ? null
-              : SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: _viewModel.saving
-                                ? null
-                                : () => Navigator.pop(context, false),
-                            child: const Text('取消'),
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: FilledButton(
-                            onPressed: canSave
-                                ? () => _save(
-                                    localReady &&
-                                            (widget.editing ||
-                                                selected.isNotEmpty)
-                                        ? selected
-                                        : null,
-                                  )
-                                : null,
-                            child: const Text('保存'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+              : BottomActionBar(
+                  onCancel: _viewModel.saving
+                      ? null
+                      : () => Navigator.pop(context, false),
+                  onConfirm: canSave
+                      ? () => _save(
+                          localReady && (widget.editing || selected.isNotEmpty)
+                              ? selected
+                              : null,
+                        )
+                      : null,
+                  confirmLabel: '保存',
                 ),
         ),
       );

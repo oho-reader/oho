@@ -5,6 +5,7 @@ import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_constraints.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
+import 'package:oho/ui/core/feedback/text_input_dialog.dart';
 import 'package:oho/ui/sources/source_action.dart';
 import 'package:oho/ui/sources/source_login_page.dart';
 
@@ -107,14 +108,23 @@ class _SourceSettingsState extends State<SourceSettings> {
 
   Future<void> _edit(Map<String, Object?> item) async {
     final key = item['key']! as String;
-    final value = await showDialog<String>(
-      context: context,
-      builder: (_) => _SettingTextDialog(
-        label: item['label']! as String,
-        value: _values[key] as String? ?? '',
-        secret: item['secret'] == true,
-        setting: item,
-      ),
+    final secret = item['secret'] == true;
+    String? normalized;
+    final value = await showTextInputDialog<String>(
+      context,
+      title: item['label']! as String,
+      initialValue: secret ? '' : (_values[key] as String? ?? ''),
+      secret: secret,
+      outlined: true,
+      validator: (text) {
+        try {
+          normalized = normalizeSourceSetting(item, text) as String;
+          return null;
+        } on SourceException catch (error) {
+          return error.message;
+        }
+      },
+      parse: (_) => normalized!,
     );
     if (value != null && mounted) await _save(key, value);
   }
@@ -324,80 +334,4 @@ class _SettingRow extends StatelessWidget {
       ),
     );
   }
-}
-
-class _SettingTextDialog extends StatefulWidget {
-  const _SettingTextDialog({
-    required this.label,
-    required this.value,
-    required this.secret,
-    required this.setting,
-  });
-  final String label;
-  final String value;
-  final bool secret;
-  final Map<String, Object?> setting;
-
-  @override
-  State<_SettingTextDialog> createState() => _SettingTextDialogState();
-}
-
-class _SettingTextDialogState extends State<_SettingTextDialog> {
-  late final _input = TextEditingController(
-    text: widget.secret ? '' : widget.value,
-  );
-
-  String? _error;
-  bool _showSecret = false;
-
-  void _submit() {
-    try {
-      final value = normalizeSourceSetting(widget.setting, _input.text);
-      Navigator.pop(context, value);
-    } on SourceException catch (error) {
-      setState(() => _error = error.message);
-    }
-  }
-
-  @override
-  void dispose() {
-    _input.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.label),
-    content: TextField(
-      controller: _input,
-      autofocus: true,
-      obscureText: widget.secret && !_showSecret,
-      autocorrect: false,
-      enableSuggestions: !widget.secret,
-      decoration: InputDecoration(
-        border: const OutlineInputBorder(),
-        errorText: _error,
-        suffixIcon: widget.secret
-            ? IconButton(
-                tooltip: _showSecret ? '隐藏密码' : '显示密码',
-                onPressed: () => setState(() => _showSecret = !_showSecret),
-                icon: Icon(
-                  _showSecret ? Icons.visibility_off : Icons.visibility,
-                ),
-              )
-            : null,
-      ),
-      onChanged: (_) {
-        if (_error != null) setState(() => _error = null);
-      },
-      onSubmitted: (_) => _submit(),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      FilledButton(onPressed: _submit, child: const Text('确认')),
-    ],
-  );
 }

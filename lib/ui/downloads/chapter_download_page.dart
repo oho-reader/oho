@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/domain/chapter_directory.dart';
 import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/ui/core/bottom_action_bar.dart';
 import 'package:oho/ui/core/comics/chapter_group_selector.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
+import 'package:oho/ui/core/selection_controls.dart';
 
 Future<void> openChapterDownloadPage(
   BuildContext context, {
@@ -88,51 +90,43 @@ class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
     child: Scaffold(
       appBar: AppBar(
         title: const Text('选择下载章节'),
-        actions: [
-          IconButton(
-            tooltip: widget.directory.hasGroups ? '全选当前分组' : '全选',
-            icon: const Icon(Icons.select_all),
-            onPressed: _viewModel.saving || !widget.directory.complete
-                ? null
-                : () => setState(() {
-                    _viewModel.selected.addAll(
-                      _viewModel.visible
-                          .where(_viewModel.available)
-                          .map((c) => c.id),
-                    );
-                  }),
-          ),
-          IconButton(
-            tooltip: widget.directory.hasGroups ? '取消选择当前分组' : '全不选',
-            icon: const Icon(Icons.deselect),
-            onPressed: _viewModel.saving
-                ? null
-                : () => setState(() {
-                    _viewModel.selected.removeAll(
-                      _viewModel.visible.map((c) => c.id),
-                    );
-                  }),
-          ),
-          IconButton(
-            tooltip: widget.directory.hasGroups ? '反选当前分组' : '反选',
-            icon: const Icon(Icons.flip_to_back),
-            onPressed: _viewModel.saving
-                ? null
-                : () => setState(() {
-                    final inverted = _viewModel.visible
-                        .where(
-                          (c) =>
-                              _viewModel.available(c) &&
-                              !_viewModel.selected.contains(c.id),
-                        )
-                        .map((c) => c.id)
-                        .toSet();
-                    _viewModel.selected
-                      ..removeAll(_viewModel.visible.map((c) => c.id))
-                      ..addAll(inverted);
-                  }),
-          ),
-        ],
+        actions: selectionControlButtons(
+          compact: false,
+          selectAllTooltip: widget.directory.hasGroups ? '全选当前分组' : '全选',
+          clearTooltip: widget.directory.hasGroups ? '取消选择当前分组' : '全不选',
+          invertTooltip: widget.directory.hasGroups ? '反选当前分组' : '反选',
+          onSelectAll: _viewModel.saving || !widget.directory.complete
+              ? null
+              : () => setState(() {
+                  _viewModel.selected.addAll(
+                    _viewModel.visible
+                        .where(_viewModel.available)
+                        .map((c) => c.id),
+                  );
+                }),
+          onClear: _viewModel.saving
+              ? null
+              : () => setState(() {
+                  _viewModel.selected.removeAll(
+                    _viewModel.visible.map((c) => c.id),
+                  );
+                }),
+          onInvert: _viewModel.saving
+              ? null
+              : () => setState(() {
+                  final inverted = _viewModel.visible
+                      .where(
+                        (c) =>
+                            _viewModel.available(c) &&
+                            !_viewModel.selected.contains(c.id),
+                      )
+                      .map((c) => c.id)
+                      .toSet();
+                  _viewModel.selected
+                    ..removeAll(_viewModel.visible.map((c) => c.id))
+                    ..addAll(inverted);
+                }),
+        ),
       ),
       body: LoadingOverlay(
         loading: _viewModel.loading || _viewModel.saving,
@@ -206,35 +200,13 @@ class _ChapterDownloadPageState extends State<ChapterDownloadPage> {
       ),
       bottomNavigationBar: _viewModel.error != null
           ? null
-          : SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: _viewModel.saving
-                            ? null
-                            : () => Navigator.pop(context),
-                        child: const Text('取消'),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed:
-                            _viewModel.saving ||
-                                _viewModel.selectedChapters.isEmpty
-                            ? null
-                            : _confirm,
-                        child: Text(
-                          '下载（${_viewModel.selectedChapters.length}）',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+          : BottomActionBar(
+              onCancel: _viewModel.saving ? null : () => Navigator.pop(context),
+              onConfirm:
+                  _viewModel.saving || _viewModel.selectedChapters.isEmpty
+                  ? null
+                  : _confirm,
+              confirmLabel: '下载（${_viewModel.selectedChapters.length}）',
             ),
     ),
   );

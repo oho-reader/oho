@@ -6,6 +6,7 @@ import 'package:oho/ui/categories/category_list_page.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
 import 'package:oho/ui/navigation.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
+import 'package:oho/ui/core/scrollable_app_bar_tabs.dart';
 
 class CategoryPage extends ConsumerWidget {
   const CategoryPage({super.key, required this.onOpenSettings});
@@ -24,28 +25,11 @@ class CategoryPage extends ConsumerWidget {
         actions: [MainPageActions(onOpenSettings: onOpenSettings)],
         bottom: view.sources.isEmpty
             ? null
-            : PreferredSize(
-                preferredSize: const Size.fromHeight(48),
-                child: DefaultTabController(
-                  key: ValueKey(
-                    Object.hashAll([
-                      ...view.sources.map((source) => source.id),
-                      view.source?.id,
-                    ]),
-                  ),
-                  length: view.sources.length,
-                  initialIndex: view.sources.indexWhere(
-                    (source) => source.id == view.source?.id,
-                  ),
-                  child: TabBar(
-                    isScrollable: true,
-                    tabAlignment: TabAlignment.start,
-                    onTap: (index) => controller.select(view.sources[index].id),
-                    tabs: [
-                      for (final source in view.sources) Tab(text: source.name),
-                    ],
-                  ),
-                ),
+            : ScrollableAppBarTabs(
+                ids: [for (final source in view.sources) source.id],
+                labels: [for (final source in view.sources) source.name],
+                selectedId: view.source?.id,
+                onSelect: controller.select,
               ),
       ),
       body: catalog.when(

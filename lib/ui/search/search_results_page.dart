@@ -1,6 +1,6 @@
 import 'package:oho/ui/core/comics/comic_list.dart';
-import 'package:oho/ui/core/comics/comic_annotations.dart';
 import 'package:oho/ui/core/comics/comic_display.dart';
+import 'package:oho/ui/core/comics/source_comic_entries.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,11 +10,9 @@ import 'package:oho/domain/comic.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/search/search_view_model.dart';
 import 'package:oho/ui/search/search_suggestions.dart';
-import 'package:oho/ui/core/comics/comic_cover.dart';
-import 'package:oho/ui/core/comics/comic_list_item.dart';
+import 'package:oho/ui/core/comics/comic_filters.dart';
 import 'package:oho/ui/core/comics/comic_pagination_bar.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
-import 'package:oho/ui/core/feedback/page_error.dart';
 import 'package:oho/ui/search/search_input.dart';
 
 class SearchResultsPage extends ConsumerStatefulWidget {
@@ -38,42 +36,18 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final settings = ref
-        .watch(searchFilterPreferencesProvider)
-        .unwrapPrevious();
-    return settings.when(
-      loading: () => Scaffold(
-        appBar: AppBar(),
-        body: const Center(child: CircularProgressIndicator()),
-      ),
-      error: (error, _) => Scaffold(
-        appBar: AppBar(),
-        body: PageError(
-          message: '读取搜索设置失败：$error',
-          onRetry: () => ref.invalidate(searchFilterPreferencesProvider),
-        ),
-      ),
-      data: (settings) => ListenableBuilder(
-        listenable: settings,
-        builder: (context, _) => _buildResults(context, settings),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ComicFilterBuilder(
+    errorPrefix: '读取搜索设置失败',
+    wrapFallback: (body) => Scaffold(appBar: AppBar(), body: body),
+    builder: _buildResults,
+  );
 
   Widget _buildResults(BuildContext context, SearchFilterPreferences settings) {
-    bool hides(ComicSummary comic) => settings.hides(
-      comic,
-      display: ref
-          .read(sourceRepositoryProvider)
-          ?.registry
-          .display(comic.sourceId),
-    );
     final provider = searchViewModelProvider(widget.initialQuery);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
-    final annotations = ref.watch(comicAnnotationsProvider);
     final display = ref.watch(comicDisplayProvider);
+    bool hides(ComicSummary comic) => display.hides(settings, comic);
     final catalog = ref.watch(searchRepositoryProvider).unwrapPrevious().value;
     final pagination = state.pagination;
     final page = pagination.current;
@@ -165,28 +139,14 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                               key: ValueKey(
                                 '${state.sourceId}/${state.query}/${pagination.index}/${pagination.generation}',
                               ),
-                              entries: display.prepare(
-                                annotations.decorate([
-                                  for (final comic in items)
-                                    ComicListEntry(
-                                      id: comic.id,
-                                      identity: comic.identity,
-                                      title: comic.title,
-                                      summary: comic,
-                                      cover: ComicThumbnail(
-                                        key: ValueKey(
-                                          '${state.revision}/${comic.sourceId}/${comic.id}/${comic.coverUrl}',
-                                        ),
-                                        content: ref.watch(
-                                          comicRepositoryProvider,
-                                        ),
-                                        summary: comic,
-                                      ),
-                                      onOpen: () =>
-                                          openComicDetail(context, comic),
-                                      scene: ComicListScene.source,
-                                    ),
-                                ]),
+                              entries: prepareSourceComicEntries(
+                                ref,
+                                items,
+                                coverKey: (comic) => ValueKey(
+                                  '${state.revision}/${comic.sourceId}/${comic.id}/${comic.coverUrl}',
+                                ),
+                                onOpen: (comic) =>
+                                    openComicDetail(context, comic),
                               ),
                             ),
                     ),

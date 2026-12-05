@@ -99,13 +99,8 @@ class _FavoriteOrderPageState extends State<FavoriteOrderPage> {
                   }),
                   itemBuilder: (_, index) {
                     final id = order[index];
-                    const handle = Padding(
+                    const handle = ReorderDragHandle(
                       padding: EdgeInsets.symmetric(vertical: 12),
-                      child: Tooltip(
-                        message: '拖动排序',
-                        triggerMode: TooltipTriggerMode.manual,
-                        child: Icon(Icons.drag_handle),
-                      ),
                     );
                     return ReorderablePressFeedback(
                       key: ValueKey(id),

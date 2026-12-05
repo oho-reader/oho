@@ -5,6 +5,7 @@ import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/images/decoder.dart';
 import 'package:oho/data/services/images/gallery.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
+import 'package:oho/ui/core/zoomable_viewport.dart';
 
 class ComicCoverPage extends StatefulWidget {
   const ComicCoverPage({super.key, required this.load, this.log});
@@ -19,7 +20,6 @@ class ComicCoverPage extends StatefulWidget {
 class _CoverImagePageState extends State<ComicCoverPage> {
   late Future<Uint8List?> _bytes;
   final _transform = TransformationController();
-  Offset _doubleTapPosition = Offset.zero;
   bool _saving = false;
 
   Future<Uint8List?> _load() async {
@@ -48,19 +48,6 @@ class _CoverImagePageState extends State<ComicCoverPage> {
   void dispose() {
     _transform.dispose();
     super.dispose();
-  }
-
-  void _doubleTap() {
-    if (_transform.value.getMaxScaleOnAxis() > 1.01) {
-      _transform.value = Matrix4.identity();
-      return;
-    }
-    const scale = 2.5;
-    _transform.value = Matrix4.identity()
-      ..setEntry(0, 0, scale)
-      ..setEntry(1, 1, scale)
-      ..setEntry(0, 3, -_doubleTapPosition.dx * (scale - 1))
-      ..setEntry(1, 3, -_doubleTapPosition.dy * (scale - 1));
   }
 
   Future<void> _save(Uint8List bytes) async {
@@ -121,23 +108,14 @@ class _CoverImagePageState extends State<ComicCoverPage> {
                     _transform.value = Matrix4.identity();
                   }),
                 )
-              : GestureDetector(
-                  onDoubleTapDown: (details) =>
-                      _doubleTapPosition = details.localPosition,
-                  onDoubleTap: _doubleTap,
-                  child: InteractiveViewer(
-                    transformationController: _transform,
-                    minScale: 1,
-                    maxScale: 4,
-                    child: SizedBox.expand(
-                      child: Image(
-                        image: comicImageProvider(bytes),
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, error, _) => PageError(
-                          message: '封面无法显示：$error',
-                          onRetry: () => setState(() => _bytes = _load()),
-                        ),
-                      ),
+              : ZoomableViewport(
+                  controller: _transform,
+                  child: Image(
+                    image: comicImageProvider(bytes),
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, error, _) => PageError(
+                      message: '封面无法显示：$error',
+                      onRetry: () => setState(() => _bytes = _load()),
                     ),
                   ),
                 ),

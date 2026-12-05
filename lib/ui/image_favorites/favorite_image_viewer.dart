@@ -4,6 +4,8 @@ import 'package:oho/data/providers.dart';
 import 'package:oho/data/services/images/save_image.dart';
 import 'package:oho/domain/image_favorite.dart';
 import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
+import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
+import 'package:oho/ui/core/zoomable_viewport.dart';
 import 'package:oho/ui/image_favorites/favorite_image.dart';
 import 'package:oho/ui/reader/reading_navigation.dart';
 
@@ -37,7 +39,6 @@ class _FavoriteViewerState extends ConsumerState<_FavoriteViewer> {
   bool _busy = false;
   double _scale = 1;
   Size _viewport = Size.zero;
-  Offset _doubleTapPosition = Offset.zero;
   final _pointers = <int>{};
 
   @override
@@ -51,28 +52,13 @@ class _FavoriteViewerState extends ConsumerState<_FavoriteViewer> {
   }
 
   void _setScale(double value, [Offset? position]) {
-    final scale = value.clamp(1.0, 5.0);
-    final point = position ?? Offset(_viewport.width / 2, _viewport.height / 2);
-    final scene = _transform.toScene(point);
-    _transform.value = Matrix4.identity()
-      ..setEntry(0, 0, scale)
-      ..setEntry(1, 1, scale)
-      ..setEntry(
-        0,
-        3,
-        (point.dx - scene.dx * scale).clamp(
-          -_viewport.width * (scale - 1),
-          0.0,
-        ),
-      )
-      ..setEntry(
-        1,
-        3,
-        (point.dy - scene.dy * scale).clamp(
-          -_viewport.height * (scale - 1),
-          0.0,
-        ),
-      );
+    _transform.value = clampedZoomMatrix(
+      _transform,
+      scale: value,
+      viewport: _viewport,
+      focalPoint: position,
+      maxScale: 5,
+    );
   }
 
   void _turn(int index) {
@@ -176,7 +162,10 @@ class _FavoriteViewerState extends ConsumerState<_FavoriteViewer> {
               itemBuilder: (_) => const [
                 PopupMenuItem(value: 'open', child: Text('在作品中打开')),
                 PopupMenuItem(value: 'download', child: Text('下载图片')),
-                PopupMenuItem(value: 'remove', child: Text('取消收藏')),
+                PopupMenuItem(
+                  value: 'remove',
+                  child: DestructiveMenuLabel('取消收藏'),
+                ),
               ],
             ),
           ],
@@ -205,23 +194,12 @@ class _FavoriteViewerState extends ConsumerState<_FavoriteViewer> {
                         setState(() => _index = index);
                         _transform.value = Matrix4.identity();
                       },
-                      itemBuilder: (_, index) => GestureDetector(
-                        onDoubleTapDown: (details) =>
-                            _doubleTapPosition = details.localPosition,
-                        onDoubleTap: () => _setScale(
-                          _scale > 1.01 ? 1 : 2.5,
-                          _doubleTapPosition,
-                        ),
-                        child: InteractiveViewer(
-                          key: ValueKey(_items[index].key),
-                          transformationController: _transform,
-                          panEnabled: _scale > 1.01,
-                          minScale: 1,
-                          maxScale: 5,
-                          child: SizedBox.expand(
-                            child: FavoriteImage(value: _items[index]),
-                          ),
-                        ),
+                      itemBuilder: (_, index) => ZoomableViewport(
+                        key: ValueKey(_items[index].key),
+                        controller: _transform,
+                        panEnabled: _scale > 1.01,
+                        maxScale: 5,
+                        child: FavoriteImage(value: _items[index]),
                       ),
                     ),
                   );

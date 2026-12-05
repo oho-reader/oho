@@ -1,6 +1,6 @@
 import 'package:oho/ui/core/comics/comic_list.dart';
-import 'package:oho/ui/core/comics/comic_annotations.dart';
 import 'package:oho/ui/core/comics/comic_display.dart';
+import 'package:oho/ui/core/comics/source_comic_entries.dart';
 
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,9 +12,7 @@ import 'package:oho/domain/source.dart';
 import 'package:oho/ui/categories/category_list_view_model.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/search/search_page.dart';
-import 'package:oho/ui/core/comics/comic_cover.dart';
 import 'package:oho/ui/core/comics/comic_filters.dart';
-import 'package:oho/ui/core/comics/comic_list_item.dart';
 import 'package:oho/ui/core/comics/comic_pagination_bar.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
@@ -36,19 +34,12 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
   Widget build(BuildContext context) => ComicFilterBuilder(builder: _buildPage);
 
   Widget _buildPage(BuildContext context, SearchFilterPreferences settings) {
-    bool hides(ComicSummary comic) => settings.hides(
-      comic,
-      display: ref
-          .read(sourceRepositoryProvider)
-          ?.registry
-          .display(comic.sourceId),
-    );
     final provider = categoryListViewModelProvider(entry);
     final view = ref.watch(provider);
     final state = view.pagination;
     final controller = ref.read(provider.notifier);
-    final annotations = ref.watch(comicAnnotationsProvider);
     final display = ref.watch(comicDisplayProvider);
+    bool hides(ComicSummary comic) => display.hides(settings, comic);
     final catalog = ref.watch(categoryRepositoryProvider).unwrapPrevious();
     final page = state.current;
     final items =
@@ -147,25 +138,12 @@ class _CategoryListPageState extends ConsumerState<CategoryListPage> {
                           key: PageStorageKey(
                             'category-list/${entry.source.id}/${entry.title}/${state.index}/${state.generation}',
                           ),
-                          entries: display.prepare(
-                            annotations.decorate([
-                              for (final comic in items)
-                                ComicListEntry(
-                                  id: comic.id,
-                                  identity: comic.identity,
-                                  title: comic.title,
-                                  summary: comic,
-                                  cover: ComicThumbnail(
-                                    key: ValueKey(
-                                      '${comic.id}/${comic.coverUrl}',
-                                    ),
-                                    content: ref.watch(comicRepositoryProvider),
-                                    summary: comic,
-                                  ),
-                                  onOpen: () => openComicDetail(context, comic),
-                                  scene: ComicListScene.source,
-                                ),
-                            ]),
+                          entries: prepareSourceComicEntries(
+                            ref,
+                            items,
+                            coverKey: (comic) =>
+                                ValueKey('${comic.id}/${comic.coverUrl}'),
+                            onOpen: (comic) => openComicDetail(context, comic),
                           ),
                         ),
                 ),

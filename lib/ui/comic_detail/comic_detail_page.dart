@@ -19,11 +19,9 @@ import 'package:oho/ui/downloads/chapter_download_page.dart';
 import 'package:oho/ui/favorites/favorite_selection_page.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
-import 'package:oho/ui/core/comics/source_comic_sliver.dart';
-import 'package:oho/ui/core/comics/comic_annotations.dart';
-import 'package:oho/ui/core/comics/comic_display.dart';
-import 'package:oho/ui/core/comics/comic_list_item.dart';
 import 'package:oho/ui/core/comics/comic_cover.dart';
+import 'package:oho/ui/core/comics/source_comic_sliver.dart';
+import 'package:oho/ui/core/comics/source_comic_entries.dart';
 import 'package:oho/ui/core/app_floating_action_button.dart';
 
 Future<void> openComicDetail(BuildContext context, ComicSummary summary) =>
@@ -609,25 +607,12 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                     )
                   else
                     SourceComicSliver(
-                      entries: ref
-                          .watch(comicDisplayProvider)
-                          .prepare(
-                            ref.watch(comicAnnotationsProvider).decorate([
-                              for (final comic in controller.recommendations)
-                                ComicListEntry(
-                                  id: comic.identity.key,
-                                  identity: comic.identity,
-                                  title: comic.title,
-                                  summary: comic,
-                                  cover: ComicThumbnail(
-                                    content: ref.watch(comicRepositoryProvider),
-                                    summary: comic,
-                                  ),
-                                  onOpen: () => openComicDetail(context, comic),
-                                  scene: ComicListScene.source,
-                                ),
-                            ]),
-                          ),
+                      entries: prepareSourceComicEntries(
+                        ref,
+                        controller.recommendations,
+                        idOf: (comic) => comic.identity.key,
+                        onOpen: (comic) => openComicDetail(context, comic),
+                      ),
                     ),
                 ],
                 const SliverToBoxAdapter(child: SizedBox(height: 96)),

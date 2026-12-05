@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:oho/data/preferences/search_filter_preferences.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/repositories/tag_translation_repository.dart';
@@ -59,6 +60,9 @@ class ComicDisplay {
         : _sources?.display(comic.sourceId) ?? SourceDisplay.empty,
     label: (item) => label(comic, item),
   );
+
+  bool hides(SearchFilterPreferences settings, ComicSummary comic) =>
+      settings.hides(comic, display: _sources?.display(comic.sourceId));
 
   List<ComicListEntry> prepare(List<ComicListEntry> entries) => [
     for (final entry in entries) _prepare(entry),
