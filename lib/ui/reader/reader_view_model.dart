@@ -108,6 +108,13 @@ class ReaderViewModel extends ChangeNotifier {
       cache.dispose();
       _chapter = chapter;
       _restore(initialPosition);
+      onPositionChanged?.call(
+        ReadingPosition(
+          pageIndex: index,
+          pageOffset: pageOffset,
+          completed: initialPosition.completed,
+        ),
+      );
       controlsVisible = true;
       _startCache(ahead);
     } else if (preloadAll && !previousPreload) {
@@ -120,9 +127,19 @@ class ReaderViewModel extends ChangeNotifier {
   }
 
   void seek(int value) {
+    final changed = index != value;
     index = value;
     pageOffset = 0;
     if (!_preloadAll) cache.focus(value);
+    if (changed) {
+      onPositionChanged?.call(
+        ReadingPosition(
+          pageIndex: index,
+          completed:
+              cache[index].image != null && index == _chapter.pageCount - 1,
+        ),
+      );
+    }
     notifyListeners();
   }
 

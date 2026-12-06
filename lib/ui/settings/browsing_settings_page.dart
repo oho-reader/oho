@@ -186,7 +186,6 @@ class BrowsingSettingsPage extends ConsumerWidget {
                     ),
                     ListTile(
                       title: const Text('翻译数据库'),
-                      subtitle: model.busy ? const Text('正在更新...') : null,
                       enabled: canUpdate,
                       onTap: canUpdate ? onUpdate : null,
                       trailing: FilledButton.tonal(

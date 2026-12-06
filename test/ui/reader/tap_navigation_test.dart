@@ -260,4 +260,20 @@ void main() {
     expect(toggles, 0);
     expect(position(tester).pixels, 0);
   });
+
+  testWidgets('unloaded pages still report updated page index on navigation', (
+    tester,
+  ) async {
+    final positions = <ReadingPosition>[];
+    await mount(
+      tester,
+      mode: ReadingMode.leftToRight,
+      loaded: false,
+      onPosition: positions.add,
+    );
+    await tap(tester, const Offset(750, 300));
+    expect(positions, isNotEmpty);
+    expect(positions.last.pageIndex, 1);
+    expect(positions.last.completed, isFalse);
+  });
 }

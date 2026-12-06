@@ -53,11 +53,7 @@ class _ClearCoverCacheTileState extends ConsumerState<_ClearCoverCacheTile> {
       listenable: cache,
       builder: (context, _) {
         final bytes = cache.totalBytes;
-        final subtitle = _clearing
-            ? '正在清除...'
-            : bytes > 0
-            ? '已缓存 ${_formatBytes(bytes)}'
-            : '暂无缓存';
+        final subtitle = bytes > 0 ? '已缓存 ${_formatBytes(bytes)}' : '暂无缓存';
         return ListTile(
           title: const Text('封面缓存'),
           subtitle: Text(subtitle),

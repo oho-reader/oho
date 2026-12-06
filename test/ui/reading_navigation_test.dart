@@ -294,4 +294,34 @@ void main() {
       },
     );
   }
+
+  testWidgets('exiting after moving to an unloaded page still saves progress', (
+    tester,
+  ) async {
+    final database = AppDatabase.withExecutor(NativeDatabase.memory());
+    addTearDown(database.close);
+    final history = HistoryRepository(HistoryStore(database));
+    late Future<void> opening;
+    await _mount(
+      tester,
+      (_) async => _Chapter(pageCount: 10),
+      chapterId: 'one',
+      history: history,
+      onOpen: (future) => opening = future,
+    );
+    await tester.pumpAndSettle();
+
+    final slider = tester.widget<Slider>(find.byType(Slider));
+    slider.onChanged!(6);
+    await tester.pump();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => opening);
+
+    final saved = await tester.runAsync(
+      () => history.find(const ComicIdentity('test', 'comic')),
+    );
+    expect(saved!.position.pageIndex, 6);
+    expect(tester.takeException(), isNull);
+  });
 }

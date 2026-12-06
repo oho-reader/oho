@@ -149,23 +149,27 @@ class _ReaderViewportState extends State<ReaderViewport> {
   }
 
   void _reportPosition() {
-    if (_pendingOffset > 0 ||
-        _restoring ||
-        _temporaryZoom ||
-        widget.cache[_index].image == null) {
+    if (_pendingOffset > 0 || _restoring || _temporaryZoom) {
       return;
     }
+    final imageLoaded = widget.cache[_index].image != null;
     var offset = 0.0;
-    var completed = _index == widget.cache.pageCount - 1;
+    var completed = imageLoaded && _index == widget.cache.pageCount - 1;
     if (widget.mode == ReadingMode.continuous) {
       final current = _positions.itemPositions.value.where(
         (item) => item.index == _index,
       );
-      if (current.isEmpty) return;
+      if (current.isEmpty) {
+        if (!imageLoaded) {
+          widget.onPositionChanged?.call(ReadingPosition(pageIndex: _index));
+        }
+        return;
+      }
       final item = current.first;
       final extent = item.itemTrailingEdge - item.itemLeadingEdge;
-      if (extent <= 0) return;
-      offset = (-item.itemLeadingEdge / extent).clamp(0.0, 1.0);
+      if (imageLoaded && extent > 0) {
+        offset = (-item.itemLeadingEdge / extent).clamp(0.0, 1.0);
+      }
       completed = _positions.itemPositions.value.any(
         (visible) =>
             visible.index == widget.cache.pageCount - 1 &&
