@@ -321,9 +321,21 @@ class PreferencesStore implements PreferenceReader, PreferenceWriter {
   /// Waits for all queued writes and transactions to settle. Never throws.
   Future<void> flush() => _tail ?? Future.value();
 
+  static Object? _normalizeReadValue(Object? raw) {
+    if (raw is List<String>) return List<String>.of(raw);
+    if (raw is List && raw.every((item) => item is String)) {
+      return raw.cast<String>().toList();
+    }
+    return raw;
+  }
+
   Future<Map<String, Object?>> _readAllUnlocked(Set<String> keys) async {
     try {
-      final values = await _backend.getAll(keys);
+      final raw = await _backend.getAll(keys);
+      final values = <String, Object?>{
+        for (final entry in raw.entries)
+          entry.key: _normalizeReadValue(entry.value),
+      };
       _known.addAll(values);
       return values;
     } catch (error, stack) {
@@ -341,8 +353,7 @@ class PreferencesStore implements PreferenceReader, PreferenceWriter {
   Future<T?> _readSingleUnlocked<T>(String key) async {
     try {
       final values = await _backend.getAll({key});
-      final raw = values[key];
-      final value = raw is List<String> ? List<String>.of(raw) : raw;
+      final value = _normalizeReadValue(values[key]);
       _known[key] = value;
       return value is T ? value : null;
     } catch (error, stack) {

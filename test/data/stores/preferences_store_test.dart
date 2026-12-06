@@ -118,4 +118,54 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test(
+    'normalizes untyped string lists returned by platform getAll backends',
+    () async {
+      final backend = _UntypedListBackend({
+        PrefKeys.exploreOrder.name: <dynamic>['b', 'a'],
+        PrefKeys.categoryOrder.name: <Object?>['cat2', 'cat1'],
+        PrefKeys.exploreDisabled.name: <dynamic>[],
+        PrefKeys.categoryDisabled.name: <Object?>['bad', 123],
+      });
+      final store = PreferencesStore.withBackend(backend);
+
+      expect(await store.get(PrefKeys.exploreOrder), ['b', 'a']);
+      expect(await store.get(PrefKeys.categoryOrder), ['cat2', 'cat1']);
+      expect(await store.get(PrefKeys.exploreDisabled), isEmpty);
+      expect(await store.get(PrefKeys.categoryDisabled), isNull);
+      expect(await store.getStringList(PrefKeys.exploreOrder.name), ['b', 'a']);
+
+      final all = await store.getAll(
+        allowList: {
+          PrefKeys.exploreOrder.name,
+          PrefKeys.categoryOrder.name,
+          PrefKeys.exploreDisabled.name,
+        },
+      );
+      expect(all[PrefKeys.exploreOrder.name], isA<List<String>>());
+      expect(all[PrefKeys.categoryOrder.name], isA<List<String>>());
+      expect(all[PrefKeys.exploreDisabled.name], isA<List<String>>());
+    },
+  );
+}
+
+class _UntypedListBackend implements PreferencesBackend {
+  _UntypedListBackend(this._data);
+  final Map<String, Object?> _data;
+
+  @override
+  Future<Map<String, Object?>> getAll(Set<String> keys) async => {
+    for (final key in keys)
+      if (_data.containsKey(key)) key: _data[key],
+  };
+
+  @override
+  Future<void> set(String key, Object? value) async {
+    if (value == null) {
+      _data.remove(key);
+    } else {
+      _data[key] = value;
+    }
+  }
 }
