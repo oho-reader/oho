@@ -137,7 +137,7 @@ class BrowsingSettingsPage extends ConsumerWidget {
             ),
           ),
           ListTile(
-            title: const Text('搜索过滤规则'),
+            title: const Text('搜索过滤'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
@@ -163,32 +163,40 @@ class BrowsingSettingsPage extends ConsumerWidget {
           else
             ListenableBuilder(
               listenable: model,
-              builder: (context, _) => Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SwitchListTile(
-                    title: const Text('启用标签翻译'),
-                    value: model.enabled,
-                    onChanged: (value) => model.setEnabled(value),
-                  ),
-                  ListTile(
-                    title: const Text('更新翻译数据库'),
-                    enabled: model.enabled && !model.busy,
-                    onTap: model.enabled && !model.busy
-                        ? () async {
-                            await model.update();
-                            if (!context.mounted) return;
-                            final error = model.error;
-                            if (error != null || model.enabled) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(error ?? '数据库更新成功')),
-                              );
-                            }
-                          }
-                        : null,
-                  ),
-                ],
-              ),
+              builder: (context, _) {
+                final canUpdate = model.enabled && !model.busy;
+                Future<void> onUpdate() async {
+                  await model.update();
+                  if (!context.mounted) return;
+                  final error = model.error;
+                  if (error != null || model.enabled) {
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(error ?? '数据库更新成功')));
+                  }
+                }
+
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SwitchListTile(
+                      title: const Text('启用标签翻译'),
+                      value: model.enabled,
+                      onChanged: (value) => model.setEnabled(value),
+                    ),
+                    ListTile(
+                      title: const Text('翻译数据库'),
+                      subtitle: model.busy ? const Text('正在更新...') : null,
+                      enabled: canUpdate,
+                      onTap: canUpdate ? onUpdate : null,
+                      trailing: FilledButton.tonal(
+                        onPressed: canUpdate ? onUpdate : null,
+                        child: Text(model.busy ? '更新中' : '更新'),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
         ],
       ),

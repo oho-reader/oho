@@ -9,6 +9,7 @@ import 'package:oho/data/repositories/comic_repository.dart';
 import 'package:oho/data/services/cover_cache.dart';
 import 'package:oho/domain/comic.dart';
 import 'package:oho/ui/core/comics/comic_cover.dart';
+import 'package:oho/ui/settings/download_settings_page.dart';
 import 'package:oho/ui/settings/settings_page.dart';
 
 final _pngBytes = Uint8List.fromList(
@@ -42,8 +43,27 @@ class _CountingComicRepository extends ComicRepository {
 }
 
 void main() {
+  testWidgets('SettingsPage only lists subpage navigation tiles', (
+    tester,
+  ) async {
+    await tester.pumpWidget(MaterialApp(home: _settingsPage()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('下载与缓存'), findsOneWidget);
+    expect(find.text('清除封面缓存'), findsNothing);
+    expect(find.text('封面缓存'), findsNothing);
+    final tiles = tester.widgetList<ListTile>(find.byType(ListTile));
+    expect(tiles, isNotEmpty);
+    for (final tile in tiles) {
+      expect(
+        tile.trailing,
+        isA<Icon>().having((icon) => icon.icon, 'icon', Icons.chevron_right),
+      );
+    }
+  });
+
   testWidgets(
-    'SettingsPage shows cover cache size and clears immediately with SnackBar',
+    'DownloadSettingsPage shows cover cache size and clears immediately with SnackBar',
     (tester) async {
       final cache = CoverCache();
       addTearDown(cache.close);
@@ -60,15 +80,16 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [coverCacheProvider.overrideWithValue(cache)],
-          child: MaterialApp(home: _settingsPage()),
+          child: const MaterialApp(home: DownloadSettingsPage()),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('清除封面缓存'), findsOneWidget);
+      expect(find.text('封面缓存'), findsOneWidget);
       expect(find.text('已缓存 2.0 KB'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '清除'), findsOneWidget);
 
-      await tester.tap(find.text('清除封面缓存'));
+      await tester.tap(find.widgetWithText(FilledButton, '清除'));
       await tester.pumpAndSettle();
 
       // No confirmation dialog should appear; cache is cleared directly.
@@ -79,35 +100,36 @@ void main() {
     },
   );
 
-  testWidgets('SettingsPage allows clearing even when disk cache is empty', (
-    tester,
-  ) async {
-    final cache = CoverCache();
-    addTearDown(cache.close);
+  testWidgets(
+    'DownloadSettingsPage allows clearing even when disk cache is empty',
+    (tester) async {
+      final cache = CoverCache();
+      addTearDown(cache.close);
 
-    final comic = const ComicSummary(
-      sourceId: 'site',
-      id: 'empty',
-      title: 'Empty',
-      coverUrl: 'https://example.invalid/empty.png',
-    );
-    final beforeEpoch = cache.epoch(comic.identity);
+      final comic = const ComicSummary(
+        sourceId: 'site',
+        id: 'empty',
+        title: 'Empty',
+        coverUrl: 'https://example.invalid/empty.png',
+      );
+      final beforeEpoch = cache.epoch(comic.identity);
 
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [coverCacheProvider.overrideWithValue(cache)],
-        child: MaterialApp(home: _settingsPage()),
-      ),
-    );
-    await tester.pumpAndSettle();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [coverCacheProvider.overrideWithValue(cache)],
+          child: const MaterialApp(home: DownloadSettingsPage()),
+        ),
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.text('暂无缓存'), findsOneWidget);
-    await tester.tap(find.text('清除封面缓存'));
-    await tester.pumpAndSettle();
+      expect(find.text('暂无缓存'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, '清除'));
+      await tester.pumpAndSettle();
 
-    expect(cache.epoch(comic.identity), greaterThan(beforeEpoch));
-    expect(find.text('已清除封面缓存'), findsOneWidget);
-  });
+      expect(cache.epoch(comic.identity), greaterThan(beforeEpoch));
+      expect(find.text('已清除封面缓存'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'clearing cover cache forces mounted ComicThumbnail to re-fetch cover',
@@ -134,7 +156,7 @@ void main() {
             home: Column(
               children: [
                 ComicThumbnail(content: repository, summary: comic),
-                Expanded(child: _settingsPage()),
+                const Expanded(child: DownloadSettingsPage()),
               ],
             ),
           ),
@@ -143,7 +165,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(fetches, 1);
 
-      await tester.tap(find.text('清除封面缓存'));
+      await tester.tap(find.widgetWithText(FilledButton, '清除'));
       await tester.pumpAndSettle();
 
       expect(fetches, 2);

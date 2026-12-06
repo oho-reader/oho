@@ -6,6 +6,7 @@ import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_constraints.dart';
 import 'package:oho/ui/core/feedback/page_error.dart';
 import 'package:oho/ui/core/feedback/text_input_dialog.dart';
+import 'package:oho/ui/core/settings/selection_list_tile.dart';
 import 'package:oho/ui/sources/source_action.dart';
 import 'package:oho/ui/sources/source_login_page.dart';
 
@@ -191,40 +192,18 @@ class _SourceSettingsState extends State<SourceSettings> {
         );
       case 'dropdown':
         final options = (item['options']! as List).cast<Map>();
-        return _SettingRow(
-          label: label,
+        return SelectionListTile<String>(
+          title: label,
           enabled: enabled,
-          control: IntrinsicWidth(
-            child: DropdownButtonFormField<String>(
-              key: ValueKey((key, _values[key])),
-              initialValue:
-                  options.any((option) => option['value'] == _values[key])
-                  ? _values[key] as String?
-                  : null,
-              isExpanded: true,
-              isDense: true,
-              decoration: InputDecoration(
-                enabled: enabled,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                border: const OutlineInputBorder(),
+          value: _values[key] as String?,
+          options: [
+            for (final option in options)
+              SelectionOption(
+                value: option['value']! as String,
+                label: option['label']! as String,
               ),
-              items: [
-                for (final option in options)
-                  DropdownMenuItem(
-                    value: option['value']! as String,
-                    child: Text(
-                      option['label']! as String,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-              ],
-              onChanged: enabled ? (value) => _save(key, value) : null,
-            ),
-          ),
+          ],
+          onSelected: (value) => _save(key, value),
         );
       case 'button':
         return SourceAction(

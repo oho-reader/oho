@@ -14,58 +14,103 @@ class SelectionListTile<T> extends StatelessWidget {
     required this.value,
     required this.options,
     required this.onSelected,
-    this.dialogTitle,
+    this.enabled = true,
     this.errorMessage,
   });
 
   final String title;
-  final T value;
+  final T? value;
   final List<SelectionOption<T>> options;
   final ValueChanged<T> onSelected;
-  final String? dialogTitle;
+  final bool enabled;
   final String? errorMessage;
 
-  String get _currentLabel {
+  T? get _resolvedValue {
     for (final option in options) {
-      if (option.value == value) return option.label;
+      if (option.value == value) return value;
     }
-    return '';
-  }
-
-  Future<void> _openDialog(BuildContext context) async {
-    final selected = await showDialog<T>(
-      context: context,
-      builder: (context) => SimpleDialog(
-        title: Text(dialogTitle ?? title),
-        children: [
-          for (final option in options)
-            ListTile(
-              title: Text(option.label),
-              trailing: option.value == value ? const Icon(Icons.check) : null,
-              onTap: () => Navigator.pop(context, option.value),
-            ),
-        ],
-      ),
-    );
-    if (selected != null && context.mounted) {
-      onSelected(selected);
-    }
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return ListTile(
-      title: Text(title),
-      subtitle: errorMessage == null
-          ? null
-          : Text(errorMessage!, style: TextStyle(color: colors.error)),
-      trailing: Text(
-        _currentLabel,
-        style: Theme.of(context).textTheme.bodyMedium
-            ?.copyWith(color: colors.onSurfaceVariant),
+    final theme = Theme.of(context);
+    final selected = _resolvedValue;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: LayoutBuilder(
+        builder: (context, constraints) => ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: enabled ? null : theme.disabledColor,
+                      ),
+                    ),
+                    if (errorMessage != null)
+                      Text(
+                        errorMessage!,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 16),
+              MergeSemantics(
+                child: Semantics(
+                  label: title,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * .46,
+                    ),
+                    child: IntrinsicWidth(
+                      child: DropdownButtonFormField<T>(
+                        key: ValueKey(selected),
+                        initialValue: selected,
+                        isExpanded: true,
+                        isDense: true,
+                        decoration: InputDecoration(
+                          enabled: enabled,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          border: const OutlineInputBorder(),
+                        ),
+                        items: [
+                          for (final option in options)
+                            DropdownMenuItem(
+                              value: option.value,
+                              child: Text(
+                                option.label,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: enabled
+                            ? (next) {
+                                if (next != null) onSelected(next);
+                              }
+                            : null,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
-      onTap: () => _openDialog(context),
     );
   }
 }

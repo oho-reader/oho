@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/app_theme.dart';
 
+/// Long-press delay before a reorder drag starts (shorter than kLongPressTimeout).
+const Duration reorderDragStartDelay = Duration(milliseconds: 220);
+
 /// Highlights the entire item when one of its drag regions is pressed.
 /// Interactive controls stay outside those regions and keep their own feedback.
 class ReorderablePressFeedback extends StatefulWidget {
@@ -98,12 +101,29 @@ class _ReorderablePressRegionState extends State<ReorderablePressRegion> {
     },
     onPointerUp: (event) => _release(event.pointer),
     onPointerCancel: (event) => _release(event.pointer),
-    child: ReorderableDelayedDragStartListener(
+    child: _ShortDelayReorderableDragStartListener(
       index: widget.index,
       enabled: widget.enabled,
+      delay: reorderDragStartDelay,
       child: widget.child,
     ),
   );
+}
+
+class _ShortDelayReorderableDragStartListener
+    extends ReorderableDragStartListener {
+  const _ShortDelayReorderableDragStartListener({
+    required super.child,
+    required super.index,
+    required this.delay,
+    super.enabled,
+  });
+
+  final Duration delay;
+
+  @override
+  MultiDragGestureRecognizer createRecognizer() =>
+      DelayedMultiDragGestureRecognizer(delay: delay, debugOwner: this);
 }
 
 /// List-level callback: only a recognized reorder produces tactile feedback.

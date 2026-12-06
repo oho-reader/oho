@@ -69,10 +69,10 @@ void main() {
         isTrue,
       );
       expect(haptics, isEmpty);
-      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 100));
       expect(pressed, findsOneWidget);
       expect(haptics, isEmpty);
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 150));
       await tester.pumpAndSettle();
       expect(haptics.map((call) => call.arguments), [
         'HapticFeedbackType.selectionClick',
