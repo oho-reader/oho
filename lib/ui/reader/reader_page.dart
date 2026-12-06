@@ -157,12 +157,17 @@ class _ReaderPageState extends ConsumerState<ReaderPage> {
     if (action == null || !mounted) return;
     var message = '';
     if (action == 'add') {
-      await repository!.add(favorite(index), () => chapter.readPage(index));
+      await repository!.add(
+        favorite(index),
+        () => _viewModel.cache.readRawPage(index),
+      );
       message = '图片已收藏';
     } else if (action == 'remove') {
       await repository!.remove(favorite(index));
       message = '已取消收藏';
-    } else if (await saveReaderImage(await chapter.readPage(index))) {
+    } else if (await saveReaderImage(
+      await _viewModel.cache.readRawPage(index),
+    )) {
       message = '图片已保存';
     }
     if (mounted && message.isNotEmpty) {

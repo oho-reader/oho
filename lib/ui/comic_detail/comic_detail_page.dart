@@ -303,41 +303,69 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
   @override
   Widget build(BuildContext context) {
     final controller = ref.watch(comicDetailViewModelProvider(widget.summary));
-    final favorites = ref.watch(favoritesSnapshotProvider);
-    final history = ref.watch(historyEntriesProvider);
-    final readLater = ref.watch(readLaterEntriesProvider);
-    final following = ref.watch(followingEntriesProvider);
-    final followed =
-        following.asData?.value.any(
-          (entry) => entry.comic.identity.key == controller.identity.key,
-        ) ??
-        false;
+    final identity = controller.identity;
+    final key = identity.key;
+    final favoriteState = ref.watch(
+      favoritesSnapshotProvider.select(
+        (s) => (
+          isLoading: s.isLoading,
+          hasError: s.hasError,
+          isFavorite: s.asData?.value.contains(identity) ?? false,
+        ),
+      ),
+    );
+    final historyState = ref.watch(
+      historyEntriesProvider.select(
+        (s) => (
+          isLoading: s.isLoading,
+          previous: s.asData?.value
+              .where((entry) => entry.identity.key == key)
+              .firstOrNull,
+        ),
+      ),
+    );
+    final readLaterState = ref.watch(
+      readLaterEntriesProvider.select(
+        (s) => (
+          isLoading: s.isLoading,
+          hasError: s.hasError,
+          queued:
+              s.asData?.value.any((comic) => comic.identity.key == key) ??
+              false,
+        ),
+      ),
+    );
+    final followingState = ref.watch(
+      followingEntriesProvider.select(
+        (s) => (
+          hasValue: s.hasValue,
+          hasError: s.hasError,
+          followed:
+              s.asData?.value.any((entry) => entry.comic.identity.key == key) ??
+              false,
+        ),
+      ),
+    );
+    final followed = followingState.followed;
     final followingReady =
         ref.watch(followingRepositoryProvider) != null &&
-        following.hasValue &&
-        !following.hasError;
-    final queued =
-        readLater.asData?.value.any(
-          (comic) => comic.identity.key == controller.identity.key,
-        ) ??
-        false;
+        followingState.hasValue &&
+        !followingState.hasError;
+    final queued = readLaterState.queued;
     final queueReady =
         ref.watch(readLaterRepositoryProvider) != null &&
-        !readLater.isLoading &&
-        !readLater.hasError;
-    final previous = history.asData?.value
-        .where((entry) => entry.identity.key == controller.identity.key)
-        .firstOrNull;
-    final isFavorite =
-        favorites.asData?.value.contains(controller.identity) ?? false;
+        !readLaterState.isLoading &&
+        !readLaterState.hasError;
+    final previous = historyState.previous;
+    final isFavorite = favoriteState.isFavorite;
     final store = ref.watch(favoritesRepositoryProvider);
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
         if (!controller.ready ||
-            favorites.isLoading ||
-            history.isLoading ||
-            readLater.isLoading) {
+            favoriteState.isLoading ||
+            historyState.isLoading ||
+            readLaterState.isLoading) {
           final error = controller.detailError;
           return Scaffold(
             appBar: AppBar(),
@@ -431,8 +459,8 @@ class _ComicDetailPageState extends ConsumerState<ComicDetailPage> {
                         queueReady: queueReady,
                         favoritesReady:
                             store != null &&
-                            !favorites.isLoading &&
-                            !favorites.hasError,
+                            !favoriteState.isLoading &&
+                            !favoriteState.hasError,
                         canDownload:
                             ref.watch(downloadRepositoryProvider) != null &&
                             controller.details.summary.sourceId != 'local',

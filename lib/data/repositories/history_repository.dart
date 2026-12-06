@@ -12,6 +12,7 @@ class HistoryRepository {
   bool _saveFailed = false;
 
   Stream<List<HistoryEntry>> watch() => _store.watch();
+  Stream<Set<String>> watchKeys() => _store.watchKeys();
   Future<HistoryEntry?> find(ComicIdentity comic) => _store.find(comic);
 
   Future<void> save({

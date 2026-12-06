@@ -40,6 +40,10 @@ class _Following implements FollowingRepository {
   }
 
   @override
+  Stream<Set<String>> watchKeys() =>
+      watch().map((rows) => {for (final e in rows) e.comic.identity.key});
+
+  @override
   Future<void> add(ComicSummary comic, List<ChapterInfo> chapters) async {
     entries[comic.identity.key] = FollowingEntry(
       comic: comic,

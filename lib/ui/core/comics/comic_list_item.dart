@@ -209,59 +209,60 @@ class ComicListItemContent extends StatelessWidget {
               badgeSize.width + 2 * ComicListStyle.tagHorizontalPadding,
               footer == null ? width : width * 0.45,
             );
-      final footerWidth =
-          width - badgeWidth - (footer != null && badge != null ? gap : 0);
-      final footerHeight = math.max(
-        footer == null
-            ? 0.0
-            : _measure(
-                context,
-                footer,
-                ComicListStyle.metadata,
-                footerWidth,
-                2,
-              ).height,
-        badge == null
-            ? 0.0
-            : badgeSize.height + 2 * ComicListStyle.tagVerticalPadding,
-      );
-      final titleHeight = _measure(
-        context,
-        entry.title,
-        ComicListStyle.title,
-        width,
-        2,
-      ).height;
-      final subtitleHeight = subtitle == null
-          ? 0.0
-          : gap +
-                _measure(
+      var tagLines = 1;
+      if (hasTags) {
+        final footerWidth =
+            width - badgeWidth - (footer != null && badge != null ? gap : 0);
+        final footerHeight = math.max(
+          footer == null
+              ? 0.0
+              : _measure(
                   context,
-                  subtitle,
-                  ComicListStyle.subtitle,
-                  width,
-                  1,
-                ).height;
-      final reserved =
-          titleHeight +
-          subtitleHeight +
-          (rating == null ? 0 : gap + ComicRatingStars.height) +
-          (footerHeight == 0 ? 0 : gap + footerHeight);
-      final tagHeight =
-          _measure(
-            context,
-            '标签',
-            ComicListStyle.tag,
-            double.infinity,
-            1,
-          ).height +
-          2 * ComicListStyle.tagVerticalPadding;
-      final targetHeight = constraints.hasBoundedHeight
-          ? constraints.maxHeight
-          : 128.0;
-      final tagLines = targetHeight - reserved - gap >= tagHeight * 2 + 4
-          ? 2
-          : 1;
+                  footer,
+                  ComicListStyle.metadata,
+                  footerWidth,
+                  2,
+                ).height,
+          badge == null
+              ? 0.0
+              : badgeSize.height + 2 * ComicListStyle.tagVerticalPadding,
+        );
+        final titleHeight = _measure(
+          context,
+          entry.title,
+          ComicListStyle.title,
+          width,
+          2,
+        ).height;
+        final subtitleHeight = subtitle == null
+            ? 0.0
+            : gap +
+                  _measure(
+                    context,
+                    subtitle,
+                    ComicListStyle.subtitle,
+                    width,
+                    1,
+                  ).height;
+        final reserved =
+            titleHeight +
+            subtitleHeight +
+            (rating == null ? 0 : gap + ComicRatingStars.height) +
+            (footerHeight == 0 ? 0 : gap + footerHeight);
+        final tagHeight =
+            _measure(
+              context,
+              '标签',
+              ComicListStyle.tag,
+              double.infinity,
+              1,
+            ).height +
+            2 * ComicListStyle.tagVerticalPadding;
+        final targetHeight = constraints.hasBoundedHeight
+            ? constraints.maxHeight
+            : 128.0;
+        tagLines = targetHeight - reserved - gap >= tagHeight * 2 + 4 ? 2 : 1;
+      }
       return Column(
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,

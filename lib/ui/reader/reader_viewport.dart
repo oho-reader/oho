@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:oho/domain/reader.dart';
@@ -212,6 +213,8 @@ class _ReaderViewportState extends State<ReaderViewport> {
         });
   }
 
+  List<int> _lastVisiblePages = const [];
+
   void _onScroll() {
     if (!mounted ||
         widget.mode != ReadingMode.continuous ||
@@ -224,9 +227,13 @@ class _ReaderViewportState extends State<ReaderViewport> {
       (item) => item.itemTrailingEdge > 0.001 && item.itemLeadingEdge < 1,
     );
     if (visible.isEmpty) return;
-    widget.onVisiblePagesChanged?.call(
-      visible.map((p) => p.index).toList()..sort(),
-    );
+    if (widget.onVisiblePagesChanged != null) {
+      final pages = visible.map((p) => p.index).toList()..sort();
+      if (!listEquals(pages, _lastVisiblePages)) {
+        _lastVisiblePages = pages;
+        widget.onVisiblePagesChanged!(pages);
+      }
+    }
     final selected = selectReadingPage(
       visible.map(
         (p) => (

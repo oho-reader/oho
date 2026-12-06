@@ -26,7 +26,10 @@ const sourceBootstrap = r'''
     apiVersion: 1,
     Error: SourceError,
     http: Object.freeze({request: (request, _context) => host('http.request', request)}),
-    html: Object.freeze({select: (html, selector) => host('html.select', {html, selector})}),
+    html: Object.freeze({
+      select: (html, selector, options) => host('html.select', {html, selector, ...(options && typeof options === 'object' ? options : {})}),
+      query: (html, queries, options) => host('html.query', {html, queries, ...(options && typeof options === 'object' ? options : {})}),
+    }),
     settings: Object.freeze({get: key => host('settings.get', {key})}),
     storage: store('state'),
     secrets: store('secret'),

@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:oho/data/services/backup_archive.dart';
@@ -88,7 +89,7 @@ class BackupRepository {
     final sourceBackups = kind == BackupKind.app
         ? await sources?.exportBackups() ?? <SourceBackup>[]
         : <SourceBackup>[];
-    final archive = BackupArchive.encode({
+    final payload = {
       'type': kind == BackupKind.app
           ? 'oho-app-backup'
           : 'oho-favorites-backup',
@@ -97,7 +98,17 @@ class BackupRepository {
       'preferences': preferences,
       if (kind == BackupKind.app)
         'sources': sourceBackups.map((s) => s.toJson()).toList(),
-    });
+    };
+    final largeExport =
+        records.comics.length +
+            records.history.length +
+            records.readLater.length +
+            records.following.length +
+            records.images.length >=
+        200;
+    final archive = largeExport
+        ? await Isolate.run(() => BackupArchive.encode(payload))
+        : BackupArchive.encode(payload);
     final result = kind == BackupKind.app
         ? await BackupEncryption.encrypt(archive, password!)
         : archive;
@@ -140,7 +151,10 @@ class BackupRepository {
         if (secret == null) throw const BackupCancelled();
         content = await BackupEncryption.decrypt(content, secret);
       }
-      final data = BackupArchive.decode(content);
+      final decodedBytes = content;
+      final data = decodedBytes.length >= 64 * 1024
+          ? await Isolate.run(() => BackupArchive.decode(decodedBytes))
+          : BackupArchive.decode(decodedBytes);
       final rawSources = data['sources'] ?? const [];
       if (rawSources is! List ||
           rawSources.length > 1000 ||

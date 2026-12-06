@@ -8,7 +8,7 @@ import 'package:oho/domain/download.dart';
 
 /// Rejects HTTP error bodies and broken images before a page is checkpointed.
 Future<void> validateDownloadedImage(Uint8List bytes) async {
-  final image = await decodeComicImage(bytes);
+  final image = await decodeComicImage(bytes, targetWidth: 64);
   image.dispose();
 }
 
@@ -31,14 +31,23 @@ class DownloadFiles {
     if (await target.exists()) await target.delete(recursive: true);
   }
 
-  Future<int> count(String id, int pageCount) async {
-    var count = 0;
-    for (var i = 0; i < pageCount; i++) {
-      final file = _page(id, i);
-      if (await file.exists() && await file.length() > 0) count++;
+  Future<Set<int>> existingPages(String id, int pageCount) async {
+    final dir = folder(id);
+    if (!await dir.exists()) return const {};
+    final found = <int>{};
+    await for (final entry in dir.list(followLinks: false)) {
+      if (entry is! File) continue;
+      final name = p.basename(entry.path);
+      if (!name.endsWith('.page')) continue;
+      final index = int.tryParse(name.substring(0, name.length - 5));
+      if (index == null || index < 0 || index >= pageCount) continue;
+      if (await entry.length() > 0) found.add(index);
     }
-    return count;
+    return found;
   }
+
+  Future<int> count(String id, int pageCount) async =>
+      (await existingPages(id, pageCount)).length;
 
   Future<void> create() => directory.create(recursive: true);
   Future<void> createChapter(String id) => folder(id).create(recursive: true);

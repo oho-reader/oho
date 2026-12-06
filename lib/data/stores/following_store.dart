@@ -17,6 +17,22 @@ class FollowingStore {
   Stream<List<FollowingEntry>> watch() =>
       _snapshots.watch({_database.followingComics}, _load);
 
+  Stream<Set<String>> watchKeys() => _database
+      .customSelect(
+        'SELECT source, comic_id FROM following_comics',
+        readsFrom: {_database.followingComics},
+      )
+      .watch()
+      .map(
+        (rows) => {
+          for (final row in rows)
+            ComicIdentity(
+              row.read<String>('source'),
+              row.read<String>('comic_id'),
+            ).key,
+        },
+      );
+
   Future<List<FollowingEntry>> _load() async {
     final rows = await _database.select(_database.followingComics).get();
     final summaries = await _snapshots.loadMany(

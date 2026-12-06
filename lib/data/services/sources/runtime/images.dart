@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:isolate';
 import 'dart:typed_data';
 
@@ -6,25 +7,33 @@ import 'package:oho/data/services/sources/runtime/crypto.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_constraints.dart';
 
-/// Shared by all sources. One CPU job at a time, at most four admitted jobs.
+/// Shared by all sources. Persistent worker isolate, one CPU job at a time, at most four admitted jobs.
 class SourceImageHost {
   Future<void> _tail = Future.value();
   int _pending = 0;
+  bool _closed = false;
+  Future<SendPort>? _port;
+  Isolate? _worker;
+  ReceivePort? _messages;
+  Completer<Object?>? _result;
   static const maxInputBytes = 32 * 1024 * 1024;
   static const maxOutputBytes = 32 * 1024 * 1024;
   static const maxPixels = 24 * 1024 * 1024;
   static const maxDimension = 32768;
 
   Future<Object?> call(String method, Map<String, Object?> args) async {
-    sourceBytes(args['bytes'], limit: maxInputBytes);
+    if (_closed) throw const SourceException('cancelled', 'Image host closed');
+    final bytes = sourceBytes(args['bytes'], limit: maxInputBytes);
     if (_pending >= 4) {
       throw const SourceException('busy', 'Image processing queue full');
     }
     _pending++;
     final previous = _tail;
-    final result = previous.then(
-      (_) => Isolate.run(() => _process(method, args)),
-    );
+    final transferableArgs = <String, Object?>{
+      ...args,
+      'bytes': TransferableTypedData.fromList([bytes]),
+    };
+    final result = previous.then((_) => _execute(method, transferableArgs));
     _tail = result.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     try {
       return await result;
@@ -32,6 +41,101 @@ class SourceImageHost {
       _pending--;
     }
   }
+
+  Future<Object?> _execute(String method, Map<String, Object?> args) async {
+    final port = await (_port ??= _start());
+    final result = _result = Completer<Object?>();
+    port.send((method, args));
+    final value = await result.future;
+    if (value is TransferableTypedData) {
+      return value.materialize().asUint8List();
+    }
+    return value;
+  }
+
+  Future<SendPort> _start() async {
+    final ready = Completer<SendPort>();
+    final messages = _messages = ReceivePort();
+    messages.listen((dynamic message) {
+      if (message is SendPort) {
+        ready.complete(message);
+      } else if (message is Map) {
+        final result = _result;
+        _result = null;
+        if (message['ok'] == true) {
+          result?.complete(message['value']);
+        } else {
+          result?.completeError(
+            SourceException.fromJson(
+              Map<String, Object?>.from(message['error'] as Map),
+            ),
+          );
+        }
+      } else {
+        const error = SourceException('imageError', 'Image worker exited');
+        if (!ready.isCompleted) ready.completeError(error);
+        _result?.completeError(error);
+        _result = null;
+        _port = null;
+        _worker = null;
+        messages.close();
+      }
+    });
+    try {
+      _worker = await Isolate.spawn(
+        _sourceImageWorker,
+        messages.sendPort,
+        onError: messages.sendPort,
+        onExit: messages.sendPort,
+        debugName: 'source-image',
+      );
+    } catch (_) {
+      messages.close();
+      _port = null;
+      rethrow;
+    }
+    return ready.future;
+  }
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await _tail;
+    _worker?.kill(priority: Isolate.immediate);
+    _messages?.close();
+    _worker = null;
+    _port = null;
+  }
+}
+
+void _sourceImageWorker(SendPort parent) {
+  final inbox = ReceivePort();
+  parent.send(inbox.sendPort);
+  inbox.listen((dynamic message) {
+    final (String method, Map<String, Object?> args) =
+        message as (String, Map<String, Object?>);
+    try {
+      final rawBytes = args['bytes'];
+      final normalizedArgs = rawBytes is TransferableTypedData
+          ? <String, Object?>{
+              ...args,
+              'bytes': rawBytes.materialize().asUint8List(),
+            }
+          : args;
+      final value = _process(method, normalizedArgs);
+      final payload = value is Uint8List
+          ? TransferableTypedData.fromList([value])
+          : value;
+      parent.send({'ok': true, 'value': payload});
+    } on SourceException catch (error) {
+      parent.send({'ok': false, 'error': error.toJson()});
+    } catch (error) {
+      parent.send({
+        'ok': false,
+        'error': SourceException('imageError', '$error').toJson(),
+      });
+    }
+  });
 }
 
 int _integer(Object? value, String name, {bool positive = false}) {

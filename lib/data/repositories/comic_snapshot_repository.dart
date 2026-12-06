@@ -37,23 +37,20 @@ class ComicSnapshotRepository {
     int requestSequence,
   ) async {
     if (result is! Map) return;
-    Future<void> comic(Object? value) async {
-      if (value is Map) {
-        await observe(
-          source,
-          Map<String, Object?>.from(value),
-          requestSequence,
-        );
+    final batch = <Map<String, Object?>>[];
+    void collect(Object? value) {
+      if (value is Map && value['observed'] != false) {
+        batch.add(Map<String, Object?>.from(value));
       }
     }
 
     switch (method) {
       case 'getComic':
-        await comic(result);
+        collect(result);
       case 'getHome':
         for (final section in result['sections'] as List? ?? const []) {
           for (final item in (section as Map)['comics'] as List? ?? const []) {
-            await comic(item);
+            collect(item);
           }
         }
       case 'getRecommendations':
@@ -61,8 +58,10 @@ class ComicSnapshotRepository {
       case 'getList':
       case 'getFavoriteComics':
         for (final item in result['items'] as List? ?? const []) {
-          await comic(item);
+          collect(item);
         }
     }
+    if (batch.isEmpty) return;
+    await _store.observeMany(source, batch, requestSequence);
   }
 }

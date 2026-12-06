@@ -157,12 +157,32 @@ class ComicThumbnails extends ChangeNotifier {
     return bytes;
   }
 
+  final _decodedSprites = <Uint8List, ui.Image>{};
+  static const _maxDecodedSprites = 4;
+
+  Future<ui.Image> _decodedSprite(Uint8List bytes) async {
+    final cached = _decodedSprites.remove(bytes);
+    if (cached != null) {
+      _decodedSprites[bytes] = cached;
+      return cached;
+    }
+    final decoded = await decodeComicImage(bytes);
+    if (_disposed) {
+      decoded.dispose();
+      throw StateError('Thumbnails disposed');
+    }
+    _decodedSprites[bytes] = decoded;
+    while (_decodedSprites.length > _maxDecodedSprites) {
+      _decodedSprites.remove(_decodedSprites.keys.first)?.dispose();
+    }
+    return decoded;
+  }
+
   Future<Uint8List> _crop(Uint8List bytes, Map crop) async {
-    ui.Image? image;
     ui.Image? result;
     ui.Picture? picture;
     try {
-      image = await decodeComicImage(bytes);
+      final image = await _decodedSprite(bytes);
       final rect = ui.Rect.fromLTWH(
         (crop['x'] as num).toDouble(),
         (crop['y'] as num).toDouble(),
@@ -186,13 +206,16 @@ class ComicThumbnails extends ChangeNotifier {
     } finally {
       result?.dispose();
       picture?.dispose();
-      image?.dispose();
     }
   }
 
   @override
   void dispose() {
     _disposed = true;
+    for (final image in _decodedSprites.values) {
+      image.dispose();
+    }
+    _decodedSprites.clear();
     _cache.clear();
     _pending.clear();
     _cacheBytes = 0;

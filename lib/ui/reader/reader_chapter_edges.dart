@@ -94,16 +94,18 @@ class _ReaderChapterEdgesState extends State<ReaderChapterEdges> {
 
   void _down(PointerDownEvent event) {
     _pointers.add(event.pointer);
-    setState(() {
-      if (_pointers.length > 1) {
-        _blocked = true;
-      } else {
-        _blocked = widget.locked || widget.switching || !_enabled;
-        _movement = Offset.zero;
-      }
-      _eligible = 0;
-      _pull = 0;
-    });
+    if (_pointers.length > 1) {
+      _blocked = true;
+    } else {
+      _blocked = widget.locked || widget.switching || !_enabled;
+      _movement = Offset.zero;
+    }
+    if (_eligible != 0 || _pull != 0) {
+      setState(() {
+        _eligible = 0;
+        _pull = 0;
+      });
+    }
   }
 
   void _move(PointerMoveEvent event) {
@@ -113,9 +115,15 @@ class _ReaderChapterEdgesState extends State<ReaderChapterEdges> {
     final cross = _continuous ? _movement.dx : _movement.dy;
     if (primary.abs() < 8 || primary.abs() < cross.abs()) return;
     final delta = _continuous ? event.delta.dy : event.delta.dx;
+    final nextDirection = delta != 0
+        ? (delta * _forwardSign > 0 ? 1 : -1)
+        : _direction;
+    final nextSelected = _at(nextDirection) ? nextDirection : 0;
+    if (nextDirection == _direction && nextSelected == _selected) return;
+    _direction = nextDirection;
+    if (nextSelected == _selected) return;
     setState(() {
-      if (delta != 0) _direction = delta * _forwardSign > 0 ? 1 : -1;
-      _selected = _at(_direction) ? _direction : 0;
+      _selected = nextSelected;
     });
   }
 
@@ -162,10 +170,12 @@ class _ReaderChapterEdgesState extends State<ReaderChapterEdges> {
         _at(direction) &&
         _has(direction) == true &&
         _pull >= _threshold;
-    setState(() {
-      _pull = 0;
-      _eligible = 0;
-    });
+    if (_pull != 0 || _eligible != 0) {
+      setState(() {
+        _pull = 0;
+        _eligible = 0;
+      });
+    }
     if (switchChapter) {
       (direction < 0 ? widget.onPrevious : widget.onNext)?.call();
     }

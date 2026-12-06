@@ -58,6 +58,40 @@ class DownloadRepository with ChangeNotifier {
   late final PreferenceUnsubscribe _unsubscribePreferences;
   final List<DownloadTask> _queue = [];
   final List<ChapterDownloadInfo> _published = [];
+  bool _indexDirty = true;
+  final Map<String, List<ChapterDownloadInfo>> _publishedByComic = {};
+  final Set<String> _ownedCoverKeys = {};
+  final Set<String> _publishedChapterKeys = {};
+  final Set<String> _pendingChapterKeys = {};
+
+  void _invalidateIndex() {
+    _indexDirty = true;
+  }
+
+  void _ensureIndex() {
+    if (!_indexDirty) return;
+    _publishedByComic.clear();
+    _ownedCoverKeys.clear();
+    _publishedChapterKeys.clear();
+    _pendingChapterKeys.clear();
+    for (final chapter in _published) {
+      final comicKey = chapter.comic.identity.key;
+      _publishedByComic.putIfAbsent(comicKey, () => []).add(chapter);
+      _ownedCoverKeys.add(comicKey);
+      _publishedChapterKeys.add('$comicKey\u0000${chapter.chapter.id}');
+    }
+    for (final chapters in _publishedByComic.values) {
+      chapters.sort((a, b) => a.chapter.order.compareTo(b.chapter.order));
+    }
+    for (final task in _queue) {
+      final comicKey = task.content.comic.identity.key;
+      _ownedCoverKeys.add(comicKey);
+      if (task.state != DownloadState.completed) {
+        _pendingChapterKeys.add('$comicKey\u0000${task.content.chapter.id}');
+      }
+    }
+    _indexDirty = false;
+  }
 
   final AppLog? log;
   final DownloadFiles _files;
@@ -98,9 +132,10 @@ class DownloadRepository with ChangeNotifier {
   bool get networkAllowed => _connected && (!_wifiOnly || _wifi);
   String? get error => _error;
 
-  List<ChapterDownloadInfo> forComic(ComicIdentity comic) =>
-      _published.where((c) => c.comic.identity.key == comic.key).toList()
-        ..sort((a, b) => a.chapter.order.compareTo(b.chapter.order));
+  List<ChapterDownloadInfo> forComic(ComicIdentity comic) {
+    _ensureIndex();
+    return List.of(_publishedByComic[comic.key] ?? const []);
+  }
 
   ChapterDirectory directory(ComicIdentity comic) => ChapterDirectory(
     (_) async => {
@@ -113,9 +148,10 @@ class DownloadRepository with ChangeNotifier {
 
   int coverVersion(ComicIdentity comic) => _covers.version(comic);
 
-  bool ownsCover(ComicIdentity comic) =>
-      forComic(comic).isNotEmpty ||
-      _queue.any((task) => task.content.comic.identity.key == comic.key);
+  bool ownsCover(ComicIdentity comic) {
+    _ensureIndex();
+    return _ownedCoverKeys.contains(comic.key);
+  }
 
   Future<Uint8List?> coverFor(ComicIdentity comic) => _covers.read(comic);
 
@@ -159,16 +195,15 @@ class DownloadRepository with ChangeNotifier {
     return bytes;
   }
 
-  bool contains(ComicIdentity comic, String chapterId) => _published.any(
-    (c) => c.comic.identity.key == comic.key && c.chapter.id == chapterId,
-  );
+  bool contains(ComicIdentity comic, String chapterId) {
+    _ensureIndex();
+    return _publishedChapterKeys.contains('${comic.key}\u0000$chapterId');
+  }
 
-  bool pending(ComicIdentity comic, String chapterId) => _queue.any(
-    (t) =>
-        t.state != DownloadState.completed &&
-        t.content.comic.identity.key == comic.key &&
-        t.content.chapter.id == chapterId,
-  );
+  bool pending(ComicIdentity comic, String chapterId) {
+    _ensureIndex();
+    return _pendingChapterKeys.contains('${comic.key}\u0000$chapterId');
+  }
 
   void _validateNewTask(DownloadTask task) {
     if (_queue.any(
@@ -437,6 +472,7 @@ class DownloadRepository with ChangeNotifier {
   }
 
   void _changed() {
+    _invalidateIndex();
     if (!_closed) notifyListeners();
   }
 
@@ -448,6 +484,7 @@ class DownloadRepository with ChangeNotifier {
     if (_closed) throw StateError('DownloadRepository is closed');
     await _files.create();
     await _restoreQueue();
+    _invalidateIndex();
     for (final task in _queue) {
       if (task.state != DownloadState.completed) {
         final completed = await _count(task.content);
@@ -791,9 +828,14 @@ class DownloadRepository with ChangeNotifier {
         if (savedCover) _changed();
       }
       if (!_valid(task, revision)) return;
+      final existing = await _files.existingPages(task.id, chapter.pageCount);
       final missing = <int>[];
       for (var i = 0; i < chapter.pageCount; i++) {
         if (!_valid(task, revision)) return;
+        if (!existing.contains(i)) {
+          missing.add(i);
+          continue;
+        }
         // Validate checkpoint files too; corrupt files are downloaded again.
         try {
           await _validateImage(await _files.read(task.id, i));

@@ -122,15 +122,23 @@ class SourceRepository implements Listenable {
   Future<void> initialize() => _serialize(() async {
     await Directory(p.join(_directory.path, 'scripts')).create(recursive: true);
     await registry.restoreDisplays();
+    final enabled = <SourceData>[];
     for (final record in await registry.list()) {
       registry.remember(record);
-      if (record.enabled) {
-        try {
-          await _load(record);
-        } catch (error) {
-          registry.setError(record.id, '$error');
-        }
-      }
+      if (record.enabled) enabled.add(record);
+    }
+    const maxConcurrentLoads = 4;
+    for (var start = 0; start < enabled.length; start += maxConcurrentLoads) {
+      final batch = enabled.skip(start).take(maxConcurrentLoads);
+      await Future.wait(
+        batch.map((record) async {
+          try {
+            await _load(record);
+          } catch (error) {
+            registry.setError(record.id, '$error');
+          }
+        }),
+      );
     }
     final active = _records.values.map((row) => row.scriptName).toSet();
     await for (final file in Directory(
@@ -252,13 +260,28 @@ class SourceRepository implements Listenable {
     return (await load(summary.sourceId)).readCover(summary.coverUrl!);
   }
 
-  Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) async {
-    final gallery = chapterId == galleryChapterId;
-    final data = await (await load(comic.source)).call(
-      gallery ? 'getGallery' : 'getChapter',
-      {'comicId': comic.id, if (!gallery) 'chapterId': chapterId},
-    ) as Map;
-    return _SourceChapter(this, comic, chapterId, data);
+  final _chapterLoads = <String, Future<ChapterContent>>{};
+
+  Future<ChapterContent> chapter(ComicIdentity comic, String chapterId) {
+    final key = '${comic.key}\u0000$chapterId';
+    return _chapterLoads.putIfAbsent(key, () {
+      late final Future<ChapterContent> request;
+      request = (() async {
+        try {
+          final gallery = chapterId == galleryChapterId;
+          final data = await (await load(comic.source)).call(
+            gallery ? 'getGallery' : 'getChapter',
+            {'comicId': comic.id, if (!gallery) 'chapterId': chapterId},
+          ) as Map;
+          return _SourceChapter(this, comic, chapterId, data);
+        } finally {
+          if (identical(_chapterLoads[key], request)) {
+            _chapterLoads.remove(key);
+          }
+        }
+      })();
+      return request;
+    });
   }
 
   Future<void> install(
@@ -537,6 +560,7 @@ class SourceRepository implements Listenable {
           values,
           settings,
         );
+        plugin.invalidateSettingsCache();
         try {
           if (plugin.supports('onSettingChanged')) {
             for (final entry in savedValues.entries) {

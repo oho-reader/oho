@@ -47,9 +47,31 @@ class TagPill extends StatelessWidget {
                   : Theme.of(context).textTheme.bodyMedium)
               ?.copyWith(color: color.$2),
     );
+    final content = Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: dense
+            ? ComicListStyle.tagHorizontalPadding
+            : compact
+            ? 9
+            : 12,
+        vertical: dense
+            ? ComicListStyle.tagVerticalPadding
+            : compact
+            ? 4
+            : 6,
+      ),
+      child: label,
+    );
+    final radius = BorderRadius.circular(dense ? 6 : 10);
+    if (onPressed == null && originalText == null) {
+      return DecoratedBox(
+        decoration: BoxDecoration(color: color.$1, borderRadius: radius),
+        child: content,
+      );
+    }
     return Material(
       color: color.$1,
-      borderRadius: BorderRadius.circular(dense ? 6 : 10),
+      borderRadius: radius,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onPressed,
@@ -69,21 +91,7 @@ class TagPill extends StatelessWidget {
                   }
                 }
               },
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: dense
-                ? ComicListStyle.tagHorizontalPadding
-                : compact
-                ? 9
-                : 12,
-            vertical: dense
-                ? ComicListStyle.tagVerticalPadding
-                : compact
-                ? 4
-                : 6,
-          ),
-          child: label,
-        ),
+        child: content,
       ),
     );
   }
@@ -121,24 +129,29 @@ class ComicTags extends StatelessWidget {
     final tags = items;
     final labels = this.labels ?? [for (final item in tags) item.text!];
     assert(labels.length == tags.length);
-    final groups = tags.map((item) => item.fieldId).toSet().toList();
-    final pills = <Widget>[
-      for (final (tagIndex, tag) in tags.indexed)
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 180),
-          child: TagPill(
-            text: labels[tagIndex],
-            originalText: tag.text,
-            index: colorIndex ?? groups.indexOf(tag.fieldId),
-            compact: groupLabel == null,
-            dense: dense,
-            neutral: groupLabel != null,
-            onPressed: onOpen != null && (canOpen?.call(tag) ?? true)
-                ? () => onOpen!(tag)
-                : null,
-          ),
+    final groupIndices = <String, int>{};
+    if (colorIndex == null) {
+      for (final item in tags) {
+        groupIndices.putIfAbsent(item.fieldId, () => groupIndices.length);
+      }
+    }
+    Widget buildPill(int tagIndex) {
+      final tag = tags[tagIndex];
+      final interactive = onOpen != null && (canOpen?.call(tag) ?? true);
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 180),
+        child: TagPill(
+          text: labels[tagIndex],
+          originalText: dense && !interactive ? null : tag.text,
+          index: colorIndex ?? groupIndices[tag.fieldId] ?? 0,
+          compact: groupLabel == null,
+          dense: dense,
+          neutral: groupLabel != null,
+          onPressed: interactive ? () => onOpen!(tag) : null,
         ),
-    ];
+      );
+    }
+
     if (!compact) {
       return Wrap(
         spacing: groupLabel == null ? 4 : 8,
@@ -151,7 +164,7 @@ class ComicTags extends StatelessWidget {
               index: colorIndex ?? 0,
               compact: false,
             ),
-          ...pills,
+          for (var i = 0; i < tags.length; i++) buildPill(i),
         ],
       );
     }
@@ -161,14 +174,17 @@ class ComicTags extends StatelessWidget {
         final style = DefaultTextStyle.of(context).style.merge(
           dense ? ComicListStyle.tag : Theme.of(context).textTheme.labelMedium,
         );
+        final textDirection = Directionality.of(context);
+        final textScaler = MediaQuery.textScalerOf(context);
+        final locale = Localizations.maybeLocaleOf(context);
         var row = 1;
         var usedWidth = 0.0;
         for (var index = 0; index < tags.length; index++) {
           final painter = TextPainter(
             text: TextSpan(text: labels[index], style: style),
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-            locale: Localizations.maybeLocaleOf(context),
+            textDirection: textDirection,
+            textScaler: textScaler,
+            locale: locale,
             maxLines: 1,
           )..layout();
           final width = math.min(
@@ -183,7 +199,7 @@ class ComicTags extends StatelessWidget {
             usedWidth = 0;
           }
           usedWidth += (usedWidth == 0 ? 0 : 4) + width;
-          visible.add(SizedBox(width: width, child: pills[index]));
+          visible.add(SizedBox(width: width, child: buildPill(index)));
         }
         return Wrap(spacing: 4, runSpacing: 4, children: visible);
       },

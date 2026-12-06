@@ -37,11 +37,17 @@ class ImageFavoritesRepository {
     }
   }
 
-  Stream<List<ImageFavorite>> watch() =>
-      _store.watch().asyncMap((values) async {
-        await prune();
-        return values;
-      });
+  bool _prunedOnce = false;
+
+  Stream<List<ImageFavorite>> watch() => _store.watch().map((values) {
+    if (!_prunedOnce) {
+      _prunedOnce = true;
+      unawaited(
+        _serialize(() => _files.retain(values.map((v) => v.key).toSet())),
+      );
+    }
+    return values;
+  });
   Future<bool> contains(ImageFavorite value) => _store.contains(value.key);
   Future<void> prune() => _serialize(() async {
     final retained = await _store.watch().first;

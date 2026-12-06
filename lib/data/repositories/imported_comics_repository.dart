@@ -49,9 +49,7 @@ class ImportedComicsRepository {
       late final Future<Uint8List> request;
       request = (() async {
         try {
-          final comic = (await list())
-              .where((comic) => comic.id == id)
-              .firstOrNull;
+          final comic = await find(id);
           if (comic == null) throw StateError('漫画内容不可用');
           return await chapter(comic).readPage(0);
         } finally {
@@ -92,23 +90,30 @@ class ImportedComicsRepository {
     });
   }
 
-  ImportedComic _comic(StoredImportedComic row) => ImportedComic(
-    id: row.id,
-    title: row.title,
-    pageCount: row.pageCount,
-    importedAt: row.importedAt,
-    chapters: List.unmodifiable(
-      (_catalog(row.chapters)['items'] as List).map(
-        (value) => ImportedChapterInfo.fromJson(value as Map),
+  ImportedComic _comic(StoredImportedComic row) {
+    final catalog = _catalog(row.chapters);
+    return ImportedComic(
+      id: row.id,
+      title: row.title,
+      pageCount: row.pageCount,
+      importedAt: row.importedAt,
+      chapters: List.unmodifiable(
+        (catalog['items'] as List).map(
+          (value) => ImportedChapterInfo.fromJson(value as Map),
+        ),
       ),
-    ),
-    metadata: ComicMetadata.fromJson(
-      _catalog(row.chapters)['metadata'] as Map? ?? {},
-    ),
-  );
+      metadata: ComicMetadata.fromJson(catalog['metadata'] as Map? ?? {}),
+    );
+  }
+
   static Map _catalog(String json) {
     final value = jsonDecode(json);
     return value is List ? {'items': value} : value as Map;
+  }
+
+  Future<ImportedComic?> find(String id) async {
+    final rows = await _repository.findAll({id});
+    return rows.isEmpty ? null : _comic(rows.first);
   }
 
   Future<List<ImportedComic>> list() async =>
@@ -192,9 +197,7 @@ class ImportedComicsRepository {
     if (id != null && !RegExp(r'^[a-f0-9]{32}$').hasMatch(id)) {
       throw const FormatException('无效的漫画身份');
     }
-    final previous = id == null
-        ? null
-        : (await list()).where((c) => c.id == id).firstOrNull;
+    final previous = id == null ? null : await find(id);
     if (previous != null && !replace) return null;
     return _publish(
       plan.title,
@@ -302,7 +305,7 @@ class ImportedComicsRepository {
 
   Future<void> deleteChapters(String comicId, Set<String> chapterIds) =>
       _serialize(() async {
-        final comic = (await list()).where((c) => c.id == comicId).firstOrNull;
+        final comic = await find(comicId);
         if (comic == null) return;
         final remaining = comic.chapters
             .where((chapter) => !chapterIds.contains(chapter.id))

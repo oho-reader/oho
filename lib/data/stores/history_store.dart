@@ -35,6 +35,22 @@ class HistoryStore {
   Stream<List<HistoryEntry>> watch() =>
       _snapshots.watch({_database.readingHistory}, _load);
 
+  Stream<Set<String>> watchKeys() => _database
+      .customSelect(
+        'SELECT source, comic_id FROM reading_history',
+        readsFrom: {_database.readingHistory},
+      )
+      .watch()
+      .map(
+        (rows) => {
+          for (final row in rows)
+            ComicIdentity(
+              row.read<String>('source'),
+              row.read<String>('comic_id'),
+            ).key,
+        },
+      );
+
   Future<List<HistoryEntry>> _load() async {
     final rows =
         await (_database.select(_database.readingHistory)..orderBy([

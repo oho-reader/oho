@@ -1,16 +1,15 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/painting.dart';
 import 'package:oho/data/services/images/decoder.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/domain/chapter.dart';
 
 /// Decoded pages belong to the reading session, never to viewport widgets.
-/// Successful pages survive navigation, mode changes and Flutter cache eviction.
-/// Only [dispose] releases them. Failed pages require an explicit [retry].
+/// Uses a sliding window to bound decoded bitmap memory while keeping nearby pages ready.
 class ChapterImageCache extends ChangeNotifier {
   ChapterImageCache(
     this.chapter, {
@@ -19,19 +18,23 @@ class ChapterImageCache extends ChangeNotifier {
     this.log,
     this.diagnostic = const {},
   }) : _ahead = _checkAhead(ahead),
-       _decode = decode ?? _decodeImage,
+       _decode = decode ?? decodeComicImage,
        _pages = List.generate(chapter.pageCount, (_) => PageSlot());
 
   static const _parallelLoads = 2;
+  static const _maxRawBytesEntries = 4;
   final ChapterContent chapter;
   final AppLog? log;
   final Map<String, Object?> diagnostic;
   final PageDecoder _decode;
   final List<PageSlot> _pages;
   final _queue = ListQueue<int>();
+  final _rawBytes = <int, Uint8List>{};
   int _ahead;
   int _active = 0;
   int _completed = 0;
+  int _focusIndex = 0;
+  bool _preparingAll = false;
   bool _disposed = false;
   bool _scheduled = false;
 
@@ -39,6 +42,23 @@ class ChapterImageCache extends ChangeNotifier {
   int get completed => _completed;
   int get pageCount => _pages.length;
   PageSlot operator [](int index) => _pages[index];
+
+  Future<Uint8List> readRawPage(int index) async {
+    final cached = _rawBytes[index];
+    if (cached != null) return cached;
+    final bytes = await chapter.readPage(index);
+    _rememberRawBytes(index, bytes);
+    return bytes;
+  }
+
+  void _rememberRawBytes(int index, Uint8List bytes) {
+    if (_disposed) return;
+    _rawBytes.remove(index);
+    _rawBytes[index] = bytes;
+    while (_rawBytes.length > _maxRawBytesEntries) {
+      _rawBytes.remove(_rawBytes.keys.first);
+    }
+  }
 
   void setAhead(int count, {required int from}) {
     _ahead = _checkAhead(count);
@@ -49,13 +69,64 @@ class ChapterImageCache extends ChangeNotifier {
   /// Reading order is logical, so this works for both LTR and RTL modes.
   void focus(int index) {
     if (_disposed || pageCount == 0) return;
-    load(index);
+    _focusIndex = index.clamp(0, pageCount - 1);
+    if (!_preparingAll) {
+      _pruneStaleQueue(_focusIndex);
+      _evictDistantPages(_focusIndex);
+    }
+    load(_focusIndex);
     for (
-      var next = index + 1;
-      next <= index + _ahead && next < pageCount;
+      var next = _focusIndex + 1;
+      next <= _focusIndex + _ahead && next < pageCount;
       next++
     ) {
       _request(next, priority: false);
+    }
+  }
+
+  void _pruneStaleQueue(int center) {
+    if (_queue.isEmpty) return;
+    final minKeep = math.max(0, center - 2);
+    final maxKeep = math.min(pageCount - 1, center + math.max(_ahead, 2));
+    final kept = <int>[];
+    for (final queued in _queue) {
+      if (queued >= minKeep && queued <= maxKeep) {
+        kept.add(queued);
+      } else {
+        final slot = _pages[queued];
+        if (slot._image == null && slot._error == null) {
+          final task = slot._task;
+          slot._task = null;
+          if (task != null && !task.isCompleted) task.complete();
+        }
+      }
+    }
+    _queue
+      ..clear()
+      ..addAll(kept);
+  }
+
+  void _evictDistantPages(int center) {
+    final behind = 8;
+    final forward = math.max(_ahead + 8, 12);
+    final maxRetained = behind + forward + 4;
+    var retained = 0;
+    for (final slot in _pages) {
+      if (slot._image != null) retained++;
+    }
+    if (retained <= maxRetained) return;
+    final minKeep = math.max(0, center - behind);
+    final maxKeep = math.min(pageCount - 1, center + forward);
+    for (var i = 0; i < _pages.length && retained > maxRetained; i++) {
+      if (i >= minKeep && i <= maxKeep) continue;
+      final slot = _pages[i];
+      final image = slot._image;
+      if (image == null) continue;
+      slot._image = null;
+      slot._task = null;
+      image.dispose();
+      slot._changed();
+      retained--;
     }
   }
 
@@ -63,10 +134,13 @@ class ChapterImageCache extends ChangeNotifier {
 
   /// Completes after every page has either a decoded image or a retained error.
   /// The caller keeps the reading surface hidden until this completes.
-  Future<void> prepare() => Future.wait([
-    for (var index = 0; index < pageCount; index++)
-      _request(index, priority: false),
-  ]);
+  Future<void> prepare() {
+    _preparingAll = true;
+    return Future.wait([
+      for (var index = 0; index < pageCount; index++)
+        _request(index, priority: false),
+    ]);
+  }
 
   Future<void> retry(int index) {
     final slot = _pages[index];
@@ -115,6 +189,7 @@ class ChapterImageCache extends ChangeNotifier {
     try {
       final bytes = await chapter.readPage(index);
       if (_disposed) return;
+      _rememberRawBytes(index, bytes);
       final image = await _decode(bytes);
       if (_disposed) {
         image.dispose();
@@ -137,9 +212,11 @@ class ChapterImageCache extends ChangeNotifier {
       _active--;
       if (!_disposed) {
         _completed++;
-        slot._task!.complete();
+        final task = slot._task;
+        if (task != null && !task.isCompleted) task.complete();
         slot._changed();
         notifyListeners();
+        if (!_preparingAll) _evictDistantPages(_focusIndex);
         // Yield between batches so preparing a whole chapter does not starve
         // progress frames.
         Timer.run(_drain);
@@ -152,6 +229,7 @@ class ChapterImageCache extends ChangeNotifier {
     if (_disposed) return;
     _disposed = true;
     _queue.clear();
+    _rawBytes.clear();
     for (final slot in _pages) {
       if (slot._task != null && !slot._task!.isCompleted) {
         slot._task!.complete();
@@ -183,24 +261,3 @@ class PageSlot extends ChangeNotifier {
 }
 
 typedef PageDecoder = Future<ui.Image> Function(Uint8List bytes);
-
-Future<ui.Image> _decodeImage(Uint8List bytes) {
-  final result = Completer<ui.Image>();
-  final stream = comicImageProvider(bytes).resolve(ImageConfiguration.empty);
-  late ImageStreamListener listener;
-  listener = ImageStreamListener(
-    (info, synchronous) {
-      // Retain our own handle instead of relying on the global LRU image cache.
-      final image = info.image.clone();
-      info.dispose();
-      stream.removeListener(listener);
-      result.complete(image);
-    },
-    onError: (Object error, StackTrace? stack) {
-      stream.removeListener(listener);
-      result.completeError(error, stack);
-    },
-  );
-  stream.addListener(listener);
-  return result.future;
-}

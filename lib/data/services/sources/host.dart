@@ -1,13 +1,14 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:dio/dio.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
-import 'package:html/parser.dart' as html;
 import 'package:oho/data/services/sources/contract/runtime.dart';
 import 'package:oho/data/services/sources/runtime/crypto.dart';
+import 'package:oho/data/services/sources/runtime/html_query.dart';
 import 'package:oho/data/services/sources/source_telemetry.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_constraints.dart';
@@ -66,6 +67,10 @@ class SourceHost {
   final _pending = <Future<Object?>>{};
   Future<void>? _closing;
   int _requests = 0;
+  final _requestQueue = Queue<Completer<void>>();
+  final _htmlCache = SourceHtmlCache();
+  static const _maxConcurrentRequests = 8;
+  static const _maxQueuedRequests = 64;
   static const maxBodyBytes = 8 * 1024 * 1024;
   // Original chapter images can exceed the text/API response budget.
   static const maxBinaryBodyBytes = 64 * 1024 * 1024;
@@ -90,26 +95,9 @@ class SourceHost {
       case 'http.request':
         return _request(args);
       case 'html.select':
-        final text = sourceString(args['html'], 'html');
-        if (utf8.encode(text).length > maxBodyBytes) {
-          throw const SourceException('limitExceeded', 'HTML too large');
-        }
-        final selector = sourceString(args['selector'], 'selector');
-        return html
-            .parse(text)
-            .querySelectorAll(selector)
-            .take(10000)
-            .map(
-              (element) => {
-                'text': element.text,
-                'html': element.innerHtml,
-                'attributes': {
-                  for (final entry in element.attributes.entries)
-                    '${entry.key}': entry.value,
-                },
-              },
-            )
-            .toList();
+        return _htmlCache.select(args);
+      case 'html.query':
+        return _htmlCache.query(args);
       case 'settings.get':
         return read('settings', _key(args));
       case 'store.get' || 'store.set' || 'store.remove':
@@ -257,10 +245,35 @@ class SourceHost {
     return uri;
   }
 
-  Future<Object?> _request(Map<String, Object?> args) async {
-    if (_requests >= 8) {
+  Future<void> _acquireRequestSlot() async {
+    if (_requests < _maxConcurrentRequests) {
+      _requests++;
+      return;
+    }
+    if (_requestQueue.length >= _maxQueuedRequests) {
       throw const SourceException('busy', 'Too many HTTP requests');
     }
+    final waiter = Completer<void>();
+    _requestQueue.add(waiter);
+    await waiter.future;
+    if (_closed) {
+      _releaseRequestSlot();
+      throw const SourceException('cancelled', 'Source host closed');
+    }
+  }
+
+  void _releaseRequestSlot() {
+    while (_requestQueue.isNotEmpty) {
+      final next = _requestQueue.removeFirst();
+      if (!next.isCompleted) {
+        next.complete();
+        return;
+      }
+    }
+    _requests--;
+  }
+
+  Future<Object?> _request(Map<String, Object?> args) async {
     final uri = _uri(args['url']);
     final method = args['method'] as String? ?? 'GET';
     if (!{
@@ -301,7 +314,7 @@ class SourceHost {
       throw const SourceException('invalidData', 'Invalid HTTP timeoutMs');
     }
     final cancel = CancelToken();
-    _requests++;
+    await _acquireRequestSlot();
     try {
       return await _telemetry.traceHttp(
         uri: uri,
@@ -315,6 +328,7 @@ class SourceHost {
           var currentMethod = method;
           Object? currentBody = body;
           late Response<ResponseBody> response;
+          final timeout = Duration(milliseconds: timeoutMs);
           for (var redirects = 0; ; redirects++) {
             response = await _http.requestUri<ResponseBody>(
               current,
@@ -325,6 +339,8 @@ class SourceHost {
                 headers: Map<String, Object?>.of(headers),
                 responseType: ResponseType.stream,
                 followRedirects: false,
+                receiveTimeout: timeout,
+                sendTimeout: timeout,
               ),
             );
             final status = response.statusCode;
@@ -394,7 +410,7 @@ class SourceHost {
       );
     } finally {
       cancel.cancel('Request finished');
-      _requests--;
+      _releaseRequestSlot();
     }
   }
 
@@ -405,6 +421,10 @@ class SourceHost {
   Future<void> close() => _closing ??= _close();
   Future<void> _close() async {
     _closed = true;
+    while (_requestQueue.isNotEmpty) {
+      final next = _requestQueue.removeFirst();
+      if (!next.isCompleted) next.complete();
+    }
     cancelInteraction();
     _http.close(force: true);
     await Future.wait(

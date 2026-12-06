@@ -84,9 +84,26 @@ class ExploreRepository implements Listenable {
     }
   }
 
+  final _homeLoads = <String, Future<List<ExploreSection>>>{};
+  final _pageLoads = <String, Future<ComicPage>>{};
+
   /// Explicit refresh; callers render cachedHome before refreshing stale data.
   /// Sources without getHome retain their first-page simple list.
-  Future<List<ExploreSection>> getHome(SourceExplore entry) async {
+  Future<List<ExploreSection>> getHome(SourceExplore entry) {
+    _check(entry);
+    final key = _homeKey(entry);
+    return _homeLoads.putIfAbsent(key, () {
+      late final Future<List<ExploreSection>> request;
+      request = _fetchHome(entry).whenComplete(() {
+        if (identical(_homeLoads[key], request)) {
+          _homeLoads.remove(key);
+        }
+      });
+      return request;
+    });
+  }
+
+  Future<List<ExploreSection>> _fetchHome(SourceExplore entry) async {
     _check(entry);
     final plugin = await _sources.load(entry.sourceId);
     final Map data;
@@ -207,6 +224,38 @@ class ExploreRepository implements Listenable {
         pagination: cached['pagination'] as String,
       );
     }
+    final inflightKey = forceRefresh ? 'refresh:$key' : key;
+    return _pageLoads.putIfAbsent(inflightKey, () {
+      late final Future<ComicPage> request;
+      request =
+          _fetchPage(
+            entry,
+            page,
+            key: key,
+            selections: selections,
+            filterGroups: filterGroups,
+            cursor: cursor,
+            seek: seek,
+            forceRefresh: forceRefresh,
+          ).whenComplete(() {
+            if (identical(_pageLoads[inflightKey], request)) {
+              _pageLoads.remove(inflightKey);
+            }
+          });
+      return request;
+    });
+  }
+
+  Future<ComicPage> _fetchPage(
+    SourceExplore entry,
+    int page, {
+    required String key,
+    required Map<String, Object?> selections,
+    List<SearchFilter>? filterGroups,
+    String? cursor,
+    ComicSeekRequest? seek,
+    required bool forceRefresh,
+  }) async {
     final plugin = await _sources.load(entry.sourceId);
     final dynamicFilters = plugin.supports('getListFilters');
     final groups = dynamicFilters

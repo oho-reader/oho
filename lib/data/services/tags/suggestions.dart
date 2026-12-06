@@ -1,5 +1,10 @@
 import 'package:oho/domain/search.dart';
 
+final _trailingSpacePattern = RegExp(r'\s$');
+final _tokenPattern = RegExp(r'\S+$');
+final _previousTokenPattern = RegExp(r'\S+\s+$');
+final _whitespacePattern = RegExp(r'\s');
+
 List<TagSuggestion> suggestTags(
   Map<String, Map<String, String>> names,
   String input,
@@ -8,8 +13,8 @@ List<TagSuggestion> suggestTags(
 }) {
   if (caret < 0 || caret > input.length || limit <= 0) return const [];
   final prefix = input.substring(0, caret);
-  if (prefix.isEmpty || RegExp(r'\s$').hasMatch(prefix)) return const [];
-  final token = RegExp(r'\S+$').firstMatch(prefix)!;
+  if (prefix.isEmpty || _trailingSpacePattern.hasMatch(prefix)) return const [];
+  final token = _tokenPattern.firstMatch(prefix)!;
   var needle = token.group(0)!.toLowerCase();
   final excluded = needle.startsWith('-');
   if (excluded) needle = needle.substring(1);
@@ -34,11 +39,17 @@ List<TagSuggestion> suggestTags(
   }
   needle = needle.replaceAll('_', ' ');
   if (needle.isEmpty) return const [];
-  final previous = RegExp(r'\S+\s+$')
-      .firstMatch(prefix.substring(0, token.start));
+  final previous = _previousTokenPattern.firstMatch(
+    prefix.substring(0, token.start),
+  );
   final pair = previous == null
       ? null
       : '${previous.group(0)!.trim().toLowerCase()} $needle';
+  var end = caret;
+  // Complete the current token even when the caret is in its middle.
+  while (end < input.length && !_whitespacePattern.hasMatch(input[end])) {
+    end++;
+  }
   final results = <TagSuggestion>[];
   for (final group in const [
     'female',
@@ -60,16 +71,13 @@ List<TagSuggestion> suggestTags(
           !excluded &&
           pair != null &&
           key.startsWith(pair);
-      if (!paired &&
-          !key.startsWith(needle) &&
-          !key.split(' ').last.startsWith(needle) &&
-          !entry.value.toLowerCase().contains(needle)) {
-        continue;
-      }
-      var end = caret;
-      // Complete the current token even when the caret is in its middle.
-      while (end < input.length && !RegExp(r'\s').hasMatch(input[end])) {
-        end++;
+      if (!paired && !key.startsWith(needle)) {
+        final lastSpace = key.lastIndexOf(' ');
+        final lastWordMatches =
+            lastSpace >= 0 && key.startsWith(needle, lastSpace + 1);
+        if (!lastWordMatches && !entry.value.toLowerCase().contains(needle)) {
+          continue;
+        }
       }
       results.add(
         TagSuggestion(

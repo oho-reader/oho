@@ -211,21 +211,24 @@ class TranslationCache {
 
   Future<void> commit(TranslationIndex index) async {
     await directory.create(recursive: true);
-    final text = await Isolate.run(() {
+    final bytes = await Isolate.run(() {
       final payload = jsonEncode(index.toJson());
-      return jsonEncode({
-        'payload': payload,
-        'digest': sha256.convert(utf8.encode(payload)).toString(),
-      });
+      final encoded = utf8.encode(
+        jsonEncode({
+          'payload': payload,
+          'digest': sha256.convert(utf8.encode(payload)).toString(),
+        }),
+      );
+      return Uint8List.fromList(encoded);
     });
-    if (utf8.encode(text).length > maxBytes) {
+    if (bytes.length > maxBytes) {
       throw const FormatException('缓存过大');
     }
     final path =
         '${directory.path}/${DateTime.now().microsecondsSinceEpoch}.index';
     final temp = File('$path.tmp');
     try {
-      await temp.writeAsString(text, flush: true);
+      await temp.writeAsBytes(bytes, flush: true);
       await temp.rename(path);
     } finally {
       if (await temp.exists()) await temp.delete();
@@ -295,17 +298,19 @@ class TranslationDownloader {
       maxDownloadBytes,
       cancel,
     );
-    if (bytes.length != asset['size'] ||
-        (digest != null && 'sha256:${sha256.convert(bytes)}' != digest)) {
+    if (bytes.length != asset['size']) {
       throw const FormatException('翻译资产完整性校验失败');
     }
-    return Isolate.run(
-      () => _parseText(bytes, {
+    return Isolate.run(() {
+      if (digest != null && 'sha256:${sha256.convert(bytes)}' != digest) {
+        throw const FormatException('翻译资产完整性校验失败');
+      }
+      return _parseText(bytes, {
         'release': tag,
         'published': published,
         'digest': ?digest,
-      }),
-    );
+      });
+    });
   }
 
   void close() => transport.close();

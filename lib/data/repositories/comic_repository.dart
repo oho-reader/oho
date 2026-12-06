@@ -116,9 +116,7 @@ class ComicRepository implements Listenable {
 
   Future<ImportedComic> _findLocal(String id) async {
     final local = _local;
-    final comic = local == null
-        ? null
-        : (await local.list()).where((comic) => comic.id == id).firstOrNull;
+    final comic = local == null ? null : await local.find(id);
     if (comic == null) throw const SourceException('notFound', '漫画内容不可用');
     return comic;
   }
@@ -129,10 +127,24 @@ class ComicRepository implements Listenable {
     return sources.load(comic.source);
   }
 
+  final _detailLoads = <String, Future<ComicDetails>>{};
+
   Future<ComicDetails> details(
     ComicSummary summary, {
     ComicDetails? previousDetails,
-  }) => _details(summary);
+  }) {
+    if (summary.sourceId == 'local') return _details(summary);
+    final key = summary.identity.key;
+    return _detailLoads.putIfAbsent(key, () {
+      late final Future<ComicDetails> request;
+      request = _details(summary).whenComplete(() {
+        if (identical(_detailLoads[key], request)) {
+          _detailLoads.remove(key);
+        }
+      });
+      return request;
+    });
+  }
 
   Future<ComicDetails> _details(ComicSummary summary) async {
     if (summary.sourceId == 'local') {

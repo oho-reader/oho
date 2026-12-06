@@ -11,6 +11,11 @@ class SourceHostStorage {
   final SourcesStore store;
   final SourceSecrets secrets;
   Map<String, Map<String, Object?>> declarations = {};
+  final _cache = <String, Object?>{};
+
+  void invalidateSettings() {
+    _cache.removeWhere((key, _) => key.startsWith('settings:'));
+  }
 
   Object? _settingValue(String key, Object? value) {
     final declaration = declarations[key];
@@ -19,22 +24,30 @@ class SourceHostStorage {
   }
 
   Future<Object?> read(String namespace, String key) async {
+    final cacheKey = '$namespace:$key';
+    if (_cache.containsKey(cacheKey)) return _cache[cacheKey];
+    Object? resolved;
     if (namespace == 'secret') {
       final value = await secrets.read(id, 'state/$key');
-      return value == null ? null : jsonDecode(value);
+      resolved = value == null ? null : jsonDecode(value);
+    } else if (namespace == 'state') {
+      resolved = await store.state(id, key);
+    } else {
+      final setting = await store.setting(id, key);
+      if (setting == null) {
+        resolved = _settingValue(key, declarations[key]?['default']);
+      } else {
+        final value = setting.secret
+            ? await secrets.read(id, 'settings/$key')
+            : setting.valueJson;
+        resolved = _settingValue(
+          key,
+          value == null ? (declarations[key]?['default']) : jsonDecode(value),
+        );
+      }
     }
-    if (namespace == 'state') return store.state(id, key);
-    final setting = await store.setting(id, key);
-    if (setting == null) {
-      return _settingValue(key, declarations[key]?['default']);
-    }
-    final value = setting.secret
-        ? await secrets.read(id, 'settings/$key')
-        : setting.valueJson;
-    return _settingValue(
-      key,
-      value == null ? (declarations[key]?['default']) : jsonDecode(value),
-    );
+    _cache[cacheKey] = resolved;
+    return resolved;
   }
 
   Future<void> write(String namespace, String key, Object? value) async {
@@ -47,5 +60,6 @@ class SourceHostStorage {
     } else {
       await store.saveState(id, key, value);
     }
+    _cache['$namespace:$key'] = value;
   }
 }

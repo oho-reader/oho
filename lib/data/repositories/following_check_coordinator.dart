@@ -58,9 +58,42 @@ class FollowingCheckCoordinator extends ChangeNotifier {
     _changed();
     try {
       final entries = await _following.watch().first;
-      for (final entry in entries) {
+      if (entries.isEmpty || _disposed) return;
+      const maxGlobal = 4;
+      const maxPerSource = 2;
+      final remaining = List.of(entries);
+      final activeBySource = <String, int>{};
+      final running = <Future<void>>{};
+
+      Future<void> launch(ComicSummary comic) async {
+        final source = comic.sourceId;
+        activeBySource[source] = (activeBySource[source] ?? 0) + 1;
+        try {
+          await check(comic);
+        } finally {
+          final count = (activeBySource[source] ?? 1) - 1;
+          if (count <= 0) {
+            activeBySource.remove(source);
+          } else {
+            activeBySource[source] = count;
+          }
+        }
+      }
+
+      while (remaining.isNotEmpty || running.isNotEmpty) {
         if (_disposed) break;
-        await check(entry.comic);
+        while (running.length < maxGlobal && remaining.isNotEmpty) {
+          final index = remaining.indexWhere(
+            (e) => (activeBySource[e.comic.sourceId] ?? 0) < maxPerSource,
+          );
+          if (index < 0) break;
+          final entry = remaining.removeAt(index);
+          late final Future<void> task;
+          task = launch(entry.comic).whenComplete(() => running.remove(task));
+          running.add(task);
+        }
+        if (running.isEmpty) break;
+        await Future.any(running);
       }
     } finally {
       _batch = null;

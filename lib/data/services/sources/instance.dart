@@ -116,10 +116,14 @@ class SourceInstance {
   SourceDisplay get display =>
       SourceDisplay.fromJson(description['display'] as Map);
 
-  void configureSettings(List<Map<String, Object?>> settings) =>
-      _storage.declarations = {
-        for (final setting in settings) setting['key'] as String: setting,
-      };
+  void configureSettings(List<Map<String, Object?>> settings) {
+    _storage.declarations = {
+      for (final setting in settings) setting['key'] as String: setting,
+    };
+    _storage.invalidateSettings();
+  }
+
+  void invalidateSettingsCache() => _storage.invalidateSettings();
 
   Future<Object?> openWebView(Map<String, Object?> args) =>
       _host.call('webview.open', args);

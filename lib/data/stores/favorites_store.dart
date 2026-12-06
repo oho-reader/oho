@@ -25,6 +25,22 @@ class FavoritesStore {
     _database.favoriteSettings,
   }, _load);
 
+  Stream<Set<String>> watchKeys() => _database
+      .customSelect(
+        'SELECT source, comic_id FROM favorite_comics',
+        readsFrom: {_database.favoriteComics},
+      )
+      .watch()
+      .map(
+        (rows) => {
+          for (final row in rows)
+            ComicIdentity(
+              row.read<String>('source'),
+              row.read<String>('comic_id'),
+            ).key,
+        },
+      );
+
   Future<FavoritesSnapshot> load() => _database.transaction(_load);
 
   Future<FavoritesSnapshot> _load() async {
@@ -50,6 +66,13 @@ class FavoritesStore {
     final summaries = await _snapshots.loadMany(
       comics.map((row) => ComicIdentity(row.source, row.comicId)),
     );
+    final byList = <int, List<db.FavoriteMembership>>{};
+    for (final membership in memberships) {
+      byList.putIfAbsent(membership.listId, () => []).add(membership);
+    }
+    for (final entries in byList.values) {
+      entries.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+    }
     return FavoritesSnapshot(
       lists: [for (final row in lists) (id: row.id, name: row.name)],
       comics: [
@@ -75,11 +98,10 @@ class FavoritesStore {
       summaries: summaries,
       customOrders: {
         for (final list in lists)
-          list.id:
-              (memberships.where((m) => m.listId == list.id).toList()
-                    ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)))
-                  .map((m) => ComicIdentity(m.source, m.comicId).key)
-                  .toList(),
+          list.id: [
+            for (final m in byList[list.id] ?? const <db.FavoriteMembership>[])
+              ComicIdentity(m.source, m.comicId).key,
+          ],
       },
       lastVisitedListId: settings?.lastVisitedListId,
     );
@@ -126,16 +148,19 @@ class FavoritesStore {
             !keys.toSet().containsAll(identities.keys)) {
           throw StateError('收藏内容已变化，请重新打开排序');
         }
-        for (final (index, key) in keys.indexed) {
-          final row = identities[key]!;
-          await (_database.update(_database.favoriteMemberships)..where(
-                (t) =>
-                    t.listId.equals(listId) &
-                    t.source.equals(row.source) &
-                    t.comicId.equals(row.comicId),
-              ))
-              .write(db.FavoriteMembershipsCompanion(sortOrder: Value(index)));
-        }
+        await _database.batch((batch) {
+          for (final (index, key) in keys.indexed) {
+            final row = identities[key]!;
+            batch.update(
+              _database.favoriteMemberships,
+              db.FavoriteMembershipsCompanion(sortOrder: Value(index)),
+              where: (t) =>
+                  t.listId.equals(listId) &
+                  t.source.equals(row.source) &
+                  t.comicId.equals(row.comicId),
+            );
+          }
+        });
       });
 
   Future<String?> view(String key) async => (await (_database.select(
@@ -184,13 +209,25 @@ class FavoritesStore {
   Future<void> add(Iterable<FavoriteItem> items, Set<int> listIds) =>
       _database.transaction(() async {
         await _checkLists(listIds);
-        final members = await _database
-            .select(_database.favoriteMemberships)
-            .get();
         final next = <int, int>{};
-        for (final member in members) {
-          final value = member.sortOrder + 1;
-          if (value > (next[member.listId] ?? 0)) next[member.listId] = value;
+        if (listIds.isNotEmpty) {
+          final placeholders = List.filled(listIds.length, '?').join(',');
+          final maxRows = await _database
+              .customSelect(
+                'SELECT list_id, MAX(sort_order) AS max_order '
+                'FROM favorite_memberships '
+                'WHERE list_id IN ($placeholders) '
+                'GROUP BY list_id',
+                variables: [for (final id in listIds) Variable.withInt(id)],
+                readsFrom: {_database.favoriteMemberships},
+              )
+              .get();
+          for (final row in maxRows) {
+            final maxOrder = row.readNullable<int>('max_order');
+            if (maxOrder != null) {
+              next[row.read<int>('list_id')] = maxOrder + 1;
+            }
+          }
         }
         for (final item in items) {
           await _snapshots.seed(

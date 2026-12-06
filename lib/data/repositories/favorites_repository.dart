@@ -19,6 +19,7 @@ class FavoritesRepository {
   }
 
   Stream<FavoritesSnapshot> watch() => _store.watch();
+  Stream<Set<String>> watchKeys() => _store.watchKeys();
   Future<FavoritesSnapshot> load() => _store.load();
 
   String _name(String value) {

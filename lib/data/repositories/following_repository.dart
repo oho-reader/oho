@@ -8,6 +8,7 @@ class FollowingRepository {
   final FollowingStore _store;
 
   Stream<List<FollowingEntry>> watch() => _store.watch();
+  Stream<Set<String>> watchKeys() => _store.watchKeys();
 
   Future<void> add(ComicSummary comic, List<ChapterInfo> chapters) =>
       _store.add(

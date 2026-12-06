@@ -14,6 +14,22 @@ class ReadLaterStore {
   Stream<List<ComicSummary>> watch() =>
       _snapshots.watch({_database.readLaterComics}, _load);
 
+  Stream<Set<String>> watchKeys() => _database
+      .customSelect(
+        'SELECT source, comic_id FROM read_later_comics',
+        readsFrom: {_database.readLaterComics},
+      )
+      .watch()
+      .map(
+        (rows) => {
+          for (final row in rows)
+            ComicIdentity(
+              row.read<String>('source'),
+              row.read<String>('comic_id'),
+            ).key,
+        },
+      );
+
   Future<List<ComicSummary>> _load() async {
     final rows =
         await (_database.select(_database.readLaterComics)..orderBy([

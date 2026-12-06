@@ -7,6 +7,7 @@ class ReadLaterRepository {
   final ReadLaterStore _store;
 
   Stream<List<ComicSummary>> watch() => _store.watch();
+  Stream<Set<String>> watchKeys() => _store.watchKeys();
   Future<void> add(ComicSummary comic) => _store.add(comic);
   Future<void> delete(Iterable<ComicIdentity> comics) => _store.delete(comics);
 }

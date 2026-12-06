@@ -63,11 +63,7 @@ class _DetailThumbnailTileState extends State<DetailThumbnailTile> {
                 }
                 if (!identical(_encoded, snapshot.data)) {
                   _encoded = snapshot.data;
-                  _image = ResizeImage.resizeIfNeeded(
-                    240,
-                    null,
-                    comicImageProvider(_encoded!),
-                  );
+                  _image = comicImageProvider(_encoded!, cacheWidth: 240);
                 }
                 return InkWell(
                   onTap: () => widget.onOpen(widget.item),

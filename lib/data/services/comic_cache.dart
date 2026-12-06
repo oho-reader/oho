@@ -218,8 +218,30 @@ class ComicCache extends ChangeNotifier {
     };
     ComicSummary.fromJson(source, merged);
     if (jsonEncode(_details[identity.key]) == jsonEncode(merged)) return;
+    _details.remove(identity.key);
     _details[identity.key] = merged;
+    _evictUnretainedDetails();
     _changed();
+  }
+
+  void _evictUnretainedDetails() {
+    const maxUnretained = 300;
+    var unretained = 0;
+    for (final key in _details.keys) {
+      if (!_retained.contains(key)) unretained++;
+    }
+    if (unretained <= maxUnretained) return;
+    final toRemove = <String>[];
+    for (final key in _details.keys) {
+      if (!_retained.contains(key)) {
+        toRemove.add(key);
+        unretained--;
+        if (unretained <= maxUnretained) break;
+      }
+    }
+    for (final key in toRemove) {
+      _details.remove(key);
+    }
   }
 
   int comicEpoch(ComicIdentity comic) => _comicEpochs[comic.key] ?? 0;
@@ -271,12 +293,10 @@ class ComicCache extends ChangeNotifier {
     while (_lists.length > 256) {
       _lists.remove(_lists.keys.first);
     }
-    _scheduleSave();
   }
 
   void invalidateLists(bool Function(String key) matches) {
     _lists.removeWhere((key, _) => matches(key));
-    _scheduleSave();
   }
 
   void _changed() {

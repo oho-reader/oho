@@ -336,8 +336,11 @@ class CoverCache extends ChangeNotifier {
         _scheduleSave();
         return null;
       }
-      entry.used = _time;
-      _scheduleSave();
+      final now = _time;
+      if (now - entry.used >= const Duration(minutes: 5).inMilliseconds) {
+        entry.used = now;
+        _scheduleSave();
+      }
       return bytes;
     } on FileSystemException {
       _removeEntryMetadata(key);
@@ -345,6 +348,8 @@ class CoverCache extends ChangeNotifier {
       return null;
     }
   }
+
+  bool _dirCreated = false;
 
   Future<bool> _writeEntry(
     String key,
@@ -354,12 +359,16 @@ class CoverCache extends ChangeNotifier {
   }) async {
     if (directory != null) {
       try {
-        await directory!.create(recursive: true);
+        if (!_dirCreated) {
+          await directory!.create(recursive: true);
+          _dirCreated = true;
+        }
         final name = _name(key);
         final temporary = _file('$name.tmp');
-        await temporary.writeAsBytes(bytes, flush: true);
+        await temporary.writeAsBytes(bytes);
         await temporary.rename(_file(name).path);
       } on FileSystemException catch (error, stack) {
+        _dirCreated = false;
         _ioWarning('cover_save_failed', error, stack);
         return false;
       }

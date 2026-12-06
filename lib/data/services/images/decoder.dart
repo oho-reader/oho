@@ -13,7 +13,10 @@ ImageProvider comicImageProvider(Uint8List bytes, {int? cacheWidth}) {
   if (_isJxl(bytes)) {
     return JxlImageProvider.memory(bytes, cacheWidth: cacheWidth);
   }
-  return MemoryImage(bytes);
+  final provider = MemoryImage(bytes);
+  return cacheWidth == null
+      ? provider
+      : ResizeImage.resizeIfNeeded(cacheWidth, null, provider);
 }
 
 /// Decodes the first visible frame. The caller owns and must dispose the image.

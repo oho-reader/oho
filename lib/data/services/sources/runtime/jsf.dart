@@ -7,6 +7,7 @@ import 'package:oho/data/services/sources/contract/results.dart';
 import 'package:oho/data/services/sources/contract/runtime.dart';
 import 'package:oho/data/services/sources/runtime/bootstrap.dart';
 import 'package:oho/data/services/sources/runtime/call_budget.dart';
+import 'package:oho/data/services/sources/runtime/html_query.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/domain/source_constraints.dart';
 
@@ -358,6 +359,7 @@ Future<void> _sourceWorker((SendPort, String) arguments) async {
   final (parent, script) = arguments;
   final inbox = ReceivePort();
   final hostCalls = <int, Completer<Object?>>{};
+  final htmlCache = SourceHtmlCache();
   var nextHostId = 0;
   JsRuntime? runtime;
   try {
@@ -379,6 +381,24 @@ Future<void> _sourceWorker((SendPort, String) arguments) async {
       }
       final method = args[0].toDart();
       final arguments = _portableValue(engine, snapshot, args[1]);
+      if (method == 'html.select' || method == 'html.query') {
+        try {
+          final parsedArgs = sourceObject(arguments, 'host arguments');
+          final value = method == 'html.select'
+              ? htmlCache.select(parsedArgs)
+              : htmlCache.query(parsedArgs);
+          return Future<Object?>.value(
+            _engineValue(engine, uint8Array, {'ok': true, 'value': value}),
+          );
+        } catch (failure) {
+          final error = failure is SourceException
+              ? failure.toJson()
+              : SourceException('hostError', '$failure').toJson();
+          return Future<Object?>.value(
+            _engineValue(engine, uint8Array, {'ok': false, 'error': error}),
+          );
+        }
+      }
       final id = ++nextHostId;
       final result = Completer<Object?>();
       hostCalls[id] = result;

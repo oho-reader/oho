@@ -55,6 +55,7 @@ class DownloadsPage extends ConsumerWidget {
         body: const Center(child: Text('下载尚未初始化')),
       );
     }
+    final comicRepository = ref.watch(comicRepositoryProvider);
     return ListenableBuilder(
       listenable: downloads,
       builder: (context, _) {
@@ -177,7 +178,7 @@ class DownloadsPage extends ConsumerWidget {
                                       : null,
                                   cover: ComicThumbnail(
                                     key: ValueKey(summary.identity.key),
-                                    content: ref.watch(comicRepositoryProvider),
+                                    content: comicRepository,
                                     summary: summary,
                                   ),
                                   onOpen: () => Navigator.of(context)

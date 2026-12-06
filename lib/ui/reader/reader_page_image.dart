@@ -1,9 +1,11 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/reader/chapter_image_cache.dart';
 
 /// Displays a retained image synchronously. Requests and decoded image ownership
 /// live in ChapterImageCache, so removing this widget never discards loaded content.
-class ReaderPageImage extends StatelessWidget {
+class ReaderPageImage extends StatefulWidget {
   const ReaderPageImage({
     super.key,
     required this.cache,
@@ -19,8 +21,23 @@ class ReaderPageImage extends StatelessWidget {
   final double placeholderHeight;
   final VoidCallback? onDisplayed;
 
+  @override
+  State<ReaderPageImage> createState() => _ReaderPageImageState();
+}
+
+class _ReaderPageImageState extends State<ReaderPageImage> {
+  ui.Image? _reportedImage;
+
+  @override
+  void didUpdateWidget(ReaderPageImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cache != widget.cache || oldWidget.index != widget.index) {
+      _reportedImage = null;
+    }
+  }
+
   Widget _placeholder(Widget child) => SizedBox(
-    height: continuous ? placeholderHeight : double.infinity,
+    height: widget.continuous ? widget.placeholderHeight : double.infinity,
     width: double.infinity,
     child: Center(child: child),
   );
@@ -38,7 +55,7 @@ class ReaderPageImage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            '第 ${index + 1} 页加载失败',
+            '第 ${widget.index + 1} 页加载失败',
             style: const TextStyle(color: Colors.white),
           ),
           const SizedBox(height: 8),
@@ -51,7 +68,7 @@ class ReaderPageImage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           FilledButton.tonal(
-            onPressed: () => cache.retry(index),
+            onPressed: () => widget.cache.retry(widget.index),
             child: const Text('重试'),
           ),
         ],
@@ -61,27 +78,29 @@ class ReaderPageImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    cache.load(index);
-    final slot = cache[index];
+    widget.cache.load(widget.index);
+    final slot = widget.cache[widget.index];
     return ListenableBuilder(
       listenable: slot,
       builder: (context, child) {
         final image = slot.image;
         if (image == null) {
+          _reportedImage = null;
           return slot.error != null
               ? _error(slot.error!)
               : _placeholder(const CircularProgressIndicator());
         }
-        if (onDisplayed != null) {
+        if (widget.onDisplayed != null && !identical(_reportedImage, image)) {
+          _reportedImage = image;
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (context.mounted) onDisplayed!();
+            if (mounted) widget.onDisplayed!();
           });
         }
         final pixels = RawImage(image: image, fit: BoxFit.contain);
         return Semantics(
-          label: '第 ${index + 1} 页',
+          label: '第 ${widget.index + 1} 页',
           image: true,
-          child: continuous
+          child: widget.continuous
               ? AspectRatio(
                   aspectRatio: image.width / image.height,
                   child: pixels,
