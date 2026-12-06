@@ -265,4 +265,57 @@ void main() {
       expect(error.fields, {'comicId': 'c42'});
     }, _RealHttp()),
   );
+
+  test('traceCall attaches recent HTTP 200 context when source fails after parsing response', () async {
+    final log = AppLog(console: false);
+    addTearDown(log.close);
+    final telemetry = SourceTelemetry(log, sourceId: 'jm');
+
+    await expectLater(
+      () => telemetry.traceCall('onAction', {'key': 'dailyCheckIn'}, () async {
+        await telemetry.traceHttp(
+          uri: Uri.parse('https://example.org/daily?user_id=42'),
+          method: 'GET',
+          headers: const {},
+          body: null,
+          responseType: 'text',
+          timeoutMs: 1000,
+          execute: (trace) async {
+            trace.recordResponseMeta(
+              status: 200,
+              responseHeaders: const {
+                'content-type': ['application/json'],
+              },
+            );
+            await trace.captureBodyStream(
+              Stream.value(utf8.encode('{"code":200,"data":[]}')),
+              maxBytes: 1024,
+            );
+            return null;
+          },
+        );
+        throw const SourceException('requestFailed', 'JM 未返回有效数据');
+      }),
+      throwsA(
+        isA<SourceException>().having(
+          (e) => e.message,
+          'message',
+          'JM 未返回有效数据',
+        ),
+      ),
+    );
+
+    final entries = (await DiagnosticsRepository(log).read()).entries;
+    expect(entries, hasLength(1));
+    final entry = entries.single;
+    expect(entry.level, LogLevel.error);
+    expect(entry.fields['key'], 'dailyCheckIn');
+    final http = entry.fields['http'] as List<dynamic>;
+    expect(http, hasLength(1));
+    final call = http.single as Map<String, dynamic>;
+    expect(call['method'], 'GET');
+    expect(call['url'], 'https://example.org/daily?user_id=42');
+    expect(call['status'], 200);
+    expect(call['response'], '{"code":200,"data":[]}');
+  });
 }

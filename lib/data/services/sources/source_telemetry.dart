@@ -20,6 +20,24 @@ final class SourceTelemetry {
   final String? sourceId;
   final bool Function(String key)? _isSecretSetting;
   final Expando<bool> _httpRecorded = Expando<bool>('http failure recorded');
+  final List<({int seq, Map<String, Object?> summary})> _recentHttp = [];
+  int _httpSeq = 0;
+
+  void _recordRecentHttp(Map<String, Object?> summary) {
+    _recentHttp.add((seq: ++_httpSeq, summary: summary));
+    if (_recentHttp.length > 6) {
+      _recentHttp.removeRange(0, _recentHttp.length - 6);
+    }
+  }
+
+  List<Map<String, Object?>> _httpSince(int startSeq) {
+    final matched = [
+      for (final item in _recentHttp)
+        if (item.seq > startSeq) item.summary,
+    ];
+    if (matched.length <= 3) return matched;
+    return matched.sublist(matched.length - 3);
+  }
 
   /// Redacts declared secret settings before emitting diagnostic context.
   Map<String, Object?> redactSettings(Map<String, Object?> values) => {
@@ -40,6 +58,7 @@ final class SourceTelemetry {
     if (logger == null) return work();
     final watch = Stopwatch()..start();
     final keyArgs = _extractKeyArgs(method, args);
+    final httpStart = _httpSeq;
     try {
       final result = await work();
       if (logger.verbose) {
@@ -62,11 +81,12 @@ final class SourceTelemetry {
           );
         }
       } else {
+        final httpTrail = _httpSince(httpStart);
         logger.error(
           'source',
           '$method failed (${watch.elapsedMilliseconds}ms)',
           sourceId: sourceId,
-          fields: keyArgs,
+          fields: {...keyArgs, if (httpTrail.isNotEmpty) 'http': httpTrail},
           error: error,
           stack: stack,
         );
@@ -220,6 +240,28 @@ final class SourceTelemetry {
         final redirected = safeFinalUrl != safeUrl;
         final status = trace._httpStatus;
         final isSuccess = trace._outcome == 'completed' && (status ?? 0) < 400;
+        final diagHeaders = _diagnosticHeaders(trace._responseHeaders);
+        final responseSnippet =
+            !trace._credentialFlow &&
+                responseType != 'bytes' &&
+                trace._responseText != null &&
+                trace._responseText!.isNotEmpty
+            ? LogValue.truncate(trace._responseText!, 2048)
+            : null;
+        if (isSuccess) {
+          _recordRecentHttp({
+            'method': method,
+            'url': safeUrl,
+            if (redirected) 'finalUrl': safeFinalUrl,
+            'status': ?status,
+            'ms': ms,
+            'bytes': trace._responseBytes,
+            if (diagHeaders.isNotEmpty) 'headers': diagHeaders,
+            'response': ?(responseSnippet == null
+                ? null
+                : LogValue.truncate(responseSnippet, 512)),
+          });
+        }
 
         if (trace._outcome == 'cancelled') {
           if (logger.verbose) {
@@ -244,14 +286,6 @@ final class SourceTelemetry {
               : trace._outcome == 'timeout'
               ? '$method $safeUrl timed out (${ms}ms)'
               : '$method $safeUrl failed (${ms}ms)';
-          final diagHeaders = _diagnosticHeaders(trace._responseHeaders);
-          final responseSnippet =
-              !trace._credentialFlow &&
-                  responseType != 'bytes' &&
-                  trace._responseText != null &&
-                  trace._responseText!.isNotEmpty
-              ? LogValue.truncate(trace._responseText!, 2048)
-              : null;
           logger.warning(
             'http',
             summary,
@@ -260,7 +294,7 @@ final class SourceTelemetry {
               if (redirected) 'finalUrl': safeFinalUrl,
               if (diagHeaders.isNotEmpty) 'headers': diagHeaders,
               'response': ?responseSnippet,
-              if (responseType == 'bytes' || !trace._responseComplete)
+              if (responseSnippet == null || !trace._responseComplete)
                 'responseBytes': trace._responseBytes,
             },
             error: trace._failure,

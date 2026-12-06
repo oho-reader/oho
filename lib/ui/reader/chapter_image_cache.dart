@@ -203,7 +203,13 @@ class ChapterImageCache extends ChangeNotifier {
           'reading',
           'Load page ${index + 1} failed',
           sourceId: diagnostic['sourceId'] as String?,
-          fields: {'chapter': chapter.title},
+          fields: {
+            'chapter': chapter.title,
+            'page': index + 1,
+            if (diagnostic['comicId'] != null) 'comicId': diagnostic['comicId'],
+            if (diagnostic['chapterId'] != null)
+              'chapterId': diagnostic['chapterId'],
+          },
           error: error,
           stack: stack,
         );

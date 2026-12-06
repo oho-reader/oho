@@ -57,6 +57,9 @@ void main() {
       );
       expect(find.text('reader:jm'), findsOneWidget);
 
+      expect(find.text('Latest failure'), findsOneWidget);
+      expect(find.textContaining('Bad state: second'), findsOneWidget);
+
       await tester.tap(find.text('Latest failure'));
       await tester.pumpAndSettle();
       expect(find.text('Show raw events'), findsNothing);
@@ -216,6 +219,37 @@ void main() {
     await waitForHistory(tester, log, 31);
     expect(find.text('New failure while browsing'), findsOneWidget);
     expect(scroll.pixels, 0);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    final closing = log.close();
+    await tester.pump();
+    await closing;
+  });
+
+  testWidgets('header action icons align right across varying scope lengths', (
+    tester,
+  ) async {
+    final log = AppLog(console: false, debugBuild: false);
+    log.warning('http', 'Short scope', sourceId: 'jm');
+    log.error(
+      'source',
+      'Longer scope',
+      sourceId: 'very_long_source_name',
+      error: StateError('boom'),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [appLogProvider.overrideWithValue(log)],
+        child: MaterialApp(home: DiagnosticsPage(log: log)),
+      ),
+    );
+    await waitForHistory(tester, log, 2);
+
+    final copyButtons = find.byTooltip('复制');
+    expect(copyButtons, findsNWidgets(2));
+    final firstRight = tester.getTopRight(copyButtons.at(0)).dx;
+    final secondRight = tester.getTopRight(copyButtons.at(1)).dx;
+    expect(firstRight, closeTo(secondRight, 0.5));
 
     await tester.pumpWidget(const SizedBox.shrink());
     final closing = log.close();

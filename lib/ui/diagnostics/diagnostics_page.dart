@@ -456,6 +456,11 @@ class _LogTileState extends State<_LogTile> {
     return '$mo-$d $hh:$mm:$ss';
   }
 
+  static String _uiDetailsText(LogEntry entry) => entry.detailsText
+      .split('\n')
+      .map((line) => line.startsWith('  ') ? line.substring(2) : line)
+      .join('\n');
+
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
@@ -469,29 +474,34 @@ class _LogTileState extends State<_LogTile> {
 
     final headerRow = Row(
       children: [
-        Text(
-          entry.levelLabel,
-          style: TextStyle(
-            color: levelColor,
-            fontWeight: FontWeight.bold,
-            fontSize: 12,
+        Expanded(
+          child: Row(
+            children: [
+              Text(
+                entry.levelLabel,
+                style: TextStyle(
+                  color: levelColor,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  entry.scopeLabel,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _compactTime(entry.time),
+                style: Theme.of(context).textTheme.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
+              ),
+            ],
           ),
         ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            entry.scopeLabel,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelMedium,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          _compactTime(entry.time),
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: scheme.onSurfaceVariant),
-        ),
-        const Spacer(),
         if (entry.hasDetails)
           Icon(
             _expanded ? Icons.expand_less : Icons.expand_more,
@@ -521,11 +531,27 @@ class _LogTileState extends State<_LogTile> {
                 children: [
                   headerRow,
                   const SizedBox(height: 2),
-                  Text(
-                    entry.message,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Text(
+                      entry.message,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
+                  if (entry.error != null) ...[
+                    const SizedBox(height: 2),
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Text(
+                        entry.error!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -541,10 +567,14 @@ class _LogTileState extends State<_LogTile> {
                   child: headerRow,
                 ),
                 const SizedBox(height: 4),
-                SelectableText(entry.message),
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: SelectableText(entry.message),
+                ),
                 if (entry.hasDetails) ...[
                   const SizedBox(height: 8),
                   Container(
+                    margin: const EdgeInsets.only(right: 8),
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
                       color: scheme.surfaceContainerHighest.withValues(
@@ -553,7 +583,7 @@ class _LogTileState extends State<_LogTile> {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: SelectableText(
-                      entry.detailsText,
+                      _uiDetailsText(entry),
                       style: const TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 12,
