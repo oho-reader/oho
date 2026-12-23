@@ -56,8 +56,15 @@ class SourceHtmlCache {
     ];
   }
 
+  static String _htmlText(Object? value) {
+    if (value is! String) {
+      throw const SourceException('invalidData', 'html must be a string');
+    }
+    return value;
+  }
+
   List<Map<String, Object?>> select(Map<String, Object?> args) {
-    final text = sourceString(args['html'], 'html');
+    final text = _htmlText(args['html']);
     final selector = sourceString(args['selector'], 'selector');
     final includeHtml = args['includeHtml'] is bool
         ? args['includeHtml'] as bool
@@ -72,7 +79,7 @@ class SourceHtmlCache {
   }
 
   List<List<Map<String, Object?>>> query(Map<String, Object?> args) {
-    final text = sourceString(args['html'], 'html');
+    final text = _htmlText(args['html']);
     final rawQueries = args['queries'];
     if (rawQueries is! List) {
       throw const SourceException('invalidData', 'queries must be an array');
