@@ -5,9 +5,11 @@ import 'package:oho/data/services/backup_archive.dart';
 import 'package:oho/data/services/logging/log.dart';
 import 'package:oho/data/services/backup_encryption.dart';
 import 'package:oho/data/models/source_backup.dart';
+import 'package:oho/data/repositories/remote_source_repository.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/stores/backup_store.dart';
 import 'package:oho/data/stores/preferences_store.dart';
+import 'package:oho/domain/remote_source.dart';
 
 enum BackupKind { app, favorites }
 
@@ -22,9 +24,12 @@ class BackupInspection {
     this._records,
     this._preferences,
     this._sources,
+    this._sourceRepositories,
   );
   final List<SourceBackup> _sources;
+  final List<SourceRepositoryConfig> _sourceRepositories;
   int get sources => _sources.length;
+  int get sourceRepositories => _sourceRepositories.length;
   int get images => _records.images.length;
   final BackupKind kind;
   final DateTime createdAt;
@@ -41,9 +46,16 @@ class BackupInspection {
 /// Portable exports, complete validation, and database/prefs restore coordination.
 /// Source credentials only leave the app inside a password-encrypted container.
 class BackupRepository {
-  BackupRepository(this._store, this._preferences, {this.sources, this.log});
+  BackupRepository(
+    this._store,
+    this._preferences, {
+    this.sources,
+    this.remoteSources,
+    this.log,
+  });
   final AppLog? log;
   final SourceRepository? sources;
+  final RemoteSourceRepository? remoteSources;
   final BackupStore _store;
   final PreferencesStore _preferences;
   bool _restoring = false;
@@ -89,6 +101,9 @@ class BackupRepository {
     final sourceBackups = kind == BackupKind.app
         ? await sources?.exportBackups() ?? <SourceBackup>[]
         : <SourceBackup>[];
+    final sourceRepoBackups = kind == BackupKind.app
+        ? await remoteSources?.exportBackups() ?? <SourceRepositoryConfig>[]
+        : <SourceRepositoryConfig>[];
     final payload = {
       'type': kind == BackupKind.app
           ? 'oho-app-backup'
@@ -98,6 +113,8 @@ class BackupRepository {
       'preferences': preferences,
       if (kind == BackupKind.app)
         'sources': sourceBackups.map((s) => s.toJson()).toList(),
+      if (kind == BackupKind.app && sourceRepoBackups.isNotEmpty)
+        'sourceRepositories': sourceRepoBackups.map((r) => r.toJson()).toList(),
     };
     final largeExport =
         records.comics.length +
@@ -167,6 +184,16 @@ class BackupRepository {
       if (sources.map((s) => s.id).toSet().length != sources.length) {
         throw const FormatException('备份包含重复漫画源');
       }
+      final rawSourceRepos = data['sourceRepositories'] ?? const [];
+      if (rawSourceRepos is! List || rawSourceRepos.length > 200) {
+        throw const FormatException('无效的漫画源仓库备份');
+      }
+      final sourceRepos = rawSourceRepos
+          .map((v) => SourceRepositoryConfig.fromJson(v as Map))
+          .toList();
+      if (sourceRepos.map((r) => r.url).toSet().length != sourceRepos.length) {
+        throw const FormatException('备份包含重复漫画源仓库');
+      }
       final kind = switch (data['type']) {
         'oho-app-backup' => BackupKind.app,
         'oho-favorites-backup' => BackupKind.favorites,
@@ -181,7 +208,7 @@ class BackupRepository {
       );
       final prefs = Map<String, Object?>.from(data['preferences'] as Map);
       if (kind == BackupKind.favorites &&
-          (prefs.isNotEmpty || sources.isNotEmpty)) {
+          (prefs.isNotEmpty || sources.isNotEmpty || sourceRepos.isNotEmpty)) {
         throw const FormatException('收藏文件不能包含应用设置');
       }
       final validatedPrefs = _preferences.validateBackup(prefs);
@@ -191,6 +218,7 @@ class BackupRepository {
         records,
         validatedPrefs,
         sources,
+        sourceRepos,
       );
     } on BackupCancelled {
       rethrow;
@@ -227,6 +255,7 @@ class BackupRepository {
     final settings = replace && backup.kind == BackupKind.app;
     Map<String, Object?>? previous;
     List<SourceBackup>? previousSources;
+    List<SourceRepositoryConfig>? previousSourceRepos;
     try {
       await _preferences.flush();
       if (backup._sources.isNotEmpty) {
@@ -234,6 +263,15 @@ class BackupRepository {
         if (repository == null) throw StateError('漫画源存储不可用');
         previousSources = await repository.exportBackups();
         await repository.restoreBackups(backup._sources, replace: replace);
+      }
+      if (backup.kind == BackupKind.app &&
+          remoteSources != null &&
+          (replace || backup._sourceRepositories.isNotEmpty)) {
+        previousSourceRepos = await remoteSources!.exportBackups();
+        await remoteSources!.restoreBackups(
+          backup._sourceRepositories,
+          replace: replace,
+        );
       }
       if (settings) {
         previous = await _preferences.exportBackup();
@@ -263,6 +301,22 @@ class BackupRepository {
           log?.error(
             'backup',
             'Rollback sources failed',
+            error: error,
+            stack: stack,
+          );
+          rollbackFailed = true;
+        }
+      }
+      if (previousSourceRepos != null) {
+        try {
+          await remoteSources!.restoreBackups(
+            previousSourceRepos,
+            replace: true,
+          );
+        } catch (error, stack) {
+          log?.error(
+            'backup',
+            'Rollback source repositories failed',
             error: error,
             stack: stack,
           );

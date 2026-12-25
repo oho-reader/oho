@@ -24,6 +24,8 @@ import 'package:oho/domain/source.dart';
 
 class SourceImport {
   SourceImport._(this.script, this.manifest);
+  factory SourceImport.fromValidated(String script, SourceManifest manifest) =>
+      SourceImport._(script, manifest);
   final String script;
   final SourceManifest manifest;
 
@@ -288,8 +290,14 @@ class SourceRepository implements Listenable {
     SourceImport candidate, {
     bool replace = false,
     bool? enabled,
+    String? repositoryUrl,
   }) async {
-    await _install(candidate, replace: replace, enabled: enabled);
+    await _install(
+      candidate,
+      replace: replace,
+      enabled: enabled,
+      repositoryUrl: repositoryUrl,
+    );
     log?.info(
       'source',
       'Installed source v${candidate.manifest.version}',
@@ -301,6 +309,7 @@ class SourceRepository implements Listenable {
     SourceImport candidate, {
     bool replace = false,
     bool? enabled,
+    String? repositoryUrl,
   }) => _serialize(() async {
     final id = candidate.manifest.id;
     final previous = _records[id];
@@ -342,6 +351,7 @@ class SourceRepository implements Listenable {
           (_records.isEmpty
               ? 0
               : _records.values.map((row) => row.sortOrder).reduce(max) + 1),
+      repositoryUrl: repositoryUrl,
     );
     try {
       await registry.save(record);
@@ -405,6 +415,7 @@ class SourceRepository implements Listenable {
           row.id,
         ),
         cookies: cookies,
+        repositoryUrl: row.repositoryUrl,
       );
       result.add(SourceBackup.fromJson(backup.toJson()));
     }
@@ -418,6 +429,7 @@ class SourceRepository implements Listenable {
       SourceImport._(backup.script, parseSourceManifest(backup.script)),
       replace: true,
       enabled: false,
+      repositoryUrl: backup.repositoryUrl,
     );
     await registry.filtersSaved;
     await registry.store.restoreState(id, backup.state);

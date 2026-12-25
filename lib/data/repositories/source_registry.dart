@@ -173,6 +173,7 @@ class SourceRegistry extends ChangeNotifier {
         row.manifest,
         enabled: row.enabled,
         error: _errors[row.id],
+        repositoryUrl: row.repositoryUrl,
       ),
   ];
   List<SourceExplore> get explore => [

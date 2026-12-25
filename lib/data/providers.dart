@@ -33,6 +33,7 @@ import 'package:oho/data/preferences/search_preferences.dart';
 import 'package:oho/data/preferences/search_filter_preferences.dart';
 import 'package:oho/data/preferences/theme_preferences.dart';
 import 'package:oho/data/repositories/read_later_repository.dart';
+import 'package:oho/data/repositories/remote_source_repository.dart';
 import 'package:oho/data/repositories/search_repository.dart';
 import 'package:oho/data/repositories/source_favorites_repository.dart';
 import 'package:oho/data/repositories/source_registry.dart';
@@ -68,6 +69,7 @@ final backupRepositoryProvider = Provider<BackupRepository>(
     BackupStore(ref.watch(databaseProvider)),
     ref.watch(preferencesStoreProvider),
     sources: ref.watch(sourceRepositoryProvider),
+    remoteSources: ref.watch(remoteSourceRepositoryProvider),
     log: ref.watch(appLogProvider),
   ),
   dependencies: [
@@ -75,6 +77,7 @@ final backupRepositoryProvider = Provider<BackupRepository>(
     databaseProvider,
     preferencesStoreProvider,
     sourceRepositoryProvider,
+    remoteSourceRepositoryProvider,
   ],
 );
 
@@ -170,6 +173,9 @@ final tagTranslationProvider = Provider<TagTranslationRepository?>(
 );
 
 final sourceRepositoryProvider = Provider<SourceRepository?>((ref) => null);
+final remoteSourceRepositoryProvider = Provider<RemoteSourceRepository?>(
+  (ref) => null,
+);
 final sourceRegistryProvider = Provider<SourceRegistry?>(
   (ref) => ref.watch(sourceRepositoryProvider)?.registry,
   dependencies: [sourceRepositoryProvider],

@@ -129,6 +129,7 @@ class _AppBootstrapState extends State<AppBootstrap>
           history: dependencies.history,
           favorites: dependencies.favorites,
           sources: dependencies.sources,
+          remoteSources: dependencies.remoteSources,
           downloads: dependencies.downloads,
           navigatorKey: dependencies.sourceWebView.navigatorKey,
         );

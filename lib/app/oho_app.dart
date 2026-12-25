@@ -23,6 +23,7 @@ import 'package:oho/data/preferences/home_preferences.dart';
 import 'package:oho/data/preferences/reader_preferences.dart';
 import 'package:oho/data/preferences/theme_preferences.dart';
 import 'package:oho/data/repositories/read_later_repository.dart';
+import 'package:oho/data/repositories/remote_source_repository.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/repositories/tag_translation_repository.dart';
 import 'package:oho/data/services/comic_cache.dart';
@@ -44,6 +45,7 @@ class OhoApp extends StatefulWidget {
     this.favorites,
     this.database,
     this.sources,
+    this.remoteSources,
     this.downloads,
     this.navigatorKey,
     this.tagTranslation,
@@ -67,6 +69,7 @@ class OhoApp extends StatefulWidget {
   final FavoritesRepository? favorites;
   final AppDatabase? database;
   final SourceRepository? sources;
+  final RemoteSourceRepository? remoteSources;
   final DownloadRepository? downloads;
   final GlobalKey<NavigatorState>? navigatorKey;
 
@@ -160,6 +163,7 @@ class _OhoAppState extends State<OhoApp> with WidgetsBindingObserver {
               : ReadLaterRepository(ReadLaterStore(database));
         }),
         sourceRepositoryProvider.overrideWithValue(widget.sources),
+        remoteSourceRepositoryProvider.overrideWithValue(widget.remoteSources),
         downloadRepositoryProvider.overrideWithValue(widget.downloads),
         databaseProvider.overrideWith(
           (ref) =>

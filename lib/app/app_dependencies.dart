@@ -13,6 +13,7 @@ import 'package:oho/data/repositories/download_repository.dart';
 import 'package:oho/data/repositories/favorites_repository.dart';
 import 'package:oho/data/repositories/history_repository.dart';
 import 'package:oho/data/repositories/imported_comics_repository.dart';
+import 'package:oho/data/repositories/remote_source_repository.dart';
 import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/repositories/tag_translation_repository.dart';
@@ -31,6 +32,7 @@ import 'package:oho/data/stores/downloads_store.dart';
 import 'package:oho/data/stores/favorites_store.dart';
 import 'package:oho/data/stores/history_store.dart';
 import 'package:oho/data/stores/imported_comics_store.dart';
+import 'package:oho/data/stores/source_repositories_store.dart';
 import 'package:oho/data/stores/sources_store.dart';
 import 'package:oho/ui/sources/source_webview_navigation.dart';
 import 'package:path/path.dart' as p;
@@ -51,6 +53,7 @@ class AppDependencies {
     this.history,
     this.favorites,
     this.sources,
+    this.remoteSources,
     this.downloads,
     this.sourceWebView,
     this.tagTranslation,
@@ -72,6 +75,7 @@ class AppDependencies {
   final HistoryRepository history;
   final FavoritesRepository favorites;
   final SourceRepository sources;
+  final RemoteSourceRepository remoteSources;
   final DownloadRepository downloads;
   final SourceWebViewNavigation sourceWebView;
 
@@ -122,6 +126,13 @@ class AppDependencies {
       );
       resources.own(sources.close);
       await sources.initialize();
+      final remoteSources = RemoteSourceRepository(
+        SourceRepositoriesStore(database),
+        sources,
+        log: log,
+      );
+      resources.own(remoteSources.close);
+      await remoteSources.initialize();
       final comicCache = ComicCache(
         directory: Directory(p.join(support.path, 'comic_cache')),
         log: log,
@@ -206,6 +217,7 @@ class AppDependencies {
         history,
         FavoritesRepository(FavoritesStore(database), log: log),
         sources,
+        remoteSources,
         downloads,
         sourceWebView,
         tagTranslation,
