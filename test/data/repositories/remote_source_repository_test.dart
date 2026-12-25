@@ -137,7 +137,7 @@ void main() {
       () {
         expect(
           validateRepositoryIndexUrl(
-            'https://raw.githubusercontent.com/windytiany/oho-sources/main/index.json',
+            'https://raw.githubusercontent.com/oho-reader/oho-sources/main/index.json',
           ).scheme,
           'https',
         );
