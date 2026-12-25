@@ -7,8 +7,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/data/repositories/source_repository.dart';
+import 'package:oho/domain/remote_source.dart';
 import 'package:oho/domain/source.dart';
 import 'package:oho/ui/core/feedback/loading_overlay.dart';
+import 'package:oho/ui/sources/source_repositories_page.dart';
 import 'package:oho/ui/sources/source_settings.dart';
 
 class SourcesPage extends ConsumerStatefulWidget {
@@ -109,10 +111,46 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
         if (mounted) setState(() => _expanded.remove(source.manifest.id));
       });
 
+  Future<void> _checkUpdates() => _run(() async {
+    await ref.read(sourcesViewModelProvider).checkForUpdates();
+    if (!mounted) return;
+    final count = ref.read(sourcesViewModelProvider).availableUpdates().length;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(count > 0 ? '发现 $count 个漫画源可更新' : '所有已关联漫画源均为最新版本'),
+      ),
+    );
+  });
+
+  Future<void> _updateSource(String id) => _run(() async {
+    await ref.read(sourcesViewModelProvider).updateSource(id);
+    if (mounted) {
+      setState(() => _expanded.remove(id));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('漫画源已更新')));
+    }
+  });
+
+  Future<void> _updateAll() => _run(() async {
+    final count = await ref.read(sourcesViewModelProvider).updateAll();
+    if (mounted) {
+      setState(() => _expanded.clear());
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('已更新 $count 个漫画源')));
+    }
+  });
+
+  void _openRepositories() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const SourceRepositoriesPage()),
+    );
+  }
+
   Widget _sourceSection(
     SourceRepository catalog,
     InstalledSource source,
     int index,
+    RemoteSourceEntry? availableUpdate,
   ) {
     final id = source.manifest.id;
     final expanded = source.enabled && _expanded.contains(id);
@@ -123,12 +161,14 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
         children: [
           _SourceHeader(
             source: source,
+            availableUpdate: availableUpdate,
             expanded: expanded,
             locked: _locked,
             index: index,
             onExpand: () => setState(() {
               if (!_expanded.add(id)) _expanded.remove(id);
             }),
+            onUpdate: availableUpdate == null ? null : () => _updateSource(id),
             onToggleEnabled: () => _run(() async {
               await ref
                   .read(sourcesViewModelProvider)
@@ -167,12 +207,36 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
   @override
   Widget build(BuildContext context) {
     final catalog = ref.watch(sourceRepositoryProvider);
+    final remoteCatalog = ref.watch(remoteSourceRepositoryProvider);
+    final listenable = remoteCatalog == null || catalog == null
+        ? catalog?.registry
+        : Listenable.merge([catalog.registry, remoteCatalog]);
     return PopScope(
       canPop: !_locked,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('漫画源'),
           actions: [
+            if (remoteCatalog != null)
+              ListenableBuilder(
+                listenable: remoteCatalog,
+                builder: (context, _) {
+                  if (remoteCatalog.repositories.isEmpty) {
+                    return const SizedBox.shrink();
+                  }
+                  return IconButton(
+                    tooltip: '检查更新',
+                    onPressed: _locked ? null : _checkUpdates,
+                    icon: const Icon(Icons.refresh),
+                  );
+                },
+              ),
+            if (remoteCatalog != null)
+              IconButton(
+                tooltip: '漫画源仓库',
+                onPressed: _locked ? null : _openRepositories,
+                icon: const Icon(Icons.cloud_download_outlined),
+              ),
             IconButton(
               tooltip: '导入 .js',
               onPressed: _locked || catalog == null
@@ -182,12 +246,13 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
             ),
           ],
         ),
-        body: catalog == null
+        body: catalog == null || listenable == null
             ? const Center(child: Text('漫画源尚未初始化'))
             : ListenableBuilder(
-                listenable: catalog.registry,
+                listenable: listenable,
                 builder: (context, _) {
                   final sources = catalog.installed.toList();
+                  final updates = remoteCatalog?.availableUpdates() ?? const {};
                   final pendingOrder = _pendingOrder;
                   if (pendingOrder != null) {
                     final positions = {
@@ -204,6 +269,34 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                     loading: _loading,
                     child: Column(
                       children: [
+                        if (updates.isNotEmpty)
+                          Material(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .secondaryContainer,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '有 ${updates.length} 个漫画源可更新',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium,
+                                    ),
+                                  ),
+                                  FilledButton.tonal(
+                                    onPressed: _locked ? null : _updateAll,
+                                    child: const Text('全部更新'),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         Expanded(
                           child: sources.isEmpty
                               ? const SizedBox.expand()
@@ -231,7 +324,12 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
                                   children: [
                                     for (final (index, source)
                                         in sources.indexed)
-                                      _sourceSection(catalog, source, index),
+                                      _sourceSection(
+                                        catalog,
+                                        source,
+                                        index,
+                                        updates[source.manifest.id],
+                                      ),
                                   ],
                                 ),
                         ),
@@ -248,19 +346,23 @@ class _SourcesPageState extends ConsumerState<SourcesPage> {
 class _SourceHeader extends StatelessWidget {
   const _SourceHeader({
     required this.source,
+    required this.availableUpdate,
     required this.expanded,
     required this.locked,
     required this.index,
     required this.onExpand,
+    required this.onUpdate,
     required this.onToggleEnabled,
     required this.onRemove,
   });
 
   final InstalledSource source;
+  final RemoteSourceEntry? availableUpdate;
   final bool expanded;
   final bool locked;
   final int index;
   final VoidCallback onExpand;
+  final VoidCallback? onUpdate;
   final VoidCallback onToggleEnabled;
   final VoidCallback onRemove;
 
@@ -331,6 +433,19 @@ class _SourceHeader extends StatelessWidget {
                 ),
               ),
             ),
+            if (availableUpdate != null)
+              IconButton(
+                tooltip: '更新至 ${availableUpdate!.version}',
+                constraints: const BoxConstraints.tightFor(
+                  width: 40,
+                  height: 48,
+                ),
+                onPressed: locked ? null : onUpdate,
+                icon: Icon(
+                  Icons.system_update_alt,
+                  color: theme.colorScheme.primary,
+                ),
+              ),
             ReorderablePressRegion(
               index: index,
               enabled: !locked,

@@ -1,20 +1,28 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:oho/data/providers.dart';
+import 'package:oho/data/repositories/remote_source_repository.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/repositories/download_repository.dart';
+import 'package:oho/domain/remote_source.dart';
 
 final sourcesViewModelProvider = Provider.autoDispose<SourcesViewModel>(
   (ref) => SourcesViewModel(
     ref.watch(sourceRepositoryProvider),
     ref.watch(downloadRepositoryProvider),
+    ref.watch(remoteSourceRepositoryProvider),
   ),
-  dependencies: [sourceRepositoryProvider, downloadRepositoryProvider],
+  dependencies: [
+    sourceRepositoryProvider,
+    downloadRepositoryProvider,
+    remoteSourceRepositoryProvider,
+  ],
 );
 
 class SourcesViewModel {
-  SourcesViewModel(this.catalog, this.downloads);
+  SourcesViewModel(this.catalog, this.downloads, [this.remoteCatalog]);
   final SourceRepository? catalog;
   final DownloadRepository? downloads;
+  final RemoteSourceRepository? remoteCatalog;
   Future<SourceImport> prepareImport(String name, Stream<List<int>> bytes) =>
       SourceImport.read(name, bytes);
   Future<void> install(SourceImport candidate, {required bool replace}) async =>
@@ -27,6 +35,12 @@ class SourcesViewModel {
   Future<void> setEnabled(String id, bool enabled) async =>
       catalog?.setEnabled(id, enabled);
   Future<void> reorder(List<String> ids) async => catalog?.reorder(ids);
+
+  Map<String, RemoteSourceEntry> availableUpdates() =>
+      remoteCatalog?.availableUpdates() ?? const {};
+  Future<void> checkForUpdates() async => remoteCatalog?.refreshAll();
+  Future<void> updateSource(String id) async => remoteCatalog?.updateSource(id);
+  Future<int> updateAll() async => await remoteCatalog?.updateAll() ?? 0;
 }
 
 class SourceSettingsSnapshot {
