@@ -4167,6 +4167,17 @@ class $SourcesTable extends Sources
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _repositoryUrlMeta = const VerificationMeta(
+    'repositoryUrl',
+  );
+  @override
+  late final GeneratedColumn<String> repositoryUrl = GeneratedColumn<String>(
+    'repository_url',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -4174,6 +4185,7 @@ class $SourcesTable extends Sources
     scriptName,
     enabled,
     sortOrder,
+    repositoryUrl,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -4223,6 +4235,15 @@ class $SourcesTable extends Sources
         sortOrder.isAcceptableOrUnknown(data['sort_order']!, _sortOrderMeta),
       );
     }
+    if (data.containsKey('repository_url')) {
+      context.handle(
+        _repositoryUrlMeta,
+        repositoryUrl.isAcceptableOrUnknown(
+          data['repository_url']!,
+          _repositoryUrlMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -4252,6 +4273,10 @@ class $SourcesTable extends Sources
         DriftSqlType.int,
         data['${effectivePrefix}sort_order'],
       )!,
+      repositoryUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}repository_url'],
+      ),
     );
   }
 
@@ -4267,12 +4292,14 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
   final String scriptName;
   final bool enabled;
   final int sortOrder;
+  final String? repositoryUrl;
   const SourceRecord({
     required this.id,
     required this.manifestJson,
     required this.scriptName,
     required this.enabled,
     required this.sortOrder,
+    this.repositoryUrl,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4282,6 +4309,9 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
     map['script_name'] = Variable<String>(scriptName);
     map['enabled'] = Variable<bool>(enabled);
     map['sort_order'] = Variable<int>(sortOrder);
+    if (!nullToAbsent || repositoryUrl != null) {
+      map['repository_url'] = Variable<String>(repositoryUrl);
+    }
     return map;
   }
 
@@ -4292,6 +4322,9 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
       scriptName: Value(scriptName),
       enabled: Value(enabled),
       sortOrder: Value(sortOrder),
+      repositoryUrl: repositoryUrl == null && nullToAbsent
+          ? const Value.absent()
+          : Value(repositoryUrl),
     );
   }
 
@@ -4306,6 +4339,7 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
       scriptName: serializer.fromJson<String>(json['scriptName']),
       enabled: serializer.fromJson<bool>(json['enabled']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
+      repositoryUrl: serializer.fromJson<String?>(json['repositoryUrl']),
     );
   }
   @override
@@ -4317,6 +4351,7 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
       'scriptName': serializer.toJson<String>(scriptName),
       'enabled': serializer.toJson<bool>(enabled),
       'sortOrder': serializer.toJson<int>(sortOrder),
+      'repositoryUrl': serializer.toJson<String?>(repositoryUrl),
     };
   }
 
@@ -4326,12 +4361,16 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
     String? scriptName,
     bool? enabled,
     int? sortOrder,
+    Value<String?> repositoryUrl = const Value.absent(),
   }) => SourceRecord(
     id: id ?? this.id,
     manifestJson: manifestJson ?? this.manifestJson,
     scriptName: scriptName ?? this.scriptName,
     enabled: enabled ?? this.enabled,
     sortOrder: sortOrder ?? this.sortOrder,
+    repositoryUrl: repositoryUrl.present
+        ? repositoryUrl.value
+        : this.repositoryUrl,
   );
   SourceRecord copyWithCompanion(SourcesCompanion data) {
     return SourceRecord(
@@ -4344,6 +4383,9 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
           : this.scriptName,
       enabled: data.enabled.present ? data.enabled.value : this.enabled,
       sortOrder: data.sortOrder.present ? data.sortOrder.value : this.sortOrder,
+      repositoryUrl: data.repositoryUrl.present
+          ? data.repositoryUrl.value
+          : this.repositoryUrl,
     );
   }
 
@@ -4354,14 +4396,21 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
           ..write('manifestJson: $manifestJson, ')
           ..write('scriptName: $scriptName, ')
           ..write('enabled: $enabled, ')
-          ..write('sortOrder: $sortOrder')
+          ..write('sortOrder: $sortOrder, ')
+          ..write('repositoryUrl: $repositoryUrl')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, manifestJson, scriptName, enabled, sortOrder);
+  int get hashCode => Object.hash(
+    id,
+    manifestJson,
+    scriptName,
+    enabled,
+    sortOrder,
+    repositoryUrl,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -4370,7 +4419,8 @@ class SourceRecord extends DataClass implements Insertable<SourceRecord> {
           other.manifestJson == this.manifestJson &&
           other.scriptName == this.scriptName &&
           other.enabled == this.enabled &&
-          other.sortOrder == this.sortOrder);
+          other.sortOrder == this.sortOrder &&
+          other.repositoryUrl == this.repositoryUrl);
 }
 
 class SourcesCompanion extends UpdateCompanion<SourceRecord> {
@@ -4379,6 +4429,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
   final Value<String> scriptName;
   final Value<bool> enabled;
   final Value<int> sortOrder;
+  final Value<String?> repositoryUrl;
   final Value<int> rowid;
   const SourcesCompanion({
     this.id = const Value.absent(),
@@ -4386,6 +4437,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
     this.scriptName = const Value.absent(),
     this.enabled = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.repositoryUrl = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SourcesCompanion.insert({
@@ -4394,6 +4446,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
     required String scriptName,
     this.enabled = const Value.absent(),
     this.sortOrder = const Value.absent(),
+    this.repositoryUrl = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        manifestJson = Value(manifestJson),
@@ -4404,6 +4457,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
     Expression<String>? scriptName,
     Expression<bool>? enabled,
     Expression<int>? sortOrder,
+    Expression<String>? repositoryUrl,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4412,6 +4466,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
       if (scriptName != null) 'script_name': scriptName,
       if (enabled != null) 'enabled': enabled,
       if (sortOrder != null) 'sort_order': sortOrder,
+      if (repositoryUrl != null) 'repository_url': repositoryUrl,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4422,6 +4477,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
     Value<String>? scriptName,
     Value<bool>? enabled,
     Value<int>? sortOrder,
+    Value<String?>? repositoryUrl,
     Value<int>? rowid,
   }) {
     return SourcesCompanion(
@@ -4430,6 +4486,7 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
       scriptName: scriptName ?? this.scriptName,
       enabled: enabled ?? this.enabled,
       sortOrder: sortOrder ?? this.sortOrder,
+      repositoryUrl: repositoryUrl ?? this.repositoryUrl,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4452,6 +4509,9 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
     if (sortOrder.present) {
       map['sort_order'] = Variable<int>(sortOrder.value);
     }
+    if (repositoryUrl.present) {
+      map['repository_url'] = Variable<String>(repositoryUrl.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4466,6 +4526,379 @@ class SourcesCompanion extends UpdateCompanion<SourceRecord> {
           ..write('scriptName: $scriptName, ')
           ..write('enabled: $enabled, ')
           ..write('sortOrder: $sortOrder, ')
+          ..write('repositoryUrl: $repositoryUrl, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SourceRepositoriesTable extends SourceRepositories
+    with TableInfo<$SourceRepositoriesTable, SourceRepositoryRecord> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SourceRepositoriesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _urlMeta = const VerificationMeta('url');
+  @override
+  late final GeneratedColumn<String> url = GeneratedColumn<String>(
+    'url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _homepageMeta = const VerificationMeta(
+    'homepage',
+  );
+  @override
+  late final GeneratedColumn<String> homepage = GeneratedColumn<String>(
+    'homepage',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _addedAtMeta = const VerificationMeta(
+    'addedAt',
+  );
+  @override
+  late final GeneratedColumn<int> addedAt = GeneratedColumn<int>(
+    'added_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    url,
+    name,
+    description,
+    homepage,
+    addedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'source_repositories';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SourceRepositoryRecord> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('url')) {
+      context.handle(
+        _urlMeta,
+        url.isAcceptableOrUnknown(data['url']!, _urlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_urlMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('homepage')) {
+      context.handle(
+        _homepageMeta,
+        homepage.isAcceptableOrUnknown(data['homepage']!, _homepageMeta),
+      );
+    }
+    if (data.containsKey('added_at')) {
+      context.handle(
+        _addedAtMeta,
+        addedAt.isAcceptableOrUnknown(data['added_at']!, _addedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_addedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {url};
+  @override
+  SourceRepositoryRecord map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SourceRepositoryRecord(
+      url: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}url'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      ),
+      homepage: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}homepage'],
+      ),
+      addedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}added_at'],
+      )!,
+    );
+  }
+
+  @override
+  $SourceRepositoriesTable createAlias(String alias) {
+    return $SourceRepositoriesTable(attachedDatabase, alias);
+  }
+}
+
+class SourceRepositoryRecord extends DataClass
+    implements Insertable<SourceRepositoryRecord> {
+  final String url;
+  final String name;
+  final String? description;
+  final String? homepage;
+  final int addedAt;
+  const SourceRepositoryRecord({
+    required this.url,
+    required this.name,
+    this.description,
+    this.homepage,
+    required this.addedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['url'] = Variable<String>(url);
+    map['name'] = Variable<String>(name);
+    if (!nullToAbsent || description != null) {
+      map['description'] = Variable<String>(description);
+    }
+    if (!nullToAbsent || homepage != null) {
+      map['homepage'] = Variable<String>(homepage);
+    }
+    map['added_at'] = Variable<int>(addedAt);
+    return map;
+  }
+
+  SourceRepositoriesCompanion toCompanion(bool nullToAbsent) {
+    return SourceRepositoriesCompanion(
+      url: Value(url),
+      name: Value(name),
+      description: description == null && nullToAbsent
+          ? const Value.absent()
+          : Value(description),
+      homepage: homepage == null && nullToAbsent
+          ? const Value.absent()
+          : Value(homepage),
+      addedAt: Value(addedAt),
+    );
+  }
+
+  factory SourceRepositoryRecord.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SourceRepositoryRecord(
+      url: serializer.fromJson<String>(json['url']),
+      name: serializer.fromJson<String>(json['name']),
+      description: serializer.fromJson<String?>(json['description']),
+      homepage: serializer.fromJson<String?>(json['homepage']),
+      addedAt: serializer.fromJson<int>(json['addedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'url': serializer.toJson<String>(url),
+      'name': serializer.toJson<String>(name),
+      'description': serializer.toJson<String?>(description),
+      'homepage': serializer.toJson<String?>(homepage),
+      'addedAt': serializer.toJson<int>(addedAt),
+    };
+  }
+
+  SourceRepositoryRecord copyWith({
+    String? url,
+    String? name,
+    Value<String?> description = const Value.absent(),
+    Value<String?> homepage = const Value.absent(),
+    int? addedAt,
+  }) => SourceRepositoryRecord(
+    url: url ?? this.url,
+    name: name ?? this.name,
+    description: description.present ? description.value : this.description,
+    homepage: homepage.present ? homepage.value : this.homepage,
+    addedAt: addedAt ?? this.addedAt,
+  );
+  SourceRepositoryRecord copyWithCompanion(SourceRepositoriesCompanion data) {
+    return SourceRepositoryRecord(
+      url: data.url.present ? data.url.value : this.url,
+      name: data.name.present ? data.name.value : this.name,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      homepage: data.homepage.present ? data.homepage.value : this.homepage,
+      addedAt: data.addedAt.present ? data.addedAt.value : this.addedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SourceRepositoryRecord(')
+          ..write('url: $url, ')
+          ..write('name: $name, ')
+          ..write('description: $description, ')
+          ..write('homepage: $homepage, ')
+          ..write('addedAt: $addedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(url, name, description, homepage, addedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SourceRepositoryRecord &&
+          other.url == this.url &&
+          other.name == this.name &&
+          other.description == this.description &&
+          other.homepage == this.homepage &&
+          other.addedAt == this.addedAt);
+}
+
+class SourceRepositoriesCompanion
+    extends UpdateCompanion<SourceRepositoryRecord> {
+  final Value<String> url;
+  final Value<String> name;
+  final Value<String?> description;
+  final Value<String?> homepage;
+  final Value<int> addedAt;
+  final Value<int> rowid;
+  const SourceRepositoriesCompanion({
+    this.url = const Value.absent(),
+    this.name = const Value.absent(),
+    this.description = const Value.absent(),
+    this.homepage = const Value.absent(),
+    this.addedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SourceRepositoriesCompanion.insert({
+    required String url,
+    required String name,
+    this.description = const Value.absent(),
+    this.homepage = const Value.absent(),
+    required int addedAt,
+    this.rowid = const Value.absent(),
+  }) : url = Value(url),
+       name = Value(name),
+       addedAt = Value(addedAt);
+  static Insertable<SourceRepositoryRecord> custom({
+    Expression<String>? url,
+    Expression<String>? name,
+    Expression<String>? description,
+    Expression<String>? homepage,
+    Expression<int>? addedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (url != null) 'url': url,
+      if (name != null) 'name': name,
+      if (description != null) 'description': description,
+      if (homepage != null) 'homepage': homepage,
+      if (addedAt != null) 'added_at': addedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SourceRepositoriesCompanion copyWith({
+    Value<String>? url,
+    Value<String>? name,
+    Value<String?>? description,
+    Value<String?>? homepage,
+    Value<int>? addedAt,
+    Value<int>? rowid,
+  }) {
+    return SourceRepositoriesCompanion(
+      url: url ?? this.url,
+      name: name ?? this.name,
+      description: description ?? this.description,
+      homepage: homepage ?? this.homepage,
+      addedAt: addedAt ?? this.addedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (url.present) {
+      map['url'] = Variable<String>(url.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (homepage.present) {
+      map['homepage'] = Variable<String>(homepage.value);
+    }
+    if (addedAt.present) {
+      map['added_at'] = Variable<int>(addedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SourceRepositoriesCompanion(')
+          ..write('url: $url, ')
+          ..write('name: $name, ')
+          ..write('description: $description, ')
+          ..write('homepage: $homepage, ')
+          ..write('addedAt: $addedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5697,6 +6130,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $FavoriteViewsTable favoriteViews = $FavoriteViewsTable(this);
   late final $SourcesTable sources = $SourcesTable(this);
+  late final $SourceRepositoriesTable sourceRepositories =
+      $SourceRepositoriesTable(this);
   late final $SourceSettingsTable sourceSettings = $SourceSettingsTable(this);
   late final $SourceStateTable sourceState = $SourceStateTable(this);
   late final $DownloadTasksTable downloadTasks = $DownloadTasksTable(this);
@@ -5720,6 +6155,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     favoriteSettings,
     favoriteViews,
     sources,
+    sourceRepositories,
     sourceSettings,
     sourceState,
     downloadTasks,

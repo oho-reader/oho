@@ -12,6 +12,7 @@ class SourceBackup {
     required this.state,
     required this.secrets,
     required this.cookies,
+    this.repositoryUrl,
   });
   final String script;
   final bool enabled;
@@ -19,6 +20,7 @@ class SourceBackup {
   final Map<String, Object?> state;
   final Map<String, String> secrets;
   final Map<String, String> cookies;
+  final String? repositoryUrl;
   String get id => parseSourceManifest(script).id;
   Map<String, Object?> toJson() => {
     'script': script,
@@ -27,6 +29,7 @@ class SourceBackup {
     'state': state,
     'secrets': secrets,
     'cookies': cookies,
+    if (repositoryUrl != null) 'repositoryUrl': repositoryUrl,
   };
 
   factory SourceBackup.fromJson(Map data) {
@@ -75,6 +78,13 @@ class SourceBackup {
     }
     final order = data['order'] as int;
     if (order < 0) throw const FormatException('无效的漫画源顺序');
+    final rawRepoUrl = data['repositoryUrl'];
+    if (rawRepoUrl != null &&
+        (rawRepoUrl is! String ||
+            rawRepoUrl.trim().isEmpty ||
+            rawRepoUrl.length > 2048)) {
+      throw const FormatException('无效的漫画源仓库来源');
+    }
     return SourceBackup(
       script: script,
       enabled: data['enabled'] as bool,
@@ -82,6 +92,7 @@ class SourceBackup {
       state: state,
       secrets: secrets,
       cookies: cookies,
+      repositoryUrl: rawRepoUrl is String ? rawRepoUrl.trim() : null,
     );
   }
 }

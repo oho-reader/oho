@@ -35,10 +35,16 @@ class ExploreSection {
 }
 
 class InstalledSource {
-  const InstalledSource(this.manifest, {required this.enabled, this.error});
+  const InstalledSource(
+    this.manifest, {
+    required this.enabled,
+    this.error,
+    this.repositoryUrl,
+  });
   final SourceManifest manifest;
   final bool enabled;
   final String? error;
+  final String? repositoryUrl;
 }
 
 /// A searchable source and its installation identity.
@@ -183,4 +189,7 @@ class SourceManifest {
   String get id => json['id']! as String;
   String get name => json['name']! as String;
   String get version => json['version']! as String;
+  int get apiVersionValue => json['apiVersion']! as int;
+  String? get description => json['description'] as String?;
+  String? get author => json['author'] as String?;
 }

@@ -18,6 +18,7 @@ class SourcesStore {
         scriptName: row.scriptName,
         enabled: row.enabled,
         sortOrder: row.sortOrder,
+        repositoryUrl: row.repositoryUrl,
       ),
   ];
 
@@ -38,6 +39,7 @@ class SourcesStore {
           scriptName: record.scriptName,
           enabled: record.enabled,
           sortOrder: record.sortOrder,
+          repositoryUrl: record.repositoryUrl,
         ),
       );
 

@@ -158,8 +158,20 @@ class Sources extends Table {
   TextColumn get scriptName => text()();
   BoolColumn get enabled => boolean().withDefault(const Constant(true))();
   IntColumn get sortOrder => integer().withDefault(const Constant(0))();
+  TextColumn get repositoryUrl => text().nullable()();
   @override
   Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('SourceRepositoryRecord')
+class SourceRepositories extends Table {
+  TextColumn get url => text()();
+  TextColumn get name => text()();
+  TextColumn get description => text().nullable()();
+  TextColumn get homepage => text().nullable()();
+  IntColumn get addedAt => integer()();
+  @override
+  Set<Column> get primaryKey => {url};
 }
 
 @DataClassName('SourceSettingRecord')

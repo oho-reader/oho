@@ -20,6 +20,7 @@ part 'app_database.g.dart';
     FavoriteSettings,
     FavoriteViews,
     Sources,
+    SourceRepositories,
     SourceSettings,
     SourceState,
     DownloadTasks,
@@ -32,7 +33,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.withExecutor(super.executor);
 
   @override
-  int get schemaVersion => 19;
+  int get schemaVersion => 20;
 
   // Shared content is additive: never reset relationship or progress tables.
   @override
@@ -47,6 +48,16 @@ class AppDatabase extends _$AppDatabase {
       await migrator.createTable(comicSnapshots);
       await migrator.createTable(sourceDisplays);
       if (from < 19) await _createIndexes();
+      if (from < 20) {
+        final columns = await customSelect('PRAGMA table_info(sources)').get();
+        final hasRepositoryUrl = columns.any(
+          (row) => row.read<String>('name') == 'repository_url',
+        );
+        if (!hasRepositoryUrl) {
+          await migrator.addColumn(sources, sources.repositoryUrl);
+        }
+        await migrator.createTable(sourceRepositories);
+      }
     },
   );
 
