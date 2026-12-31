@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:oho/data/models/comic_cursor_cache.dart';
 import 'package:oho/data/preferences/category_preferences.dart';
-import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/services/comic_cache.dart';
 import 'package:oho/domain/pagination.dart';

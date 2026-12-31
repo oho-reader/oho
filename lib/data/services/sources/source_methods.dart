@@ -1,6 +1,7 @@
 /// Canonical descriptor for all supported source contract methods.
 enum SourceMethod {
   getHome('Load home'),
+  getSearchFilters('Load search filters', routine: true),
   getListFilters('Load filters', routine: true, argumentKeys: {'target'}),
   getComments('Load comments', argumentKeys: {'comicId', 'page'}),
   getCommentReplies(

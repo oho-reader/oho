@@ -112,6 +112,7 @@ void validateSourceResult(
           sourceObject(section['more'], 'section.more');
         }
       }
+    case 'getSearchFilters':
     case 'getListFilters':
       validateSourceFilters(result);
     case 'resolveInput':
@@ -448,6 +449,12 @@ void validateSourceDescription(Map<String, Object?> description) {
   }
   if (methods.contains('getCategories') && !methods.contains('getList')) {
     throw const SourceException('invalidPlugin', 'Categories require getList');
+  }
+  if (methods.contains('getSearchFilters') && !methods.contains('search')) {
+    throw const SourceException(
+      'invalidPlugin',
+      'Dynamic search filters require search',
+    );
   }
   if (methods.contains('getListFilters') && !methods.contains('getList')) {
     throw const SourceException(

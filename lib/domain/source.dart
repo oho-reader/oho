@@ -55,13 +55,21 @@ class SearchSource {
     this.revision, {
     this.filters = const [],
     this.pagination = 'page',
+    this.dynamicFilters = false,
   });
   final String id;
   final String name;
   final String revision;
   final List<SearchFilter> filters;
   final String pagination;
+  final bool dynamicFilters;
 }
+
+/// Drop removed options and apply defaults after a target's declarations load.
+Map<String, Object?> sourceFilterValues(
+  List<SearchFilter> groups,
+  Map<String, Object?> choices,
+) => {for (final group in groups) group.key: ?group.choice(choices[group.key])};
 
 /// One source-defined dropdown or multi-select filter group.
 class SearchFilter {

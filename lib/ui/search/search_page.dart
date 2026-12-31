@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:oho/ui/search/search_view_model.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oho/domain/source.dart';
 import 'package:oho/ui/core/comics/source_filter_groups.dart';
 import 'package:oho/ui/core/feedback/confirmation_dialog.dart';
 import 'package:oho/ui/core/feedback/destructive_menu_label.dart';
@@ -22,6 +25,9 @@ class SearchPage extends ConsumerStatefulWidget {
 class _SearchPageState extends ConsumerState<SearchPage> {
   late final _input = TextEditingController(text: widget.initialQuery);
   final _focusNode = FocusNode();
+  final _dynamicGroups = <String, List<SearchFilter>>{};
+  final _dynamicValues = <String, Map<String, Object?>>{};
+  final _loadingFilterKeys = <String>{};
 
   @override
   void dispose() {
@@ -30,14 +36,58 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     super.dispose();
   }
 
+  String _sourceKey(SearchSource source) => '${source.id}@${source.revision}';
+
+  void _ensureDynamicFilters(dynamic catalog, SearchSource? selected) {
+    if (catalog == null || selected == null || !selected.dynamicFilters) return;
+    final key = _sourceKey(selected);
+    if (_dynamicGroups.containsKey(key) || !_loadingFilterKeys.add(key)) return;
+    unawaited(() async {
+      try {
+        final groups =
+            await catalog.loadFilters(selected.id) as List<SearchFilter>;
+        if (!mounted) return;
+        setState(() {
+          _dynamicGroups[key] = groups;
+          _dynamicValues.putIfAbsent(
+            key,
+            () => Map<String, Object?>.of(sourceFilterValues(groups, const {})),
+          );
+        });
+      } catch (_) {
+        // Fall back to static filter declarations when dynamic loading fails.
+      } finally {
+        _loadingFilterKeys.remove(key);
+      }
+    }());
+  }
+
   void _submit(String input) {
     final query = ref.read(searchEntryViewModelProvider).prepareSearch(input);
     if (query == null) return;
+    final catalog = ref.read(searchRepositoryProvider).unwrapPrevious().value;
+    final selected = catalog?.selected;
+    final key = selected == null ? null : _sourceKey(selected);
+    final initialGroups =
+        selected != null && selected.dynamicFilters && key != null
+        ? _dynamicGroups[key]
+        : null;
+    final initialFilters =
+        selected != null &&
+            selected.dynamicFilters &&
+            key != null &&
+            _dynamicValues.containsKey(key)
+        ? Map<String, Object?>.of(_dynamicValues[key]!)
+        : null;
     _input.text = query;
     FocusScope.of(context).unfocus();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => SearchResultsPage(initialQuery: query),
+        builder: (_) => SearchResultsPage(
+          initialQuery: query,
+          initialFilters: initialFilters,
+          initialFilterGroups: initialGroups,
+        ),
       ),
     );
   }
@@ -123,14 +173,52 @@ class _SearchPageState extends ConsumerState<SearchPage> {
                             ref.read(searchEntryViewModelProvider).select(id),
                       ),
                       SourceFilterGroups(
-                        groups: catalog?.selected?.filters ?? const [],
-                        values: catalog?.selected == null
-                            ? const {}
-                            : catalog!.filtersFor(catalog.selected!.id),
+                        groups: () {
+                          final selected = catalog?.selected;
+                          _ensureDynamicFilters(catalog, selected);
+                          if (selected == null) return const <SearchFilter>[];
+                          if (selected.dynamicFilters) {
+                            return _dynamicGroups[_sourceKey(selected)] ??
+                                selected.filters;
+                          }
+                          return selected.filters;
+                        }(),
+                        values: () {
+                          final selected = catalog?.selected;
+                          if (selected == null) {
+                            return const <String, Object?>{};
+                          }
+                          if (selected.dynamicFilters) {
+                            final key = _sourceKey(selected);
+                            final groups =
+                                _dynamicGroups[key] ?? selected.filters;
+                            return _dynamicValues[key] ??
+                                sourceFilterValues(groups, const {});
+                          }
+                          return catalog!.filtersFor(selected.id);
+                        }(),
                         groupPadding: const EdgeInsets.only(top: 16),
-                        onChanged: (key, value) => ref
-                            .read(searchEntryViewModelProvider)
-                            .setFilter(key, value),
+                        onChanged: (key, value) {
+                          final selected = catalog?.selected;
+                          if (selected != null && selected.dynamicFilters) {
+                            final sourceKey = _sourceKey(selected);
+                            final groups =
+                                _dynamicGroups[sourceKey] ?? selected.filters;
+                            setState(() {
+                              final current = _dynamicValues.putIfAbsent(
+                                sourceKey,
+                                () => Map<String, Object?>.of(
+                                  sourceFilterValues(groups, const {}),
+                                ),
+                              );
+                              current[key] = value;
+                            });
+                            return;
+                          }
+                          ref
+                              .read(searchEntryViewModelProvider)
+                              .setFilter(key, value);
+                        },
                       ),
                       Padding(
                         padding: const EdgeInsets.only(top: 16),

@@ -211,6 +211,8 @@ class SourceRegistry extends ChangeNotifier {
           row.manifest.name,
           _revision(row),
           pagination: sourcePagination(_descriptions[row.id]!, 'search'),
+          dynamicFilters: (_descriptions[row.id]?['methods'] as List? ?? [])
+              .contains('getSearchFilters'),
           filters: [
             for (final filter
                 in _descriptions[row.id]?['searchFilters'] as List? ?? const [])
@@ -348,9 +350,3 @@ class SourceRegistry extends ChangeNotifier {
       _secrets.write(id, key, value);
   Future<void> removeSecrets(String id) => _secrets.removeSource(id);
 }
-
-/// Drop removed options and apply defaults after a target's declarations load.
-Map<String, Object?> sourceFilterValues(
-  List<SearchFilter> groups,
-  Map<String, Object?> choices,
-) => {for (final group in groups) group.key: ?group.choice(choices[group.key])};

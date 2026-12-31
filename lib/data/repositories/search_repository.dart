@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:oho/data/models/comic_cursor_cache.dart';
 import 'package:oho/data/preferences/search_preferences.dart';
-import 'package:oho/data/repositories/source_registry.dart';
 import 'package:oho/data/repositories/source_repository.dart';
 import 'package:oho/data/services/comic_cache.dart';
 import 'package:oho/domain/pagination.dart';
@@ -88,11 +87,25 @@ class SearchRepository implements Listenable {
     return query;
   }
 
+  Future<List<SearchFilter>> loadFilters(String sourceId) async {
+    final source = _entries.where((entry) => entry.id == sourceId).firstOrNull;
+    if (source == null) {
+      throw const SourceException('notFound', '搜索漫画源已更改或不可用，请重新搜索');
+    }
+    if (!source.dynamicFilters) return source.filters;
+    _check(source);
+    final plugin = await _sources.load(sourceId);
+    final groups = await plugin.searchFilters(fallback: source.filters);
+    _check(source);
+    return groups;
+  }
+
   Future<ComicPage> getPage(
     String sourceId,
     String query,
     int page, {
     Map<String, Object?>? filters,
+    List<SearchFilter>? filterGroups,
     String? cursor,
     ComicSeekRequest? seek,
   }) async {
@@ -102,6 +115,10 @@ class SearchRepository implements Listenable {
     }
     _check(source);
     final plugin = await _sources.load(sourceId);
+    final dynamicFilters = plugin.supports('getSearchFilters');
+    final groups = dynamicFilters
+        ? (filterGroups ?? await plugin.searchFilters(fallback: source.filters))
+        : source.filters;
     final data = await plugin.call('search', {
       'query': query,
       ...plugin.pageArguments(
@@ -111,8 +128,8 @@ class SearchRepository implements Listenable {
         seek: seek?.toJson(),
       ),
       'filters': sourceFilterValues(
-        source.filters,
-        filters ?? filtersFor(sourceId),
+        groups,
+        filters ?? (dynamicFilters ? const {} : filtersFor(sourceId)),
       ),
     }) as Map;
     _check(source);

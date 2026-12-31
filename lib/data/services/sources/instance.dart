@@ -418,6 +418,26 @@ class SourceInstance {
   }
 
   /// Fresh per call. The source may cache remotely loaded declarations itself.
+  Future<List<SearchFilter>> searchFilters({
+    List<SearchFilter>? fallback,
+  }) async {
+    final value = supports('getSearchFilters')
+        ? await call('getSearchFilters')
+        : null;
+    if (value == null) {
+      return fallback ??
+          [
+            for (final item in description['searchFilters'] as List? ?? [])
+              SearchFilter(sourceObject(item, 'filter')),
+          ];
+    }
+    return [
+      for (final item in value as List)
+        SearchFilter(sourceObject(item, 'filter')),
+    ];
+  }
+
+  /// Fresh per call. The source may cache remotely loaded declarations itself.
   Future<List<SearchFilter>> listFilters(
     Map<String, Object?> target, {
     List<SearchFilter>? fallback,

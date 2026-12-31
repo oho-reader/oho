@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/providers.dart';
 import 'package:oho/data/preferences/search_filter_preferences.dart';
 import 'package:oho/domain/comic.dart';
+import 'package:oho/domain/source.dart';
 import 'package:oho/ui/comic_detail/comic_detail_page.dart';
 import 'package:oho/ui/search/search_view_model.dart';
 import 'package:oho/ui/search/search_suggestions.dart';
@@ -16,8 +17,15 @@ import 'package:oho/ui/core/feedback/loading_overlay.dart';
 import 'package:oho/ui/search/search_input.dart';
 
 class SearchResultsPage extends ConsumerStatefulWidget {
-  const SearchResultsPage({super.key, required this.initialQuery});
+  const SearchResultsPage({
+    super.key,
+    required this.initialQuery,
+    this.initialFilters,
+    this.initialFilterGroups,
+  });
   final String initialQuery;
+  final Map<String, Object?>? initialFilters;
+  final List<SearchFilter>? initialFilterGroups;
 
   @override
   ConsumerState<SearchResultsPage> createState() => _SearchResultsPageState();
@@ -27,6 +35,7 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
   late final _input = TextEditingController(text: widget.initialQuery);
   final _focusNode = FocusNode();
   bool _filterEnabled = true;
+  bool _seededFilters = false;
 
   @override
   void dispose() {
@@ -46,9 +55,17 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
     final provider = searchViewModelProvider(widget.initialQuery);
     final state = ref.watch(provider);
     final controller = ref.read(provider.notifier);
+    final catalog = ref.watch(searchRepositoryProvider).unwrapPrevious().value;
+    if (!_seededFilters && catalog?.selected != null) {
+      _seededFilters = true;
+      controller.seedSessionFilters(
+        catalog!.selected!.id,
+        filters: widget.initialFilters,
+        filterGroups: widget.initialFilterGroups,
+      );
+    }
     final display = ref.watch(comicDisplayProvider);
     bool hides(ComicSummary comic) => display.hides(settings, comic);
-    final catalog = ref.watch(searchRepositoryProvider).unwrapPrevious().value;
     final pagination = state.pagination;
     final page = pagination.current;
     final items =
@@ -86,24 +103,42 @@ class _SearchResultsPageState extends ConsumerState<SearchResultsPage> {
                         catalog: catalog,
                         filterEnabled: _filterEnabled,
                         matchCount: matchCount,
+                        initialSourceId: state.sourceId,
+                        initialFilters:
+                            state.sourceId != null &&
+                                (catalog.entries
+                                        .where((e) => e.id == state.sourceId)
+                                        .firstOrNull
+                                        ?.dynamicFilters ??
+                                    false)
+                            ? controller.currentFilters
+                            : null,
+                        initialFilterGroups: controller.currentFilterGroups,
                         canSubmit: () => _input.text.trim().isNotEmpty,
                       ),
                     );
                     if (!mounted || selection == null) return;
+                    final currentFilters =
+                        state.sourceId == selection.sourceId &&
+                            (catalog.entries
+                                    .where((e) => e.id == selection.sourceId)
+                                    .firstOrNull
+                                    ?.dynamicFilters ??
+                                false)
+                        ? controller.currentFilters
+                        : catalog.filtersFor(selection.sourceId);
                     final onlyFilterChanged =
                         selection.filterEnabled != _filterEnabled &&
                         _input.text.trim() == state.query &&
                         selection.sourceId == state.sourceId &&
-                        mapEquals(
-                          selection.filters,
-                          catalog.filtersFor(selection.sourceId),
-                        );
+                        mapEquals(selection.filters, currentFilters);
                     setState(() => _filterEnabled = selection.filterEnabled);
                     if (onlyFilterChanged) return;
                     controller.search(
                       _input.text,
                       sourceId: selection.sourceId,
                       filters: selection.filters,
+                      filterGroups: selection.filterGroups,
                     );
                   },
           ),

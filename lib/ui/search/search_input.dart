@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:oho/data/repositories/search_repository.dart';
-import 'package:oho/domain/source.dart' show SearchSource;
+import 'package:oho/domain/source.dart'
+    show SearchFilter, SearchSource, sourceFilterValues;
 import 'package:oho/ui/settings/search_settings_page.dart';
 import 'package:oho/ui/core/justified_choices.dart';
 import 'package:oho/ui/core/comics/comic_filters.dart';
@@ -88,10 +91,16 @@ class SearchSources extends StatelessWidget {
 }
 
 class SearchSelection {
-  const SearchSelection(this.sourceId, this.filters, this.filterEnabled);
+  const SearchSelection(
+    this.sourceId,
+    this.filters,
+    this.filterEnabled, {
+    this.filterGroups,
+  });
   final String sourceId;
   final Map<String, Object?> filters;
   final bool filterEnabled;
+  final List<SearchFilter>? filterGroups;
 }
 
 class SearchConditionsDialog extends StatefulWidget {
@@ -101,29 +110,89 @@ class SearchConditionsDialog extends StatefulWidget {
     required this.canSubmit,
     required this.filterEnabled,
     required this.matchCount,
+    this.initialSourceId,
+    this.initialFilters,
+    this.initialFilterGroups,
   });
   final SearchRepository catalog;
   final bool Function() canSubmit;
   final bool filterEnabled;
   final int matchCount;
+  final String? initialSourceId;
+  final Map<String, Object?>? initialFilters;
+  final List<SearchFilter>? initialFilterGroups;
 
   @override
   State<SearchConditionsDialog> createState() => SearchConditionsDialogState();
 }
 
 class SearchConditionsDialogState extends State<SearchConditionsDialog> {
-  late String? _sourceId = widget.catalog.selected?.id;
+  late String? _sourceId =
+      widget.initialSourceId ?? widget.catalog.selected?.id;
   late bool _filterEnabled = widget.filterEnabled;
   final _drafts = <String, Map<String, Object?>>{};
+  final _dynamicGroups = <String, List<SearchFilter>>{};
+  final _loadingSources = <String>{};
   String? _error;
 
-  Map<String, Object?> _values(String sourceId) => _drafts.putIfAbsent(
-    sourceId,
-    () => {
-      for (final value in widget.catalog.filtersFor(sourceId).entries)
-        value.key: value.value,
-    },
-  );
+  @override
+  void initState() {
+    super.initState();
+    final sourceId = _sourceId;
+    if (sourceId != null) {
+      if (widget.initialFilterGroups != null) {
+        _dynamicGroups[sourceId] = widget.initialFilterGroups!;
+      }
+      if (widget.initialFilters != null) {
+        _drafts[sourceId] = Map<String, Object?>.of(widget.initialFilters!);
+      }
+    }
+  }
+
+  List<SearchFilter> _groupsFor(SearchSource source) {
+    if (source.dynamicFilters) {
+      _ensureDynamicFilters(source);
+      return _dynamicGroups[source.id] ?? source.filters;
+    }
+    return source.filters;
+  }
+
+  void _ensureDynamicFilters(SearchSource source) {
+    if (!source.dynamicFilters ||
+        _dynamicGroups.containsKey(source.id) ||
+        !_loadingSources.add(source.id)) {
+      return;
+    }
+    unawaited(() async {
+      try {
+        final groups = await widget.catalog.loadFilters(source.id);
+        if (!mounted) return;
+        setState(() {
+          _dynamicGroups[source.id] = groups;
+          _drafts.putIfAbsent(
+            source.id,
+            () => Map<String, Object?>.of(sourceFilterValues(groups, const {})),
+          );
+        });
+      } catch (_) {
+        // Fall back to static filter declarations.
+      } finally {
+        _loadingSources.remove(source.id);
+      }
+    }());
+  }
+
+  Map<String, Object?> _values(SearchSource source) =>
+      _drafts.putIfAbsent(source.id, () {
+        if (source.dynamicFilters) {
+          final groups = _dynamicGroups[source.id] ?? source.filters;
+          return Map<String, Object?>.of(sourceFilterValues(groups, const {}));
+        }
+        return {
+          for (final value in widget.catalog.filtersFor(source.id).entries)
+            value.key: value.value,
+        };
+      });
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -153,8 +222,11 @@ class SearchConditionsDialogState extends State<SearchConditionsDialog> {
                   context,
                   SearchSelection(
                     source.id,
-                    Map.of(_values(source.id)),
+                    Map.of(_values(source)),
                     _filterEnabled,
+                    filterGroups: source.dynamicFilters
+                        ? _groupsFor(source)
+                        : null,
                   ),
                 );
               },
@@ -172,11 +244,11 @@ class SearchConditionsDialogState extends State<SearchConditionsDialog> {
               }),
             ),
             SourceFilterGroups(
-              groups: source?.filters ?? const [],
-              values: source == null ? const {} : _values(source.id),
+              groups: source == null ? const [] : _groupsFor(source),
+              values: source == null ? const {} : _values(source),
               groupPadding: const EdgeInsets.only(top: 16),
               onChanged: (key, value) =>
-                  setState(() => _values(source!.id)[key] = value),
+                  setState(() => _values(source!)[key] = value),
             ),
             const SizedBox(height: 16),
             ComicFilterOptions(

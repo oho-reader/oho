@@ -6,6 +6,7 @@ import 'package:oho/data/providers.dart';
 import 'package:oho/ui/core/comics/comic_pagination_view_model.dart';
 import 'package:oho/data/repositories/search_repository.dart';
 import 'package:oho/domain/pagination.dart';
+import 'package:oho/domain/source.dart';
 
 final searchViewModelProvider = NotifierProvider.autoDispose
     .family<SearchViewModel, SearchState, String>(
@@ -34,6 +35,28 @@ class SearchViewModel extends Notifier<SearchState> {
   bool _applyingSelection = false;
   int _request = 0;
   Map<String, Object?> _filterSnapshot = const {};
+  List<SearchFilter>? _filterGroups;
+  Map<String, Object?>? _sessionFilters;
+  String? _sessionSourceId;
+
+  Map<String, Object?> get currentFilters => _filterSnapshot;
+  List<SearchFilter>? get currentFilterGroups => _filterGroups;
+
+  void seedSessionFilters(
+    String? sourceId, {
+    Map<String, Object?>? filters,
+    List<SearchFilter>? filterGroups,
+  }) {
+    if (sourceId == null) return;
+    if (filters != null) {
+      _sessionSourceId = sourceId;
+      _sessionFilters = Map<String, Object?>.of(filters);
+    }
+    if (filterGroups != null) {
+      _sessionSourceId = sourceId;
+      _filterGroups = filterGroups;
+    }
+  }
 
   @override
   SearchState build() {
@@ -51,6 +74,7 @@ class SearchViewModel extends Notifier<SearchState> {
         if (selected?.id != state.sourceId ||
             selected?.revision != state.revision ||
             (selected != null &&
+                !selected.dynamicFilters &&
                 jsonEncode(catalog.filtersFor(selected.id)) !=
                     jsonEncode(_filterSnapshot))) {
           _reset(state.query);
@@ -72,8 +96,16 @@ class SearchViewModel extends Notifier<SearchState> {
     _pagination = null;
     final catalog = _catalog;
     final selected = catalog?.selected;
+    if (selected == null || selected.id != _sessionSourceId) {
+      _sessionFilters = null;
+      _filterGroups = null;
+      _sessionSourceId = selected?.id;
+    }
     _filterSnapshot = selected == null
         ? const {}
+        : selected.dynamicFilters
+        ? (_sessionFilters ??
+              sourceFilterValues(_filterGroups ?? selected.filters, const {}))
         : catalog!.filtersFor(selected.id);
     final generation = state.pagination.generation + 1;
     state = SearchState(
@@ -82,11 +114,10 @@ class SearchViewModel extends Notifier<SearchState> {
       revision: selected?.revision,
       pagination: ComicPaginationState(
         generation: generation,
-        loading: selected != null && query.isNotEmpty,
+        loading: selected != null && query.isEmpty == false,
       ),
     );
     if (catalog == null || selected == null || query.isEmpty) return;
-    final filters = _filterSnapshot;
     bool current() =>
         ref.mounted &&
         request == _request &&
@@ -95,8 +126,27 @@ class SearchViewModel extends Notifier<SearchState> {
     unawaited(() async {
       try {
         if (!current()) return;
+        List<SearchFilter>? activeGroups = _filterGroups;
+        Map<String, Object?> filters = _filterSnapshot;
+        if (selected.dynamicFilters) {
+          activeGroups ??= await catalog.loadFilters(selected.id);
+          if (!current()) return;
+          _filterGroups = activeGroups;
+          filters = sourceFilterValues(
+            activeGroups,
+            _sessionFilters ?? const {},
+          );
+          _sessionFilters ??= Map<String, Object?>.of(filters);
+          _filterSnapshot = filters;
+        }
         final pagination = ComicPaginationViewModel(
-          (page) => catalog.getPage(selected.id, query, page, filters: filters),
+          (page) => catalog.getPage(
+            selected.id,
+            query,
+            page,
+            filters: filters,
+            filterGroups: activeGroups,
+          ),
           onError: (error, stack) => ref
               .read(appLogProvider)
               .error(
@@ -114,6 +164,7 @@ class SearchViewModel extends Notifier<SearchState> {
                   query,
                   1,
                   filters: filters,
+                  filterGroups: activeGroups,
                   seek: seek,
                 )
               : null,
@@ -123,6 +174,7 @@ class SearchViewModel extends Notifier<SearchState> {
                   query,
                   1,
                   filters: filters,
+                  filterGroups: activeGroups,
                   cursor: cursor,
                 )
               : null,
@@ -165,15 +217,32 @@ class SearchViewModel extends Notifier<SearchState> {
     }());
   }
 
-  void search(String query, {String? sourceId, Map<String, Object?>? filters}) {
+  void search(
+    String query, {
+    String? sourceId,
+    Map<String, Object?>? filters,
+    List<SearchFilter>? filterGroups,
+  }) {
     query = query.trim();
     final catalog = _catalog;
     if (query.isEmpty || catalog == null) return;
     _applyingSelection = true;
     try {
-      if (sourceId != null &&
-          !catalog.applySelection(sourceId, filters ?? const {})) {
-        return;
+      if (sourceId != null) {
+        final target = catalog.entries
+            .where((entry) => entry.id == sourceId)
+            .firstOrNull;
+        if (target == null) return;
+        if (target.dynamicFilters) {
+          catalog.select(sourceId);
+          _sessionSourceId = sourceId;
+          _filterGroups =
+              filterGroups ??
+              (sourceId == _sessionSourceId ? _filterGroups : null);
+          _sessionFilters = Map<String, Object?>.of(filters ?? const {});
+        } else if (!catalog.applySelection(sourceId, filters ?? const {})) {
+          return;
+        }
       }
       if (catalog.selected == null) return;
       catalog.record(query);
